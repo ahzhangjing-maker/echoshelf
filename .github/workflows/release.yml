@@ -255,8 +255,22 @@ jobs:
           fi
           npm run tauri -- build ${{ matrix.args }}
 
+      - name: Check SignPath Windows Signing Configuration
+        id: check-signpath
+        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos')
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          if [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORGANIZATION_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload Unsigned Windows Installers for SignPath
-        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: steps.check-signpath.outputs.enabled == 'true'
         id: upload-windows-unsigned
         uses: actions/upload-artifact@v4
         with:
@@ -267,7 +281,7 @@ jobs:
           if-no-files-found: error
 
       - name: Sign Windows Installers with SignPath Foundation
-        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: steps.check-signpath.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -279,7 +293,7 @@ jobs:
           output-artifact-directory: ./signed-windows
 
       - name: Replace Windows Installers & Re-sign Tauri Updater Signatures
-        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: steps.check-signpath.outputs.enabled == 'true'
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

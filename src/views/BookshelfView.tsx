@@ -28,6 +28,7 @@ export const BookshelfView: React.FC = () => {
     playBook,
     toggleFavorite,
     removeBook,
+    restoreSeedBooks,
     setActiveTab,
     setIsPlayerExpanded,
   } = useEchoShelf();
@@ -264,6 +265,16 @@ export const BookshelfView: React.FC = () => {
             >
               <span>浏览公版书库</span>
             </button>
+            {books.length === 0 && (
+              <button
+                type="button"
+                onClick={restoreSeedBooks}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+              >
+                <span>恢复公版示例书</span>
+              </button>
+            )}
           </div>
         </div>
       ) : viewMode === 'grid' ? (

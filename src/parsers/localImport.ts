@@ -11,6 +11,7 @@ import {
   naturalCompare,
   pickCoverPalette,
 } from '../utils/format';
+import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 
 export const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
 
@@ -468,8 +469,14 @@ export async function importEpubFile(
     const resolvedCover = resolveZipPath(opfBaseDir, coverHref);
     const coverEntry = zip.file(resolvedCover);
     if (coverEntry) {
-      const base64 = await coverEntry.async('base64');
-      coverUrl = `data:${coverMime};base64,${base64}`;
+      try {
+        const rawBuf = await coverEntry.async('arraybuffer');
+        const coverBlob = new Blob([rawBuf], { type: coverMime || 'image/jpeg' });
+        coverUrl = await compressImageBlobToDataUrl(coverBlob, 360, 0.82);
+      } catch {
+        // Gracefully fall back to typographic cover if image is corrupt or oversized
+        coverUrl = undefined;
+      }
     }
   }
 

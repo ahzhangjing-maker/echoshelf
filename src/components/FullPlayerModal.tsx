@@ -130,6 +130,12 @@ export const FullPlayerModal: React.FC = () => {
     }, 30);
   };
 
+  // Reset chapter search & sort order whenever active book changes
+  useEffect(() => {
+    setChapterQuery('');
+    setChapterDesc(false);
+  }, [activeBook?.id]);
+
   // Auto-scroll highlighted sentence smoothly into view
   useEffect(() => {
     if (!isPlayerExpanded || panelTab !== 'transcript' || !settings.autoScrollTranscript) return;

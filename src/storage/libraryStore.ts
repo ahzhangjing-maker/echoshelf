@@ -63,7 +63,7 @@ function safeWrite<T>(key: string, value: T): void {
 
 export function loadBooks(): Book[] {
   const existing = safeRead<Book[] | null>(KEY_BOOKS, null);
-  if (existing && Array.isArray(existing) && existing.length > 0) {
+  if (existing !== null && Array.isArray(existing)) {
     return existing;
   }
   safeWrite(KEY_BOOKS, SEED_PUBLIC_DOMAIN_BOOKS);

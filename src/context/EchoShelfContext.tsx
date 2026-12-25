@@ -44,6 +44,7 @@ import {
   getTodayDateKey,
   splitIntoSentences,
 } from '../utils/format';
+import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 
 export interface PlayBookOptions {
   chapterIndex?: number;
@@ -73,6 +74,7 @@ interface EchoShelfContextValue {
 
   // Library Mutations
   addBook: (book: Book, autoPlay?: boolean) => void;
+  restoreSeedBooks: () => void;
   updateBookMeta: (
     bookId: string,
     updates: Partial<Pick<Book, 'title' | 'author' | 'narrator' | 'description' | 'tags' | 'coverUrl'>>
@@ -1175,21 +1177,52 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [showToast, stopAllEngines]
   );
 
+  const restoreSeedBooks = useCallback(() => {
+    setBooks((prev) => {
+      const existingIds = new Set(prev.map((b) => b.id));
+      const toAdd = SEED_PUBLIC_DOMAIN_BOOKS.filter((b) => !existingIds.has(b.id));
+      if (toAdd.length === 0) return prev;
+      return [...toAdd, ...prev];
+    });
+    showToast('已恢复内置公版经典示范书');
+  }, [showToast]);
+
   const removeBook = useCallback(
     async (bookId: string) => {
       const target = books.find((b) => b.id === bookId);
       if (!target) return;
+      const remaining = books.filter((b) => b.id !== bookId);
+
       if (activeBookId === bookId) {
         stopAllEngines();
-        const remaining = books.filter((b) => b.id !== bookId);
-        setActiveBookId(remaining[0]?.id ?? null);
+        const nextBook = remaining[0] ?? null;
+        setActiveBookId(nextBook?.id ?? null);
+        if (nextBook) {
+          const nextIdx = Math.min(
+            nextBook.progress.chapterIndex,
+            Math.max(0, nextBook.chapters.length - 1)
+          );
+          setActiveChapterIndex(nextIdx);
+          void loadChapterResources(nextBook, nextIdx, nextBook.progress.mode, {
+            positionSec: nextBook.progress.positionSec,
+            sentenceIndex: nextBook.progress.sentenceIndex,
+            autoPlay: false,
+          });
+        } else {
+          setIsPlayerExpanded(false);
+          setSentences([]);
+          setCurrentSentenceIndex(0);
+          setCurrentTime(0);
+          setDuration(0);
+          if (audioRef.current) audioRef.current.src = '';
+        }
       }
       await cleanupBookMedia(target);
-      setBooks((prev) => prev.filter((b) => b.id !== bookId));
+      setBooks(remaining);
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
       showToast(`已从书架移除《${target.title}》`);
     },
-    [activeBookId, books, showToast, stopAllEngines]
+    [activeBookId, books, loadChapterResources, showToast, stopAllEngines]
   );
 
   const toggleFavorite = useCallback((bookId: string) => {
@@ -1359,6 +1392,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     settings,
     updateSettings,
     addBook,
+    restoreSeedBooks,
     updateBookMeta,
     removeBook,
     toggleFavorite,

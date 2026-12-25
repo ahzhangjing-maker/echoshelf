@@ -1,6 +1,6 @@
 [package]
 name = "echoshelf"
-version = "1.2.1"
+version = "1.2.2"
 description = "EchoShelf — Open-source audiobook and TTS listening desktop client"
 authors = ["EchoShelf Contributors"]
 license = "MIT"

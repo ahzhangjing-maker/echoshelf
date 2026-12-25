@@ -43,7 +43,19 @@ const THEMES: { id: AppTheme; label: string; icon: React.ComponentType<{ classNa
 ];
 
 const AppShell: React.FC = () => {
-  const { activeTab, setActiveTab, settings, updateSettings, toast, notes, books } = useEchoShelf();
+  const {
+    activeTab,
+    setActiveTab,
+    settings,
+    updateSettings,
+    toast,
+    notes,
+    books,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
+    openQuickNoteModal,
+    setOpenQuickNoteModal,
+  } = useEchoShelf();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
 
@@ -81,6 +93,41 @@ const AppShell: React.FC = () => {
     document.addEventListener('click', onLinkClick);
     return () => document.removeEventListener('click', onLinkClick);
   }, []);
+
+  // Handle Android hardware / edge-swipe back gesture cleanly layer by layer
+  useEffect(() => {
+    const win = window as Window & { __echoShelfHandleBack?: () => boolean };
+    win.__echoShelfHandleBack = () => {
+      if (openQuickNoteModal) {
+        setOpenQuickNoteModal(false);
+        return true;
+      }
+      if (showInstallModal) {
+        setShowInstallModal(false);
+        return true;
+      }
+      if (isPlayerExpanded) {
+        setIsPlayerExpanded(false);
+        return true;
+      }
+      if (activeTab !== 'shelf') {
+        setActiveTab('shelf');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete win.__echoShelfHandleBack;
+    };
+  }, [
+    activeTab,
+    isPlayerExpanded,
+    openQuickNoteModal,
+    setActiveTab,
+    setIsPlayerExpanded,
+    setOpenQuickNoteModal,
+    showInstallModal,
+  ]);
 
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
@@ -220,7 +267,7 @@ const AppShell: React.FC = () => {
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
             </a>
-            <span>v1.2.1</span>
+            <span>v1.2.2</span>
           </div>
         </div>
       </aside>

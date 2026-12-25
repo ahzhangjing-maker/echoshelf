@@ -3,24 +3,11 @@ import { ImagePlus, RotateCcw, Save, X } from 'lucide-react';
 import type { Book } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
+import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 
 interface EditBookModalProps {
   book: Book | null;
   onClose: () => void;
-}
-
-async function compressCoverToDataUrl(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const maxWidth = 360;
-  const scale = Math.min(1, maxWidth / bitmap.width);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('浏览器不支持 Canvas 图像处理');
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
@@ -37,7 +24,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
   const handleCoverUpload = async (file: File) => {
     try {
-      const dataUrl = await compressCoverToDataUrl(file);
+      const dataUrl = await compressImageBlobToDataUrl(file, 360, 0.82);
       setCoverUrl(dataUrl);
       showToast('封面已压缩载入，点击保存即可生效');
     } catch {

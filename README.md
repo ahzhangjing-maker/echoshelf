@@ -15,6 +15,16 @@
 
 ---
 
+## 界面预览
+
+| 纸墨书架与紧凑续听条 | 夜读黑胶独立沉浸播放台 |
+| :---: | :---: |
+| ![EchoShelf 纸墨书架](./docs/screenshots/bookshelf-paper.png) | ![EchoShelf 夜读沉浸播放台](./docs/screenshots/player-vinyl.png) |
+
+![EchoShelf AI 智能伴读](./docs/screenshots/companion-summary.png)
+
+---
+
 ## 核心定位与设计原则
 
 - **本地优先 & 隐私默认**：不强制登录、零遥测，默认绝不上传你的本地书籍、音频、书签或笔记；API 密钥与 WebDAV 密码仅留存本机，导出分享备份时自动脱敏清除。

@@ -246,7 +246,10 @@ const AppShell: React.FC = () => {
         : 'pb-24 md:pb-10';
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row">
+    <div
+      className="min-h-screen flex flex-col md:flex-row"
+      style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
+    >
       <a href="#main-content" className="skip-to-content">
         跳至主要内容
       </a>

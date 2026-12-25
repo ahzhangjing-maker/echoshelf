@@ -71,10 +71,23 @@ export function splitIntoSentences(text: string): string[] {
 
   for (const para of paragraphs) {
     // Split on Chinese sentence-ending punctuation or English sentence boundaries
-    const parts = para
+    const rawParts = para
       .split(/(?<=[。！？；!?])|(?<=\.)\s+(?=[A-Z“"‘'(\[])/g)
       .map((s) => s.trim())
       .filter(Boolean);
+
+    // Keep closing quotation marks/brackets attached to the preceding sentence
+    const parts: string[] = [];
+    for (const chunk of rawParts) {
+      const m = chunk.match(/^([”’"'」』）)]+)(.*)$/);
+      if (m && parts.length > 0) {
+        parts[parts.length - 1] += m[1];
+        const rest = m[2].trim();
+        if (rest) parts.push(rest);
+      } else {
+        parts.push(chunk);
+      }
+    }
 
     for (const part of parts) {
       // If a single chunk is very long (>180 chars without punctuation), split gently on commas/spaces

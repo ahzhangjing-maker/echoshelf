@@ -13,6 +13,16 @@
 
 ---
 
+## Screenshots
+
+| Paper Bookshelf & Compact Continue Listening | Vinyl Dark Standalone Immersive Player |
+| :---: | :---: |
+| ![EchoShelf Paper Bookshelf](./docs/screenshots/bookshelf-paper.png) | ![EchoShelf Vinyl Dark Player](./docs/screenshots/player-vinyl.png) |
+
+![EchoShelf AI Reading Companion](./docs/screenshots/companion-summary.png)
+
+---
+
 ## Core Design Principles
 
 - **Local-First & Privacy by Default**: No mandatory sign-in, zero telemetry, and zero automatic uploads of books, audio, or notes. Sensitive API keys and WebDAV passwords stay exclusively on-device and are automatically stripped from exported backups.

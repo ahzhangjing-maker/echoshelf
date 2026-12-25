@@ -16,6 +16,7 @@ import {
   DEFAULT_SETTINGS,
   parseLibraryBackup,
 } from '../storage/libraryStore';
+import { compareSemver } from './updater';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -126,5 +127,12 @@ describe('chapter, epub path, backup & source registry', () => {
   it('registers default LibriVox public-domain provider', () => {
     const providers = sourceRegistry.getAll();
     expect(providers.some((p) => p.id === 'librivox')).toBe(true);
+  });
+
+  it('compares semantic versions accurately for in-app update checks', () => {
+    expect(compareSemver('1.3.0', '1.2.5')).toBe(1);
+    expect(compareSemver('v1.3.0', '1.3.0')).toBe(0);
+    expect(compareSemver('1.2.4', 'v1.3.0')).toBe(-1);
+    expect(compareSemver('2.0.0', '1.9.9')).toBe(1);
   });
 });

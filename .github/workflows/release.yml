@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach installers to (e.g. v1.2.4)'
+        description: 'Release tag to build and attach installers to (e.g. v1.3.0)'
         required: true
-        default: 'v1.2.4'
+        default: 'v1.3.0'
       target:
         description: 'Target platforms to build'
         type: choice
@@ -49,24 +49,27 @@ jobs:
           name: "EchoShelf ${{ steps.meta.outputs.tag_name }} — 全平台客户端与离线安装包"
           generate_release_notes: true
           body: |
-            ## EchoShelf ${{ steps.meta.outputs.tag_name }} 全平台安装与下载
+            ## EchoShelf ${{ steps.meta.outputs.tag_name }} 全平台安装与软件内直接更新
 
-            > **零风险提示推荐（免安装，支持全平台离线使用）**：直接通过浏览器打开 **[EchoShelf 在线 PWA](https://ahzhangjing-maker.github.io/echoshelf/)** 添加到桌面或手机主屏幕，全端 **0 拦截警告**。
+            > **零风险提示推荐（免安装，支持全平台离线使用与自动更新）**：直接通过浏览器打开 **[EchoShelf 在线 PWA](https://ahzhangjing-maker.github.io/echoshelf/)** 添加到桌面或手机主屏幕，全端 **0 拦截警告**。
+
+            ### 全端应用内直接更新
+            - **Windows / macOS / Linux**：在软件左下角点击版本号即可检测更新，**软件内自动下载、验签并一键重启升级**！
+            - **Android**：软件顶栏点击版本号即可在**应用内下载新版 APK 并自动唤起覆盖安装**（已启用固定长期签名，跨版本无缝升级不丢数据）！
+            - **Web / PWA**：自动检测新版本并支持一键热刷新升级。
 
             ### 离线安装包说明
             - **Windows**：下载下方 `.exe`（推荐）或 `.msi` 双击安装
             - **macOS**：下载 `universal.dmg`（单包原生通吃 Apple Silicon M1~M4 与 Intel）
             - **Linux**：下载 `.deb`（Debian/Ubuntu）或 `.AppImage`（赋予执行权限即开即用）
-            - **Android**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐，内置原生 TTS 引擎）
+            - **Android**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐，内置原生 TTS 引擎与暖纸墨开屏）
             - **纯离线网页版**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本，可部署至 NAS）
 
-            ### 关于下载/安装时系统的「未知开发者 / 风险提示」说明
-            所有离线安装包均由 **GitHub Actions 云端从公开源码直接编译生成**，并提供 `SHA256SUMS.txt` 与 GitHub 官方构建溯源证明（Build Provenance）可供核验。因开源项目未购买商业数字签名证书，首次安装可能触发系统默认拦截：
-            - **Windows**：浏览器点击「保留」→ SmartScreen 弹窗点「**更多信息**」→「**仍要运行**」
-            - **macOS**：拖入 Applications 后，**右键**点应用选「打开」；如提示已损坏，终端执行 `xattr -cr /Applications/EchoShelf.app`
-            - **Android**：允许浏览器「安装未知应用」后继续安装即可
-
-            核验文件完整性示例：`sha256sum -c SHA256SUMS.txt` 或 `gh attestation verify <安装包文件名> --owner ahzhangjing-maker`
+            ### 关于首次安装时系统的「未知开发者 / 存在风险」提示说明
+            所有安装包均由 **GitHub Actions 云端从公开源码直接编译生成**，并提供 `SHA256SUMS.txt` 与 GitHub 官方构建溯源证明（Build Provenance）可供核验：
+            - **Windows**：浏览器选「保留」→ SmartScreen 弹窗点「**更多信息**」→「**仍要运行**」
+            - **macOS**：拖入 Applications 后，**右键**点应用选「打开」；如提示已损坏，终端运行 `xattr -cr /Applications/EchoShelf.app`
+            - **Android**：点击「仍然下载」并允许浏览器安装未知来源应用
 
   build-offline-web:
     needs: prepare-release
@@ -161,21 +164,27 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: '--target universal-apple-darwin --bundles dmg'
+            args: '--target universal-apple-darwin --bundles dmg,app'
             rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
-            artifact_glob: 'src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg'
+            artifact_glob: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - platform: windows-latest
             args: '--bundles nsis,msi'
             rust_targets: ''
             artifact_glob: |
               src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/nsis/*.exe.sig
               src-tauri/target/release/bundle/msi/*.msi
+              src-tauri/target/release/bundle/msi/*.msi.sig
           - platform: ubuntu-22.04
             args: '--bundles deb,appimage'
             rust_targets: ''
             artifact_glob: |
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/appimage/*.AppImage.sig
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -204,10 +213,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri native desktop installers
+      - name: Build Tauri native desktop installers & updater artifacts
         env:
           NO_STRIP: 'true'
-          # Optional Apple Developer signing & notarization (automatically used when configured in repo Secrets)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Optional Apple Developer signing & notarization
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -221,7 +232,7 @@ jobs:
         with:
           subject-path: ${{ matrix.artifact_glob }}
 
-      - name: Upload Desktop Installers to Release
+      - name: Upload Desktop Installers & Updater Signatures to Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
@@ -283,17 +294,22 @@ jobs:
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "Using persistent repository signing keystore from GitHub Secrets"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.p12
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-echoshelf}"
             STORE_PASS="$ANDROID_STORE_PASSWORD"
             KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_STORE_PASSWORD}"
+            KS_FILE="release.p12"
+            KS_TYPE="PKCS12"
           else
             echo "No persistent keystore configured; generating community build keystore"
             KEY_ALIAS="echoshelf"
             STORE_PASS="echoshelf-open"
             KEY_PASS="echoshelf-open"
+            KS_FILE="release.p12"
+            KS_TYPE="PKCS12"
             keytool -genkeypair -v \
-              -keystore release.keystore \
+              -storetype PKCS12 \
+              -keystore "$KS_FILE" \
               -alias "$KEY_ALIAS" \
               -keyalg RSA \
               -keysize 2048 \
@@ -305,14 +321,15 @@ jobs:
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.keystore \
+            --ks "$KS_FILE" \
+            --ks-type "$KS_TYPE" \
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass "pass:${STORE_PASS}" \
             --key-pass "pass:${KEY_PASS}" \
             --out "$SIGNED_APK" \
             "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$SIGNED_APK"
-          rm -f release.keystore "$ALIGNED_APK"
+          rm -f "$KS_FILE" "$ALIGNED_APK"
           ls -lh "$SIGNED_APK"
 
       - name: Attest Build Provenance (Android)
@@ -326,22 +343,81 @@ jobs:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk
 
-  publish-checksums:
+  publish-metadata:
     needs: [prepare-release, build-offline-web, build-desktop, build-android]
     if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-latest
     steps:
-      - name: Generate and Upload SHA256SUMS.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Generate Tauri Updater latest.json & SHA256SUMS.txt
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare-release.outputs.tag_name }}
+          REPO: ${{ github.repository }}
         run: |
-          mkdir -p checksums && cd checksums
-          gh release download "$TAG" --repo "${{ github.repository }}" --skip-existing || true
-          rm -f SHA256SUMS.txt
-          if ls -1 * >/dev/null 2>&1; then
-            sha256sum * | sort -k2 > SHA256SUMS.txt
+          mkdir -p release-meta && cd release-meta
+          gh release download "$TAG" --repo "$REPO" --skip-existing || true
+          rm -f SHA256SUMS.txt latest.json
+
+          # 1. Generate Tauri v2 latest.json updater manifest from signed artifacts
+          node - << 'NODE'
+          const fs = require('fs');
+          const tag = process.env.TAG;
+          const repo = process.env.REPO;
+          const version = tag.replace(/^v/i, '');
+          const files = fs.readdirSync('.');
+          const baseUrl = `https://github.com/${repo}/releases/download/${tag}`;
+
+          const findPair = (matcher) => {
+            const bin = files.find((f) => matcher(f) && !f.endsWith('.sig'));
+            if (!bin) return null;
+            const sigFile = `${bin}.sig`;
+            if (!files.includes(sigFile)) return null;
+            return {
+              url: `${baseUrl}/${encodeURIComponent(bin)}`,
+              signature: fs.readFileSync(sigFile, 'utf8').trim(),
+            };
+          };
+
+          const platforms = {};
+          const mac = findPair((f) => f.endsWith('.app.tar.gz'));
+          if (mac) {
+            platforms['darwin-aarch64'] = mac;
+            platforms['darwin-x86_64'] = mac;
+          }
+          const win = findPair((f) => f.endsWith('-setup.exe'));
+          if (win) {
+            platforms['windows-x86_64'] = win;
+          }
+          const linux = findPair((f) => f.endsWith('.AppImage'));
+          if (linux) {
+            platforms['linux-x86_64'] = linux;
+          }
+
+          if (Object.keys(platforms).length > 0) {
+            const manifest = {
+              version,
+              notes: `EchoShelf ${tag} 现已发布，点击下方按钮即可在软件内直接下载并自动完成升级。`,
+              pub_date: new Date().toISOString(),
+              platforms,
+            };
+            fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2));
+            console.log('Generated latest.json:', Object.keys(platforms));
+          }
+          NODE
+
+          # 2. Generate SHA256SUMS.txt for all downloadable installer packages
+          INSTALLERS=$(ls -1 | grep -Ev '\.(sig|json|txt)$' || true)
+          if [ -n "$INSTALLERS" ]; then
+            sha256sum $INSTALLERS | sort -k2 > SHA256SUMS.txt
             cat SHA256SUMS.txt
-            gh release upload "$TAG" SHA256SUMS.txt --repo "${{ github.repository }}" --clobber
+            gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
+          fi
+
+          if [ -f latest.json ]; then
+            gh release upload "$TAG" latest.json --repo "$REPO" --clobber
           fi

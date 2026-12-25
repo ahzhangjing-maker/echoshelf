@@ -4,7 +4,6 @@ import { registerSW } from 'virtual:pwa-register';
 import './index.css';
 import App from './App';
 
-// Only register Web PWA Service Worker in standard web browsers (skip inside Tauri / Capacitor native shells)
 const isNativeShell =
   typeof window !== 'undefined' &&
   ('__TAURI_INTERNALS__' in window ||
@@ -18,7 +17,20 @@ if (
   typeof window !== 'undefined' &&
   (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
 ) {
-  registerSW({ immediate: true });
+  const win = window as Window & {
+    __echoShelfApplyPwaUpdate?: () => Promise<void>;
+    __echoShelfPwaUpdateReady?: boolean;
+  };
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      win.__echoShelfPwaUpdateReady = true;
+      window.dispatchEvent(new CustomEvent('echoshelf-pwa-update-ready'));
+    },
+  });
+  win.__echoShelfApplyPwaUpdate = async () => {
+    await updateSW(true);
+  };
 }
 
 createRoot(document.getElementById('root')!).render(

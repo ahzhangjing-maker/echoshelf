@@ -8,6 +8,7 @@ import {
   FolderPlus,
   Github,
   Moon,
+  RefreshCw,
   ScrollText,
   Sun,
 } from 'lucide-react';
@@ -22,6 +23,12 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayerModal } from './components/FullPlayerModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
+import { UpdateModal } from './components/UpdateModal';
+import {
+  APP_VERSION,
+  checkForAppUpdate,
+  type AvailableUpdateInfo,
+} from './utils/updater';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -58,6 +65,8 @@ const AppShell: React.FC = () => {
   } = useEchoShelf();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
 
   const isRunningStandalone =
     typeof window !== 'undefined' &&
@@ -94,12 +103,44 @@ const AppShell: React.FC = () => {
     return () => document.removeEventListener('click', onLinkClick);
   }, []);
 
+  // Silent background update check on startup + listen for PWA new version ready
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate()
+        .then((res) => {
+          if (!cancelled) setUpdateInfo(res);
+        })
+        .catch(() => {
+          // Silently ignore offline startup check errors
+        });
+    }, 3500);
+
+    const onPwaReady = () => {
+      void checkForAppUpdate()
+        .then((res) => {
+          if (!cancelled) setUpdateInfo({ ...res, hasUpdate: true });
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('echoshelf-pwa-update-ready', onPwaReady);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('echoshelf-pwa-update-ready', onPwaReady);
+    };
+  }, []);
+
   // Handle Android hardware / edge-swipe back gesture cleanly layer by layer
   useEffect(() => {
     const win = window as Window & { __echoShelfHandleBack?: () => boolean };
     win.__echoShelfHandleBack = () => {
       if (openQuickNoteModal) {
         setOpenQuickNoteModal(false);
+        return true;
+      }
+      if (showUpdateModal) {
+        setShowUpdateModal(false);
         return true;
       }
       if (showInstallModal) {
@@ -127,6 +168,7 @@ const AppShell: React.FC = () => {
     setIsPlayerExpanded,
     setOpenQuickNoteModal,
     showInstallModal,
+    showUpdateModal,
   ]);
 
   const handleInstallPwa = async () => {
@@ -265,9 +307,22 @@ const AppShell: React.FC = () => {
               className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
             >
               <Github className="w-3.5 h-3.5" />
-              <span>MIT Open Source</span>
+              <span>MIT</span>
             </a>
-            <span>v1.2.5</span>
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(true)}
+              title="检查软件更新"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+              style={
+                updateInfo?.hasUpdate
+                  ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }
+                  : { color: 'var(--text-muted)' }
+              }
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>{updateInfo?.hasUpdate ? `有新版 v${updateInfo.latestVersion}` : `v${APP_VERSION}`}</span>
+            </button>
           </div>
         </div>
       </aside>
@@ -286,6 +341,20 @@ const AppShell: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowUpdateModal(true)}
+            title="检查软件更新"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+            style={
+              updateInfo?.hasUpdate
+                ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+            }
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>{updateInfo?.hasUpdate ? '更新' : `v${APP_VERSION}`}</span>
+          </button>
           {!isRunningStandalone && (
             <button
               type="button"
@@ -368,6 +437,12 @@ const AppShell: React.FC = () => {
         onClose={() => setShowInstallModal(false)}
         canPromptPwa={Boolean(installPrompt)}
         onPromptPwa={() => void handleInstallPwa()}
+      />
+      <UpdateModal
+        open={showUpdateModal}
+        onClose={() => setShowUpdateModal(false)}
+        initialInfo={updateInfo}
+        onUpdateChecked={(next) => setUpdateInfo(next)}
       />
 
       {/* Toast Notification */}

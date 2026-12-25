@@ -15,6 +15,7 @@ export default defineConfig({
         'icons/icon.svg',
         'icons/icon-192.png',
         'icons/icon-512.png',
+        'icons/icon-maskable-512.png',
         'icons/apple-touch-icon.png',
       ],
       manifest: {
@@ -45,7 +46,7 @@ export default defineConfig({
             purpose: 'any',
           },
           {
-            src: 'icons/icon-512.png',
+            src: 'icons/icon-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

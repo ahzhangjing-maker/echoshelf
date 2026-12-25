@@ -167,3 +167,17 @@ input[type="range"].echo-slider:hover::-webkit-slider-thumb {
 .animate-eq-3 {
   animation: eq-bar 0.95s ease-in-out 0.4s infinite;
 }
+
+.pb-safe {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.bottom-mini-safe {
+  bottom: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .bottom-mini-safe {
+    bottom: 1rem;
+  }
+}

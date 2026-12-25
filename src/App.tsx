@@ -21,6 +21,7 @@ import { StatsView } from './views/StatsView';
 import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayerModal } from './components/FullPlayerModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
+import { InstallAppModal } from './components/InstallAppModal';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,6 +45,14 @@ const THEMES: { id: AppTheme; label: string; icon: React.ComponentType<{ classNa
 const AppShell: React.FC = () => {
   const { activeTab, setActiveTab, settings, updateSettings, toast, notes, books } = useEchoShelf();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+
+  const isRunningStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      '__TAURI_INTERNALS__' in window ||
+      '__TAURI__' in window ||
+      'Capacitor' in window);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -58,6 +67,7 @@ const AppShell: React.FC = () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
     setInstallPrompt(null);
+    setShowInstallModal(false);
   };
 
   return (
@@ -131,15 +141,15 @@ const AppShell: React.FC = () => {
 
         {/* Bottom Theme Switcher & PWA / Open-Source Info */}
         <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          {installPrompt && (
+          {!isRunningStandalone && (
             <button
               type="button"
-              onClick={() => void handleInstallPwa()}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
+              onClick={() => setShowInstallModal(true)}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>安装到桌面 / 主屏幕</span>
+              <span>{installPrompt ? '安装应用 / 离线包' : '客户端与离线安装包'}</span>
             </button>
           )}
 
@@ -191,7 +201,7 @@ const AppShell: React.FC = () => {
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
             </a>
-            <span>v1.1</span>
+            <span>v1.2</span>
           </div>
         </div>
       </aside>
@@ -210,14 +220,15 @@ const AppShell: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {installPrompt && (
+          {!isRunningStandalone && (
             <button
               type="button"
-              onClick={() => void handleInstallPwa()}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-white cursor-pointer"
+              onClick={() => setShowInstallModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-white cursor-pointer"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              安装 App
+              <Download className="w-3 h-3" />
+              <span>安装/下载</span>
             </button>
           )}
           <div
@@ -258,7 +269,7 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Bottom Tab Bar */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 py-1.5 px-1 backdrop-blur-md"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -286,6 +297,12 @@ const AppShell: React.FC = () => {
       <MiniPlayer />
       <FullPlayerModal />
       <QuickNoteModal />
+      <InstallAppModal
+        open={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        canPromptPwa={Boolean(installPrompt)}
+        onPromptPwa={() => void handleInstallPwa()}
+      />
 
       {/* Toast Notification */}
       {toast && (

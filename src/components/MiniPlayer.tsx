@@ -44,7 +44,7 @@ export const MiniPlayer: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
+      className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
         borderColor: 'var(--border-subtle)',

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "EchoShelf",
+  "version": "1.2.0",
+  "identifier": "io.github.ahzhangjing.echoshelf",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "EchoShelf 回声书架",
+        "width": 1220,
+        "height": 840,
+        "minWidth": 420,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Education",
+    "shortDescription": "Open-source audiobook and TTS listening client",
+    "longDescription": "EchoShelf is an open-source, privacy-first audiobook and TTS listening client supporting local MP3/M4B/TXT/EPUB, public-domain LibriVox, RSS feeds, synced transcripts, and bookmarks."
+  }
+}

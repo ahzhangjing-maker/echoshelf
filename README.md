@@ -4,14 +4,29 @@
 > Open-source, privacy-first web & PWA audiobook and TTS listening client.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-在线体验-C85A32?style=for-the-badge)](https://ahzhangjing-maker.github.io/echoshelf/)
+[![Releases](https://img.shields.io/badge/Download-全平台离线安装包-2F7D57?style=for-the-badge)](https://github.com/ahzhangjing-maker/echoshelf/releases/latest)
 [![CI](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml)
+[![Release Build](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/release.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/release.yml)
 [![Deploy Pages](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C85A32.svg)](./LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
-[![PWA Ready](https://img.shields.io/badge/PWA-Installable-2F7D57.svg)](https://web.dev/progressive-web-apps/)
 
-**在线体验（免安装，手机/电脑均支持添加到主屏幕）**：https://ahzhangjing-maker.github.io/echoshelf/
+**在线体验（免安装，支持添加到主屏幕）**：https://ahzhangjing-maker.github.io/echoshelf/  
+**全平台离线安装包下载（Windows / macOS / Linux / Android / 离线网页包）**：https://github.com/ahzhangjing-maker/echoshelf/releases/latest
+
+---
+
+## 各平台安装与下载方式
+
+| 平台 | 离线安装包（[GitHub Releases](https://github.com/ahzhangjing-maker/echoshelf/releases/latest)） | 免下载网页安装（PWA） |
+| :--- | :--- | :--- |
+| **Windows** | `.exe`（推荐）/ `.msi`（Tauri v2 原生，约 6MB） | Chrome / Edge 地址栏一键安装 |
+| **macOS** | `universal.dmg`（单包原生通吃 Apple Silicon 与 Intel） | Chrome / Edge 安装，或 Safari `文件 → 添加到程序坞` |
+| **Linux** | `.AppImage` / `.deb` | Chrome / Edge 一键安装 |
+| **Android** | `EchoShelf-v*-android.apk`（已签名对齐，直接安装） | Chrome / Edge「安装应用」 |
+| **iOS / iPadOS** | —（因苹果签名机制，推荐使用 PWA） | Safari 打开在线站 →「分享」→「添加到主屏幕」 |
+| **通用离线网页版** | `EchoShelf-v*-offline-web.zip`（内置 Win/Mac/Linux 一键本地启动脚本） | — |
+
+> **macOS 开源包首次启动提示**：因未购买 Apple 商业签名证书，首次打开 `.dmg` 内应用如遇系统拦截，右键应用选「打开」或在终端执行 `xattr -cr /Applications/EchoShelf.app` 即可正常运行。
 
 ---
 

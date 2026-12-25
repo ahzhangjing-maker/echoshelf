@@ -10,6 +10,15 @@ on:
         description: 'Release tag to build and attach installers to (e.g. v1.2.0)'
         required: true
         default: 'v1.2.0'
+      target:
+        description: 'Target platforms to build'
+        type: choice
+        default: 'all'
+        options:
+          - all
+          - android
+          - desktop
+          - offline-web
 
 permissions:
   contents: write
@@ -50,6 +59,7 @@ jobs:
 
   build-offline-web:
     needs: prepare-release
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'offline-web'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -129,6 +139,7 @@ jobs:
 
   build-desktop:
     needs: prepare-release
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'desktop'
     strategy:
       fail-fast: false
       matrix:
@@ -190,6 +201,7 @@ jobs:
 
   build-android:
     needs: prepare-release
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'android'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -199,12 +211,17 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - uses: android-actions/setup-android@v3
+      - name: Accept preinstalled Android SDK licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
       - name: Install dependencies & sync Capacitor Android
         run: |

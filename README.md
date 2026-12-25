@@ -26,7 +26,7 @@
 | **iOS / iPadOS** | —（因苹果签名机制，推荐使用 PWA） | Safari 打开在线站 →「分享」→「添加到主屏幕」 |
 | **通用离线网页版** | `EchoShelf-v*-offline-web.zip`（内置 Win/Mac/Linux 一键本地启动脚本） | — |
 
-> **macOS 开源包首次启动提示**：因未购买 Apple 商业签名证书，首次打开 `.dmg` 内应用如遇系统拦截，右键应用选「打开」或在终端执行 `xattr -cr /Applications/EchoShelf.app` 即可正常运行。
+> **关于首次安装的系统安全提示**：所有离线安装包均由 GitHub Actions 云端从本公开源码直接构建，Release 内附 `SHA256SUMS.txt` 校验和与官方构建溯源证明。因开源项目未购买商业签名证书，Windows（SmartScreen 点「更多信息 → 仍要运行」）、macOS（右键选「打开」或终端执行 `xattr -cr /Applications/EchoShelf.app`）、Android（允许未知来源）首次安装会弹出默认提醒。详见 [代码签名、安全校验与防误报指南](./docs/CODE_SIGNING.md)；如希望完全零弹窗，推荐直接使用上方的 **在线 PWA 安装**。
 
 ---
 

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach installers to (e.g. v1.2.0)'
+        description: 'Release tag to build and attach installers to (e.g. v1.2.4)'
         required: true
-        default: 'v1.2.0'
+        default: 'v1.2.4'
       target:
         description: 'Target platforms to build'
         type: choice
@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   prepare-release:
@@ -49,13 +51,22 @@ jobs:
           body: |
             ## EchoShelf ${{ steps.meta.outputs.tag_name }} 全平台安装与下载
 
-            - **在线 PWA（免下载，支持 iOS / Android / 桌面浏览器一键安装）**：https://ahzhangjing-maker.github.io/echoshelf/
-            - **Windows 离线安装包**：下载下方 `.exe`（推荐）或 `.msi` 双击安装
-            - **macOS 离线安装包**：下载 `universal.dmg`（单包原生通吃 Apple Silicon M1~M4 与 Intel 芯片）
-              > 注：开源未商业签名，首次打开若提示“无法验证开发者”，请右键应用选「打开」或在终端执行 `xattr -cr /Applications/EchoShelf.app`
-            - **Linux 离线安装包**：下载 `.AppImage`（赋予执行权限即开即用）或 `.deb`（Debian/Ubuntu）
-            - **Android 离线安装包**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐）
-            - **纯离线网页压缩包**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-offline-web.zip`（含 Windows / macOS / Linux 一键本地启动脚本，可断网运行或部署至自家 NAS）
+            > **零风险提示推荐（免安装，支持全平台离线使用）**：直接通过浏览器打开 **[EchoShelf 在线 PWA](https://ahzhangjing-maker.github.io/echoshelf/)** 添加到桌面或手机主屏幕，全端 **0 拦截警告**。
+
+            ### 离线安装包说明
+            - **Windows**：下载下方 `.exe`（推荐）或 `.msi` 双击安装
+            - **macOS**：下载 `universal.dmg`（单包原生通吃 Apple Silicon M1~M4 与 Intel）
+            - **Linux**：下载 `.deb`（Debian/Ubuntu）或 `.AppImage`（赋予执行权限即开即用）
+            - **Android**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐，内置原生 TTS 引擎）
+            - **纯离线网页版**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本，可部署至 NAS）
+
+            ### 关于下载/安装时系统的「未知开发者 / 风险提示」说明
+            所有离线安装包均由 **GitHub Actions 云端从公开源码直接编译生成**，并提供 `SHA256SUMS.txt` 与 GitHub 官方构建溯源证明（Build Provenance）可供核验。因开源项目未购买商业数字签名证书，首次安装可能触发系统默认拦截：
+            - **Windows**：浏览器点击「保留」→ SmartScreen 弹窗点「**更多信息**」→「**仍要运行**」
+            - **macOS**：拖入 Applications 后，**右键**点应用选「打开」；如提示已损坏，终端执行 `xattr -cr /Applications/EchoShelf.app`
+            - **Android**：允许浏览器「安装未知应用」后继续安装即可
+
+            核验文件完整性示例：`sha256sum -c SHA256SUMS.txt` 或 `gh attestation verify <安装包文件名> --owner ahzhangjing-maker`
 
   build-offline-web:
     needs: prepare-release
@@ -131,6 +142,11 @@ jobs:
 
           (cd offline-pkg && zip -r "../EchoShelf-${TAG}-offline-web.zip" .)
 
+      - name: Attest Build Provenance (Offline Web)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-offline-web.zip
+
       - name: Upload Offline Web Zip to Release
         uses: softprops/action-gh-release@v2
         with:
@@ -191,7 +207,19 @@ jobs:
       - name: Build Tauri native desktop installers
         env:
           NO_STRIP: 'true'
+          # Optional Apple Developer signing & notarization (automatically used when configured in repo Secrets)
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run tauri -- build ${{ matrix.args }}
+
+      - name: Attest Build Provenance (Desktop)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ matrix.artifact_glob }}
 
       - name: Upload Desktop Installers to Release
         uses: softprops/action-gh-release@v2
@@ -238,10 +266,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Zipalign & Sign Installable Community APK
+      - name: Zipalign & Sign Installable APK
         shell: bash
         env:
           TAG: ${{ needs.prepare-release.outputs.tag_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           echo "Using Android build-tools: $BUILD_TOOLS_DIR"
@@ -249,29 +281,67 @@ jobs:
           ALIGNED_APK="EchoShelf-${TAG}-android-aligned.apk"
           SIGNED_APK="EchoShelf-${TAG}-android.apk"
 
-          keytool -genkeypair -v \
-            -keystore community-release.keystore \
-            -alias echoshelf \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass echoshelf-open \
-            -keypass echoshelf-open \
-            -dname "CN=EchoShelf Open Source, OU=Community, O=EchoShelf, L=Internet, S=Open, C=CN"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using persistent repository signing keystore from GitHub Secrets"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-echoshelf}"
+            STORE_PASS="$ANDROID_STORE_PASSWORD"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_STORE_PASSWORD}"
+          else
+            echo "No persistent keystore configured; generating community build keystore"
+            KEY_ALIAS="echoshelf"
+            STORE_PASS="echoshelf-open"
+            KEY_PASS="echoshelf-open"
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=EchoShelf Open Source, OU=Community, O=EchoShelf, L=Internet, S=Open, C=CN"
+          fi
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks community-release.keystore \
-            --ks-key-alias echoshelf \
-            --ks-pass pass:echoshelf-open \
-            --key-pass pass:echoshelf-open \
+            --ks release.keystore \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:${STORE_PASS}" \
+            --key-pass "pass:${KEY_PASS}" \
             --out "$SIGNED_APK" \
             "$ALIGNED_APK"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$SIGNED_APK"
+          rm -f release.keystore "$ALIGNED_APK"
           ls -lh "$SIGNED_APK"
+
+      - name: Attest Build Provenance (Android)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk
 
       - name: Upload Android APK to Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk
+
+  publish-checksums:
+    needs: [prepare-release, build-offline-web, build-desktop, build-android]
+    if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate and Upload SHA256SUMS.txt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare-release.outputs.tag_name }}
+        run: |
+          mkdir -p checksums && cd checksums
+          gh release download "$TAG" --repo "${{ github.repository }}" --skip-existing || true
+          rm -f SHA256SUMS.txt
+          if ls -1 * >/dev/null 2>&1; then
+            sha256sum * | sort -k2 > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+            gh release upload "$TAG" SHA256SUMS.txt --repo "${{ github.repository }}" --clobber
+          fi

@@ -113,7 +113,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <span>方式一：浏览器秒装 PWA（零下载、自动更新）</span>
+            <span>方式一：浏览器秒装 PWA（推荐 · 全端 0 风险警告）</span>
           </div>
 
           {canPromptPwa ? (
@@ -210,9 +210,33 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             })}
           </div>
 
-          <p className="text-[11px] leading-relaxed pt-1" style={{ color: 'var(--text-muted)' }}>
-            提示：开源社区安装包未购买商业代码签名证书。macOS 首次打开如提示“无法验证开发者”，右键点击应用选择「打开」或在终端执行 <code className="font-mono">xattr -cr /Applications/EchoShelf.app</code> 即可正常启动。
-          </p>
+          <div
+            className="rounded-2xl border p-3.5 text-[11px] leading-relaxed space-y-1.5"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              为什么离线安装包会提示「未知开发者 / 存在风险」？
+            </div>
+            <p>
+              本项目为 MIT 开源软件，所有安装包由 GitHub Actions 云端从公开源码直接构建，附带 <code className="font-mono">SHA256SUMS.txt</code> 校验和；因未购买商业签名证书，首次安装会触发系统默认提醒：
+            </p>
+            <ul className="list-disc list-inside space-y-0.5">
+              <li>
+                <strong>Windows</strong>：浏览器选「保留」，SmartScreen 弹窗点「更多信息 → 仍要运行」
+              </li>
+              <li>
+                <strong>macOS</strong>：拖入应用程序后右键选「打开」，或在终端运行{' '}
+                <code className="font-mono">xattr -cr /Applications/EchoShelf.app</code>
+              </li>
+              <li>
+                <strong>Android</strong>：点击「仍然下载」并允许安装未知来源应用
+              </li>
+            </ul>
+          </div>
         </section>
       </div>
     </div>

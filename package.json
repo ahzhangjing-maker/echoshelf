@@ -1,7 +1,7 @@
 {
   "name": "echoshelf",
   "private": false,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "EchoShelf — An open-source, privacy-first, local-first AI audiobook & TTS reading workbench for Web, PWA, Desktop (Tauri) and Android (Capacitor).",
   "type": "module",
   "license": "MIT",
@@ -29,6 +29,8 @@
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",

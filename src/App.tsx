@@ -30,6 +30,7 @@ import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { PreferencesModal } from './components/PreferencesModal';
+import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
 import { ToastStack } from './components/ToastStack';
 
 const ImmersivePlayerView = lazy(() =>
@@ -125,6 +126,13 @@ const AppShell: React.FC = () => {
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+  const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(ONBOARDING_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+  });
   const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
 
   const isRunningStandalone =
@@ -193,6 +201,10 @@ const AppShell: React.FC = () => {
         setOpenQuickNoteModal(false);
         return true;
       }
+      if (showOnboardingModal) {
+        setShowOnboardingModal(false);
+        return true;
+      }
       if (showPreferencesModal) {
         setShowPreferencesModal(false);
         return true;
@@ -226,6 +238,7 @@ const AppShell: React.FC = () => {
     setIsPlayerExpanded,
     setOpenQuickNoteModal,
     showInstallModal,
+    showOnboardingModal,
     showPreferencesModal,
     showUpdateModal,
   ]);
@@ -604,6 +617,11 @@ const AppShell: React.FC = () => {
       <PreferencesModal
         open={showPreferencesModal}
         onClose={() => setShowPreferencesModal(false)}
+        onReplayOnboarding={() => setShowOnboardingModal(true)}
+      />
+      <OnboardingModal
+        open={showOnboardingModal}
+        onClose={() => setShowOnboardingModal(false)}
       />
       <InstallAppModal
         open={showInstallModal}

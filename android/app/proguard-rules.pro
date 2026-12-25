@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep EchoShelf native Capacitor plugins and foreground media service intact under R8
+-keep class io.github.ahzhangjing.echoshelf.** { *; }

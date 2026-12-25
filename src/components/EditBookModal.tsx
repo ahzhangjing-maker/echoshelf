@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ImagePlus, Loader2, RotateCcw, Save, Search, X } from 'lucide-react';
+import { FolderHeart, ImagePlus, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
 import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
@@ -19,11 +19,15 @@ const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
 ];
 
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
-  const { updateBookMeta, voicePresets, showToast } = useEchoShelf();
+  const { updateBookMeta, voicePresets, collections, createCollection, showToast } = useEchoShelf();
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
   const [tagsText, setTagsText] = useState((book?.tags ?? []).join('，'));
+  const [selectedCollections, setSelectedCollections] = useState<string[]>(
+    book?.collections ?? []
+  );
+  const [quickColName, setQuickColName] = useState('');
   const [description, setDescription] = useState(book?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(book?.coverUrl ?? '');
   const [copyrightStatus, setCopyrightStatus] = useState<CopyrightStatus>(
@@ -82,6 +86,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       narrator: narrator.trim() || undefined,
       description: description.trim(),
       tags,
+      collections: selectedCollections,
       coverUrl: coverUrl.trim() || undefined,
       copyrightStatus,
       boundVoicePresetId: boundVoicePresetId || undefined,
@@ -344,6 +349,87 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        {/* Collections Assignment */}
+        <div className="space-y-2">
+          <label
+            className="flex items-center gap-1.5 text-xs font-medium"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>加入自定义书单分组（可多选）</span>
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {collections.map((col) => {
+              const active = selectedCollections.includes(col);
+              return (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() =>
+                    setSelectedCollections((prev) =>
+                      prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                    )
+                  }
+                  className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--accent)' : 'var(--bg-app)',
+                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                    color: active ? '#fff' : 'var(--text-secondary)',
+                  }}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {col}
+                </button>
+              );
+            })}
+            <div className="inline-flex items-center gap-1">
+              <input
+                type="text"
+                value={quickColName}
+                onChange={(e) => setQuickColName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const clean = quickColName.trim();
+                    if (clean) {
+                      createCollection(clean);
+                      setSelectedCollections((prev) =>
+                        prev.includes(clean) ? prev : [...prev, clean]
+                      );
+                      setQuickColName('');
+                    }
+                  }
+                }}
+                placeholder="新建书单..."
+                className="px-2.5 py-1 rounded-full border text-xs outline-none w-28"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              {quickColName.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = quickColName.trim();
+                    createCollection(clean);
+                    setSelectedCollections((prev) =>
+                      prev.includes(clean) ? prev : [...prev, clean]
+                    );
+                    setQuickColName('');
+                  }}
+                  className="p-1 rounded-full cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  title="添加并勾选新书单"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

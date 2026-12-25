@@ -9,6 +9,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Radar,
   RefreshCw,
   Search,
   Server,
@@ -17,6 +18,7 @@ import {
   Square,
   Trash2,
   Volume2,
+  Wand2,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { TTSEngineId, VoicePreset } from '../types/book';
@@ -31,8 +33,74 @@ import {
   listAllUnifiedVoices,
   stopAllTtsAuditions,
 } from '../tts/manager';
+import { pickBestNaturalSystemVoice } from '../player/ttsEngine';
+import { nativeFetch } from '../utils/nativeFetch';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { generateId } from '../utils/format';
+
+interface DiscoveredLocalService {
+  id: string;
+  kind: 'tts' | 'llm';
+  label: string;
+  baseUrl: string;
+  model: string;
+  defaultVoice?: string;
+  latencyMs: number;
+}
+
+const LOCAL_PROBE_TARGETS: {
+  id: string;
+  kind: 'tts' | 'llm';
+  label: string;
+  probeUrl: string;
+  baseUrl: string;
+  model: string;
+  defaultVoice?: string;
+}[] = [
+  {
+    id: 'kokoro',
+    kind: 'tts',
+    label: 'Kokoro-FastAPI (本地开源神经语音)',
+    probeUrl: 'http://127.0.0.1:8880/v1/models',
+    baseUrl: 'http://127.0.0.1:8880/v1',
+    model: 'kokoro',
+    defaultVoice: 'zf_xiaobei',
+  },
+  {
+    id: 'piper',
+    kind: 'tts',
+    label: 'OpenedAI-Speech / Piper (轻量本地 TTS)',
+    probeUrl: 'http://127.0.0.1:8000/v1/models',
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    model: 'tts-1',
+    defaultVoice: 'alloy',
+  },
+  {
+    id: 'edge-tts',
+    kind: 'tts',
+    label: 'Edge-TTS OpenAI 兼容代理',
+    probeUrl: 'http://127.0.0.1:5050/v1/models',
+    baseUrl: 'http://127.0.0.1:5050/v1',
+    model: 'tts-1',
+    defaultVoice: 'zh-CN-XiaoxiaoNeural',
+  },
+  {
+    id: 'ollama',
+    kind: 'llm',
+    label: 'Ollama 本地开源大模型 (AI 伴读)',
+    probeUrl: 'http://127.0.0.1:11434/api/tags',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    model: 'qwen2.5:7b',
+  },
+  {
+    id: 'lmstudio',
+    kind: 'llm',
+    label: 'LM Studio 本地大模型 (AI 伴读)',
+    probeUrl: 'http://127.0.0.1:1234/v1/models',
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    model: 'local-model',
+  },
+];
 
 const DEFAULT_AUDITION_TEXT =
   '欢迎来到 EchoShelf 回声书架。窗外细雨微凉，翻开一页好书，让声音陪你慢慢沉入故事之中。';
@@ -49,6 +117,7 @@ export const VoiceWorkshopView: React.FC = () => {
     books,
     settings,
     voicePresets,
+    availableVoices,
     updateSettings,
     saveVoicePreset,
     deleteVoicePreset,
@@ -60,6 +129,9 @@ export const VoiceWorkshopView: React.FC = () => {
   const [healthList, setHealthList] = useState<TTSEngineHealth[]>([]);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [voices, setVoices] = useState<UnifiedVoice[]>([]);
+  const [isProbingLocal, setIsProbingLocal] = useState(false);
+  const [discoveredServices, setDiscoveredServices] = useState<DiscoveredLocalService[]>([]);
+  const [hasProbedLocal, setHasProbedLocal] = useState(false);
 
   // Voice explorer filters
   const [engineFilter, setEngineFilter] = useState<'all' | TTSEngineId>('all');
@@ -187,6 +259,94 @@ export const VoiceWorkshopView: React.FC = () => {
     });
   };
 
+  const handleAutoPickNaturalVoice = () => {
+    const best = pickBestNaturalSystemVoice(availableVoices, 'zh');
+    if (!best) {
+      showToast('当前环境未检测到可用系统音色', 'warning');
+      return;
+    }
+    updateSettings({ ttsVoiceURI: best.voiceURI });
+    const match = voices.find((v) => v.id === best.voiceURI);
+    if (match) setSelectedVoice(match);
+    showToast(`已为你优选当前最自然系统人声：${best.name}`, 'success');
+  };
+
+  const handleAutoProbeLocalServices = async () => {
+    setIsProbingLocal(true);
+    setHasProbedLocal(true);
+    try {
+      const results = await Promise.all(
+        LOCAL_PROBE_TARGETS.map(async (target): Promise<DiscoveredLocalService | null> => {
+          const t0 = performance.now();
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 2200);
+          try {
+            const res = await nativeFetch(target.probeUrl, {
+              method: 'GET',
+              signal: controller.signal,
+            });
+            if (!res.ok) return null;
+            let detectedModel = target.model;
+            try {
+              const json = (await res.json()) as {
+                models?: { name?: string }[];
+                data?: { id?: string }[];
+              };
+              const firstModel = json.models?.[0]?.name || json.data?.[0]?.id;
+              if (firstModel) detectedModel = firstModel;
+            } catch {
+              // keep default model
+            }
+            return {
+              id: target.id,
+              kind: target.kind,
+              label: target.label,
+              baseUrl: target.baseUrl,
+              model: detectedModel,
+              defaultVoice: target.defaultVoice,
+              latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+            };
+          } catch {
+            return null;
+          } finally {
+            window.clearTimeout(timer);
+          }
+        })
+      );
+      const found = results.filter((x): x is DiscoveredLocalService => x !== null);
+      setDiscoveredServices(found);
+      if (found.length > 0) {
+        showToast(`探测到 ${found.length} 个正在运行的本机开源 AI 服务，点击即可一键接入`, 'success');
+      } else {
+        showToast('本机未探测到运行中的 Kokoro / Piper / Ollama 服务，可先使用优选系统自然语音或按下方 Docker 模板部署', 'info');
+      }
+    } finally {
+      setIsProbingLocal(false);
+    }
+  };
+
+  const handleApplyDiscoveredService = (svc: DiscoveredLocalService) => {
+    if (svc.kind === 'tts') {
+      updateTtsConfig({
+        primaryEngine: 'openai-compat',
+        compatBaseUrl: svc.baseUrl,
+        compatModel: svc.model,
+        compatDefaultVoice: svc.defaultVoice || settings.ttsConfig.compatDefaultVoice,
+      });
+      showToast(`已一键接入并启用本地语音引擎：${svc.label}`, 'success');
+    } else {
+      updateSettings({
+        aiConfig: {
+          ...settings.aiConfig,
+          provider: 'openai-compat',
+          baseUrl: svc.baseUrl,
+          model: svc.model,
+        },
+      });
+      showToast(`已一键接入本地 AI 伴读大模型：${svc.label}（${svc.model}）`, 'success');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Header */}
@@ -200,20 +360,103 @@ export const VoiceWorkshopView: React.FC = () => {
             统一调度系统语音、本地免费开源神经语音（Kokoro / Piper / Edge-TTS 代理）与可选兼容接口；支持音色试听、预设管理、按书绑定与故障自动降级。
           </p>
         </div>
-        <button
-          type="button"
-          disabled={isCheckingHealth}
-          onClick={() => void runHealthAndVoicesRefresh()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] self-start sm:self-auto"
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleAutoPickNaturalVoice}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Wand2 className="w-4 h-4" />
+            <span>一键优选自然人声</span>
+          </button>
+          <button
+            type="button"
+            disabled={isProbingLocal}
+            onClick={() => void handleAutoProbeLocalServices()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            {isProbingLocal ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+            ) : (
+              <Radar className="w-4 h-4 text-[var(--accent)]" />
+            )}
+            <span>探测本机 AI 服务</span>
+          </button>
+          <button
+            type="button"
+            disabled={isCheckingHealth}
+            onClick={() => void runHealthAndVoicesRefresh()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <RefreshCw className={`w-4 h-4 ${isCheckingHealth ? 'animate-spin' : ''}`} />
+            <span>检测引擎状态</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Auto-Discovered Local Open-Source AI Services Banner */}
+      {hasProbedLocal && (
+        <section
+          className="rounded-2xl border p-4 space-y-2.5"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
+            borderColor: discoveredServices.length > 0 ? 'var(--accent)' : 'var(--border-subtle)',
           }}
         >
-          <RefreshCw className={`w-4 h-4 ${isCheckingHealth ? 'animate-spin' : ''}`} />
-          <span>检测引擎状态</span>
-        </button>
-      </div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold flex items-center gap-1.5">
+              <Radar className="w-4 h-4 text-[var(--accent)]" />
+              <span>
+                {discoveredServices.length > 0
+                  ? `已自动发现 ${discoveredServices.length} 个本机运行中的开源 AI 服务`
+                  : '本机常用开源 AI 端口（8880 / 8000 / 5050 / 11434 / 1234）暂未检测到运行服务'}
+              </span>
+            </span>
+          </div>
+          {discoveredServices.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {discoveredServices.map((svc) => (
+                <div
+                  key={svc.id}
+                  className="p-3 rounded-xl border flex items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">{svc.label}</div>
+                    <div className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {svc.baseUrl} · {svc.model} · {svc.latencyMs}ms
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyDiscoveredService(svc)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0 cursor-pointer"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    一键接入
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              提示：Windows 桌面版内置 Edge WebView2 通常自带高质量的 Microsoft Xiaoxiao / Yunxi Neural 自然人声，点击上方「一键优选自然人声」即可免费启用；如需离线自托管神经引擎，可在下方一键复制 Kokoro-FastAPI 或 Piper 的 Docker 命令。
+            </p>
+          )}
+        </section>
+      )}
 
       {/* 1. Engine Health Cards */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5">

@@ -1,3 +1,5 @@
+import { nativeFetch } from './nativeFetch';
+
 export interface CoverCandidate {
   id: string;
   title: string;
@@ -35,8 +37,9 @@ export async function searchBookCovers(
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
+    const res = await nativeFetch(`https://openlibrary.org/search.json?${params.toString()}`, {
       signal: controller.signal,
+      timeoutMs: 8000,
     });
     if (!res.ok) return [];
     const data = (await res.json()) as { docs?: OpenLibraryDoc[] };

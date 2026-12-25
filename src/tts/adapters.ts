@@ -1,5 +1,6 @@
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
+import { nativeFetch } from '../utils/nativeFetch';
 
 export interface UnifiedVoice {
   id: string;
@@ -390,7 +391,7 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
       // Probe /audio/voices first (Kokoro-FastAPI), fallback to /models (standard OpenAI-compat)
-      let res = await fetch(`${base}/audio/voices`, { headers, signal: controller.signal }).catch(
+      let res = await nativeFetch(`${base}/audio/voices`, { headers, signal: controller.signal, timeoutMs: 4500 }).catch(
         () => null
       );
       let discoveredCount = 0;
@@ -398,7 +399,7 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
         const data = (await res.json().catch(() => ({}))) as { voices?: unknown[] };
         if (Array.isArray(data.voices)) discoveredCount = data.voices.length;
       } else {
-        res = await fetch(`${base}/models`, { headers, signal: controller.signal });
+        res = await nativeFetch(`${base}/models`, { headers, signal: controller.signal, timeoutMs: 4500 });
       }
 
       const latencyMs = Math.round(performance.now() - start);
@@ -464,7 +465,7 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
       }
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${base}/audio/voices`, { headers, signal: controller.signal });
+      const res = await nativeFetch(`${base}/audio/voices`, { headers, signal: controller.signal, timeoutMs: 3000 });
       window.clearTimeout(timer);
       if (res.ok) {
         const data = (await res.json()) as { voices?: string[] };
@@ -515,11 +516,12 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
       body.instructions = params.emotion.trim();
     }
 
-    const res = await fetch(`${base}/audio/speech`, {
+    const res = await nativeFetch(`${base}/audio/speech`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
       signal,
+      timeoutMs: 60000,
     });
 
     if (!res.ok) {

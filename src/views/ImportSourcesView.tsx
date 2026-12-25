@@ -6,7 +6,9 @@ import {
   Code2,
   FileAudio,
   FileText,
+  FolderSearch,
   FolderUp,
+  HardDrive,
   Info,
   Loader2,
   Rss,
@@ -26,6 +28,8 @@ import {
   importMobiFile,
   importPdfFile,
 } from '../parsers/ebookParsers';
+import { pickAndImportDesktopFolder } from '../parsers/desktopFolderImport';
+import { isTauriDesktop } from '../utils/nativeFetch';
 import {
   fetchAndParseRssUrl,
   parseRssXmlToBook,
@@ -61,6 +65,29 @@ export const ImportSourcesView: React.FC = () => {
   const [customJson, setCustomJson] = useState('');
 
   const registeredProviders = sourceRegistry.getAll();
+  const isDesktop = isTauriDesktop();
+
+  const handleDesktopFolderScan = async () => {
+    setImportError(null);
+    setIsImporting(true);
+    setImportProgressText('等待选择本机文件夹...');
+    try {
+      const res = await pickAndImportDesktopFolder((msg) => setImportProgressText(msg));
+      if (!res) return;
+      if (res.books.length === 0) {
+        setImportError('所选文件夹内未解析到可入库的音频或电子书文件。');
+        return;
+      }
+      res.books.forEach((book, idx) => addBook(book, idx === 0));
+      showToast(`零拷贝扫描完成：已入库 ${res.books.length} 本书籍`, 'success');
+      setActiveTab('shelf');
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : '本机文件夹扫描失败');
+    } finally {
+      setIsImporting(false);
+      setImportProgressText('');
+    }
+  };
 
   const processFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
@@ -276,6 +303,44 @@ export const ImportSourcesView: React.FC = () => {
       {/* TAB 1: Local Files */}
       {tab === 'local' && (
         <div className="space-y-5">
+          {/* Desktop Zero-Copy Local Folder Scanner */}
+          {isDesktop && (
+            <section
+              className="rounded-3xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+              }}
+            >
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>桌面端专属 · 零拷贝硬盘直读</span>
+                </div>
+                <h3 className="font-serif-editorial text-lg font-bold">
+                  一键扫描本机有声书文件夹（免重复拷贝）
+                </h3>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  直接绑定电脑硬盘里的音频目录（支持自动按子文件夹分专辑、自动拆解单文件 M4B 原生内嵌章节），GB 级有声书零复制秒入库，不额外占双份磁盘空间。
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isImporting}
+                onClick={() => void handleDesktopFolderScan()}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold text-white shrink-0 cursor-pointer hover:opacity-95 disabled:opacity-60 shadow-sm"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {isImporting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FolderSearch className="w-4 h-4" />
+                )}
+                <span>选择本机文件夹</span>
+              </button>
+            </section>
+          )}
+
           <div
             className="rounded-3xl border p-6 space-y-5"
             style={{
@@ -547,7 +612,9 @@ export const ImportSourcesView: React.FC = () => {
                 }}
               />
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                提示：如果目标播客站点未开启浏览器 CORS 跨域头，可切换为「粘贴 RSS XML 原文」直接导入。
+                {isDesktop
+                  ? '桌面端已内置 Rust 原生网络代理，可直接抓取任意播客 RSS 链接，无浏览器 CORS 跨域限制。'
+                  : '提示：如果目标播客站点未开启浏览器 CORS 跨域头，可切换为「粘贴 RSS XML 原文」直接导入。'}
               </p>
             </div>
           ) : (

@@ -51,6 +51,9 @@ import {
 } from '../ai/offlineAnalyzer';
 import { buildWebDavFileUrl } from '../sync/webdavSync';
 import { compareSemver } from './updater';
+import { parseM4bBuffer } from '../parsers/m4bParser';
+import { AudiobookAudioProcessor } from '../player/audioProcessor';
+import { pickBestNaturalSystemVoice } from '../player/ttsEngine';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -430,5 +433,122 @@ describe('AI Radio Drama, Offline Companion & WebDAV Sync', () => {
       'https://dav.example.com/root/echoshelf-sync.json'
     );
     expect(() => buildWebDavFileUrl('', '/sync.json')).toThrow();
+  });
+});
+
+function concatBytes(...chunks: Uint8Array[]): Uint8Array {
+  const total = chunks.reduce((s, c) => s + c.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+function makeMp4Box(type: string, payload: Uint8Array): Uint8Array {
+  const size = 8 + payload.length;
+  const header = new Uint8Array(8);
+  const dv = new DataView(header.buffer);
+  dv.setUint32(0, size, false);
+  for (let i = 0; i < 4; i++) header[4 + i] = type.charCodeAt(i);
+  return concatBytes(header, payload);
+}
+
+describe('v2.1.0 M4B embedded chapters, Web Audio DSP, natural voice ranking & collections', () => {
+  it('parses single-file M4B Nero chpl embedded chapters, duration & iTunes metadata/cover', () => {
+    const enc = new TextEncoder();
+
+    // mvhd (version 0): 12 zero bytes + timescale(1000) + duration(300000 = 300s) + padding
+    const mvhdPayload = new Uint8Array(24);
+    const mvhdView = new DataView(mvhdPayload.buffer);
+    mvhdView.setUint32(12, 1000, false);
+    mvhdView.setUint32(16, 300000, false);
+    const mvhd = makeMp4Box('mvhd', mvhdPayload);
+
+    // ilst items: ©nam, ©ART, covr
+    const makeIlstData = (flags: number, bytes: Uint8Array) => {
+      const hdr = new Uint8Array(8);
+      new DataView(hdr.buffer).setUint32(0, flags, false);
+      return makeMp4Box('data', concatBytes(hdr, bytes));
+    };
+    const namBox = makeMp4Box('\u00a9nam', makeIlstData(1, enc.encode('测试有声书')));
+    const artBox = makeMp4Box('\u00a9ART', makeIlstData(1, enc.encode('张作者')));
+    const fakeCover = new Uint8Array(24);
+    fakeCover.set([0xff, 0xd8, 0xff, 0xe0]);
+    const covrBox = makeMp4Box('covr', makeIlstData(13, fakeCover));
+    const ilst = makeMp4Box('ilst', concatBytes(namBox, artBox, covrBox));
+    const meta = makeMp4Box('meta', concatBytes(new Uint8Array(4), ilst));
+
+    // Nero chpl box (version 1): 4 bytes version/flags + 4 bytes unknown + 1 byte count + entries
+    const chEntries = [
+      { sec: 0, title: '第一回 缘起' },
+      { sec: 90, title: '第二回 奇遇' },
+      { sec: 210, title: '第三回 归途' },
+    ];
+    const entryChunks = chEntries.map((c) => {
+      const titleBytes = enc.encode(c.title);
+      const buf = new Uint8Array(9 + titleBytes.length);
+      const dv = new DataView(buf.buffer);
+      const ticks = BigInt(c.sec) * 10_000_000n;
+      dv.setUint32(0, Number(ticks >> 32n), false);
+      dv.setUint32(4, Number(ticks & 0xffffffffn), false);
+      buf[8] = titleBytes.length;
+      buf.set(titleBytes, 9);
+      return buf;
+    });
+    const chplHeader = new Uint8Array(9);
+    chplHeader[0] = 1; // version 1
+    chplHeader[8] = chEntries.length;
+    const chpl = makeMp4Box('chpl', concatBytes(chplHeader, ...entryChunks));
+
+    const udta = makeMp4Box('udta', concatBytes(meta, chpl));
+    const moov = makeMp4Box('moov', concatBytes(mvhd, udta));
+
+    const parsed = parseM4bBuffer(moov);
+    expect(parsed.title).toBe('测试有声书');
+    expect(parsed.author).toBe('张作者');
+    expect(parsed.durationSec).toBe(300);
+    expect(parsed.coverMime).toBe('image/jpeg');
+    expect(parsed.coverBytes?.length).toBe(24);
+    expect(parsed.chapters).toHaveLength(3);
+    expect(parsed.chapters[0]).toMatchObject({ title: '第一回 缘起', startSec: 0, endSec: 90, durationSec: 90 });
+    expect(parsed.chapters[1]).toMatchObject({ title: '第二回 奇遇', startSec: 90, endSec: 210, durationSec: 120 });
+    expect(parsed.chapters[2]).toMatchObject({ title: '第三回 归途', startSec: 210, endSec: 300, durationSec: 90 });
+  });
+
+  it('guards Web Audio DSP strictly to CORS-safe sources to avoid muting remote streams', () => {
+    expect(AudiobookAudioProcessor.isCorsSafeSource('blob:http://localhost/abc')).toBe(true);
+    expect(AudiobookAudioProcessor.isCorsSafeSource('asset://localhost/book.m4b')).toBe(true);
+    expect(AudiobookAudioProcessor.isCorsSafeSource('http://asset.localhost/book.mp3')).toBe(true);
+    expect(AudiobookAudioProcessor.isCorsSafeSource('http://127.0.0.1:8880/audio.mp3')).toBe(true);
+    expect(AudiobookAudioProcessor.isCorsSafeSource('https://archive.org/download/test.mp3')).toBe(false);
+    expect(AudiobookAudioProcessor.isCorsSafeSource('')).toBe(false);
+  });
+
+  it('ranks neural and enhanced natural system voices ahead of compact/robotic voices', () => {
+    const voices = [
+      { voiceURI: 'v1', name: 'Chinese Compact', lang: 'zh-CN', localService: true },
+      { voiceURI: 'v2', name: 'Tingting (Enhanced)', lang: 'zh-CN', localService: true },
+      { voiceURI: 'v3', name: 'Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)', lang: 'zh-CN', localService: false },
+      { voiceURI: 'v4', name: 'Albert', lang: 'en-US', localService: true },
+      { voiceURI: 'v5', name: 'Samantha (Enhanced)', lang: 'en-US', localService: true },
+    ];
+    expect(pickBestNaturalSystemVoice(voices, 'zh-CN')?.voiceURI).toBe('v3');
+    expect(pickBestNaturalSystemVoice(voices, 'en-US')?.voiceURI).toBe('v5');
+  });
+
+  it('preserves custom book collections in backup & restore payloads', () => {
+    const backup = createLibraryBackup({
+      books: SEED_PUBLIC_DOMAIN_BOOKS,
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: DEFAULT_SETTINGS,
+      collections: ['通勤必听', '悬疑推理'],
+    });
+    const parsed = parseLibraryBackup(JSON.stringify(backup));
+    expect(parsed.collections).toEqual(['通勤必听', '悬疑推理']);
   });
 });

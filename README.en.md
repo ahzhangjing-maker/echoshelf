@@ -31,17 +31,25 @@
 
 ---
 
-## Highlights in v2.0
+## Highlights in v2.1
+
+### Desktop Native Integration & Android Background Playback
+- **System Tray & Close-to-Tray**: Native system tray icon with right-click playback menu (`Show/Hide`, `Play/Pause`, `Previous/Next Chapter`, `Quit`); closing the window keeps playback running in the tray (configurable in Preferences).
+- **Single-Instance, Window State & Global Media Hotkeys**: Prevents duplicate windows, remembers window bounds across restarts, and listens to OS-wide `MediaPlayPause`, `MediaTrackPrevious`, `MediaTrackNext`, and `Ctrl+Alt+Space`.
+- **CORS-Free Desktop HTTP Bridge**: Built-in Rust `reqwest` proxy removes CORS errors on Desktop for WebDAV, Ollama/LM Studio, RSS feeds, Open Library covers, and offline chapter caching.
+- **Zero-Copy Desktop Folder Scanner**: Stream GB-scale local audiobook folders directly from disk via Tauri `assetProtocol` without duplicating files into IndexedDB.
+- **Android Foreground Media Service**: Native `MediaPlaybackService` with notification-shade controls keeps screen-off playback stable.
+- **30-Second Skippable Onboarding**: First-visit walkthrough re-openable anytime from Preferences.
 
 ### Bookshelf, Themes & Standalone Immersive Player
 - **4 Reading Themes + Custom Accent Color**: Paper, Sepia, Vinyl Dark, and Follow System (`prefers-color-scheme`), plus 5 accent presets and custom color picker.
-- **Space-Efficient Layout**: Compact Continue Listening bar, fluid DPI-adaptive `.shelf-grid`, copyright status badges (`Public Domain`, `CC`, `Personal Local`, `External Feed`), and non-obstructing bottom mini player.
-- **Standalone Immersive Player View**: Dedicated full-page listening console featuring vinyl disc cover art, synced clickable transcript, chapter search, **Play Queue** with reordering & auto-handoff, and per-book notes.
-- **Audio Resilience**: Background next-chapter preloading, one-click offline chapter caching to IndexedDB, exponential backoff auto-retry for transient remote audio errors, `15s/30s` skip controls, customizable global keyboard shortcuts, and full accessibility focus states.
+- **Custom Collections & Space-Efficient Layout**: Compact Continue Listening bar, user-managed **Custom Collections**, fluid DPI-adaptive `.shelf-grid`, copyright status badges, and non-obstructing bottom mini player.
+- **Standalone Immersive Player View**: Vinyl disc cover art, **windowed rendering for 50k+ char chapters**, chapter search, **in-book cross-chapter full-text search**, **Play Queue** with reordering & auto-handoff, and per-book notes.
+- **Pro Audio DSP & Precision Study**: Web Audio real-time **Voice Boost** (EQ + dynamics compressor), **Trim Silence**, and dual-mode **A-B Loop Repeat** (Audio seconds & TTS sentence ranges), plus next-chapter preloading, offline chapter caching, and customizable keyboard shortcuts.
 - **Cover Management**: Automatic cover search via free **Open Library API**, local compressed image upload, and automatic typographic cover generation.
 
 ### Multi-Format Import with Transparent Capability Matrix
-- **Audio Albums**: `MP3`, `M4B`, `M4A`, `WAV`, `OGG`, `FLAC`, `AAC`, `OPUS` — natural sorting, duration probing, IndexedDB persistence.
+- **Audio Albums & Native M4B Chapters**: `MP3`, `M4B`, `M4A`, `WAV`, `OGG`, `FLAC`, `AAC`, `OPUS` — natural sorting, **pure-TS single-file M4B embedded chapter (`chpl`/`chap`) & cover extraction**, plus zero-copy disk playback on Desktop.
 - **TXT**: Automatic UTF-8 / GB18030 detection and bilingual chapter heading splitting.
 - **EPUB 2/3**: Lazy-loaded `JSZip` offline parser with `nav.xhtml`/`toc.ncx` TOC and cover compression (DRM-free).
 - **DOCX**: Offline `word/document.xml` paragraph & Heading-level chapter splitting with core metadata.
@@ -51,7 +59,7 @@
 
 ### AI Voice Workshop (`TTSEngineAdapter` Layer)
 - Unified adapter layer supporting **Browser Web Speech**, **Android Native TextToSpeech**, and **Local/OpenAI-Compatible Neural TTS** (`Kokoro-FastAPI`, `OpenedAI-Speech / Piper`, `Edge-TTS local proxy`, or optional OpenAI-compatible API).
-- Live engine health checks (latency, voice counts, export & emotion capabilities), categorized voice explorer, live audition with rate/pitch/volume/style hints, custom voice presets, per-book voice binding, and automatic retry + fallback engine switching.
+- One-click **Natural System Voice Auto-Pick**, parallel **Local AI Service Auto-Discovery** (Kokoro `8880`, Piper `8000`, Edge-TTS `5050`, Ollama `11434`, LM Studio `1234`), live engine health checks, categorized voice explorer, custom voice presets, per-book voice binding, and automatic retry + fallback engine switching.
 
 ### Audiobook Production Studio
 - **Text Cleaning Pipeline**: Configurable rules to remove page numbers, merge hard-wrapped PDF lines, strip boilerplate watermarks, and normalize punctuation, with live stats and write-back to IndexedDB.
@@ -63,7 +71,7 @@
 ### AI Radio Drama Mode
 - Bilingual Chinese & English novel dialogue & character extraction with multi-turn speaker alternation, automatic Narrator separation, and role voice/pitch casting.
 - Interactive pre-playback script editor allowing manual speaker reassignment and single-line audition.
-- Zero-copyright offline **Web Audio API** ambient soundscapes (Rain, Fireplace, Night Wind, Tranquil Pad) with independent volume control.
+- Zero-copyright offline **Web Audio API** ambient soundscapes (Rain, Fireplace, Night Wind, Tranquil Pad) plus **full-chapter mixed Radio Drama audio export** (ID3v2.3 MP3 or OfflineAudioContext-mixed WAV).
 
 ### AI Reading Companion
 - Works **100% offline** out of the box (extractive summaries, SVG character co-occurrence graph, key takeaways, verbatim passage retrieval Q&A, Markdown note organizer) and optionally connects to local **Ollama / LM Studio** or OpenAI-compatible LLMs.

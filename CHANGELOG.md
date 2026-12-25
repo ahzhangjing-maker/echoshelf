@@ -2,6 +2,33 @@
 
 All notable changes to **EchoShelf（回声书架）** are documented in this file.
 
+## [2.1.0] - 2026-12-25
+
+### Desktop Native Integration, Pro Audio DSP, M4B Embedded Chapters & Library Scale
+
+#### Desktop Native Experience (Tauri v2)
+- **System Tray & Background Playback**: Added native system tray icon with left-click show/focus and right-click playback menu (`Show/Hide`, `Play/Pause`, `Previous Chapter`, `Next Chapter`, `Quit`). Closing the window minimizes to tray by default (`CloseRequested` intercept, configurable in Preferences).
+- **Single-Instance & Window State Persistence**: Enabled `tauri-plugin-single-instance` (re-launching focuses existing window instead of opening duplicates) and `tauri-plugin-window-state` (remembers window size and position).
+- **OS-Level Global Media Hotkeys**: Registered system-wide `MediaPlayPause`, `MediaTrackPrevious`, `MediaTrackNext`, and `Ctrl+Alt+Space` via `tauri-plugin-global-shortcut` (non-fatal if claimed by another app).
+- **CORS-Free Native HTTP Bridge**: Added Rust `native_http_request` (`reqwest` + `rustls-tls`) via `src/utils/nativeFetch.ts`, eliminating CORS blocks on Desktop for WebDAV (Jianguoyun/Nextcloud), Ollama/LM Studio, local/remote TTS, RSS feeds, Open Library cover search, and remote chapter caching.
+- **Zero-Copy Local Folder Scanner**: Added native directory picker + Rust `scan_local_folder` / `read_local_file_bytes` + Tauri `assetProtocol` (`convertFileSrc`) so GB-scale audio folders stream directly from disk via `localFilePath` without copying into IndexedDB.
+
+#### Pro Audio, M4B & Library Experience
+- **Native Single-File M4B Parser (`src/parsers/m4bParser.ts`)**: Pure TypeScript MP4/ISO BMFF binary parser extracting Nero `chpl` and QuickTime `chap` embedded chapters (`startSec`/`endSec`) and iTunes `ilst` metadata (`©nam`, `©ART`, `covr`), with instant zero-reload seeking across chapters within the same M4B file.
+- **Web Audio Real-Time DSP (`src/player/audioProcessor.ts`)**: Added **Voice Boost** (85Hz high-pass + 2.8kHz vocal clarity boost + `DynamicsCompressor`) and **Trim Silence** (RMS monitor accelerating through long pauses), strictly guarded to CORS-safe sources to avoid muting non-CORS streams.
+- **A-B Loop Repeat**: Added A-B precision repeat controls working seamlessly in both Audio (seconds) and TTS (sentence range) modes.
+- **Custom Collections & In-Book Full-Text Search**: Added user-managed book collections (`书单分组`) on Bookshelf and `EditBookModal` (preserved in backups), plus cross-chapter in-book full-text keyword search (`全文搜词`) with click-to-jump playback inside `PlayerWorkspace`.
+- **Windowed Long-Chapter Transcript**: Added smart windowed rendering when chapters exceed 260 sentences so 50k+ char chapters stay 60fps, with on-demand expand controls.
+- **Natural Voice Auto-Pick & Local AI Auto-Discovery**: Added one-click natural system voice ranking (`pickBestNaturalSystemVoice`) and parallel local port probing (`8880` Kokoro, `8000` Piper, `5050` Edge-TTS, `11434` Ollama, `1234` LM Studio) in `VoiceWorkshopView`.
+- **Radio Drama Mixed Audio Export (`src/drama/dramaRenderer.ts`)**: Render full multi-character drama chapters to ID3v2.3-tagged MP3 (no ambient) or OfflineAudioContext-mixed 16-bit WAV (with procedural ambient soundscape).
+- **Android Foreground Media Service**: Added native `MediaPlaybackService` (`mediaPlayback` foreground service) + `MediaControlPlugin` with notification-shade transport controls for stable screen-off background listening.
+- **30-Second Skippable Onboarding (`OnboardingModal`)**: Added first-visit guided tour (re-openable anytime from Preferences).
+
+#### Testing
+- Expanded automated Vitest suite to **28 unit tests**, adding synthetic binary MP4/M4B Nero `chpl` + `ilst` parsing tests, Web Audio DSP CORS safety guard tests, natural voice ranking tests, and collection backup round-trip tests.
+
+---
+
 ## [2.0.0] - 2026-12-25
 
 ### Major Upgrade: Open-Source, Local-First AI Audiobook & Reading Workbench

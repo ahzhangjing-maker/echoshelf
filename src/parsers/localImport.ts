@@ -12,6 +12,7 @@ import {
   pickCoverPalette,
 } from '../utils/format';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
+import { parseM4bBuffer } from './m4bParser';
 
 export const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
 
@@ -51,7 +52,7 @@ export async function importLocalAudioFiles(
 ): Promise<Book> {
   const sorted = [...files].sort((a, b) => naturalCompare(a.name, b.name));
   const bookId = generateId('audio');
-  const inferredTitle =
+  let inferredTitle =
     meta?.title?.trim() ||
     (sorted.length === 1
       ? stripExtension(sorted[0].name)
@@ -59,21 +60,72 @@ export async function importLocalAudioFiles(
           /[\s_-]*(第?\d+[章集回话]?|ch(apter)?\s*\d+|part\s*\d+)$/i,
           ''
         ) || '本地有声书专辑');
+  let inferredAuthor = meta?.author?.trim() || '本地导入';
+  let extractedCoverUrl: string | undefined;
 
   const chapters: BookChapter[] = [];
-  for (let i = 0; i < sorted.length; i++) {
-    const file = sorted[i];
-    const chId = generateId(`ch${i}`);
-    const key = audioBlobKey(bookId, chId);
-    await saveAudioBlob(key, file);
-    const durationSec = await probeAudioDuration(file);
-    chapters.push({
-      id: chId,
-      index: i,
-      title: stripExtension(file.name),
-      durationSec,
-      localBlobKey: key,
-    });
+
+  // Single M4B/M4A file: automatically unpack native embedded chapters & cover art (sharing 1 blob!)
+  if (sorted.length === 1 && /\.(m4b|m4a)$/i.test(sorted[0].name)) {
+    const file = sorted[0];
+    const sharedKey = audioBlobKey(bookId, 'm4b_master');
+    await saveAudioBlob(sharedKey, file);
+    const probeDur = await probeAudioDuration(file);
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = parseM4bBuffer(buf);
+      if (!meta?.title?.trim() && parsed.title) inferredTitle = parsed.title;
+      if (!meta?.author?.trim() && parsed.author) inferredAuthor = parsed.author;
+      if (parsed.coverBytes) {
+        try {
+          const coverBlob = new Blob([parsed.coverBytes.buffer as ArrayBuffer], {
+            type: parsed.coverMime || 'image/jpeg',
+          });
+          extractedCoverUrl = await compressImageBlobToDataUrl(coverBlob, 360, 0.82);
+        } catch {
+          // cover optional
+        }
+      }
+      if (parsed.chapters.length > 1) {
+        parsed.chapters.forEach((ch, idx) => {
+          chapters.push({
+            id: generateId(`m4b${idx}`),
+            index: idx,
+            title: ch.title,
+            startSec: ch.startSec,
+            endSec: ch.endSec,
+            durationSec: ch.durationSec,
+            localBlobKey: sharedKey,
+          });
+        });
+      }
+    } catch {
+      // Fallback to single chapter below
+    }
+    if (chapters.length === 0) {
+      chapters.push({
+        id: generateId('ch0'),
+        index: 0,
+        title: inferredTitle,
+        durationSec: probeDur,
+        localBlobKey: sharedKey,
+      });
+    }
+  } else {
+    for (let i = 0; i < sorted.length; i++) {
+      const file = sorted[i];
+      const chId = generateId(`ch${i}`);
+      const key = audioBlobKey(bookId, chId);
+      await saveAudioBlob(key, file);
+      const durationSec = await probeAudioDuration(file);
+      chapters.push({
+        id: chId,
+        index: i,
+        title: stripExtension(file.name),
+        durationSec,
+        localBlobKey: key,
+      });
+    }
   }
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
@@ -81,12 +133,20 @@ export async function importLocalAudioFiles(
   return {
     id: bookId,
     title: inferredTitle,
-    author: meta?.author?.trim() || '本地导入',
+    author: inferredAuthor,
     narrator: '原声本地音频',
-    description: `包含 ${chapters.length} 个本地音频文件，已安全缓存在浏览器本地 IndexedDB 中，支持离线断点续播。`,
+    description:
+      sorted.length === 1 && chapters.length > 1
+        ? `由单个 M4B 文件自动解析出 ${chapters.length} 个原生内嵌章节，已缓存至本地 IndexedDB。`
+        : `包含 ${chapters.length} 个本地音频文件，已安全缓存在浏览器本地 IndexedDB 中，支持离线断点续播。`,
     language: /[\u4e00-\u9fff]/.test(inferredTitle) ? 'zh-CN' : 'en-US',
-    tags: ['本地音频', `${chapters.length} 集`],
+    tags:
+      sorted.length === 1 && chapters.length > 1
+        ? ['M4B 原生分章', `${chapters.length} 章`]
+        : ['本地音频', `${chapters.length} 集`],
     sourceKind: 'local-audio',
+    copyrightStatus: 'personal-local',
+    coverUrl: extractedCoverUrl,
     coverPalette: pickCoverPalette(inferredTitle),
     chapters,
     totalDurationSec,

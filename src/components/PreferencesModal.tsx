@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Compass,
   Keyboard,
   Monitor,
   Moon,
   Palette,
+  Power,
   RotateCcw,
   ScrollText,
   Sliders,
@@ -12,11 +14,14 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
+import { isTauriDesktop } from '../utils/nativeFetch';
+import { quitDesktopApp } from '../utils/desktopBridge';
 import type { AccentPresetId, AppTheme, KeyboardShortcutMap } from '../types/book';
 
 interface PreferencesModalProps {
   open: boolean;
   onClose: () => void;
+  onReplayOnboarding?: () => void;
 }
 
 const THEME_OPTIONS: {
@@ -58,9 +63,14 @@ function formatKeyLabel(codeOrKey: string): string {
   return codeOrKey.toUpperCase();
 }
 
-export const PreferencesModal: React.FC<PreferencesModalProps> = ({ open, onClose }) => {
+export const PreferencesModal: React.FC<PreferencesModalProps> = ({
+  open,
+  onClose,
+  onReplayOnboarding,
+}) => {
   const { settings, updateSettings, showToast } = useEchoShelf();
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
+  const isDesktop = isTauriDesktop();
 
   useEffect(() => {
     if (!open || !recordingKey) return;
@@ -306,6 +316,47 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ open, onClos
           </label>
         </section>
 
+        {/* Desktop Tray & Background Playback Section */}
+        {isDesktop && (
+          <section className="space-y-2.5">
+            <h3
+              className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>桌面端系统托盘与后台常驻</span>
+            </h3>
+            <label
+              className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
+              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div>
+                <div className="text-xs font-semibold">关闭窗口时最小化到右下角系统托盘</div>
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  点击右上角关闭按钮时不中断听书，可在托盘右键播控，或按系统媒体键 / Ctrl+Alt+Space 全局暂停与续播
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.closeToTray}
+                onChange={(e) => updateSettings({ closeToTray: e.target.checked })}
+                className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+              />
+            </label>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void quitDesktopApp()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-red-500/10 text-red-500"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <Power className="w-3.5 h-3.5" />
+                <span>完全退出 EchoShelf</span>
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Keyboard Shortcuts Section */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
@@ -356,6 +407,27 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ open, onClos
             })}
           </div>
         </section>
+
+        {onReplayOnboarding && (
+          <div
+            className="pt-3 border-t flex items-center justify-between text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <span style={{ color: 'var(--text-muted)' }}>想重新了解 EchoShelf 核心玩法？</span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onReplayOnboarding();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>重新打开 30 秒新手引导</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

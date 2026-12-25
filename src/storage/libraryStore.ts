@@ -28,6 +28,9 @@ const KEY_SETTINGS = 'echoshelf_settings_v1';
 const KEY_ACTIVE_BOOK = 'echoshelf_active_book_v1';
 const KEY_PLAY_QUEUE = 'echoshelf_play_queue_v2';
 const KEY_VOICE_PRESETS = 'echoshelf_voice_presets_v2';
+const KEY_COLLECTIONS = 'echoshelf_collections_v2';
+
+export const DEFAULT_COLLECTIONS: string[] = ['通勤必听', '睡前经典', '精读收藏'];
 
 export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
   {
@@ -98,6 +101,9 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   transcriptFontSize: 'md',
   autoScrollTranscript: true,
   preloadNextChapter: true,
+  closeToTray: true,
+  voiceBoost: false,
+  trimSilence: false,
   shortcuts: {
     togglePlay: 'Space',
     skipBack: 'ArrowLeft',
@@ -143,6 +149,7 @@ export interface EchoShelfBackupPayload {
   settings: PlayerSettings;
   playQueue?: PlayQueueItem[];
   voicePresets?: VoicePreset[];
+  collections?: string[];
 }
 
 let migrationExecuted = false;
@@ -266,6 +273,18 @@ export function saveVoicePresets(presets: VoicePreset[]): void {
   safeWrite(KEY_VOICE_PRESETS, presets);
 }
 
+export function loadCollections(): string[] {
+  ensureMigrated();
+  const saved = safeRead<string[] | null>(KEY_COLLECTIONS, null);
+  if (saved && Array.isArray(saved)) return saved;
+  safeWrite(KEY_COLLECTIONS, DEFAULT_COLLECTIONS);
+  return DEFAULT_COLLECTIONS;
+}
+
+export function saveCollections(collections: string[]): void {
+  safeWrite(KEY_COLLECTIONS, collections);
+}
+
 export function loadActiveBookId(): string | null {
   try {
     return localStorage.getItem(KEY_ACTIVE_BOOK);
@@ -291,6 +310,7 @@ export function createLibraryBackup(params: {
   settings: PlayerSettings;
   playQueue?: PlayQueueItem[];
   voicePresets?: VoicePreset[];
+  collections?: string[];
 }): EchoShelfBackupPayload {
   // Never export sensitive remote API keys or WebDAV passwords inside plaintext shareable backups unless explicitly kept
   const sanitizedSettings: PlayerSettings = {
@@ -310,6 +330,7 @@ export function createLibraryBackup(params: {
     settings: sanitizedSettings,
     playQueue: params.playQueue ?? [],
     voicePresets: params.voicePresets ?? [],
+    collections: params.collections ?? [],
   };
 }
 
@@ -345,5 +366,6 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
     settings: migrateSettingsV1ToV2(obj.settings ?? {}, DEFAULT_SETTINGS),
     playQueue: Array.isArray(obj.playQueue) ? obj.playQueue : [],
     voicePresets: Array.isArray(obj.voicePresets) ? obj.voicePresets : undefined,
+    collections: Array.isArray(obj.collections) ? obj.collections : undefined,
   };
 }

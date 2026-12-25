@@ -20,9 +20,9 @@ export interface FormatSupportSpec {
 export const EBOOK_FORMAT_MATRIX: FormatSupportSpec[] = [
   {
     ext: 'MP3 / M4B / M4A / WAV / OGG / FLAC',
-    label: '本地音频专辑',
+    label: '本地音频专辑 & 原生 M4B 章节',
     level: 'full',
-    details: '完整支持多集自然排序合并、提取时长并离线缓存到 IndexedDB。',
+    details: '完整支持多集自然排序合并、单文件 M4B 内嵌章节与封面自动拆解；桌面端支持本地目录零拷贝直读。',
   },
   {
     ext: 'TXT',

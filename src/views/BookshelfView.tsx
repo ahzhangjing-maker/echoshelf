@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  FolderHeart,
   Headphones,
   Heart,
   LayoutGrid,
@@ -12,6 +13,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover, getBookModeBadge } from '../components/BookCover';
@@ -41,6 +43,7 @@ const LOCAL_KINDS = new Set([
 export const BookshelfView: React.FC = () => {
   const {
     books,
+    collections,
     activeBook,
     isPlaying,
     playBook,
@@ -48,11 +51,16 @@ export const BookshelfView: React.FC = () => {
     toggleFavorite,
     removeBook,
     restoreSeedBooks,
+    createCollection,
+    deleteCollection,
     setActiveTab,
     openImmersivePlayer,
   } = useEchoShelf();
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
+  const [showNewCollection, setShowNewCollection] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState('');
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -67,6 +75,7 @@ export const BookshelfView: React.FC = () => {
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
     return books.filter((b) => {
+      if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
       if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
@@ -80,10 +89,11 @@ export const BookshelfView: React.FC = () => {
       return (
         b.title.toLowerCase().includes(q) ||
         b.author.toLowerCase().includes(q) ||
-        b.tags.some((t) => t.toLowerCase().includes(q))
+        b.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (b.collections ?? []).some((c) => c.toLowerCase().includes(q))
       );
     });
-  }, [books, filter, query]);
+  }, [books, filter, query, selectedCollection]);
 
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `全部 (${books.length})` },
@@ -262,6 +272,108 @@ export const BookshelfView: React.FC = () => {
         </div>
       </div>
 
+      {/* Custom Collections / Booklists Row */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span
+          className="inline-flex items-center gap-1 mr-1 font-medium"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
+          <span>书单：</span>
+        </span>
+        {collections.map((col) => {
+          const count = books.filter((b) => (b.collections ?? []).includes(col)).length;
+          const active = selectedCollection === col;
+          return (
+            <div
+              key={col}
+              className="inline-flex items-center rounded-full border transition-colors"
+              style={{
+                backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                color: active ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedCollection(active ? null : col)}
+                className="px-2.5 py-1 text-xs font-medium cursor-pointer"
+              >
+                {col} ({count})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedCollection === col) setSelectedCollection(null);
+                  deleteCollection(col);
+                }}
+                title={`删除书单「${col}」`}
+                aria-label={`删除书单 ${col}`}
+                className="pr-2 pl-0.5 py-1 opacity-50 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          );
+        })}
+
+        {showNewCollection ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (newCollectionName.trim()) {
+                createCollection(newCollectionName.trim());
+                setNewCollectionName('');
+              }
+              setShowNewCollection(false);
+            }}
+            className="inline-flex items-center gap-1"
+          >
+            <input
+              type="text"
+              autoFocus
+              value={newCollectionName}
+              onChange={(e) => setNewCollectionName(e.target.value)}
+              placeholder="输入书单名后回车..."
+              className="px-2.5 py-1 rounded-full border text-xs outline-none w-36"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--accent)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <button
+              type="submit"
+              className="px-2.5 py-1 rounded-full text-xs font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              确定
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewCollection(false);
+                setNewCollectionName('');
+              }}
+              className="p-1 rounded-full cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNewCollection(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed text-xs cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+            style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
+          >
+            <Plus className="w-3 h-3" />
+            <span>新建书单</span>
+          </button>
+        )}
+      </div>
+
       {/* Books Grid / List */}
       {filteredBooks.length === 0 ? (
         <div
@@ -363,6 +475,22 @@ export const BookshelfView: React.FC = () => {
                       </span>
                     )}
                   </div>
+                  {book.collections && book.collections.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {book.collections.slice(0, 2).map((col) => (
+                        <span
+                          key={col}
+                          className="text-[10px] px-1.5 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {col}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Mini Progress Bar */}
                   <div className="mt-auto pt-2.5 space-y-2">

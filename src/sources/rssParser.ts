@@ -1,5 +1,6 @@
 import type { Book, BookChapter } from '../types/book';
 import { generateId, pickCoverPalette } from '../utils/format';
+import { nativeFetch } from '../utils/nativeFetch';
 
 function parseItunesDuration(raw?: string | null): number {
   if (!raw) return 0;
@@ -138,7 +139,7 @@ export async function fetchAndParseRssUrl(url: string): Promise<Book> {
 
   let response: Response;
   try {
-    response = await fetch(cleaned);
+    response = await nativeFetch(cleaned, { timeoutMs: 15000 });
   } catch {
     throw new Error(
       '浏览器跨域策略（CORS）阻止了直接抓取该 RSS 链接。你可以复制该 RSS 的 XML 内容并切换到「粘贴 XML 原文」导入。'

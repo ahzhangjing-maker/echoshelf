@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativeTtsPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(MediaControlPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

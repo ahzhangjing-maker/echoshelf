@@ -44,8 +44,13 @@ export interface BookChapter {
   index: number;
   title: string;
   durationSec?: number;
+  /** Optional chapter boundaries inside a single multi-chapter audio container (e.g., M4B) */
+  startSec?: number;
+  endSec?: number;
   audioUrl?: string;
   localBlobKey?: string;
+  /** Desktop zero-copy local file path (played via Tauri asset protocol without copying into IndexedDB) */
+  localFilePath?: string;
   /** Optional offline cached audio blob key for remote streams or studio-synthesized chapters */
   cachedAudioKey?: string;
   /** Inline or cached chapter text content (large local books can also load from IndexedDB) */
@@ -71,6 +76,8 @@ export interface Book {
   description: string;
   language: string;
   tags: string[];
+  /** Custom user collections / booklists (e.g. 通勤必听, 睡前经典) */
+  collections?: string[];
   sourceKind: SourceKind;
   copyrightStatus?: CopyrightStatus;
   sourceId?: string;
@@ -198,6 +205,12 @@ export interface PlayerSettings {
   transcriptFontSize: TranscriptFontSize;
   autoScrollTranscript: boolean;
   preloadNextChapter: boolean;
+  /** Desktop: minimize to system tray instead of exiting when clicking window close (X) */
+  closeToTray: boolean;
+  /** Web Audio DSP: vocal clarity EQ + loudness compression */
+  voiceBoost: boolean;
+  /** Web Audio DSP: smoothly speed through long silent pauses */
+  trimSilence: boolean;
   shortcuts: KeyboardShortcutMap;
   ttsConfig: TTSEngineConfig;
   aiConfig: AICompanionConfig;

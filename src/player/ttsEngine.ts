@@ -10,6 +10,53 @@ export interface TTSVoiceOption {
   localService: boolean;
 }
 
+/**
+ * Score system/WebView TTS voices so EchoShelf automatically prefers high-quality neural/enhanced voices
+ * (e.g. Windows Edge WebView2 Microsoft Xiaoxiao/Yunxi Online Natural, macOS Enhanced/Premium/Siri)
+ * over robotic default voices.
+ */
+export function scoreNaturalVoice(v: TTSVoiceOption, langPrefix = 'zh'): number {
+  let score = 0;
+  const name = v.name || '';
+  const lang = (v.lang || '').toLowerCase();
+  const prefix = langPrefix.toLowerCase().slice(0, 2);
+
+  if (lang.startsWith(prefix)) score += 35;
+  if (prefix === 'zh' && /zh[-_]?cn/i.test(lang)) score += 12;
+
+  if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 100;
+  else if (/premium|enhanced|siri/i.test(name)) score += 75;
+  else if (/xiaoxiao|yunxi|yunjian|xiaoyi|yunyang|tingting|ting-ting|meijia|sinji|samantha|ava|daniel|google/i.test(name)) {
+    score += 45;
+  }
+
+  if (v.localService) score += 8;
+  if (/compact|espeak|robot|novelty|albert|bad news|bahh|bells|boing|bubbles|cellos|trinoids|whisper|zarvox/i.test(name)) {
+    score -= 40;
+  }
+  return score;
+}
+
+export function pickBestNaturalSystemVoice(
+  voices: TTSVoiceOption[],
+  langPrefix = 'zh'
+): TTSVoiceOption | null {
+  if (voices.length === 0) return null;
+  const prefix = langPrefix.toLowerCase().slice(0, 2);
+  const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  const pool = matching.length > 0 ? matching : voices;
+  let best = pool[0];
+  let bestScore = scoreNaturalVoice(best, langPrefix);
+  for (let i = 1; i < pool.length; i++) {
+    const s = scoreNaturalVoice(pool[i], langPrefix);
+    if (s > bestScore) {
+      best = pool[i];
+      bestScore = s;
+    }
+  }
+  return best;
+}
+
 export interface TTSSpeakOptions {
   lang: string;
   rate: number;
@@ -115,16 +162,18 @@ export class TTSEngine {
       if (exact) return exact;
     }
 
-    const prefix = lang.toLowerCase().slice(0, 2);
-    const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-    if (matching.length > 0) {
-      const preferred =
-        matching.find((v) =>
-          /natural|premium|enhanced|tingting|xiaoxiao|samantha|google/i.test(v.name)
-        ) ||
-        matching.find((v) => v.localService) ||
-        matching[0];
-      return preferred;
+    const best = pickBestNaturalSystemVoice(
+      voices.map((v) => ({
+        voiceURI: v.voiceURI,
+        name: v.name,
+        lang: v.lang,
+        localService: v.localService,
+      })),
+      lang
+    );
+    if (best) {
+      const found = voices.find((v) => v.voiceURI === best.voiceURI);
+      if (found) return found;
     }
     return voices[0];
   }

@@ -3,6 +3,7 @@ import {
   CloudRain,
   Download,
   Drama,
+  FileAudio,
   Loader2,
   Pause,
   Play,
@@ -23,6 +24,7 @@ import {
   type AmbientPresetId,
   AmbientSoundscapeEngine,
 } from '../drama/ambientAudio';
+import { renderAndExportDramaAudio } from '../drama/dramaRenderer';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
 import { auditionWithFallback, listAllUnifiedVoices, stopAllTtsAuditions } from '../tts/manager';
 import type { UnifiedVoice } from '../tts/adapters';
@@ -52,6 +54,11 @@ export const DramaView: React.FC = () => {
   const playbackGenRef = useRef(0);
   const pauseRef = useRef(false);
   const activeLineElRef = useRef<HTMLDivElement | null>(null);
+
+  // Full-chapter mixed audio export state
+  const [isRenderingAudio, setIsRenderingAudio] = useState(false);
+  const [renderProgress, setRenderProgress] = useState<{ done: number; total: number } | null>(null);
+  const renderAbortRef = useRef<AbortController | null>(null);
 
   const book = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? books[0] ?? null,
@@ -280,6 +287,42 @@ export const DramaView: React.FC = () => {
     showToast(res === 'copied' ? '已复制广播剧剧本 JSON 到剪贴板' : '已导出广播剧剧本 JSON', 'success');
   };
 
+  const handleRenderMixedAudio = async () => {
+    if (!book || lines.length === 0) return;
+    stopDramaPlayback();
+    const controller = new AbortController();
+    renderAbortRef.current = controller;
+    setIsRenderingAudio(true);
+    setRenderProgress({ done: 0, total: lines.length });
+    try {
+      const res = await renderAndExportDramaAudio({
+        book,
+        chapterTitle: book.chapters[chapterIdx]?.title ?? `第 ${chapterIdx + 1} 章`,
+        lines,
+        roles,
+        ambientPreset,
+        ambientVolume,
+        ttsConfig: settings.ttsConfig,
+        signal: controller.signal,
+        onProgress: (done, total) => setRenderProgress({ done, total }),
+      });
+      showToast(
+        `已导出广播剧音频 ${res.filename}（${(res.sizeBytes / 1024 / 1024).toFixed(2)} MB）`,
+        'success'
+      );
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        showToast(err instanceof Error ? err.message : '广播剧音频渲染失败', 'error');
+      } else {
+        showToast('已取消广播剧音频渲染', 'info');
+      }
+    } finally {
+      renderAbortRef.current = null;
+      setIsRenderingAudio(false);
+      setRenderProgress(null);
+    }
+  };
+
   if (!book) {
     return (
       <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
@@ -392,7 +435,7 @@ export const DramaView: React.FC = () => {
           )}
           <button
             type="button"
-            disabled={lines.length === 0}
+            disabled={lines.length === 0 || isRenderingAudio}
             onClick={() => void handleExportScript()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
@@ -400,6 +443,35 @@ export const DramaView: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             <span>导出剧本 JSON</span>
           </button>
+          {isRenderingAudio ? (
+            <button
+              type="button"
+              onClick={() => renderAbortRef.current?.abort()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer"
+              style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>
+                渲染中 {renderProgress ? `${renderProgress.done}/${renderProgress.total}` : ''} · 点击取消
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={lines.length === 0}
+              onClick={() => void handleRenderMixedAudio()}
+              title="使用本地 Kokoro / Piper 等兼容神经语音合成全章多角色台词，并在开启背景音效时自动离线混音导出 WAV"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                color: 'var(--accent)',
+              }}
+            >
+              <FileAudio className="w-3.5 h-3.5" />
+              <span>{ambientPreset !== 'off' ? '导出混音 WAV' : '导出广播剧 MP3'}</span>
+            </button>
+          )}
         </div>
 
         {/* Pure Web Audio Offline Ambient Soundscape */}

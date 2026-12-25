@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowUpDown,
+  AudioLines,
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   Moon,
   Pause,
   Play,
+  Repeat,
   RotateCcw,
   RotateCw,
   Search,
@@ -32,13 +34,26 @@ import {
   Type,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
-import { formatDurationHuman, formatTime } from '../utils/format';
+import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
+import { loadBookChapterText } from '../studio/audiobookBuilder';
 import type { TranscriptFontSize } from '../types/book';
 
-type SidePanelTab = 'transcript' | 'chapters' | 'queue' | 'notes';
+type SidePanelTab = 'transcript' | 'chapters' | 'search' | 'queue' | 'notes';
+
+interface InBookSearchHit {
+  chapterIndex: number;
+  chapterTitle: string;
+  sentenceIndex: number;
+  text: string;
+}
+
+const LONG_TRANSCRIPT_THRESHOLD = 260;
+const WINDOW_BEFORE = 90;
+const WINDOW_AFTER = 140;
 
 const AUDIO_RATES = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 const TTS_RATES = [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.25];
@@ -75,12 +90,15 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     availableVoices,
     sleepTimer,
     sleepRemainingSec,
+    abLoop,
+    isCurrentAudioCorsSafe,
     settings,
     notes,
     playQueue,
     voicePresets,
     cachingChapterKey,
     cacheChapterAudio,
+    playBook,
     togglePlay,
     seekAudio,
     skipBy,
@@ -90,6 +108,9 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     prevChapter,
     switchMode,
     setSleepTimer,
+    setLoopPointA,
+    setLoopPointB,
+    clearAbLoop,
     updateSettings,
     toggleFavorite,
     addNote,
@@ -103,9 +124,20 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   } = useEchoShelf();
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
-  const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice'>('none');
+  const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
   const [chapterQuery, setChapterQuery] = useState('');
   const [chapterDesc, setChapterDesc] = useState(false);
+
+  // Windowed long-chapter rendering state (keeps 50k+ char chapters 60fps)
+  const [windowAnchor, setWindowAnchor] = useState(0);
+  const [showFullTranscript, setShowFullTranscript] = useState(false);
+
+  // In-book full-text search state
+  const [fullTextQuery, setFullTextQuery] = useState('');
+  const [isSearchingBook, setIsSearchingBook] = useState(false);
+  const [searchHits, setSearchHits] = useState<InBookSearchHit[]>([]);
+  const [hasSearchedBook, setHasSearchedBook] = useState(false);
+
   const activeSentenceRef = useRef<HTMLDivElement | null>(null);
   const activeChapterBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -153,7 +185,21 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   useEffect(() => {
     setChapterQuery('');
     setChapterDesc(false);
+    setFullTextQuery('');
+    setSearchHits([]);
+    setHasSearchedBook(false);
   }, [activeBook?.id]);
+
+  useEffect(() => {
+    setShowFullTranscript(false);
+    setWindowAnchor(currentSentenceIndex);
+  }, [activeBook?.id, activeChapterIndex]);
+
+  useEffect(() => {
+    if (settings.autoScrollTranscript) {
+      setWindowAnchor(currentSentenceIndex);
+    }
+  }, [currentSentenceIndex, settings.autoScrollTranscript]);
 
   useEffect(() => {
     if (panelTab !== 'transcript' || !settings.autoScrollTranscript) return;
@@ -168,12 +214,63 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     }
   }, [sentences.length, panelTab]);
 
+  const handleInBookSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!activeBook) return;
+    const q = fullTextQuery.trim().toLowerCase();
+    if (!q) {
+      setSearchHits([]);
+      setHasSearchedBook(false);
+      return;
+    }
+    setIsSearchingBook(true);
+    setHasSearchedBook(true);
+    try {
+      const hits: InBookSearchHit[] = [];
+      for (let ci = 0; ci < activeBook.chapters.length; ci++) {
+        const ch = activeBook.chapters[ci];
+        const raw = await loadBookChapterText(activeBook.id, ch);
+        if (!raw) continue;
+        const chSents = splitIntoSentences(raw);
+        for (let si = 0; si < chSents.length; si++) {
+          if (chSents[si].toLowerCase().includes(q)) {
+            hits.push({
+              chapterIndex: ci,
+              chapterTitle: ch.title,
+              sentenceIndex: si,
+              text: chSents[si],
+            });
+            if (hits.length >= 120) break;
+          }
+        }
+        if (hits.length >= 120) break;
+      }
+      setSearchHits(hits);
+    } finally {
+      setIsSearchingBook(false);
+    }
+  };
+
   if (!activeBook || !activeChapter) return null;
 
   const activeRate = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
   const rateOptions = mode === 'audio' ? AUDIO_RATES : TTS_RATES;
-  const isCurrentChapterCached = Boolean(activeChapter.localBlobKey || activeChapter.cachedAudioKey);
+  const isCurrentChapterCached = Boolean(
+    activeChapter.localFilePath || activeChapter.localBlobKey || activeChapter.cachedAudioKey
+  );
   const currentCacheTag = `${activeBook.id}:${activeChapterIndex}`;
+  const isFxActive =
+    (mode === 'audio' && (settings.voiceBoost || settings.trimSilence)) ||
+    abLoop.active ||
+    abLoop.a !== null;
+
+  // Compute windowed slice for huge chapters
+  const isWindowed = sentences.length > LONG_TRANSCRIPT_THRESHOLD && !showFullTranscript;
+  const winStart = isWindowed ? Math.max(0, windowAnchor - WINDOW_BEFORE) : 0;
+  const winEnd = isWindowed
+    ? Math.min(sentences.length, Math.max(windowAnchor + WINDOW_AFTER, winStart + 180))
+    : sentences.length;
+  const renderedSentences = isWindowed ? sentences.slice(winStart, winEnd) : sentences;
 
   const handleSetRate = (rate: number) => {
     if (mode === 'audio') updateSettings({ playbackRate: rate });
@@ -293,10 +390,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <span
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium"
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--success)' }}
-              title="本章音频已保存在本地 IndexedDB，可离线播放"
+              title={
+                activeChapter.localFilePath
+                  ? '零拷贝直读本机硬盘文件，不占双份空间'
+                  : '本章音频已保存在本地 IndexedDB，可离线播放'
+              }
             >
               <HardDrive className="w-3 h-3" />
-              <span>本地离线</span>
+              <span>{activeChapter.localFilePath ? '硬盘直读' : '本地离线'}</span>
             </span>
           )}
           <button
@@ -594,6 +695,27 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   <span>语音音色</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setOpenPopover(openPopover === 'fx' ? 'none' : 'fx')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    isFxActive || openPopover === 'fx'
+                      ? 'var(--accent-soft)'
+                      : 'var(--bg-surface)',
+                  borderColor:
+                    isFxActive || openPopover === 'fx'
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                  color:
+                    isFxActive || openPopover === 'fx' ? 'var(--accent)' : 'var(--text-primary)',
+                }}
+              >
+                <AudioLines className="w-3.5 h-3.5" />
+                <span>{abLoop.active ? 'A-B 循环中' : '音效 / 复读'}</span>
+              </button>
             </div>
 
             {openPopover === 'speed' && (
@@ -771,6 +893,140 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               </div>
             )}
 
+            {openPopover === 'fx' && (
+              <div
+                className="p-3.5 rounded-2xl border space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {/* Web Audio DSP (Audio mode) */}
+                {mode === 'audio' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold">实时听书音效处理 (Web Audio DSP)</span>
+                      {!isCurrentAudioCorsSafe && (
+                        <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          仅本地/已缓存音频生效
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ voiceBoost: !settings.voiceBoost })}
+                        className="px-3 py-2 rounded-xl border text-left cursor-pointer transition-all"
+                        style={{
+                          backgroundColor: settings.voiceBoost
+                            ? 'var(--accent-soft)'
+                            : 'var(--bg-app)',
+                          borderColor: settings.voiceBoost
+                            ? 'var(--accent)'
+                            : 'var(--border-subtle)',
+                        }}
+                      >
+                        <div
+                          className="text-xs font-semibold"
+                          style={{
+                            color: settings.voiceBoost ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          人声增强 {settings.voiceBoost ? '· 开' : '· 关'}
+                        </div>
+                        <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                          清晰度提升 + 动态响度均衡
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ trimSilence: !settings.trimSilence })}
+                        className="px-3 py-2 rounded-xl border text-left cursor-pointer transition-all"
+                        style={{
+                          backgroundColor: settings.trimSilence
+                            ? 'var(--accent-soft)'
+                            : 'var(--bg-app)',
+                          borderColor: settings.trimSilence
+                            ? 'var(--accent)'
+                            : 'var(--border-subtle)',
+                        }}
+                      >
+                        <div
+                          className="text-xs font-semibold"
+                          style={{
+                            color: settings.trimSilence ? 'var(--accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          智能去静音 {settings.trimSilence ? '· 开' : '· 关'}
+                        </div>
+                        <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                          自动加速跳过长停顿空白
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* A-B Loop (Works in BOTH Audio & TTS modes) */}
+                <div
+                  className={mode === 'audio' ? 'pt-2.5 border-t space-y-2' : 'space-y-2'}
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold flex items-center gap-1">
+                      <Repeat className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <span>A-B 区间精听复读</span>
+                    </span>
+                    {abLoop.a !== null && (
+                      <span className="text-[11px] font-mono" style={{ color: 'var(--accent)' }}>
+                        {mode === 'audio'
+                          ? `${formatTime(abLoop.a)} → ${abLoop.b !== null ? formatTime(abLoop.b) : '?'}`
+                          : `第 ${abLoop.a + 1} 句 → ${abLoop.b !== null ? `第 ${abLoop.b + 1} 句` : '?'}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={setLoopPointA}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                      style={
+                        abLoop.a !== null
+                          ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                      }
+                    >
+                      设 A 点
+                    </button>
+                    <button
+                      type="button"
+                      disabled={abLoop.a === null}
+                      onClick={setLoopPointB}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-40"
+                      style={
+                        abLoop.active
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                      }
+                    >
+                      设 B 点并循环
+                    </button>
+                    {(abLoop.a !== null || abLoop.active) && (
+                      <button
+                        type="button"
+                        onClick={clearAbLoop}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer"
+                        style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                      >
+                        <X className="w-3 h-3" />
+                        <span>取消</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Volume slider */}
             <div className="flex items-center gap-2.5 px-2 pt-1">
               <button
@@ -821,6 +1077,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 [
                   { id: 'transcript', label: '同步文稿', icon: FileText },
                   { id: 'chapters', label: `目录 (${activeBook.chapters.length})`, icon: ListMusic },
+                  { id: 'search', label: '全文搜词', icon: Search },
                   { id: 'queue', label: `队列 (${playQueue.length})`, icon: ListOrdered },
                   { id: 'notes', label: `笔记 (${bookNotes.length})`, icon: Bookmark },
                 ] as const
@@ -897,17 +1154,52 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {sentences.length > 0 ? (
                   <div className="max-w-2xl mx-auto space-y-2 pb-16">
                     <div
-                      className="text-xs pb-2.5 mb-3 border-b flex items-center justify-between"
+                      className="text-xs pb-2.5 mb-3 border-b flex flex-wrap items-center justify-between gap-2"
                       style={{
                         borderColor: 'var(--border-subtle)',
                         color: 'var(--text-muted)',
                       }}
                     >
                       <span>点击任意句子跳转朗读 · 悬停右侧一键摘录书签</span>
-                      <span>共 {sentences.length} 句</span>
+                      <div className="flex items-center gap-2">
+                        {isWindowed && (
+                          <button
+                            type="button"
+                            onClick={() => setShowFullTranscript(true)}
+                            className="text-[11px] font-medium hover:underline cursor-pointer"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            已智能分窗 ({winStart + 1}~{winEnd}/{sentences.length}) · 展开全文
+                          </button>
+                        )}
+                        {!isWindowed && <span>共 {sentences.length} 句</span>}
+                      </div>
                     </div>
-                    {sentences.map((sentence, idx) => {
+
+                    {isWindowed && winStart > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setWindowAnchor(Math.max(0, winStart - 60))}
+                        className="w-full py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        ↑ 加载更早段落（前方还有 {winStart} 句）
+                      </button>
+                    )}
+
+                    {renderedSentences.map((sentence, offset) => {
+                      const idx = winStart + offset;
                       const isCurrent = idx === currentSentenceIndex;
+                      const inTtsLoop =
+                        mode === 'tts' &&
+                        abLoop.active &&
+                        abLoop.a !== null &&
+                        abLoop.b !== null &&
+                        idx >= abLoop.a &&
+                        idx <= abLoop.b;
                       return (
                         <div
                           key={idx}
@@ -923,7 +1215,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                                   color: 'var(--text-primary)',
                                   boxShadow: 'inset 3px 0 0 var(--accent)',
                                 }
-                              : { color: 'var(--text-secondary)' }
+                              : inTtsLoop
+                                ? {
+                                    backgroundColor: 'var(--bg-elevated)',
+                                    color: 'var(--text-primary)',
+                                    boxShadow: 'inset 2px 0 0 var(--accent)',
+                                  }
+                                : { color: 'var(--text-secondary)' }
                           }
                         >
                           <span>{sentence}</span>
@@ -946,6 +1244,22 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                         </div>
                       );
                     })}
+
+                    {isWindowed && winEnd < sentences.length && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWindowAnchor(Math.min(sentences.length - 1, winEnd + 60))
+                        }
+                        className="w-full py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        ↓ 加载后续段落（下方还有 {sentences.length - winEnd} 句）
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-center py-16 px-6">
@@ -1020,7 +1334,9 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     {visibleChapters.map(({ ch, idx }) => {
                       const isCurrent = idx === activeChapterIndex;
                       const isDone = activeBook.progress.completedChapters.includes(idx);
-                      const isCached = Boolean(ch.localBlobKey || ch.cachedAudioKey);
+                      const isCached = Boolean(
+                        ch.localFilePath || ch.localBlobKey || ch.cachedAudioKey
+                      );
                       const tag = `${activeBook.id}:${idx}`;
                       return (
                         <div
@@ -1061,9 +1377,9 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                               </div>
                               <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                                 {ch.durationSec ? formatDurationHuman(ch.durationSec) : '点击收听'}
-                                {ch.audioUrl || ch.localBlobKey || ch.cachedAudioKey ? ' · 音频' : ''}
+                                {ch.localFilePath || ch.audioUrl || ch.localBlobKey || ch.cachedAudioKey ? ' · 音频' : ''}
                                 {ch.textContent || ch.hasStoredText ? ' · 文稿' : ''}
-                                {isCached ? ' · 已离线' : ''}
+                                {ch.localFilePath ? ' · 硬盘直读' : isCached ? ' · 已离线' : ''}
                               </div>
                             </div>
                           </button>
@@ -1102,6 +1418,102 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {panelTab === 'search' && (
+              <div className="max-w-2xl mx-auto space-y-4 pb-12">
+                <form onSubmit={(e) => void handleInBookSearch(e)} className="flex items-center gap-2">
+                  <div
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl border flex-1"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                    <input
+                      type="text"
+                      value={fullTextQuery}
+                      onChange={(e) => setFullTextQuery(e.target.value)}
+                      placeholder="输入关键词，跨全书所有章节精准搜词跳读..."
+                      className="bg-transparent text-xs sm:text-sm outline-none w-full"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isSearchingBook}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    {isSearchingBook ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" />
+                    )}
+                    <span>全书搜索</span>
+                  </button>
+                </form>
+
+                {isSearchingBook ? (
+                  <div className="py-12 flex flex-col items-center gap-2">
+                    <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      正在检索《{activeBook.title}》全部 {activeBook.chapters.length} 个章节...
+                    </span>
+                  </div>
+                ) : !hasSearchedBook ? (
+                  <div className="py-14 text-center space-y-1.5">
+                    <Search className="w-9 h-9 mx-auto opacity-30" />
+                    <p className="text-sm font-medium">书内全文检索</p>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      支持跨所有章节搜索人物名、金句或关键词，点击命中段落直接跳转朗读
+                    </p>
+                  </div>
+                ) : searchHits.length === 0 ? (
+                  <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    在《{activeBook.title}》文稿中未找到包含 “{fullTextQuery}” 的句子（纯音频无文稿书籍无法全文搜词）
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      共命中 {searchHits.length} 处{searchHits.length >= 120 ? '（仅展示前 120 条）' : ''}，点击直接跳转朗读：
+                    </div>
+                    {searchHits.map((hit, i) => (
+                      <button
+                        key={`${hit.chapterIndex}:${hit.sentenceIndex}:${i}`}
+                        type="button"
+                        onClick={() => {
+                          setPanelTab('transcript');
+                          playBook(activeBook.id, {
+                            chapterIndex: hit.chapterIndex,
+                            sentenceIndex: hit.sentenceIndex,
+                            mode: 'tts',
+                            autoPlay: true,
+                          });
+                        }}
+                        className="w-full text-left p-3.5 rounded-2xl border space-y-1 hover:border-[var(--accent)] transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                            第 {hit.chapterIndex + 1} 章 · {hit.chapterTitle}
+                          </span>
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            第 {hit.sentenceIndex + 1} 句
+                          </span>
+                        </div>
+                        <p className="text-xs sm:text-sm leading-relaxed font-serif-editorial line-clamp-3">
+                          {hit.text}
+                        </p>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

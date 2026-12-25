@@ -1,4 +1,5 @@
 import type { AICompanionConfig } from '../types/book';
+import { nativeFetch } from '../utils/nativeFetch';
 
 export interface LlmEndpointPreset {
   id: string;
@@ -63,7 +64,7 @@ export async function testLlmConnection(config: AICompanionConfig): Promise<{
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(`${base}/models`, { headers, signal: controller.signal });
+    const res = await nativeFetch(`${base}/models`, { headers, signal: controller.signal, timeoutMs: 5000 });
     const latencyMs = Math.round(performance.now() - start);
     if (!res.ok) {
       return {
@@ -117,7 +118,7 @@ export async function chatComplete(
     headers.Authorization = `Bearer ${config.apiKey.trim()}`;
   }
 
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await nativeFetch(`${base}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -126,6 +127,7 @@ export async function chatComplete(
       temperature: config.temperature ?? 0.3,
     }),
     signal,
+    timeoutMs: 90000,
   });
 
   if (!res.ok) {

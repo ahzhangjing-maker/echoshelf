@@ -1,0 +1,208 @@
+/**
+ * Real-time Web Audio DSP chain for audiobook playback:
+ * 1. Voice Boost: 85Hz high-pass rumble cut + 2.8kHz vocal clarity boost + DynamicsCompressor loudness leveling.
+ * 2. Trim Silence: RMS amplitude monitor that smoothly accelerates playback rate through long quiet pauses (>450ms)
+ *    and snaps back to user's base playbackRate the instant narration resumes.
+ */
+
+export interface AudioDspConfig {
+  voiceBoost: boolean;
+  trimSilence: boolean;
+  baseRate: number;
+}
+
+export class AudiobookAudioProcessor {
+  private audioEl: HTMLAudioElement | null = null;
+  private ctx: AudioContext | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  private highPass: BiquadFilterNode | null = null;
+  private voicePeak: BiquadFilterNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private timeData: Float32Array<ArrayBuffer> | null = null;
+  private silenceTimer: number | null = null;
+
+  private config: AudioDspConfig = {
+    voiceBoost: false,
+    trimSilence: false,
+    baseRate: 1.0,
+  };
+  private attached = false;
+  private silentFrames = 0;
+  private isSkippingSilence = false;
+
+  /**
+   * Check whether it's safe to route an audio src through Web Audio without triggering CORS zero-audio muting.
+   */
+  static isCorsSafeSource(src: string): boolean {
+    if (!src) return false;
+    return (
+      src.startsWith('blob:') ||
+      src.startsWith('data:') ||
+      src.startsWith('asset:') ||
+      src.startsWith('http://asset.localhost') ||
+      src.startsWith('https://asset.localhost') ||
+      src.startsWith('http://127.0.0.1') ||
+      src.startsWith('http://localhost')
+    );
+  }
+
+  attach(audioEl: HTMLAudioElement): void {
+    this.audioEl = audioEl;
+  }
+
+  isAttached(): boolean {
+    return this.attached;
+  }
+
+  private ensureGraph(): boolean {
+    if (this.attached) return true;
+    if (!this.audioEl || typeof window === 'undefined') return false;
+    if (!AudiobookAudioProcessor.isCorsSafeSource(this.audioEl.src)) {
+      return false;
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return false;
+
+    try {
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaElementSource(this.audioEl);
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 85;
+
+      const peak = ctx.createBiquadFilter();
+      peak.type = 'peaking';
+      peak.frequency.value = 2800;
+      peak.Q.value = 1.1;
+      peak.gain.value = 0;
+
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -24;
+      comp.knee.value = 20;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.006;
+      comp.release.value = 0.18;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+
+      source.connect(hp);
+      hp.connect(peak);
+      peak.connect(comp);
+      comp.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      this.ctx = ctx;
+      this.sourceNode = source;
+      this.highPass = hp;
+      this.voicePeak = peak;
+      this.compressor = comp;
+      this.analyser = analyser;
+      this.timeData = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+      this.attached = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  applyConfig(next: AudioDspConfig): void {
+    this.config = { ...next };
+
+    // Only instantiate Web Audio graph once the user actually turns on Voice Boost or Trim Silence on a CORS-safe track
+    if ((next.voiceBoost || next.trimSilence) && !this.attached) {
+      this.ensureGraph();
+    }
+
+    if (this.ctx && this.ctx.state === 'suspended' && (next.voiceBoost || next.trimSilence)) {
+      void this.ctx.resume().catch(() => {});
+    }
+
+    if (this.voicePeak && this.compressor && this.highPass && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.highPass.frequency.setTargetAtTime(next.voiceBoost ? 95 : 20, now, 0.05);
+      this.voicePeak.gain.setTargetAtTime(next.voiceBoost ? 3.8 : 0, now, 0.05);
+      this.compressor.ratio.setTargetAtTime(next.voiceBoost ? 4.5 : 1.0, now, 0.05);
+      this.compressor.threshold.setTargetAtTime(next.voiceBoost ? -26 : -1, now, 0.05);
+    }
+
+    if (next.trimSilence && this.attached) {
+      this.startSilenceMonitor();
+    } else {
+      this.stopSilenceMonitor();
+    }
+  }
+
+  private startSilenceMonitor(): void {
+    if (this.silenceTimer !== null) return;
+    this.silentFrames = 0;
+    this.isSkippingSilence = false;
+
+    this.silenceTimer = window.setInterval(() => {
+      const audio = this.audioEl;
+      if (!audio || audio.paused || !this.analyser || !this.timeData || !this.config.trimSilence) {
+        if (this.isSkippingSilence && audio) {
+          audio.playbackRate = this.config.baseRate;
+          this.isSkippingSilence = false;
+        }
+        return;
+      }
+
+      this.analyser.getFloatTimeDomainData(this.timeData);
+      let sumSq = 0;
+      for (let i = 0; i < this.timeData.length; i++) {
+        sumSq += this.timeData[i] * this.timeData[i];
+      }
+      const rms = Math.sqrt(sumSq / this.timeData.length);
+
+      // Threshold ~ -38 dBFS
+      if (rms < 0.012) {
+        this.silentFrames++;
+        // ~480ms continuous silence (6 * 80ms) -> smoothly accelerate through pause
+        if (this.silentFrames >= 6 && !this.isSkippingSilence) {
+          this.isSkippingSilence = true;
+          audio.playbackRate = Math.min(3.5, Math.round(this.config.baseRate * 2.1 * 100) / 100);
+        }
+      } else {
+        this.silentFrames = 0;
+        if (this.isSkippingSilence) {
+          this.isSkippingSilence = false;
+          audio.playbackRate = this.config.baseRate;
+        }
+      }
+    }, 80);
+  }
+
+  private stopSilenceMonitor(): void {
+    if (this.silenceTimer !== null) {
+      window.clearInterval(this.silenceTimer);
+      this.silenceTimer = null;
+    }
+    this.silentFrames = 0;
+    if (this.isSkippingSilence && this.audioEl) {
+      this.audioEl.playbackRate = this.config.baseRate;
+      this.isSkippingSilence = false;
+    }
+  }
+
+  dispose(): void {
+    this.stopSilenceMonitor();
+    if (this.sourceNode) {
+      try {
+        this.sourceNode.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    if (this.ctx) {
+      void this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
+    this.attached = false;
+  }
+}

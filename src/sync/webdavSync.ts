@@ -3,6 +3,7 @@ import {
   type EchoShelfBackupPayload,
   parseLibraryBackup,
 } from '../storage/libraryStore';
+import { nativeFetch } from '../utils/nativeFetch';
 
 /**
  * Build a clean full WebDAV file URL from endpointUrl + remotePath.
@@ -38,10 +39,10 @@ export async function testWebDavConnection(config: WebDAVConfig): Promise<{
   }
   try {
     const headers = buildAuthHeaders(config);
-    const res = await fetch(base, {
+    const res = await nativeFetch(base, {
       method: 'PROPFIND',
       headers: { ...headers, Depth: '0' },
-    }).catch(() => fetch(base, { method: 'HEAD', headers }));
+    }).catch(() => nativeFetch(base, { method: 'HEAD', headers }));
 
     if (res.status === 401 || res.status === 403) {
       return { ok: false, message: `鉴权失败（HTTP ${res.status}），请核对用户名与应用专用密码。` };
@@ -68,7 +69,7 @@ export async function uploadBackupToWebDav(
     ...buildAuthHeaders(config),
     'Content-Type': 'application/json; charset=utf-8',
   };
-  const res = await fetch(url, {
+  const res = await nativeFetch(url, {
     method: 'PUT',
     headers,
     body: JSON.stringify(payload, null, 2),
@@ -83,7 +84,7 @@ export async function downloadBackupFromWebDav(
 ): Promise<EchoShelfBackupPayload> {
   const url = buildWebDavFileUrl(config.endpointUrl, config.remotePath);
   const headers = buildAuthHeaders(config);
-  const res = await fetch(url, { method: 'GET', headers });
+  const res = await nativeFetch(url, { method: 'GET', headers });
   if (res.status === 404) {
     throw new Error('远端尚未找到同步文件，请先点击「上传同步快照」。');
   }

@@ -1,0 +1,160 @@
+import type { Book, BookChapter } from '../types/book';
+import { generateId, pickCoverPalette } from '../utils/format';
+
+function parseItunesDuration(raw?: string | null): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) return parseInt(trimmed, 10);
+  const parts = trimmed.split(':').map((p) => parseInt(p, 10));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] || 0;
+}
+
+function stripHtml(html: string): string {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Parse a standard Podcast / Audiobook RSS 2.0 XML string into an EchoShelf Book.
+ */
+export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error('RSS XML 解析失败，请检查内容是否为有效的 RSS 2.0 订阅源。');
+  }
+
+  const channel = doc.querySelector('channel');
+  if (!channel) {
+    throw new Error('未在 RSS 内容中找到 <channel> 节点。');
+  }
+
+  const getText = (parent: Element, selectors: string[]): string => {
+    for (const sel of selectors) {
+      const found = parent.querySelector(sel);
+      if (found?.textContent?.trim()) return found.textContent.trim();
+    }
+    return '';
+  };
+
+  const title = getText(channel, ['title']) || '未命名 RSS 有声专辑';
+  const author =
+    getText(channel, ['itunes\\:author', 'author', 'managingEditor']) || 'RSS 播客源';
+  const rawDesc = getText(channel, ['description', 'itunes\\:summary']);
+  const description = stripHtml(rawDesc) || '通过标准 RSS 2.0 播客/有声书源导入。';
+  const language = getText(channel, ['language']) || 'zh-CN';
+
+  const itunesImage = channel.querySelector('itunes\\:image')?.getAttribute('href');
+  const standardImage = channel.querySelector('image > url')?.textContent?.trim();
+  const coverUrl = itunesImage || standardImage || undefined;
+
+  const items = Array.from(channel.querySelectorAll('item'));
+  const bookId = generateId('rss');
+  const chapters: BookChapter[] = [];
+
+  items.forEach((item) => {
+    const enclosure = item.querySelector('enclosure');
+    const audioUrl = enclosure?.getAttribute('url')?.trim();
+    if (!audioUrl) return;
+
+    const epTitle = getText(item, ['title']) || `第 ${chapters.length + 1} 集`;
+    const durRaw = getText(item, ['itunes\\:duration', 'duration']);
+    const durationSec = parseItunesDuration(durRaw);
+    const epDesc = stripHtml(getText(item, ['description', 'itunes\\:summary']));
+
+    chapters.push({
+      id: generateId(`rssch${chapters.length}`),
+      index: chapters.length,
+      title: epTitle,
+      audioUrl,
+      durationSec,
+      textContent: epDesc.length > 30 ? epDesc : undefined,
+    });
+  });
+
+  if (chapters.length === 0) {
+    throw new Error('该 RSS 源中没有找到可播放的音频条目（缺少 <enclosure url="...">）。');
+  }
+
+  // Many podcasts list newest episodes first; keep RSS order or let user browse naturally
+  const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+
+  return {
+    id: bookId,
+    title,
+    author,
+    narrator: author,
+    description,
+    language,
+    tags: ['RSS 播客', `${chapters.length} 集`],
+    sourceKind: 'rss',
+    sourceId: 'rss-podcast',
+    sourceUrl,
+    coverUrl,
+    coverPalette: pickCoverPalette(title),
+    chapters,
+    totalDurationSec,
+    isFavorite: false,
+    addedAt: Date.now(),
+    progress: {
+      chapterIndex: 0,
+      positionSec: 0,
+      sentenceIndex: 0,
+      mode: 'audio',
+      completedChapters: [],
+      percent: 0,
+    },
+  };
+}
+
+/**
+ * Fetch remote RSS feed (requires CORS-enabled feed server).
+ */
+export async function fetchAndParseRssUrl(url: string): Promise<Book> {
+  const cleaned = url.trim();
+  if (!/^https?:\/\//i.test(cleaned)) {
+    throw new Error('请输入以 http:// 或 https:// 开头的 RSS 订阅链接。');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(cleaned);
+  } catch {
+    throw new Error(
+      '浏览器跨域策略（CORS）阻止了直接抓取该 RSS 链接。你可以复制该 RSS 的 XML 内容并切换到「粘贴 XML 原文」导入。'
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(`RSS 请求失败（HTTP ${response.status}）`);
+  }
+
+  const xmlText = await response.text();
+  return parseRssXmlToBook(xmlText, cleaned);
+}
+
+export const SAMPLE_RSS_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>LibriVox 精选公版短篇播客示例</title>
+    <itunes:author>LibriVox Public Domain Volunteers</itunes:author>
+    <language>en-US</language>
+    <description>标准 RSS 2.0 播客源演示：包含真实可播放的公版经典有声书音频直链。</description>
+    <item>
+      <title>The Art of War - Chapter 1: Laying Plans</title>
+      <enclosure url="https://www.archive.org/download/art_of_war_librivox/art_of_war_01-02_sun_tzu_64kb.mp3" type="audio/mpeg" />
+      <itunes:duration>07:40</itunes:duration>
+      <description>Sun Tzu said: The art of war is of vital importance to the State. It is a matter of life and death, a road either to safety or to ruin.</description>
+    </item>
+    <item>
+      <title>The Art of War - Chapter 3: Attack by Stratagem</title>
+      <enclosure url="https://www.archive.org/download/art_of_war_librivox/art_of_war_03-04_sun_tzu_64kb.mp3" type="audio/mpeg" />
+      <itunes:duration>08:12</itunes:duration>
+      <description>Hence to fight and conquer in all your battles is not supreme excellence; supreme excellence consists in breaking the enemy's resistance without fighting.</description>
+    </item>
+  </channel>
+</rss>`;

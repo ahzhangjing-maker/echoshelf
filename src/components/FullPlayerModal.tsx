@@ -1,0 +1,949 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Bookmark,
+  BookmarkPlus,
+  CheckCircle2,
+  ChevronDown,
+  FileText,
+  Gauge,
+  Headphones,
+  Heart,
+  ListMusic,
+  Moon,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Trash2,
+  Type,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { BookCover } from './BookCover';
+import { formatDurationHuman, formatTime } from '../utils/format';
+import type { TranscriptFontSize } from '../types/book';
+
+type SidePanelTab = 'transcript' | 'chapters' | 'notes';
+
+const AUDIO_RATES = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+const TTS_RATES = [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.25];
+const SLEEP_PRESETS = [15, 30, 45, 60];
+
+const FONT_SIZE_CLASS: Record<TranscriptFontSize, string> = {
+  sm: 'text-sm leading-7',
+  md: 'text-[15.5px] leading-8',
+  lg: 'text-lg leading-9',
+  xl: 'text-xl leading-10',
+};
+
+export const FullPlayerModal: React.FC = () => {
+  const {
+    activeBook,
+    activeChapter,
+    activeChapterIndex,
+    mode,
+    canUseAudio,
+    canUseTts,
+    isPlaying,
+    isLoadingChapter,
+    playerError,
+    currentTime,
+    duration,
+    sentences,
+    currentSentenceIndex,
+    availableVoices,
+    sleepTimer,
+    sleepRemainingSec,
+    settings,
+    notes,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
+    togglePlay,
+    seekAudio,
+    skipBy,
+    jumpToSentence,
+    selectChapter,
+    nextChapter,
+    prevChapter,
+    switchMode,
+    setSleepTimer,
+    updateSettings,
+    toggleFavorite,
+    addNote,
+    deleteNote,
+    jumpToNote,
+    setOpenQuickNoteModal,
+  } = useEchoShelf();
+
+  const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
+  const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice'>('none');
+  const activeSentenceRef = useRef<HTMLDivElement | null>(null);
+
+  const bookNotes = notes.filter((n) => n.bookId === activeBook?.id);
+
+  // Auto-scroll highlighted sentence smoothly into view
+  useEffect(() => {
+    if (!isPlayerExpanded || panelTab !== 'transcript' || !settings.autoScrollTranscript) return;
+    if (activeSentenceRef.current) {
+      activeSentenceRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [currentSentenceIndex, isPlayerExpanded, panelTab, settings.autoScrollTranscript]);
+
+  // Default to chapters if no transcript exists
+  useEffect(() => {
+    if (isPlayerExpanded && sentences.length === 0 && panelTab === 'transcript') {
+      setPanelTab('chapters');
+    } else if (isPlayerExpanded && sentences.length > 0 && panelTab === 'chapters') {
+      // keep user choice
+    }
+  }, [isPlayerExpanded, sentences.length]);
+
+  if (!isPlayerExpanded || !activeBook || !activeChapter) return null;
+
+  const activeRate = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
+  const rateOptions = mode === 'audio' ? AUDIO_RATES : TTS_RATES;
+
+  const handleSetRate = (rate: number) => {
+    if (mode === 'audio') updateSettings({ playbackRate: rate });
+    else updateSettings({ ttsRate: rate });
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
+    >
+      {/* Top Bar */}
+      <header
+        className="flex items-center justify-between px-4 sm:px-6 py-3 border-b shrink-0"
+        style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-surface)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setIsPlayerExpanded(false)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <ChevronDown className="w-4 h-4" />
+          <span>收起播放台</span>
+        </button>
+
+        {/* Dual-Mode Switcher */}
+        <div
+          className="inline-flex items-center p-1 rounded-full border text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <button
+            type="button"
+            disabled={!canUseAudio}
+            onClick={() => switchMode('audio')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full transition-all ${
+              !canUseAudio ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+            style={
+              mode === 'audio'
+                ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                : { color: 'var(--text-secondary)' }
+            }
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>原声音频</span>
+          </button>
+          <button
+            type="button"
+            disabled={!canUseTts}
+            onClick={() => switchMode('tts')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full transition-all ${
+              !canUseTts ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+            style={
+              mode === 'tts'
+                ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                : { color: 'var(--text-secondary)' }
+            }
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>TTS 朗读</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleFavorite(activeBook.id)}
+            title={activeBook.isFavorite ? '取消收藏' : '加入收藏'}
+            className="p-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: activeBook.isFavorite ? '#DC4C4C' : 'var(--text-secondary)' }}
+          >
+            <Heart className={`w-4 h-4 ${activeBook.isFavorite ? 'fill-current' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpenQuickNoteModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer hover:opacity-90 transition-opacity"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <BookmarkPlus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">记一笔</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Split Workspace */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        {/* Left: Vinyl Cover & Core Playback Console */}
+        <section className="lg:col-span-5 xl:col-span-5 flex flex-col items-center justify-center px-6 py-6 sm:py-8 lg:border-r relative overflow-y-auto"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          {/* Vinyl Disc + Book Cover Art */}
+          <div className="relative flex items-center justify-center mb-6 mt-2">
+            {/* Spinning Vinyl Disc peaking from right */}
+            <div
+              className={`hidden sm:flex items-center justify-center w-48 h-48 rounded-full -mr-36 translate-x-10 transition-transform duration-500 ${
+                isPlaying ? 'translate-x-14 animate-vinyl-spin' : 'animate-vinyl-spin animate-vinyl-paused'
+              }`}
+              style={{
+                background:
+                  'radial-gradient(circle at center, #2d2a26 0%, #171513 24%, #25221e 25%, #12110f 48%, #221f1c 50%, #141210 100%)',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.28)',
+              }}
+            >
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: activeBook.coverPalette[0] }}
+              >
+                <div className="w-4 h-4 rounded-full bg-[#FAF8F4]" />
+              </div>
+            </div>
+
+            <div className="relative z-10">
+              <BookCover
+                title={activeBook.title}
+                author={activeBook.author}
+                coverUrl={activeBook.coverUrl}
+                palette={activeBook.coverPalette}
+                size="lg"
+              />
+            </div>
+          </div>
+
+          {/* Title & Meta */}
+          <div className="text-center max-w-md w-full mb-5">
+            <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight">
+              {activeBook.title}
+            </h2>
+            <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+              {activeBook.author}
+              {activeBook.narrator ? ` · ${activeBook.narrator}` : ''}
+            </p>
+            <div
+              className="inline-flex items-center gap-2 mt-2.5 px-3 py-1 rounded-full text-xs font-medium"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              <span>
+                第 {activeChapterIndex + 1} / {activeBook.chapters.length} 章
+              </span>
+              <span className="opacity-40">|</span>
+              <span className="truncate max-w-[220px]">{activeChapter.title}</span>
+            </div>
+          </div>
+
+          {/* Error Banner */}
+          {playerError && (
+            <div
+              className="w-full max-w-md mb-4 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2 border"
+              style={{
+                backgroundColor: 'rgba(200, 90, 50, 0.1)',
+                borderColor: 'rgba(200, 90, 50, 0.35)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent)]" />
+              <div className="flex-1 leading-relaxed">{playerError}</div>
+            </div>
+          )}
+
+          {/* Scrubber / Sentence Progress Bar */}
+          <div className="w-full max-w-md mb-5">
+            {mode === 'audio' ? (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, duration)}
+                  step={0.5}
+                  value={Math.min(currentTime, Math.max(1, duration))}
+                  onChange={(e) => seekAudio(Number(e.target.value))}
+                  className="echo-slider w-full"
+                  aria-label="音频播放进度"
+                />
+                <div
+                  className="flex justify-between text-xs mt-1.5 font-mono"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span>{formatTime(currentTime)}</span>
+                  <span>-{formatTime(Math.max(0, duration - currentTime))}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, sentences.length - 1)}
+                  step={1}
+                  value={currentSentenceIndex}
+                  onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
+                  className="echo-slider w-full"
+                  aria-label="文稿朗读进度"
+                />
+                <div
+                  className="flex justify-between text-xs mt-1.5"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span>
+                    第 {sentences.length > 0 ? currentSentenceIndex + 1 : 0} / {sentences.length} 句
+                  </span>
+                  <span>
+                    预计本章 {formatDurationHuman(activeChapter.durationSec ?? 0)}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Primary Transport Controls */}
+          <div className="flex items-center justify-center gap-3 sm:gap-5 mb-6">
+            <button
+              type="button"
+              onClick={prevChapter}
+              title="上一章"
+              className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipBack className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => skipBy(-settings.skipBackSec)}
+              title={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
+              className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <RotateCcw className="w-5 h-5" />
+              <span className="text-[9px] font-semibold -mt-0.5">
+                {mode === 'audio' ? `${settings.skipBackSec}s` : '上句'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoadingChapter}
+              onClick={togglePlay}
+              className="flex items-center justify-center w-16 h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: 'var(--accent)' }}
+              aria-label={isPlaying ? '暂停' : '播放'}
+            >
+              {isPlaying ? (
+                <Pause className="w-7 h-7 fill-current" />
+              ) : (
+                <Play className="w-7 h-7 fill-current ml-1" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => skipBy(settings.skipForwardSec)}
+              title={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
+              className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <RotateCw className="w-5 h-5" />
+              <span className="text-[9px] font-semibold -mt-0.5">
+                {mode === 'audio' ? `${settings.skipForwardSec}s` : '下句'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={nextChapter}
+              title="下一章"
+              className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipForward className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Secondary Utility Controls: Speed, Sleep Timer, Voice, Volume */}
+          <div className="w-full max-w-md space-y-3">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {/* Speed */}
+              <button
+                type="button"
+                onClick={() => setOpenPopover(openPopover === 'speed' ? 'none' : 'speed')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    openPopover === 'speed' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  borderColor:
+                    openPopover === 'speed' ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: openPopover === 'speed' ? 'var(--accent)' : 'var(--text-primary)',
+                }}
+              >
+                <Gauge className="w-3.5 h-3.5" />
+                <span>{activeRate}x 倍速</span>
+              </button>
+
+              {/* Sleep Timer */}
+              <button
+                type="button"
+                onClick={() => setOpenPopover(openPopover === 'sleep' ? 'none' : 'sleep')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+                style={{
+                  backgroundColor:
+                    sleepTimer.type !== 'off' || openPopover === 'sleep'
+                      ? 'var(--accent-soft)'
+                      : 'var(--bg-surface)',
+                  borderColor:
+                    sleepTimer.type !== 'off' || openPopover === 'sleep'
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                  color:
+                    sleepTimer.type !== 'off' || openPopover === 'sleep'
+                      ? 'var(--accent)'
+                      : 'var(--text-primary)',
+                }}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>
+                  {sleepTimer.type === 'off'
+                    ? '睡眠定时'
+                    : sleepTimer.type === 'end-of-chapter'
+                      ? '本章末暂停'
+                      : sleepRemainingSec !== null
+                        ? formatTime(sleepRemainingSec)
+                        : '定时中'}
+                </span>
+              </button>
+
+              {/* TTS Voice selector */}
+              {mode === 'tts' && (
+                <button
+                  type="button"
+                  onClick={() => setOpenPopover(openPopover === 'voice' ? 'none' : 'voice')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor:
+                      openPopover === 'voice' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                    borderColor:
+                      openPopover === 'voice' ? 'var(--accent)' : 'var(--border-subtle)',
+                    color: openPopover === 'voice' ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>语音音色</span>
+                </button>
+              )}
+            </div>
+
+            {/* Inline expandable Popovers */}
+            {openPopover === 'speed' && (
+              <div
+                className="p-3 rounded-2xl border"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  选择{mode === 'audio' ? '音频播放倍速' : 'TTS 朗读语速'}（快捷键 [ / ]）
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {rateOptions.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => handleSetRate(r)}
+                      className="py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                      style={
+                        activeRate === r
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                      }
+                    >
+                      {r}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {openPopover === 'sleep' && (
+              <div
+                className="p-3 rounded-2xl border"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  睡前定时自动暂停
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSleepTimer({ type: 'off' })}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                    style={
+                      sleepTimer.type === 'off'
+                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                    }
+                  >
+                    关闭
+                  </button>
+                  {SLEEP_PRESETS.map((min) => (
+                    <button
+                      key={min}
+                      type="button"
+                      onClick={() =>
+                        setSleepTimer({
+                          type: 'minutes',
+                          totalMinutes: min,
+                          endsAt: Date.now() + min * 60 * 1000,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                      style={
+                        sleepTimer.type === 'minutes' && sleepTimer.totalMinutes === min
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                      }
+                    >
+                      {min} 分钟
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSleepTimer({ type: 'end-of-chapter' })}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                    style={
+                      sleepTimer.type === 'end-of-chapter'
+                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                    }
+                  >
+                    播完本章
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {openPopover === 'voice' && mode === 'tts' && (
+              <div
+                className="p-3 rounded-2xl border space-y-2.5"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  选择浏览器 / 系统语音（当前检测到 {availableVoices.length} 个音色）
+                </div>
+                <select
+                  value={settings.ttsVoiceURI}
+                  onChange={(e) => updateSettings({ ttsVoiceURI: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <option value="">自动匹配书籍语言（推荐）</option>
+                  {availableVoices.map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-3 text-xs">
+                  <span style={{ color: 'var(--text-secondary)' }}>音调 {settings.ttsPitch.toFixed(1)}</span>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.4}
+                    step={0.1}
+                    value={settings.ttsPitch}
+                    onChange={(e) => updateSettings({ ttsPitch: Number(e.target.value) })}
+                    className="echo-slider flex-1"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Volume slider */}
+            <div className="flex items-center gap-2.5 px-2 pt-1">
+              <button
+                type="button"
+                onClick={() => updateSettings({ volume: settings.volume > 0 ? 0 : 0.9 })}
+                className="cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+                aria-label="静音切换"
+              >
+                {settings.volume === 0 ? (
+                  <VolumeX className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.volume}
+                onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
+                className="echo-slider flex-1"
+                aria-label="音量"
+              />
+              <span className="text-[11px] font-mono w-8 text-right" style={{ color: 'var(--text-muted)' }}>
+                {Math.round(settings.volume * 100)}%
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Right: Synced Transcript, Chapter List & Book Notes */}
+        <section
+          className="lg:col-span-7 xl:col-span-7 flex flex-col min-h-[420px] lg:min-h-0 overflow-hidden"
+          style={{ backgroundColor: 'var(--bg-surface)' }}
+        >
+          {/* Right Panel Tabs */}
+          <div
+            className="flex items-center justify-between px-4 sm:px-6 py-3 border-b shrink-0 gap-2"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPanelTab('transcript')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
+                style={
+                  panelTab === 'transcript'
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <FileText className="w-4 h-4" />
+                <span>同步文稿</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanelTab('chapters')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
+                style={
+                  panelTab === 'chapters'
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <ListMusic className="w-4 h-4" />
+                <span>目录 ({activeBook.chapters.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanelTab('notes')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
+                style={
+                  panelTab === 'notes'
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <Bookmark className="w-4 h-4" />
+                <span>笔记 ({bookNotes.length})</span>
+              </button>
+            </div>
+
+            {panelTab === 'transcript' && sentences.length > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings({ autoScrollTranscript: !settings.autoScrollTranscript })
+                  }
+                  className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer"
+                  style={{
+                    borderColor: settings.autoScrollTranscript
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                    color: settings.autoScrollTranscript
+                      ? 'var(--accent)'
+                      : 'var(--text-muted)',
+                  }}
+                >
+                  {settings.autoScrollTranscript ? '自动跟随：开' : '自动跟随：关'}
+                </button>
+                <div
+                  className="inline-flex items-center rounded-lg border p-0.5"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <Type className="w-3.5 h-3.5 mx-1.5" style={{ color: 'var(--text-muted)' }} />
+                  {(['sm', 'md', 'lg', 'xl'] as TranscriptFontSize[]).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => updateSettings({ transcriptFontSize: sz })}
+                      className="px-1.5 py-0.5 rounded text-[11px] uppercase cursor-pointer"
+                      style={
+                        settings.transcriptFontSize === sz
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {sz === 'sm' ? '小' : sz === 'md' ? '中' : sz === 'lg' ? '大' : '特'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Panel Scroll Body */}
+          <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6">
+            {panelTab === 'transcript' && (
+              <>
+                {sentences.length > 0 ? (
+                  <div className="max-w-2xl mx-auto space-y-2.5 pb-16">
+                    <div
+                      className="text-xs pb-3 mb-4 border-b flex items-center justify-between"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <span>点击任意句子即可跳转朗读 · 悬停右侧可一键收藏金句</span>
+                      <span>共 {sentences.length} 句</span>
+                    </div>
+                    {sentences.map((sentence, idx) => {
+                      const isCurrent = idx === currentSentenceIndex;
+                      return (
+                        <div
+                          key={idx}
+                          ref={isCurrent ? activeSentenceRef : null}
+                          onClick={() => jumpToSentence(idx, true)}
+                          className={`group relative rounded-xl px-4 py-2.5 transition-all cursor-pointer font-serif-editorial ${
+                            FONT_SIZE_CLASS[settings.transcriptFontSize]
+                          }`}
+                          style={
+                            isCurrent
+                              ? {
+                                  backgroundColor: 'var(--accent-soft)',
+                                  color: 'var(--text-primary)',
+                                  boxShadow: 'inset 3px 0 0 var(--accent)',
+                                }
+                              : {
+                                  color: 'var(--text-secondary)',
+                                }
+                          }
+                        >
+                          <span>{sentence}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addNote('', '金句摘录', sentence);
+                            }}
+                            title="收藏此句为书签"
+                            className="opacity-0 group-hover:opacity-100 absolute right-2 top-2 p-1.5 rounded-lg transition-opacity cursor-pointer"
+                            style={{
+                              backgroundColor: 'var(--bg-surface)',
+                              color: 'var(--accent)',
+                              boxShadow: 'var(--shadow-card)',
+                            }}
+                          >
+                            <BookmarkPlus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-center py-16 px-6">
+                    <FileText
+                      className="w-10 h-10 mb-3 opacity-35"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <p className="font-medium text-sm mb-1">当前章节暂无同步文稿</p>
+                    <p className="text-xs max-w-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      纯音频有声书（如本地 MP3 / LibriVox）可直接聆听并随时点击右上角「记一笔」保存时间戳书签；导入 TXT / EPUB 或双模书籍可享逐句同步高亮。
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+
+            {panelTab === 'chapters' && (
+              <div className="max-w-2xl mx-auto space-y-2 pb-12">
+                {activeBook.chapters.map((ch, idx) => {
+                  const isCurrent = idx === activeChapterIndex;
+                  const isDone = activeBook.progress.completedChapters.includes(idx);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => selectChapter(idx, true)}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
+                        borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0"
+                          style={
+                            isCurrent
+                              ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                              : {
+                                  backgroundColor: 'var(--bg-elevated)',
+                                  color: 'var(--text-secondary)',
+                                }
+                          }
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div
+                            className="text-sm font-medium truncate"
+                            style={{ color: isCurrent ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            {ch.title}
+                          </div>
+                          <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                            {ch.durationSec ? formatDurationHuman(ch.durationSec) : '点击收听'}
+                            {ch.audioUrl || ch.localBlobKey ? ' · 音频' : ''}
+                            {ch.textContent || ch.hasStoredText ? ' · 文稿' : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-2">
+                        {isDone && (
+                          <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--success)' }} />
+                        )}
+                        {isCurrent && isPlaying && (
+                          <div className="flex items-end gap-0.5 h-3.5">
+                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-1" />
+                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-2" />
+                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-3" />
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {panelTab === 'notes' && (
+              <div className="max-w-2xl mx-auto space-y-3 pb-12">
+                {bookNotes.length === 0 ? (
+                  <div className="text-center py-16">
+                    <Bookmark
+                      className="w-10 h-10 mx-auto mb-3 opacity-35"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <p className="text-sm font-medium mb-1">这本书还没有书签或笔记</p>
+                    <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
+                      随时按键盘 B 键或点击「记一笔」，自动记录当前时间戳与朗读金句
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setOpenQuickNoteModal(true)}
+                      className="px-4 py-2 rounded-xl text-xs font-medium text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      立即添加第一条书签
+                    </button>
+                  </div>
+                ) : (
+                  bookNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className="p-4 rounded-2xl border space-y-2"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => jumpToNote(note)}
+                          className="text-xs font-semibold hover:underline cursor-pointer"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          {note.chapterTitle} ·{' '}
+                          {note.mode === 'audio'
+                            ? formatTime(note.positionSec)
+                            : `第 ${note.sentenceIndex + 1} 句`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteNote(note.id)}
+                          className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                          title="删除"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {note.excerpt && (
+                        <blockquote
+                          className="text-xs sm:text-sm pl-3 border-l-2 italic leading-relaxed"
+                          style={{
+                            borderColor: 'var(--accent)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          “{note.excerpt}”
+                        </blockquote>
+                      )}
+                      {note.note && <p className="text-sm leading-relaxed">{note.note}</p>}
+                      {note.tag && (
+                        <span
+                          className="inline-block px-2 py-0.5 rounded-full text-[11px]"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          #{note.tag}
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

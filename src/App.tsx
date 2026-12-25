@@ -1,0 +1,307 @@
+import React, { useEffect, useState } from 'react';
+import {
+  BarChart3,
+  Bookmark,
+  BookOpen,
+  Compass,
+  Download,
+  FolderPlus,
+  Github,
+  Moon,
+  ScrollText,
+  Sun,
+} from 'lucide-react';
+import { EchoShelfProvider, useEchoShelf } from './context/EchoShelfContext';
+import type { ActiveTab, AppTheme } from './types/book';
+import { BookshelfView } from './views/BookshelfView';
+import { DiscoverView } from './views/DiscoverView';
+import { ImportSourcesView } from './views/ImportSourcesView';
+import { NotesView } from './views/NotesView';
+import { StatsView } from './views/StatsView';
+import { MiniPlayer } from './components/MiniPlayer';
+import { FullPlayerModal } from './components/FullPlayerModal';
+import { QuickNoteModal } from './components/QuickNoteModal';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'shelf', label: '我的书架', icon: BookOpen },
+  { id: 'discover', label: '公版书库', icon: Compass },
+  { id: 'import', label: '导入 / 书源', icon: FolderPlus },
+  { id: 'notes', label: '书签笔记', icon: Bookmark },
+  { id: 'stats', label: '收听统计', icon: BarChart3 },
+];
+
+const THEMES: { id: AppTheme; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'paper', label: '纸墨', icon: Sun },
+  { id: 'sepia', label: '护眼', icon: ScrollText },
+  { id: 'vinyl', label: '夜读', icon: Moon },
+];
+
+const AppShell: React.FC = () => {
+  const { activeTab, setActiveTab, settings, updateSettings, toast, notes, books } = useEchoShelf();
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    setInstallPrompt(null);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col md:flex-row">
+      {/* Desktop Sidebar */}
+      <aside
+        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-4 py-5 justify-between z-20"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="space-y-6">
+          {/* Brand Logo */}
+          <div className="flex items-center gap-3 px-2">
+            <img src="./favicon.svg" alt="EchoShelf" className="w-9 h-9 rounded-xl shadow-sm" />
+            <div>
+              <h1 className="font-serif-editorial font-bold text-lg leading-none tracking-tight">
+                EchoShelf
+              </h1>
+              <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                回声书架 · 开源听书端
+              </p>
+            </div>
+          </div>
+
+          {/* Primary Navigation */}
+          <nav className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              const badge =
+                item.id === 'shelf'
+                  ? books.length
+                  : item.id === 'notes' && notes.length > 0
+                    ? notes.length
+                    : null;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                  style={
+                    isActive
+                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </span>
+                  {badge !== null && (
+                    <span
+                      className="text-[11px] px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: isActive ? 'var(--accent)' : 'var(--bg-elevated)',
+                        color: isActive ? '#fff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Theme Switcher & PWA / Open-Source Info */}
+        <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={() => void handleInstallPwa()}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>安装到桌面 / 主屏幕</span>
+            </button>
+          )}
+
+          <div>
+            <div className="text-[11px] px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+              外观主题
+            </div>
+            <div
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl"
+              style={{ backgroundColor: 'var(--bg-elevated)' }}
+            >
+              {THEMES.map((t) => {
+                const Icon = t.icon;
+                const active = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => updateSettings({ theme: t.id })}
+                    className="flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-all"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--bg-surface)',
+                            color: 'var(--accent)',
+                            boxShadow: 'var(--shadow-card)',
+                          }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div
+            className="flex items-center justify-between px-2 text-[11px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Github className="w-3.5 h-3.5" />
+              <span>MIT Open Source</span>
+            </span>
+            <span>v1.0</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Header */}
+      <header
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-center gap-2.5">
+          <img src="./favicon.svg" alt="EchoShelf" className="w-7 h-7 rounded-lg" />
+          <span className="font-serif-editorial font-bold text-base">EchoShelf</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={() => void handleInstallPwa()}
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              安装 App
+            </button>
+          )}
+          <div
+            className="inline-flex items-center rounded-lg p-0.5"
+            style={{ backgroundColor: 'var(--bg-elevated)' }}
+          >
+            {THEMES.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => updateSettings({ theme: t.id })}
+                  title={t.label}
+                  className="p-1.5 rounded-md cursor-pointer"
+                  style={
+                    settings.theme === t.id
+                      ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }
+                      : { color: 'var(--text-muted)' }
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 md:ml-60 px-4 sm:px-6 lg:px-10 py-6 max-w-7xl w-full mx-auto">
+        {activeTab === 'shelf' && <BookshelfView />}
+        {activeTab === 'discover' && <DiscoverView />}
+        {activeTab === 'import' && <ImportSourcesView />}
+        {activeTab === 'notes' && <NotesView />}
+        {activeTab === 'stats' && <StatsView />}
+      </main>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 py-1.5 px-1 backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className="flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer"
+              style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label.replace(' / 书源', '')}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Persistent Mini Player & Fullscreen Overlays */}
+      <MiniPlayer />
+      <FullPlayerModal />
+      <QuickNoteModal />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed top-5 right-5 z-[70] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg transition-all"
+          style={{ backgroundColor: '#1F1D1A' }}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <EchoShelfProvider>
+      <AppShell />
+    </EchoShelfProvider>
+  );
+}
+
+export default App;

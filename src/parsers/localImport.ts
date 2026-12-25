@@ -1,0 +1,448 @@
+import JSZip from 'jszip';
+import type { Book, BookChapter } from '../types/book';
+import {
+  audioBlobKey,
+  chapterTextKey,
+  saveAudioBlob,
+  saveChapterText,
+} from '../storage/mediaDb';
+import {
+  estimateTextDurationSec,
+  generateId,
+  naturalCompare,
+  pickCoverPalette,
+} from '../utils/format';
+
+export const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
+
+function stripExtension(filename: string): string {
+  return filename.replace(/\.[^.]+$/, '').trim();
+}
+
+function probeAudioDuration(file: Blob): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    const cleanup = () => {
+      URL.revokeObjectURL(url);
+      audio.src = '';
+    };
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => {
+      const dur = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0;
+      cleanup();
+      resolve(dur);
+    };
+    audio.onerror = () => {
+      cleanup();
+      resolve(0);
+    };
+    audio.src = url;
+  });
+}
+
+/**
+ * Import one or multiple local audio files (MP3/M4B/M4A/WAV/OGG/FLAC) into a single audiobook.
+ * Audio blobs are safely persisted in browser IndexedDB for offline resumption.
+ */
+export async function importLocalAudioFiles(
+  files: File[],
+  meta?: { title?: string; author?: string }
+): Promise<Book> {
+  const sorted = [...files].sort((a, b) => naturalCompare(a.name, b.name));
+  const bookId = generateId('audio');
+  const inferredTitle =
+    meta?.title?.trim() ||
+    (sorted.length === 1
+      ? stripExtension(sorted[0].name)
+      : stripExtension(sorted[0].name).replace(/[\s_-]*(第?\d+[章集回话]?|ch(apter)?\s*\d+|part\s*\d+)$/i, '') ||
+        '本地有声书专辑');
+
+  const chapters: BookChapter[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const file = sorted[i];
+    const chId = generateId(`ch${i}`);
+    const key = audioBlobKey(bookId, chId);
+    await saveAudioBlob(key, file);
+    const durationSec = await probeAudioDuration(file);
+    chapters.push({
+      id: chId,
+      index: i,
+      title: stripExtension(file.name),
+      durationSec,
+      localBlobKey: key,
+    });
+  }
+
+  const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+
+  return {
+    id: bookId,
+    title: inferredTitle,
+    author: meta?.author?.trim() || '本地导入',
+    narrator: '原声本地音频',
+    description: `包含 ${chapters.length} 个本地音频文件，已安全缓存在浏览器本地 IndexedDB 中，支持离线断点续播。`,
+    language: /[\u4e00-\u9fff]/.test(inferredTitle) ? 'zh-CN' : 'en-US',
+    tags: ['本地音频', `${chapters.length} 集`],
+    sourceKind: 'local-audio',
+    coverPalette: pickCoverPalette(inferredTitle),
+    chapters,
+    totalDurationSec,
+    isFavorite: false,
+    addedAt: Date.now(),
+    progress: {
+      chapterIndex: 0,
+      positionSec: 0,
+      sentenceIndex: 0,
+      mode: 'audio',
+      completedChapters: [],
+      percent: 0,
+    },
+  };
+}
+
+/**
+ * Decode text buffer with automatic UTF-8 / GB18030 detection to avoid Chinese mojibake.
+ */
+export async function decodeSmartText(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  try {
+    const utf8 = new TextDecoder('utf-8', { fatal: true });
+    return utf8.decode(buf);
+  } catch {
+    try {
+      const gb = new TextDecoder('gb18030');
+      return gb.decode(buf);
+    } catch {
+      return new TextDecoder('utf-8').decode(buf);
+    }
+  }
+}
+
+const CHAPTER_HEADING_RE =
+  /^\s*(第[零一二三四五六七八九十百千万0-9]+[章回节卷集部篇][^\n]{0,40}|Chapter\s+[0-9IVXLC]+[^\n]{0,50}|CHAPTER\s+[0-9IVXLC]+[^\n]{0,50}|序章[^\n]{0,30}|楔子[^\n]{0,30}|引子[^\n]{0,30}|尾声[^\n]{0,30}|Prologue[^\n]{0,30}|Epilogue[^\n]{0,30})\s*$/m;
+
+export function splitTextIntoChapters(
+  rawText: string,
+  fallbackTitle: string
+): { title: string; text: string }[] {
+  const clean = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!clean) return [{ title: fallbackTitle, text: '' }];
+
+  const lines = clean.split('\n');
+  const chapters: { title: string; text: string }[] = [];
+  let currentTitle = '前言 / 序章';
+  let currentLines: string[] = [];
+
+  for (const line of lines) {
+    if (CHAPTER_HEADING_RE.test(line) && line.trim().length <= 60) {
+      const body = currentLines.join('\n').trim();
+      if (body.length > 0) {
+        chapters.push({ title: currentTitle, text: body });
+      }
+      currentTitle = line.trim();
+      currentLines = [];
+    } else {
+      currentLines.push(line);
+    }
+  }
+
+  const tail = currentLines.join('\n').trim();
+  if (tail.length > 0) {
+    chapters.push({
+      title: chapters.length === 0 ? fallbackTitle : currentTitle,
+      text: tail,
+    });
+  }
+
+  // If no chapter headings were detected and text is long, chunk into ~3500-char chapters
+  if (chapters.length === 1 && chapters[0].text.length > 4200) {
+    const paragraphs = chapters[0].text.split(/\n+/).filter(Boolean);
+    const chunked: { title: string; text: string }[] = [];
+    let buf: string[] = [];
+    let len = 0;
+    let idx = 1;
+    for (const p of paragraphs) {
+      buf.push(p);
+      len += p.length;
+      if (len >= 3200) {
+        chunked.push({ title: `第 ${idx} 节`, text: buf.join('\n\n') });
+        buf = [];
+        len = 0;
+        idx++;
+      }
+    }
+    if (buf.length > 0) {
+      chunked.push({ title: `第 ${idx} 节`, text: buf.join('\n\n') });
+    }
+    return chunked;
+  }
+
+  return chapters;
+}
+
+/**
+ * Import a local .txt ebook with automatic encoding detection & smart chapter segmentation.
+ */
+export async function importTxtFile(
+  file: File,
+  meta?: { title?: string; author?: string }
+): Promise<Book> {
+  const text = await decodeSmartText(file);
+  const title = meta?.title?.trim() || stripExtension(file.name);
+  const lang = /[\u4e00-\u9fff]/.test(text.slice(0, 1000)) ? 'zh-CN' : 'en-US';
+  const rawChapters = splitTextIntoChapters(text, title);
+
+  const bookId = generateId('txt');
+  const chapters: BookChapter[] = [];
+
+  for (let i = 0; i < rawChapters.length; i++) {
+    const chId = generateId(`tch${i}`);
+    await saveChapterText(chapterTextKey(bookId, chId), rawChapters[i].text);
+    chapters.push({
+      id: chId,
+      index: i,
+      title: rawChapters[i].title,
+      durationSec: estimateTextDurationSec(rawChapters[i].text, lang),
+      hasStoredText: true,
+    });
+  }
+
+  const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+
+  return {
+    id: bookId,
+    title,
+    author: meta?.author?.trim() || '本地 TXT 导入',
+    narrator: 'Web Speech TTS 朗读',
+    description: `由本地 TXT 文档解析生成，共自动切分为 ${chapters.length} 个章节，全文保存在本地 IndexedDB，支持逐句同步高亮朗读。`,
+    language: lang,
+    tags: ['TXT 电子书', 'TTS 听书'],
+    sourceKind: 'local-txt',
+    coverPalette: pickCoverPalette(title),
+    chapters,
+    totalDurationSec,
+    isFavorite: false,
+    addedAt: Date.now(),
+    progress: {
+      chapterIndex: 0,
+      positionSec: 0,
+      sentenceIndex: 0,
+      mode: 'tts',
+      completedChapters: [],
+      percent: 0,
+    },
+  };
+}
+
+function resolveZipPath(baseDir: string, relativePath: string): string {
+  const combined = baseDir ? `${baseDir}/${relativePath}` : relativePath;
+  const parts = combined.split('/');
+  const stack: string[] = [];
+  for (const part of parts) {
+    if (!part || part === '.') continue;
+    if (part === '..') stack.pop();
+    else stack.push(part);
+  }
+  return stack.join('/');
+}
+
+function extractReadableTextFromXhtml(xhtml: string): { heading?: string; text: string } {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xhtml, 'application/xhtml+xml');
+  const parseError = doc.querySelector('parsererror');
+  const htmlDoc = parseError ? parser.parseFromString(xhtml, 'text/html') : doc;
+
+  // Remove script/style/nav noise
+  htmlDoc.querySelectorAll('script, style, nav').forEach((el) => el.remove());
+
+  const headingEl = htmlDoc.querySelector('h1, h2, h3, title');
+  const heading = headingEl?.textContent?.replace(/\s+/g, ' ').trim();
+
+  const blockEls = htmlDoc.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div');
+  const paragraphs: string[] = [];
+
+  if (blockEls.length > 0) {
+    blockEls.forEach((el) => {
+      // Skip wrapper divs that contain nested paragraphs
+      if (el.tagName.toLowerCase() === 'div' && el.querySelector('p, div, h1, h2, h3')) {
+        return;
+      }
+      const txt = el.textContent?.replace(/\s+/g, ' ').trim();
+      if (txt && txt.length > 1) {
+        paragraphs.push(txt);
+      }
+    });
+  }
+
+  const text =
+    paragraphs.length > 0
+      ? paragraphs.join('\n\n')
+      : (htmlDoc.body?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  return { heading, text };
+}
+
+/**
+ * Pure client-side EPUB parser powered by JSZip.
+ * Extracts metadata, cover image (as DataURL), and ordered spine chapters.
+ */
+export async function importEpubFile(
+  file: File,
+  metaOverride?: { title?: string; author?: string }
+): Promise<Book> {
+  const zip = await JSZip.loadAsync(file);
+  const parser = new DOMParser();
+
+  // 1. Locate OPF package path from META-INF/container.xml
+  const containerFile = zip.file('META-INF/container.xml');
+  if (!containerFile) {
+    throw new Error('无效的 EPUB 文件：缺少 META-INF/container.xml');
+  }
+  const containerXml = await containerFile.async('text');
+  const containerDoc = parser.parseFromString(containerXml, 'application/xml');
+  const opfPath =
+    containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
+  const opfFile = zip.file(opfPath);
+  if (!opfFile) {
+    throw new Error('无效的 EPUB 文件：未找到 OPF 清单文件');
+  }
+
+  const opfBaseDir = opfPath.includes('/')
+    ? opfPath.slice(0, opfPath.lastIndexOf('/'))
+    : '';
+  const opfXml = await opfFile.async('text');
+  const opfDoc = parser.parseFromString(opfXml, 'application/xml');
+
+  const getMetaText = (tag: string) => {
+    const el =
+      opfDoc.getElementsByTagName(`dc:${tag}`)[0] ??
+      opfDoc.getElementsByTagName(tag)[0];
+    return el?.textContent?.trim() || '';
+  };
+
+  const title = metaOverride?.title?.trim() || getMetaText('title') || stripExtension(file.name);
+  const author = metaOverride?.author?.trim() || getMetaText('creator') || '未知作者';
+  const description =
+    getMetaText('description') || '由本地 EPUB 电子书完整解析，支持章节导航与 TTS 逐句同步听书。';
+  const rawLang = getMetaText('language') || '';
+
+  // 2. Build manifest map
+  const manifest = new Map<string, { href: string; mediaType: string; properties: string }>();
+  const itemEls = Array.from(opfDoc.getElementsByTagName('item'));
+  for (const el of itemEls) {
+    const id = el.getAttribute('id') ?? '';
+    const href = decodeURIComponent(el.getAttribute('href') ?? '');
+    const mediaType = el.getAttribute('media-type') ?? '';
+    const properties = el.getAttribute('properties') ?? '';
+    if (id && href) manifest.set(id, { href, mediaType, properties });
+  }
+
+  // 3. Try extracting cover image
+  let coverUrl: string | undefined;
+  let coverHref: string | undefined;
+  let coverMime = 'image/jpeg';
+
+  const metaEls = Array.from(opfDoc.getElementsByTagName('meta'));
+  const coverMeta = metaEls.find((m) => m.getAttribute('name') === 'cover');
+  if (coverMeta) {
+    const coverId = coverMeta.getAttribute('content') ?? '';
+    const item = manifest.get(coverId);
+    if (item) {
+      coverHref = item.href;
+      coverMime = item.mediaType || coverMime;
+    }
+  }
+  if (!coverHref) {
+    for (const item of manifest.values()) {
+      if (
+        item.properties.includes('cover-image') ||
+        (item.mediaType.startsWith('image/') && /cover/i.test(item.href))
+      ) {
+        coverHref = item.href;
+        coverMime = item.mediaType || coverMime;
+        break;
+      }
+    }
+  }
+  if (coverHref) {
+    const resolvedCover = resolveZipPath(opfBaseDir, coverHref);
+    const coverEntry = zip.file(resolvedCover);
+    if (coverEntry) {
+      const base64 = await coverEntry.async('base64');
+      coverUrl = `data:${coverMime};base64,${base64}`;
+    }
+  }
+
+  // 4. Read spine items in reading order
+  const spineRefs = Array.from(opfDoc.getElementsByTagName('itemref'))
+    .map((el) => el.getAttribute('idref') ?? '')
+    .filter(Boolean);
+
+  const bookId = generateId('epub');
+  const chapters: BookChapter[] = [];
+  let sampleText = '';
+
+  for (const idref of spineRefs) {
+    const item = manifest.get(idref);
+    if (!item) continue;
+    const path = resolveZipPath(opfBaseDir, item.href);
+    const entry = zip.file(path);
+    if (!entry) continue;
+
+    const xhtml = await entry.async('text');
+    const { heading, text } = extractReadableTextFromXhtml(xhtml);
+    if (text.length < 30) continue; // skip blank cover/copyright placeholders
+
+    if (!sampleText) sampleText = text.slice(0, 600);
+    const chIndex = chapters.length;
+    const chId = generateId(`ech${chIndex}`);
+    await saveChapterText(chapterTextKey(bookId, chId), text);
+
+    const chTitle =
+      heading && heading.length <= 70 && !/^unknown$/i.test(heading)
+        ? heading
+        : `第 ${chIndex + 1} 章`;
+
+    chapters.push({
+      id: chId,
+      index: chIndex,
+      title: chTitle,
+      durationSec: estimateTextDurationSec(text, rawLang || 'zh-CN'),
+      hasStoredText: true,
+    });
+  }
+
+  if (chapters.length === 0) {
+    throw new Error('未能从该 EPUB 文件中提取到可读文本章节（可能为纯扫描图片版或加密 DRM 文件）。');
+  }
+
+  const detectedLang =
+    rawLang || (/[\u4e00-\u9fff]/.test(sampleText) ? 'zh-CN' : 'en-US');
+  const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+
+  return {
+    id: bookId,
+    title,
+    author,
+    narrator: 'Web Speech TTS 朗读',
+    description,
+    language: detectedLang,
+    tags: ['EPUB 电子书', 'TTS 听书', `${chapters.length} 章`],
+    sourceKind: 'local-epub',
+    coverUrl,
+    coverPalette: pickCoverPalette(title),
+    chapters,
+    totalDurationSec,
+    isFavorite: false,
+    addedAt: Date.now(),
+    progress: {
+      chapterIndex: 0,
+      positionSec: 0,
+      sentenceIndex: 0,
+      mode: 'tts',
+      completedChapters: [],
+      percent: 0,
+    },
+  };
+}

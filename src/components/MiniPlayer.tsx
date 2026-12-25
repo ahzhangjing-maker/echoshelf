@@ -1,7 +1,8 @@
 import React from 'react';
 import {
   BookmarkPlus,
-  ChevronUp,
+  ListOrdered,
+  Maximize2,
   Moon,
   Pause,
   Play,
@@ -14,6 +15,7 @@ import { formatTime } from '../utils/format';
 
 export const MiniPlayer: React.FC = () => {
   const {
+    activeTab,
     activeBook,
     activeChapter,
     mode,
@@ -25,13 +27,15 @@ export const MiniPlayer: React.FC = () => {
     sleepTimer,
     sleepRemainingSec,
     settings,
+    playQueue,
     togglePlay,
     skipBy,
-    setIsPlayerExpanded,
+    openImmersivePlayer,
     setOpenQuickNoteModal,
   } = useEchoShelf();
 
-  if (!activeBook || !activeChapter) return null;
+  // Hide mini player when already inside the dedicated standalone immersive player page
+  if (!activeBook || !activeChapter || activeTab === 'player') return null;
 
   const progressRatio =
     mode === 'audio'
@@ -43,10 +47,11 @@ export const MiniPlayer: React.FC = () => {
         : 0;
 
   return (
-    <div
+    <aside
+      aria-label="全局播放控制条"
       className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
         borderColor: 'var(--border-subtle)',
         boxShadow: 'var(--shadow-float)',
       }}
@@ -65,11 +70,11 @@ export const MiniPlayer: React.FC = () => {
         />
       </div>
 
-      <div className="px-3 sm:px-4 py-2.5 flex items-center gap-3">
-        {/* Clickable Book Info -> Expand Full Player */}
+      <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
+        {/* Clickable Book Info -> Open Standalone Immersive Player */}
         <button
           type="button"
-          onClick={() => setIsPlayerExpanded(true)}
+          onClick={openImmersivePlayer}
           className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
         >
           <div className="relative">
@@ -102,6 +107,18 @@ export const MiniPlayer: React.FC = () => {
               >
                 {mode === 'audio' ? `${settings.playbackRate}x 音频` : `${settings.ttsRate}x TTS`}
               </span>
+              {playQueue.length > 0 && (
+                <span
+                  className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <ListOrdered className="w-2.5 h-2.5" />
+                  <span>队列 {playQueue.length}</span>
+                </span>
+              )}
               {sleepTimer.type !== 'off' && (
                 <span
                   className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
@@ -132,11 +149,12 @@ export const MiniPlayer: React.FC = () => {
         </button>
 
         {/* Playback Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => skipBy(-settings.skipBackSec)}
             title={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
+            aria-label={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
             className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -147,7 +165,7 @@ export const MiniPlayer: React.FC = () => {
             type="button"
             onClick={togglePlay}
             aria-label={isPlaying ? '暂停播放' : '开始播放'}
-            className="flex items-center justify-center w-10 h-10 rounded-full text-white shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+            className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-white shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {isPlaying ? (
@@ -161,6 +179,7 @@ export const MiniPlayer: React.FC = () => {
             type="button"
             onClick={() => skipBy(settings.skipForwardSec)}
             title={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
+            aria-label={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
             className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -170,7 +189,8 @@ export const MiniPlayer: React.FC = () => {
           <button
             type="button"
             onClick={() => setOpenQuickNoteModal(true)}
-            title="记笔记 / 打书签 (快捷键 B)"
+            title="记笔记 / 打书签"
+            aria-label="记笔记或打书签"
             className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -179,15 +199,16 @@ export const MiniPlayer: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setIsPlayerExpanded(true)}
-            title="展开沉浸听书台与同步文稿"
+            onClick={openImmersivePlayer}
+            title="进入独立沉浸播放页 (快捷键 F)"
+            aria-label="进入独立沉浸播放页"
             className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
-            <ChevronUp className="w-4 h-4" />
+            <Maximize2 className="w-4 h-4" />
           </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 };

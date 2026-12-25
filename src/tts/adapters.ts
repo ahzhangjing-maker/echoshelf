@@ -1,0 +1,583 @@
+import type { TTSEngineConfig, TTSEngineId } from '../types/book';
+import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
+
+export interface UnifiedVoice {
+  id: string;
+  name: string;
+  engineId: TTSEngineId;
+  lang: string;
+  category: string;
+  isLocal: boolean;
+  supportsEmotion: boolean;
+  supportsAudioExport: boolean;
+}
+
+export interface TTSEngineHealth {
+  engineId: TTSEngineId;
+  name: string;
+  available: boolean;
+  status: 'ready' | 'degraded' | 'unavailable';
+  latencyMs?: number;
+  voiceCount: number;
+  supportsAudioExport: boolean;
+  supportsEmotion: boolean;
+  message: string;
+}
+
+export interface TTSAuditionParams {
+  voiceId?: string;
+  lang: string;
+  rate: number;
+  pitch: number;
+  volume: number;
+  emotion?: string;
+}
+
+export interface TTSSynthesizeParams {
+  voiceId?: string;
+  lang: string;
+  rate: number;
+  emotion?: string;
+  format?: 'mp3' | 'wav';
+}
+
+export interface TTSEngineAdapter {
+  id: TTSEngineId;
+  name: string;
+  description: string;
+  isLocal: boolean;
+  supportsAudioExport: boolean;
+  supportsEmotion: boolean;
+  checkHealth: (config: TTSEngineConfig) => Promise<TTSEngineHealth>;
+  listVoices: (config: TTSEngineConfig) => Promise<UnifiedVoice[]>;
+  audition: (text: string, params: TTSAuditionParams, config: TTSEngineConfig) => Promise<void>;
+  stopAudition: () => void;
+  synthesizeAudio?: (
+    text: string,
+    params: TTSSynthesizeParams,
+    config: TTSEngineConfig,
+    signal?: AbortSignal
+  ) => Promise<Blob>;
+}
+
+export interface CompatEndpointPreset {
+  id: string;
+  label: string;
+  badge: string;
+  baseUrl: string;
+  model: string;
+  defaultVoice: string;
+  description: string;
+  setupCommand: string;
+  supportsEmotion: boolean;
+}
+
+export const COMPAT_TTS_PRESETS: CompatEndpointPreset[] = [
+  {
+    id: 'kokoro-local',
+    label: 'Kokoro-FastAPI（本地开源免费）',
+    badge: '本地开源推荐',
+    baseUrl: 'http://localhost:8880/v1',
+    model: 'kokoro',
+    defaultVoice: 'zf_xiaobei',
+    description: '82M 轻量开源神经语音模型，中英文自然度极高，CPU/GPU 均可本地部署。',
+    setupCommand: 'docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest',
+    supportsEmotion: false,
+  },
+  {
+    id: 'openedai-piper',
+    label: 'OpenedAI-Speech / Piper（本地开源）',
+    badge: '极速低内存',
+    baseUrl: 'http://localhost:8000/v1',
+    model: 'tts-1',
+    defaultVoice: 'alloy',
+    description: '兼容 OpenAI 接口的本地开源 Piper / XTTS 语音网关，适合低配置设备。',
+    setupCommand: 'docker run -p 8000:8000 ghcr.io/matatonic/openedai-speech:latest',
+    supportsEmotion: false,
+  },
+  {
+    id: 'edge-tts-proxy',
+    label: 'Edge-TTS OpenAI 本地代理',
+    badge: '社区免费代理',
+    baseUrl: 'http://localhost:5050/v1',
+    model: 'tts-1',
+    defaultVoice: 'zh-CN-XiaoxiaoNeural',
+    description: '本地运行开源 openai-edge-tts 代理，使用中文晓晓/云希等神经音色。',
+    setupCommand: 'docker run -p 5050:5050 travisvn/openai-edge-tts:latest',
+    supportsEmotion: false,
+  },
+  {
+    id: 'openai-compat-cloud',
+    label: 'OpenAI / 兼容在线语音 API（可选）',
+    badge: '可选付费扩展',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini-tts',
+    defaultVoice: 'coral',
+    description: '可选接入支持情感指令（instructions）的在线兼容语音接口，非基础功能必需。',
+    setupCommand: '# 需在下方填写你自己的 API Key，仅保存在本机',
+    supportsEmotion: true,
+  },
+];
+
+const CURATED_COMPAT_VOICES: Record<string, UnifiedVoice[]> = {
+  kokoro: [
+    { id: 'zf_xiaobei', name: '小贝 (zf_xiaobei · 中文女声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经女声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'zf_xiaoni', name: '小妮 (zf_xiaoni · 中文女声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经女声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'zf_xiaoxiao', name: '晓晓 (zf_xiaoxiao · 中文女声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经女声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'zm_yunjian', name: '云健 (zm_yunjian · 中文男声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经男声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'zm_yunxi', name: '云希 (zm_yunxi · 中文男声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经男声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'af_bella', name: 'Bella (af_bella · 英文女声)', engineId: 'openai-compat', lang: 'en-US', category: '英文神经女声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'af_heart', name: 'Heart (af_heart · 英文女声)', engineId: 'openai-compat', lang: 'en-US', category: '英文神经女声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+    { id: 'am_adam', name: 'Adam (am_adam · 英文男声)', engineId: 'openai-compat', lang: 'en-US', category: '英文神经男声', isLocal: true, supportsEmotion: false, supportsAudioExport: true },
+  ],
+  default: [
+    { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓 Neural (中文女声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经女声', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'zh-CN-YunxiNeural', name: '云希 Neural (中文男声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经男声', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'zh-CN-YunjianNeural', name: '云健 Neural (中文播讲男声)', engineId: 'openai-compat', lang: 'zh-CN', category: '中文神经男声', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'coral', name: 'Coral (多语种温暖女声)', engineId: 'openai-compat', lang: 'zh-CN', category: '多语种情感音色', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'alloy', name: 'Alloy (多语种均衡)', engineId: 'openai-compat', lang: 'en-US', category: '多语种情感音色', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'nova', name: 'Nova (明亮叙事)', engineId: 'openai-compat', lang: 'en-US', category: '多语种情感音色', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+    { id: 'onyx', name: 'Onyx (低沉磁性)', engineId: 'openai-compat', lang: 'en-US', category: '多语种情感音色', isLocal: false, supportsEmotion: true, supportsAudioExport: true },
+  ],
+};
+
+function classifyLangCategory(lang: string, name: string, isLocal: boolean): string {
+  const lower = lang.toLowerCase();
+  if (lower.startsWith('zh')) {
+    if (/yun|male|kangkang|yunjian|yunxi|男/i.test(name)) return '中文男声';
+    if (/ting|xiao|mei|sin|female|女/i.test(name)) return '中文女声';
+    return isLocal ? '中文系统音色' : '中文在线音色';
+  }
+  if (lower.startsWith('en')) return '英文音色';
+  if (lower.startsWith('ja')) return '日语音色';
+  return '其他语种';
+}
+
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+function isLocalEndpointUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.)/i.test(url.trim());
+}
+
+// Track active audition audio element so stopAudition() can cancel cleanly
+let activeAuditionAudio: HTMLAudioElement | null = null;
+let activeAuditionObjectUrl: string | null = null;
+
+function stopActiveAudioElement(): void {
+  if (activeAuditionAudio) {
+    activeAuditionAudio.pause();
+    activeAuditionAudio.src = '';
+    activeAuditionAudio = null;
+  }
+  if (activeAuditionObjectUrl) {
+    URL.revokeObjectURL(activeAuditionObjectUrl);
+    activeAuditionObjectUrl = null;
+  }
+}
+
+export const browserWebSpeechAdapter: TTSEngineAdapter = {
+  id: 'browser-web-speech',
+  name: '系统 / 浏览器内置语音 (Web Speech)',
+  description: '零配置免费使用操作系统自带语音包，支持实时逐句高亮朗读，受浏览器沙盒限制无法直接导出音频文件。',
+  isLocal: true,
+  supportsAudioExport: false,
+  supportsEmotion: false,
+
+  async checkHealth(): Promise<TTSEngineHealth> {
+    const supported =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      'SpeechSynthesisUtterance' in window;
+    if (!supported) {
+      return {
+        engineId: 'browser-web-speech',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: 0,
+        supportsAudioExport: false,
+        supportsEmotion: false,
+        message: '当前运行环境不支持 Web Speech API。',
+      };
+    }
+    const voices = window.speechSynthesis.getVoices();
+    return {
+      engineId: 'browser-web-speech',
+      name: this.name,
+      available: true,
+      status: voices.length > 0 ? 'ready' : 'degraded',
+      latencyMs: 1,
+      voiceCount: voices.length,
+      supportsAudioExport: false,
+      supportsEmotion: false,
+      message:
+        voices.length > 0
+          ? `已就绪，检测到 ${voices.length} 个系统/浏览器音色。`
+          : '引擎可用但暂未枚举到语音包，可稍候重试或在系统设置中安装语音包。',
+    };
+  },
+
+  async listVoices(): Promise<UnifiedVoice[]> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    return window.speechSynthesis.getVoices().map((v) => ({
+      id: v.voiceURI,
+      name: v.name,
+      engineId: 'browser-web-speech',
+      lang: v.lang,
+      category: classifyLangCategory(v.lang, v.name, v.localService),
+      isLocal: v.localService,
+      supportsEmotion: false,
+      supportsAudioExport: false,
+    }));
+  },
+
+  async audition(text, params): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      throw new Error('当前环境不支持 Web Speech 试听');
+    }
+    this.stopAudition();
+    await new Promise<void>((resolve, reject) => {
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = params.lang || 'zh-CN';
+      utt.rate = Math.max(0.5, Math.min(2.5, params.rate));
+      utt.pitch = Math.max(0.5, Math.min(1.8, params.pitch));
+      utt.volume = Math.max(0, Math.min(1, params.volume));
+      const voices = window.speechSynthesis.getVoices();
+      if (params.voiceId) {
+        const found = voices.find((v) => v.voiceURI === params.voiceId);
+        if (found) utt.voice = found;
+      }
+      utt.onend = () => resolve();
+      utt.onerror = (ev) => {
+        if (ev.error === 'canceled' || ev.error === 'interrupted') resolve();
+        else reject(new Error(`系统语音试听失败：${ev.error}`));
+      };
+      window.speechSynthesis.speak(utt);
+    });
+  },
+
+  stopAudition() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  },
+};
+
+export const androidNativeTtsAdapter: TTSEngineAdapter = {
+  id: 'android-native',
+  name: 'Android 原生系统语音 (TextToSpeech)',
+  description: '在 Android 客户端内直接调用系统底层语音合成引擎，锁屏和离线环境均可稳定朗读。',
+  isLocal: true,
+  supportsAudioExport: false,
+  supportsEmotion: false,
+
+  async checkHealth(): Promise<TTSEngineHealth> {
+    if (!isAndroidNativeTtsAvailable()) {
+      return {
+        engineId: 'android-native',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: 0,
+        supportsAudioExport: false,
+        supportsEmotion: false,
+        message: '仅在 Android 原生 App 内可用。',
+      };
+    }
+    const start = performance.now();
+    try {
+      const res = await NativeTts.getVoices();
+      const voices = res.voices ?? [];
+      return {
+        engineId: 'android-native',
+        name: this.name,
+        available: true,
+        status: voices.length > 0 ? 'ready' : 'degraded',
+        latencyMs: Math.round(performance.now() - start),
+        voiceCount: voices.length,
+        supportsAudioExport: false,
+        supportsEmotion: false,
+        message: `Android 原生语音就绪（${voices.length} 个音色）。`,
+      };
+    } catch {
+      return {
+        engineId: 'android-native',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: 0,
+        supportsAudioExport: false,
+        supportsEmotion: false,
+        message: 'Android 原生语音初始化失败，请检查系统文字转语音设置。',
+      };
+    }
+  },
+
+  async listVoices(): Promise<UnifiedVoice[]> {
+    if (!isAndroidNativeTtsAvailable()) return [];
+    const res = await NativeTts.getVoices();
+    return (res.voices ?? []).map((v) => ({
+      id: v.voiceURI,
+      name: v.name,
+      engineId: 'android-native',
+      lang: v.lang,
+      category: classifyLangCategory(v.lang, v.name, v.localService),
+      isLocal: v.localService,
+      supportsEmotion: false,
+      supportsAudioExport: false,
+    }));
+  },
+
+  async audition(text, params): Promise<void> {
+    if (!isAndroidNativeTtsAvailable()) {
+      throw new Error('Android 原生语音仅在安卓客户端内可用');
+    }
+    await NativeTts.speak({
+      text,
+      lang: params.lang || 'zh-CN',
+      rate: Math.max(0.5, Math.min(2.5, params.rate)),
+      pitch: Math.max(0.5, Math.min(1.8, params.pitch)),
+      volume: Math.max(0, Math.min(1, params.volume)),
+      voiceURI: params.voiceId || '',
+      utteranceId: `audition_${Date.now()}`,
+    });
+  },
+
+  stopAudition() {
+    if (isAndroidNativeTtsAvailable()) {
+      void NativeTts.stop().catch(() => {});
+    }
+  },
+};
+
+export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
+  id: 'openai-compat',
+  name: '本地神经语音 / OpenAI 兼容引擎',
+  description:
+    '支持本地免费开源 Kokoro-FastAPI、Piper (OpenedAI-Speech)、Edge-TTS 本地代理及可选在线兼容接口；支持真实 MP3 音频导出与情感提示词。',
+  isLocal: true,
+  supportsAudioExport: true,
+  supportsEmotion: true,
+
+  async checkHealth(config): Promise<TTSEngineHealth> {
+    const base = normalizeBaseUrl(config.compatBaseUrl);
+    if (!base) {
+      return {
+        engineId: 'openai-compat',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: 0,
+        supportsAudioExport: true,
+        supportsEmotion: true,
+        message: '未填写接口地址（例如本地 Kokoro-FastAPI: http://localhost:8880/v1）。',
+      };
+    }
+
+    const headers: Record<string, string> = {};
+    if (config.compatApiKey.trim()) {
+      headers.Authorization = `Bearer ${config.compatApiKey.trim()}`;
+    }
+
+    const start = performance.now();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    try {
+      // Probe /audio/voices first (Kokoro-FastAPI), fallback to /models (standard OpenAI-compat)
+      let res = await fetch(`${base}/audio/voices`, { headers, signal: controller.signal }).catch(
+        () => null
+      );
+      let discoveredCount = 0;
+      if (res && res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { voices?: unknown[] };
+        if (Array.isArray(data.voices)) discoveredCount = data.voices.length;
+      } else {
+        res = await fetch(`${base}/models`, { headers, signal: controller.signal });
+      }
+
+      const latencyMs = Math.round(performance.now() - start);
+      if (!res.ok) {
+        return {
+          engineId: 'openai-compat',
+          name: this.name,
+          available: false,
+          status: 'unavailable',
+          latencyMs,
+          voiceCount: 0,
+          supportsAudioExport: true,
+          supportsEmotion: true,
+          message: `接口响应异常（HTTP ${res.status}），请核对地址或 API Key。`,
+        };
+      }
+
+      const voices = await this.listVoices(config);
+      return {
+        engineId: 'openai-compat',
+        name: this.name,
+        available: true,
+        status: 'ready',
+        latencyMs,
+        voiceCount: Math.max(discoveredCount, voices.length),
+        supportsAudioExport: true,
+        supportsEmotion: /gpt-4o|cosyvoice|indextts/i.test(config.compatModel),
+        message: `连接成功（${latencyMs}ms · ${isLocalEndpointUrl(base) ? '本地服务' : '远程兼容服务'}），支持实时朗读与 MP3 批量合成。`,
+      };
+    } catch (err) {
+      return {
+        engineId: 'openai-compat',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: 0,
+        supportsAudioExport: true,
+        supportsEmotion: true,
+        message:
+          err instanceof Error && err.name === 'AbortError'
+            ? `连接超时（${base}），请确认本地语音服务已启动。`
+            : `无法连接到 ${base}（未启动或未开启 CORS）。`,
+      };
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
+
+  async listVoices(config): Promise<UnifiedVoice[]> {
+    const base = normalizeBaseUrl(config.compatBaseUrl);
+    const local = isLocalEndpointUrl(base);
+    const supportsEmotion = /gpt-4o|cosyvoice|indextts/i.test(config.compatModel);
+    const curated = /kokoro/i.test(config.compatModel)
+      ? CURATED_COMPAT_VOICES.kokoro
+      : CURATED_COMPAT_VOICES.default;
+
+    if (!base) return curated;
+
+    try {
+      const headers: Record<string, string> = {};
+      if (config.compatApiKey.trim()) {
+        headers.Authorization = `Bearer ${config.compatApiKey.trim()}`;
+      }
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${base}/audio/voices`, { headers, signal: controller.signal });
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = (await res.json()) as { voices?: string[] };
+        if (Array.isArray(data.voices) && data.voices.length > 0) {
+          return data.voices.map((id) => {
+            const lang = id.startsWith('z') || /zh/i.test(id) ? 'zh-CN' : 'en-US';
+            return {
+              id,
+              name: id,
+              engineId: 'openai-compat',
+              lang,
+              category: lang === 'zh-CN' ? '中文神经音色' : '外语神经音色',
+              isLocal: local,
+              supportsEmotion,
+              supportsAudioExport: true,
+            };
+          });
+        }
+      }
+    } catch {
+      // Fallback to curated voice list for offline editing
+    }
+
+    return curated.map((v) => ({ ...v, isLocal: local, supportsEmotion }));
+  },
+
+  async synthesizeAudio(text, params, config, signal): Promise<Blob> {
+    const base = normalizeBaseUrl(config.compatBaseUrl);
+    if (!base) {
+      throw new Error('请先在 AI 音色工坊配置本地或兼容语音服务地址。');
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (config.compatApiKey.trim()) {
+      headers.Authorization = `Bearer ${config.compatApiKey.trim()}`;
+    }
+
+    const body: Record<string, unknown> = {
+      model: config.compatModel || 'kokoro',
+      input: text,
+      voice: params.voiceId || config.compatDefaultVoice || 'alloy',
+      speed: Math.max(0.5, Math.min(2.5, params.rate || 1.0)),
+      response_format: params.format || 'mp3',
+    };
+    if (params.emotion && params.emotion.trim()) {
+      body.instructions = params.emotion.trim();
+    }
+
+    const res = await fetch(`${base}/audio/speech`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(
+        `语音合成请求失败（HTTP ${res.status}）${errText ? `: ${errText.slice(0, 120)}` : ''}`
+      );
+    }
+
+    const blob = await res.blob();
+    if (blob.size < 128) {
+      throw new Error('语音服务返回的音频数据为空。');
+    }
+    return blob;
+  },
+
+  async audition(text, params, config): Promise<void> {
+    this.stopAudition();
+    const blob = await this.synthesizeAudio!(
+      text,
+      {
+        voiceId: params.voiceId,
+        lang: params.lang,
+        rate: params.rate,
+        emotion: params.emotion,
+        format: 'mp3',
+      },
+      config
+    );
+    const objUrl = URL.createObjectURL(blob);
+    activeAuditionObjectUrl = objUrl;
+    const audio = new Audio(objUrl);
+    audio.volume = Math.max(0, Math.min(1, params.volume));
+    activeAuditionAudio = audio;
+
+    await new Promise<void>((resolve, reject) => {
+      audio.onended = () => {
+        stopActiveAudioElement();
+        resolve();
+      };
+      audio.onerror = () => {
+        stopActiveAudioElement();
+        reject(new Error('合成音频解码播放失败'));
+      };
+      void audio.play().catch((err) => {
+        stopActiveAudioElement();
+        reject(err instanceof Error ? err : new Error('无法播放合成音频'));
+      });
+    });
+  },
+
+  stopAudition() {
+    stopActiveAudioElement();
+  },
+};
+
+export const ALL_TTS_ADAPTERS: Record<TTSEngineId, TTSEngineAdapter> = {
+  'browser-web-speech': browserWebSpeechAdapter,
+  'android-native': androidNativeTtsAdapter,
+  'openai-compat': openAICompatibleTtsAdapter,
+};

@@ -1,29 +1,64 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
+  AudioWaveform,
   BarChart3,
   Bookmark,
   BookOpen,
+  Brain,
   Compass,
+  Disc3,
   Download,
+  Drama,
   FolderPlus,
   Github,
+  Loader2,
+  Monitor,
   Moon,
   RefreshCw,
   ScrollText,
+  SlidersHorizontal,
   Sun,
+  Wrench,
 } from 'lucide-react';
 import { EchoShelfProvider, useEchoShelf } from './context/EchoShelfContext';
 import type { ActiveTab, AppTheme } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
-import { DiscoverView } from './views/DiscoverView';
-import { ImportSourcesView } from './views/ImportSourcesView';
-import { NotesView } from './views/NotesView';
-import { StatsView } from './views/StatsView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayerModal } from './components/FullPlayerModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
+import { PreferencesModal } from './components/PreferencesModal';
+import { ToastStack } from './components/ToastStack';
+
+const ImmersivePlayerView = lazy(() =>
+  import('./views/ImmersivePlayerView').then((m) => ({ default: m.ImmersivePlayerView }))
+);
+const DiscoverView = lazy(() =>
+  import('./views/DiscoverView').then((m) => ({ default: m.DiscoverView }))
+);
+const ImportSourcesView = lazy(() =>
+  import('./views/ImportSourcesView').then((m) => ({ default: m.ImportSourcesView }))
+);
+const VoiceWorkshopView = lazy(() =>
+  import('./views/VoiceWorkshopView').then((m) => ({ default: m.VoiceWorkshopView }))
+);
+const StudioView = lazy(() =>
+  import('./views/StudioView').then((m) => ({ default: m.StudioView }))
+);
+const DramaView = lazy(() =>
+  import('./views/DramaView').then((m) => ({ default: m.DramaView }))
+);
+const CompanionView = lazy(() =>
+  import('./views/CompanionView').then((m) => ({ default: m.CompanionView }))
+);
+const NotesView = lazy(() =>
+  import('./views/NotesView').then((m) => ({ default: m.NotesView }))
+);
+const StatsView = lazy(() =>
+  import('./views/StatsView').then((m) => ({ default: m.StatsView }))
+);
 import {
   APP_VERSION,
   checkForAppUpdate,
@@ -35,15 +70,37 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'shelf', label: '我的书架', icon: BookOpen },
-  { id: 'discover', label: '公版书库', icon: Compass },
-  { id: 'import', label: '导入 / 书源', icon: FolderPlus },
-  { id: 'notes', label: '书签笔记', icon: Bookmark },
-  { id: 'stats', label: '收听统计', icon: BarChart3 },
+const CORE_NAV_ITEMS: {
+  id: ActiveTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'shelf', label: '我的书架', shortLabel: '书架', icon: BookOpen },
+  { id: 'player', label: '沉浸播放', shortLabel: '播放', icon: Disc3 },
+  { id: 'discover', label: '公版书库', shortLabel: '公版', icon: Compass },
+  { id: 'import', label: '导入 / 书源', shortLabel: '导入', icon: FolderPlus },
+  { id: 'notes', label: '书签笔记', shortLabel: '笔记', icon: Bookmark },
+  { id: 'stats', label: '统计与同步', shortLabel: '统计', icon: BarChart3 },
 ];
 
+const WORKBENCH_NAV_ITEMS: {
+  id: ActiveTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'voices', label: 'AI 音色工坊', shortLabel: '音色', icon: AudioWaveform },
+  { id: 'studio', label: '有声书工坊', shortLabel: '工坊', icon: Wrench },
+  { id: 'drama', label: 'AI 广播剧', shortLabel: '广播剧', icon: Drama },
+  { id: 'companion', label: 'AI 智能伴读', shortLabel: '伴读', icon: Brain },
+];
+
+const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'player', 'companion', 'studio', 'stats'];
+const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'voices', 'drama', 'notes'];
+
 const THEMES: { id: AppTheme; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'system', label: '系统', icon: Monitor },
   { id: 'paper', label: '纸墨', icon: Sun },
   { id: 'sepia', label: '护眼', icon: ScrollText },
   { id: 'vinyl', label: '夜读', icon: Moon },
@@ -55,9 +112,10 @@ const AppShell: React.FC = () => {
     setActiveTab,
     settings,
     updateSettings,
-    toast,
     notes,
     books,
+    activeBook,
+    isPlaying,
     isPlayerExpanded,
     setIsPlayerExpanded,
     openQuickNoteModal,
@@ -66,6 +124,7 @@ const AppShell: React.FC = () => {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
 
   const isRunningStandalone =
@@ -84,7 +143,6 @@ const AppShell: React.FC = () => {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  // Intercept external target="_blank" links inside Tauri desktop shell so they open in system browser
   useEffect(() => {
     if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
     const onLinkClick = (e: MouseEvent) => {
@@ -103,7 +161,6 @@ const AppShell: React.FC = () => {
     return () => document.removeEventListener('click', onLinkClick);
   }, []);
 
-  // Silent background update check on startup + listen for PWA new version ready
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -111,9 +168,7 @@ const AppShell: React.FC = () => {
         .then((res) => {
           if (!cancelled) setUpdateInfo(res);
         })
-        .catch(() => {
-          // Silently ignore offline startup check errors
-        });
+        .catch(() => {});
     }, 3500);
 
     const onPwaReady = () => {
@@ -131,12 +186,15 @@ const AppShell: React.FC = () => {
     };
   }, []);
 
-  // Handle Android hardware / edge-swipe back gesture cleanly layer by layer
   useEffect(() => {
     const win = window as Window & { __echoShelfHandleBack?: () => boolean };
     win.__echoShelfHandleBack = () => {
       if (openQuickNoteModal) {
         setOpenQuickNoteModal(false);
+        return true;
+      }
+      if (showPreferencesModal) {
+        setShowPreferencesModal(false);
         return true;
       }
       if (showUpdateModal) {
@@ -168,6 +226,7 @@ const AppShell: React.FC = () => {
     setIsPlayerExpanded,
     setOpenQuickNoteModal,
     showInstallModal,
+    showPreferencesModal,
     showUpdateModal,
   ]);
 
@@ -178,17 +237,30 @@ const AppShell: React.FC = () => {
     setShowInstallModal(false);
   };
 
+  // Reserve sufficient bottom padding when MiniPlayer is visible so shelf/content is never obscured
+  const mainBottomPad =
+    activeTab === 'player'
+      ? 'pb-20 md:pb-6'
+      : activeBook
+        ? 'pb-44 md:pb-28'
+        : 'pb-24 md:pb-10';
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
+      <a href="#main-content" className="skip-to-content">
+        跳至主要内容
+      </a>
+
       {/* Desktop Sidebar */}
       <aside
-        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-4 py-5 justify-between z-20"
+        aria-label="主导航侧栏"
+        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-4 py-5 justify-between z-20 overflow-y-auto"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Brand Logo */}
           <div className="flex items-center gap-3 px-2">
             <img src="./favicon.svg" alt="EchoShelf" className="w-9 h-9 rounded-xl shadow-sm" />
@@ -197,14 +269,14 @@ const AppShell: React.FC = () => {
                 EchoShelf
               </h1>
               <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                回声书架 · 开源听书端
+                回声书架 · AI 有声工作台
               </p>
             </div>
           </div>
 
           {/* Primary Navigation */}
-          <nav className="space-y-1">
-            {NAV_ITEMS.map((item) => {
+          <nav aria-label="核心功能" className="space-y-1">
+            {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               const badge =
@@ -218,8 +290,9 @@ const AppShell: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer"
                   style={
                     isActive
                       ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
@@ -230,24 +303,58 @@ const AppShell: React.FC = () => {
                     <Icon className="w-4 h-4" />
                     <span>{item.label}</span>
                   </span>
-                  {badge !== null && (
-                    <span
-                      className="text-[11px] px-2 py-0.5 rounded-full"
-                      style={{
-                        backgroundColor: isActive ? 'var(--accent)' : 'var(--bg-elevated)',
-                        color: isActive ? '#fff' : 'var(--text-muted)',
-                      }}
-                    >
-                      {badge}
-                    </span>
+                  {item.id === 'player' && isPlaying ? (
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  ) : (
+                    badge !== null && (
+                      <span
+                        className="text-[11px] px-2 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor: isActive ? 'var(--accent)' : 'var(--bg-elevated)',
+                          color: isActive ? '#fff' : 'var(--text-muted)',
+                        }}
+                      >
+                        {badge}
+                      </span>
+                    )
                   )}
                 </button>
               );
             })}
           </nav>
+
+          {/* AI Workbench Group */}
+          <div className="space-y-1 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              AI 声音工作台
+            </div>
+            <nav aria-label="AI 声音工作台" className="space-y-1">
+              {WORKBENCH_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setActiveTab(item.id)}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                    style={
+                      isActive
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
         </div>
 
-        {/* Bottom Theme Switcher & PWA / Open-Source Info */}
+        {/* Bottom Theme Switcher & Preferences / Open-Source Info */}
         <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
           {!isRunningStandalone && (
             <button
@@ -262,11 +369,22 @@ const AppShell: React.FC = () => {
           )}
 
           <div>
-            <div className="text-[11px] px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
-              外观主题
+            <div className="flex items-center justify-between px-1 mb-1.5">
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                外观主题
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPreferencesModal(true)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer hover:underline"
+                style={{ color: 'var(--accent)' }}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>配色 / 快捷键</span>
+              </button>
             </div>
             <div
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl"
+              className="grid grid-cols-4 gap-1 p-1 rounded-xl"
               style={{ backgroundColor: 'var(--bg-elevated)' }}
             >
               {THEMES.map((t) => {
@@ -277,7 +395,8 @@ const AppShell: React.FC = () => {
                     key={t.id}
                     type="button"
                     onClick={() => updateSettings({ theme: t.id })}
-                    className="flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-all"
+                    title={t.label}
+                    className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-all"
                     style={
                       active
                         ? {
@@ -316,12 +435,18 @@ const AppShell: React.FC = () => {
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
               style={
                 updateInfo?.hasUpdate
-                  ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                      fontWeight: 600,
+                    }
                   : { color: 'var(--text-muted)' }
               }
             >
               <RefreshCw className="w-3 h-3" />
-              <span>{updateInfo?.hasUpdate ? `有新版 v${updateInfo.latestVersion}` : `v${APP_VERSION}`}</span>
+              <span>
+                {updateInfo?.hasUpdate ? `有新版 v${updateInfo.latestVersion}` : `v${APP_VERSION}`}
+              </span>
             </button>
           </div>
         </div>
@@ -329,18 +454,27 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Header */}
       <header
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-3 pt-safe border-b backdrop-blur-md"
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-2.5 pt-safe border-b backdrop-blur-md"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <img src="./favicon.svg" alt="EchoShelf" className="w-7 h-7 rounded-lg" />
           <span className="font-serif-editorial font-bold text-base">EchoShelf</span>
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowPreferencesModal(true)}
+            aria-label="外观与快捷键设置"
+            className="p-1.5 rounded-lg cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setShowUpdateModal(true)}
@@ -363,54 +497,86 @@ const AppShell: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-3 h-3" />
-              <span>安装/下载</span>
+              <span>下载</span>
             </button>
           )}
-          <div
-            className="inline-flex items-center rounded-lg p-0.5"
-            style={{ backgroundColor: 'var(--bg-elevated)' }}
-          >
-            {THEMES.map((t) => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => updateSettings({ theme: t.id })}
-                  title={t.label}
-                  className="p-1.5 rounded-md cursor-pointer"
-                  style={
-                    settings.theme === t.id
-                      ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }
-                      : { color: 'var(--text-muted)' }
-                  }
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                </button>
-              );
-            })}
-          </div>
         </div>
       </header>
 
+      {/* Mobile Secondary Workbench Quick Strip (reaches Discover, Import, Voices, Drama, Notes in 1 tap) */}
+      <div
+        className="md:hidden flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b"
+        style={{
+          backgroundColor: 'var(--bg-app)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {MOBILE_QUICK_TABS.map((tabId) => {
+          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
+          const Icon = item.icon;
+          const active = activeTab === tabId;
+          return (
+            <button
+              key={tabId}
+              type="button"
+              onClick={() => setActiveTab(tabId)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              style={
+                active
+                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                  : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
+              }
+            >
+              <Icon className="w-3 h-3" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Main Content Area */}
-      <main className="flex-1 md:ml-60 px-4 sm:px-6 lg:px-10 py-6 max-w-7xl w-full mx-auto">
-        {activeTab === 'shelf' && <BookshelfView />}
-        {activeTab === 'discover' && <DiscoverView />}
-        {activeTab === 'import' && <ImportSourcesView />}
-        {activeTab === 'notes' && <NotesView />}
-        {activeTab === 'stats' && <StatsView />}
+      <main
+        id="main-content"
+        className={`flex-1 md:ml-60 px-4 sm:px-6 lg:px-8 pt-5 w-full mx-auto ${
+          activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
+        } ${mainBottomPad}`}
+      >
+        <ErrorBoundary onReset={() => setActiveTab('shelf')}>
+          <Suspense
+            fallback={
+              <div className="py-20 flex flex-col items-center justify-center gap-3">
+                <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  正在载入工作台模块...
+                </span>
+              </div>
+            }
+          >
+            {activeTab === 'shelf' && <BookshelfView />}
+            {activeTab === 'player' && <ImmersivePlayerView />}
+            {activeTab === 'discover' && <DiscoverView />}
+            {activeTab === 'import' && <ImportSourcesView />}
+            {activeTab === 'voices' && <VoiceWorkshopView />}
+            {activeTab === 'studio' && <StudioView />}
+            {activeTab === 'drama' && <DramaView />}
+            {activeTab === 'companion' && <CompanionView />}
+            {activeTab === 'notes' && <NotesView />}
+            {activeTab === 'stats' && <StatsView />}
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Mobile Bottom Tab Bar */}
       <nav
+        aria-label="移动端底部导航"
         className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_BAR_TABS.map((tabId) => {
+          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
@@ -422,16 +588,20 @@ const AppShell: React.FC = () => {
               style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
             >
               <Icon className="w-4 h-4" />
-              <span>{item.label.replace(' / 书源', '')}</span>
+              <span>{item.shortLabel}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Persistent Mini Player & Fullscreen Overlays */}
+      {/* Persistent Mini Player & Overlays */}
       <MiniPlayer />
       <FullPlayerModal />
       <QuickNoteModal />
+      <PreferencesModal
+        open={showPreferencesModal}
+        onClose={() => setShowPreferencesModal(false)}
+      />
       <InstallAppModal
         open={showInstallModal}
         onClose={() => setShowInstallModal(false)}
@@ -445,16 +615,8 @@ const AppShell: React.FC = () => {
         onUpdateChecked={(next) => setUpdateInfo(next)}
       />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed top-toast-safe right-5 z-[70] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg transition-all"
-          style={{ backgroundColor: '#1F1D1A' }}
-        >
-          {toast}
-        </div>
-      )}
+      {/* Lightweight Multi-Level Toast Stack */}
+      <ToastStack />
     </div>
   );
 };

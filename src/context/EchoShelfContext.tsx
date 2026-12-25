@@ -16,7 +16,11 @@ import type {
   ListeningHistoryEntry,
   PlaybackMode,
   PlayerSettings,
+  PlayQueueItem,
   SleepTimerMode,
+  ToastItem,
+  ToastLevel,
+  VoicePreset,
 } from '../types/book';
 import {
   cleanupBookMedia,
@@ -27,15 +31,25 @@ import {
   loadDailyStats,
   loadHistory,
   loadNotes,
+  loadPlayQueue,
   loadSettings,
+  loadVoicePresets,
   saveActiveBookId,
   saveBooks,
   saveDailyStats,
   saveHistory,
   saveNotes,
+  savePlayQueue,
   saveSettings,
+  saveVoicePresets,
 } from '../storage/libraryStore';
-import { chapterTextKey, getAudioBlob, getChapterText } from '../storage/mediaDb';
+import {
+  cachedAudioKey,
+  chapterTextKey,
+  getAudioBlob,
+  getChapterText,
+  saveAudioBlob,
+} from '../storage/mediaDb';
 import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import {
@@ -59,10 +73,14 @@ interface EchoShelfContextValue {
   // Navigation & UI
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
+  openImmersivePlayer: () => void;
+  closeImmersivePlayer: () => void;
   isPlayerExpanded: boolean;
   setIsPlayerExpanded: (expanded: boolean) => void;
-  toast: string | null;
-  showToast: (message: string) => void;
+  resolvedTheme: 'paper' | 'sepia' | 'vinyl';
+  toasts: ToastItem[];
+  showToast: (message: string, level?: ToastLevel) => void;
+  dismissToast: (id: string) => void;
 
   // Library Data
   books: Book[];
@@ -70,6 +88,8 @@ interface EchoShelfContextValue {
   dailyStats: DailyListeningStat[];
   history: ListeningHistoryEntry[];
   settings: PlayerSettings;
+  playQueue: PlayQueueItem[];
+  voicePresets: VoicePreset[];
   updateSettings: (partial: Partial<PlayerSettings>) => void;
 
   // Library Mutations
@@ -77,8 +97,31 @@ interface EchoShelfContextValue {
   restoreSeedBooks: () => void;
   updateBookMeta: (
     bookId: string,
-    updates: Partial<Pick<Book, 'title' | 'author' | 'narrator' | 'description' | 'tags' | 'coverUrl'>>
+    updates: Partial<
+      Pick<
+        Book,
+        | 'title'
+        | 'author'
+        | 'narrator'
+        | 'description'
+        | 'tags'
+        | 'coverUrl'
+        | 'copyrightStatus'
+        | 'boundVoicePresetId'
+      >
+    >
   ) => void;
+  updateBookChapters: (
+    bookId: string,
+    updater: (chapters: BookChapter[]) => BookChapter[],
+    extra?: Partial<Pick<Book, 'totalDurationSec' | 'sourceKind'>>
+  ) => void;
+  attachChapterAudioBlob: (
+    bookId: string,
+    chapterIndex: number,
+    blob: Blob,
+    durationSec?: number
+  ) => Promise<void>;
   removeBook: (bookId: string) => Promise<void>;
   toggleFavorite: (bookId: string) => void;
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
@@ -86,6 +129,24 @@ interface EchoShelfContextValue {
   jumpToNote: (note: BookmarkNote) => void;
   exportBackupPayload: () => EchoShelfBackupPayload;
   restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => void;
+
+  // Play Queue
+  enqueueBook: (bookId: string, chapterIndex?: number) => void;
+  playNextInQueue: (bookId: string, chapterIndex?: number) => void;
+  removeFromQueue: (itemId: string) => void;
+  moveQueueItem: (itemId: string, direction: 'up' | 'down') => void;
+  clearQueue: () => void;
+  playQueueItem: (itemId: string) => void;
+
+  // Offline Chapter Audio Cache
+  cachingChapterKey: string | null;
+  cacheChapterAudio: (bookId: string, chapterIndex: number) => Promise<boolean>;
+
+  // Voice Presets
+  saveVoicePreset: (preset: VoicePreset) => void;
+  deleteVoicePreset: (presetId: string) => void;
+  applyVoicePreset: (presetId: string) => void;
+  bindVoicePresetToBook: (bookId: string, presetId?: string) => void;
 
   // Active Player State
   activeBook: Book | null;
@@ -143,18 +204,43 @@ function computeBookPercent(
   return Math.min(100, Math.round(((chapterIndex + chRatio) / count) * 100));
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const m = hex.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function matchesShortcut(e: KeyboardEvent, binding: string): boolean {
+  if (!binding) return false;
+  if (binding === 'Space' || binding.startsWith('Arrow')) {
+    return e.code === binding;
+  }
+  return e.key.toLowerCase() === binding.toLowerCase();
+}
+
 export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('shelf');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>('shelf');
+  const previousTabRef = useRef<ActiveTab>('shelf');
   const [isPlayerExpanded, setIsPlayerExpanded] = useState(false);
   const [openQuickNoteModal, setOpenQuickNoteModal] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
 
   const [books, setBooks] = useState<Book[]>(() => loadBooks());
   const [notes, setNotes] = useState<BookmarkNote[]>(() => loadNotes());
   const [dailyStats, setDailyStats] = useState<DailyListeningStat[]>(() => loadDailyStats());
   const [history, setHistory] = useState<ListeningHistoryEntry[]>(() => loadHistory());
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
+  const [playQueue, setPlayQueue] = useState<PlayQueueItem[]>(() => loadPlayQueue());
+  const [voicePresets, setVoicePresets] = useState<VoicePreset[]>(() => loadVoicePresets());
+  const [cachingChapterKey, setCachingChapterKey] = useState<string | null>(null);
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
 
   const [activeBookId, setActiveBookId] = useState<string | null>(() => {
     const saved = loadActiveBookId();
@@ -195,32 +281,109 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
+  const retryCountRef = useRef<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
   const ttsEngineRef = useRef<TTSEngine>(new TTSEngine());
   const loadTokenRef = useRef<number>(0);
+
   const sleepTimerRef = useRef<SleepTimerMode>(sleepTimer);
   sleepTimerRef.current = sleepTimer;
-
   const settingsRef = useRef<PlayerSettings>(settings);
   settingsRef.current = settings;
+  const booksRef = useRef<Book[]>(books);
+  booksRef.current = books;
+  const playQueueRef = useRef<PlayQueueItem[]>(playQueue);
+  playQueueRef.current = playQueue;
+  const voicePresetsRef = useRef<VoicePreset[]>(voicePresets);
+  voicePresetsRef.current = voicePresets;
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  const setActiveTab = useCallback((tab: ActiveTab) => {
+    setActiveTabState((prev) => {
+      if (prev !== 'player' && tab === 'player') {
+        previousTabRef.current = prev;
+      }
+      return tab;
+    });
   }, []);
 
-  // Apply theme to document
+  const openImmersivePlayer = useCallback(() => {
+    setIsPlayerExpanded(false);
+    setActiveTab('player');
+  }, [setActiveTab]);
+
+  const closeImmersivePlayer = useCallback(() => {
+    setIsPlayerExpanded(false);
+    setActiveTabState((cur) => (cur === 'player' ? previousTabRef.current || 'shelf' : cur));
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, level: ToastLevel = 'info') => {
+      const id = generateId('toast');
+      const item: ToastItem = { id, message, level, createdAt: Date.now() };
+      setToasts((prev) => [...prev.slice(-3), item]);
+      const durationMs = level === 'error' ? 4600 : 3400;
+      const timer = window.setTimeout(() => {
+        toastTimersRef.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, durationMs);
+      toastTimersRef.current.set(id, timer);
+    },
+    []
+  );
+
+  // Listen to OS color-scheme changes when theme === 'system'
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme);
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: 'paper' | 'sepia' | 'vinyl' =
+    settings.theme === 'system' ? (systemPrefersDark ? 'vinyl' : 'paper') : settings.theme;
+
+  // Apply theme, accent preset & optional custom accent hex to document
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', resolvedTheme);
+    root.setAttribute('data-accent', settings.accentPreset || 'terracotta');
+
+    const rgb = settings.customAccentHex ? hexToRgb(settings.customAccentHex) : null;
+    if (rgb && settings.customAccentHex) {
+      const [r, g, b] = rgb;
+      const hoverRgb = [Math.max(0, r - 20), Math.max(0, g - 20), Math.max(0, b - 20)];
+      root.style.setProperty('--accent', settings.customAccentHex);
+      root.style.setProperty('--accent-hover', `rgb(${hoverRgb[0]}, ${hoverRgb[1]}, ${hoverRgb[2]})`);
+      root.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.15)`);
+      root.style.setProperty('--accent-ring', `rgba(${r}, ${g}, ${b}, 0.32)`);
+    } else {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-hover');
+      root.style.removeProperty('--accent-soft');
+      root.style.removeProperty('--accent-ring');
+    }
+
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        settings.theme === 'vinyl' ? '#141311' : settings.theme === 'sepia' ? '#F3ECD8' : '#C85A32'
+        resolvedTheme === 'vinyl' ? '#141311' : resolvedTheme === 'sepia' ? '#F3ECD8' : '#C85A32'
       );
     }
-  }, [settings.theme]);
+  }, [resolvedTheme, settings.accentPreset, settings.customAccentHex]);
 
   // Persist core collections
   useEffect(() => saveBooks(books), [books]);
@@ -229,6 +392,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => saveHistory(history), [history]);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveActiveBookId(activeBookId), [activeBookId]);
+  useEffect(() => savePlayQueue(playQueue), [playQueue]);
+  useEffect(() => saveVoicePresets(voicePresets), [voicePresets]);
 
   // Load TTS voices (supports both Web Speech API and Android native TextToSpeech)
   useEffect(() => {
@@ -260,27 +425,73 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
-  // Create singleton HTMLAudioElement
+  // Create singleton HTMLAudioElement & next-chapter preloader
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'metadata';
     audio.preservesPitch = true;
     audioRef.current = audio;
 
+    const preloader = new Audio();
+    preloader.preload = 'auto';
+    preloadAudioRef.current = preloader;
+
+    const timers = toastTimersRef.current;
+
     return () => {
       audio.pause();
       audio.src = '';
+      preloader.pause();
+      preloader.src = '';
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
       }
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
       ttsEngineRef.current.dispose();
     };
   }, []);
 
-  const canUseAudio = Boolean(activeChapter?.audioUrl || activeChapter?.localBlobKey);
+  const canUseAudio = Boolean(
+    activeChapter?.audioUrl || activeChapter?.localBlobKey || activeChapter?.cachedAudioKey
+  );
   const canUseTts = Boolean(
     activeChapter?.textContent || activeChapter?.hasStoredText || sentences.length > 0
   );
+
+  // Helper: resolve effective TTS parameters honoring book's bound voice preset & primary engine
+  const resolveTtsParamsForBook = useCallback((book: Book | null) => {
+    const cur = settingsRef.current;
+    if (book?.boundVoicePresetId) {
+      const preset = voicePresetsRef.current.find((p) => p.id === book.boundVoicePresetId);
+      if (preset) {
+        return {
+          engineId: preset.engineId,
+          rate: preset.rate,
+          pitch: preset.pitch,
+          volume: Math.min(cur.volume, preset.volume),
+          voiceURI: preset.voiceId || cur.ttsVoiceURI || undefined,
+          emotion: preset.emotion,
+          lang: preset.lang || book.language || 'zh-CN',
+          ttsConfig: cur.ttsConfig,
+        };
+      }
+    }
+    return {
+      engineId: cur.ttsConfig.primaryEngine,
+      rate: cur.ttsRate,
+      pitch: cur.ttsPitch,
+      volume: cur.volume,
+      voiceURI:
+        cur.ttsConfig.primaryEngine === 'openai-compat'
+          ? cur.ttsConfig.compatDefaultVoice || undefined
+          : cur.ttsVoiceURI || undefined,
+      emotion: undefined as string | undefined,
+      lang: book?.language || 'zh-CN',
+      ttsConfig: cur.ttsConfig,
+    };
+  }, []);
 
   // Sync audio playback parameters when settings change
   useEffect(() => {
@@ -400,19 +611,42 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           playedAt: Date.now(),
           durationSec: ch.durationSec ?? 0,
         };
-        return [entry, ...prev].slice(0, 60);
+        return [entry, ...prev].slice(0, 80);
       });
     },
     []
   );
 
   const stopAllEngines = useCallback(() => {
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     ttsEngineRef.current.stop();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
     }
     setIsPlaying(false);
+  }, []);
+
+  // Preload next remote audio chapter quietly in background when enabled
+  const preloadNextAudioChapter = useCallback((book: Book, currentIdx: number) => {
+    const preloader = preloadAudioRef.current;
+    if (!preloader) return;
+    if (!settingsRef.current.preloadNextChapter) {
+      preloader.src = '';
+      return;
+    }
+    const nextCh = book.chapters[currentIdx + 1];
+    if (nextCh?.audioUrl && !nextCh.localBlobKey && !nextCh.cachedAudioKey) {
+      if (preloader.src !== nextCh.audioUrl) {
+        preloader.src = nextCh.audioUrl;
+        preloader.load();
+      }
+    } else {
+      preloader.src = '';
+    }
   }, []);
 
   // Load chapter text & audio source whenever activeBook / activeChapterIndex changes
@@ -432,6 +666,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!chapter) return;
 
       stopAllEngines();
+      retryCountRef.current = 0;
       setPlayerError(null);
       setIsLoadingChapter(true);
 
@@ -445,7 +680,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const parsedSentences = rawText ? splitIntoSentences(rawText) : [];
       setSentences(parsedSentences);
 
-      const hasAud = Boolean(chapter.audioUrl || chapter.localBlobKey);
+      const hasAud = Boolean(chapter.audioUrl || chapter.localBlobKey || chapter.cachedAudioKey);
       const hasTxt = parsedSentences.length > 0;
 
       let resolvedMode: PlaybackMode = preferredMode;
@@ -459,7 +694,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       setCurrentSentenceIndex(startSent);
 
-      // 2. Prepare Audio Element if chapter has audio
+      // 2. Prepare Audio Element (Priority: localBlobKey > cachedAudioKey > audioUrl)
       const audio = audioRef.current;
       if (audio) {
         if (activeObjectUrlRef.current) {
@@ -468,15 +703,16 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         if (hasAud) {
           let src = chapter.audioUrl ?? '';
-          if (chapter.localBlobKey) {
-            const blob = await getAudioBlob(chapter.localBlobKey);
+          const blobKey = chapter.localBlobKey || chapter.cachedAudioKey;
+          if (blobKey) {
+            const blob = await getAudioBlob(blobKey);
             if (token !== loadTokenRef.current) return;
             if (blob) {
               const objUrl = URL.createObjectURL(blob);
               activeObjectUrlRef.current = objUrl;
               src = objUrl;
-            } else {
-              setPlayerError('本地音频缓存已丢失，请重新导入该音频文件。');
+            } else if (!chapter.audioUrl) {
+              setPlayerError('本地音频缓存已丢失，请重新导入或重新合成该章节音频。');
             }
           }
           audio.src = src;
@@ -489,7 +725,6 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
           audio.onloadedmetadata = () => {
             if (token !== loadTokenRef.current) return;
-            // Re-assert playbackRate after metadata loads (Safari/WebKit may reset to 1.0 on new src)
             audio.defaultPlaybackRate = settingsRef.current.playbackRate;
             audio.playbackRate = settingsRef.current.playbackRate;
             const realDur = Number.isFinite(audio.duration)
@@ -500,6 +735,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               audio.currentTime = targetSec;
             }
           };
+
+          preloadNextAudioChapter(book, chIndex);
         } else {
           audio.src = '';
           setCurrentTime(0);
@@ -531,13 +768,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }
           }
         } else if (resolvedMode === 'tts' && hasTxt) {
+          const ttsParams = resolveTtsParamsForBook(book);
           setIsPlaying(true);
           ttsEngineRef.current.start(parsedSentences, startSent, {
-            lang: book.language || 'zh-CN',
-            rate: settingsRef.current.ttsRate,
-            pitch: settingsRef.current.ttsPitch,
-            volume: settingsRef.current.volume,
-            voiceURI: settingsRef.current.ttsVoiceURI || undefined,
+            lang: ttsParams.lang,
+            rate: ttsParams.rate,
+            pitch: ttsParams.pitch,
+            volume: ttsParams.volume,
+            voiceURI: ttsParams.voiceURI,
+            engineId: ttsParams.engineId,
+            emotion: ttsParams.emotion,
+            ttsConfig: ttsParams.ttsConfig,
+            onEngineFallback: (reason) => showToast(reason, 'warning'),
             onSentenceStart: (idx) => {
               setCurrentSentenceIndex(idx);
               persistProgress(
@@ -561,10 +803,16 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
     },
-    [persistProgress, pushHistoryEntry, stopAllEngines]
+    [
+      persistProgress,
+      preloadNextAudioChapter,
+      pushHistoryEntry,
+      resolveTtsParamsForBook,
+      stopAllEngines,
+    ]
   );
 
-  // Ref for chapter completion callback (avoid stale closures)
+  // Ref for chapter completion callback (supports auto-next chapter & Play Queue handoff)
   const handleChapterEndedRef = useRef<
     (book: Book, chIndex: number, playMode: PlaybackMode) => void
   >(() => {});
@@ -586,7 +834,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSleepTimerState({ type: 'off' });
       setSleepRemainingSec(null);
       stopAllEngines();
-      showToast('本章已播完，睡眠定时器已自动暂停播放');
+      showToast('本章已播完，睡眠定时器已自动暂停播放', 'info');
       return;
     }
 
@@ -598,13 +846,37 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         sentenceIndex: 0,
         autoPlay: true,
       });
-    } else {
-      stopAllEngines();
-      showToast(`《${book.title}》全部章节已收听完毕`);
+      return;
     }
+
+    // Current book finished -> check Play Queue for automatic handoff
+    const nextQueued = playQueueRef.current[0];
+    if (nextQueued) {
+      const queuedBook = booksRef.current.find((b) => b.id === nextQueued.bookId);
+      setPlayQueue((prev) => prev.filter((item) => item.id !== nextQueued.id));
+      if (queuedBook) {
+        const targetCh = Math.min(
+          nextQueued.chapterIndex,
+          Math.max(0, queuedBook.chapters.length - 1)
+        );
+        setActiveBookId(queuedBook.id);
+        setActiveChapterIndex(targetCh);
+        showToast(`队列续播：《${queuedBook.title}》`, 'info');
+        void loadChapterResources(queuedBook, targetCh, queuedBook.progress.mode, {
+          positionSec: targetCh === queuedBook.progress.chapterIndex ? queuedBook.progress.positionSec : 0,
+          sentenceIndex:
+            targetCh === queuedBook.progress.chapterIndex ? queuedBook.progress.sentenceIndex : 0,
+          autoPlay: true,
+        });
+        return;
+      }
+    }
+
+    stopAllEngines();
+    showToast(`《${book.title}》全部章节已收听完毕`, 'success');
   };
 
-  // Wire audio element events
+  // Wire audio element events (with automatic exponential backoff retry for remote streams)
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -619,7 +891,6 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setDuration(audio.duration);
       }
 
-      // Sync approximate sentence highlight while audio is playing if chapter also has transcript
       if (sentences.length > 0 && d > 0) {
         const approxIdx = Math.min(
           sentences.length - 1,
@@ -649,14 +920,42 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     const onError = () => {
-      if (mode === 'audio' && audio.src) {
-        setIsPlaying(false);
-        setPlayerError(
-          canUseTts
-            ? '音频流暂时无法连接（可能受网络环境影响），可点击上方切换「TTS 文本朗读」继续听书。'
-            : '音频播放失败，请检查网络连接或音频文件格式。'
-        );
+      if (mode !== 'audio' || !audio.src) return;
+      const isRemote = /^https?:\/\//i.test(audio.src);
+      const maxRetries = Math.max(0, Math.min(3, settingsRef.current.ttsConfig?.maxRetries ?? 2));
+      if (isRemote && retryCountRef.current < maxRetries) {
+        retryCountRef.current += 1;
+        const attempt = retryCountRef.current;
+        const delayMs = attempt * 1200;
+        const resumeAt = audio.currentTime || currentTime;
+        setPlayerError(`网络音频流中断，${(delayMs / 1000).toFixed(1)} 秒后自动重连（第 ${attempt}/${maxRetries} 次）...`);
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          if (!audioRef.current || !audioRef.current.src) return;
+          const url = audioRef.current.src;
+          audioRef.current.src = '';
+          audioRef.current.src = url;
+          audioRef.current.load();
+          audioRef.current.currentTime = resumeAt;
+          void audioRef.current
+            .play()
+            .then(() => {
+              setPlayerError(null);
+              setIsPlaying(true);
+            })
+            .catch(() => {
+              setIsPlaying(false);
+            });
+        }, delayMs);
+        return;
       }
+
+      setIsPlaying(false);
+      setPlayerError(
+        canUseTts
+          ? '音频流多次重连失败（可能受网络环境影响），可点击上方切换「TTS 文本朗读」继续听书。'
+          : '音频播放失败，请检查网络连接、音频缓存或稍后重试。'
+      );
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
@@ -667,7 +966,16 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
-  }, [activeBook, activeChapterIndex, canUseTts, duration, mode, persistProgress, sentences.length]);
+  }, [
+    activeBook,
+    activeChapterIndex,
+    canUseTts,
+    currentTime,
+    duration,
+    mode,
+    persistProgress,
+    sentences.length,
+  ]);
 
   // Initial hydrate active book chapter on first mount (without autoPlay)
   const hydratedRef = useRef(false);
@@ -708,7 +1016,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         stopAllEngines();
         setSleepTimerState({ type: 'off' });
         setSleepRemainingSec(null);
-        showToast('睡眠定时已到，已为您自动暂停播放，晚安');
+        showToast('睡眠定时已到，已为您自动暂停播放，晚安', 'info');
       }
     };
     tick();
@@ -744,6 +1052,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const startCurrentPlayback = useCallback(async () => {
     if (!activeBook || !activeChapter) return;
     setPlayerError(null);
+    retryCountRef.current = 0;
     pushHistoryEntry(activeBook, activeChapterIndex, mode);
 
     if (mode === 'audio') {
@@ -774,13 +1083,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setPlayerError('当前章节暂无文本可供 TTS 朗读。');
         return;
       }
+      const ttsParams = resolveTtsParamsForBook(activeBook);
       setIsPlaying(true);
       ttsEngineRef.current.start(sentences, currentSentenceIndex, {
-        lang: activeBook.language || 'zh-CN',
-        rate: settingsRef.current.ttsRate,
-        pitch: settingsRef.current.ttsPitch,
-        volume: settingsRef.current.volume,
-        voiceURI: settingsRef.current.ttsVoiceURI || undefined,
+        lang: ttsParams.lang,
+        rate: ttsParams.rate,
+        pitch: ttsParams.pitch,
+        volume: ttsParams.volume,
+        voiceURI: ttsParams.voiceURI,
+        engineId: ttsParams.engineId,
+        emotion: ttsParams.emotion,
+        ttsConfig: ttsParams.ttsConfig,
+        onEngineFallback: (reason) => showToast(reason, 'warning'),
         onSentenceStart: (idx) => {
           setCurrentSentenceIndex(idx);
           persistProgress(
@@ -811,6 +1125,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     mode,
     persistProgress,
     pushHistoryEntry,
+    resolveTtsParamsForBook,
     sentences,
   ]);
 
@@ -821,7 +1136,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const playBook = useCallback(
     (bookId: string, opts?: PlayBookOptions) => {
-      const target = books.find((b) => b.id === bookId);
+      const target = booksRef.current.find((b) => b.id === bookId);
       if (!target) return;
       const chIdx = Math.min(
         opts?.chapterIndex ?? target.progress.chapterIndex,
@@ -843,7 +1158,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       setActiveBookId(target.id);
       setActiveChapterIndex(chIdx);
-      if (opts?.expandPlayer) setIsPlayerExpanded(true);
+      if (opts?.expandPlayer) {
+        openImmersivePlayer();
+      }
 
       void loadChapterResources(target, chIdx, targetMode, {
         positionSec: posSec,
@@ -851,7 +1168,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         autoPlay: opts?.autoPlay ?? true,
       });
     },
-    [books, loadChapterResources]
+    [loadChapterResources, openImmersivePlayer]
   );
 
   const seekAudio = useCallback(
@@ -870,7 +1187,6 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (mode === 'audio') {
         seekAudio(currentTime + deltaSec);
       } else if (sentences.length > 0) {
-        // In TTS mode, skip forward/backward by 1 or 2 sentences
         const step = deltaSec > 0 ? 1 : -1;
         const nextIdx = Math.max(0, Math.min(sentences.length - 1, currentSentenceIndex + step));
         setCurrentSentenceIndex(nextIdx);
@@ -885,12 +1201,17 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             sentences.length
           );
           if (isPlaying) {
+            const ttsParams = resolveTtsParamsForBook(activeBook);
             ttsEngineRef.current.start(sentences, nextIdx, {
-              lang: activeBook.language || 'zh-CN',
-              rate: settingsRef.current.ttsRate,
-              pitch: settingsRef.current.ttsPitch,
-              volume: settingsRef.current.volume,
-              voiceURI: settingsRef.current.ttsVoiceURI || undefined,
+              lang: ttsParams.lang,
+              rate: ttsParams.rate,
+              pitch: ttsParams.pitch,
+              volume: ttsParams.volume,
+              voiceURI: ttsParams.voiceURI,
+              engineId: ttsParams.engineId,
+              emotion: ttsParams.emotion,
+              ttsConfig: ttsParams.ttsConfig,
+              onEngineFallback: (reason) => showToast(reason, 'warning'),
               onSentenceStart: (idx) => {
                 setCurrentSentenceIndex(idx);
                 persistProgress(
@@ -923,6 +1244,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isPlaying,
       mode,
       persistProgress,
+      resolveTtsParamsForBook,
       seekAudio,
       sentences,
     ]
@@ -935,21 +1257,25 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setCurrentSentenceIndex(clamped);
 
       if (mode === 'audio' && duration > 0) {
-        // Approximate seek in audio when clicking transcript
         const targetSec = (clamped / sentences.length) * duration;
         seekAudio(targetSec);
         return;
       }
 
       if (autoPlay || isPlaying) {
+        const ttsParams = resolveTtsParamsForBook(activeBook);
         setMode('tts');
         setIsPlaying(true);
         ttsEngineRef.current.start(sentences, clamped, {
-          lang: activeBook.language || 'zh-CN',
-          rate: settingsRef.current.ttsRate,
-          pitch: settingsRef.current.ttsPitch,
-          volume: settingsRef.current.volume,
-          voiceURI: settingsRef.current.ttsVoiceURI || undefined,
+          lang: ttsParams.lang,
+          rate: ttsParams.rate,
+          pitch: ttsParams.pitch,
+          volume: ttsParams.volume,
+          voiceURI: ttsParams.voiceURI,
+          engineId: ttsParams.engineId,
+          emotion: ttsParams.emotion,
+          ttsConfig: ttsParams.ttsConfig,
+          onEngineFallback: (reason) => showToast(reason, 'warning'),
           onSentenceStart: (idx) => {
             setCurrentSentenceIndex(idx);
             persistProgress(
@@ -979,6 +1305,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isPlaying,
       mode,
       persistProgress,
+      resolveTtsParamsForBook,
       seekAudio,
       sentences,
     ]
@@ -1003,7 +1330,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (activeChapterIndex + 1 < activeBook.chapters.length) {
       selectChapter(activeChapterIndex + 1, isPlaying);
     } else {
-      showToast('已经是最后一章了');
+      showToast('已经是最后一章了', 'info');
     }
   }, [activeBook, activeChapterIndex, isPlaying, selectChapter, showToast]);
 
@@ -1012,7 +1339,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (activeChapterIndex > 0) {
       selectChapter(activeChapterIndex - 1, isPlaying);
     } else {
-      showToast('已经是第一章了');
+      showToast('已经是第一章了', 'info');
     }
   }, [activeBook, activeChapterIndex, isPlaying, selectChapter, showToast]);
 
@@ -1020,11 +1347,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (targetMode: PlaybackMode) => {
       if (!activeBook || !activeChapter || targetMode === mode) return;
       if (targetMode === 'audio' && !canUseAudio) {
-        showToast('当前章节仅包含文稿，无法切换到原声音频');
+        showToast('当前章节仅包含文稿，无法切换到原声音频', 'warning');
         return;
       }
       if (targetMode === 'tts' && !canUseTts) {
-        showToast('当前章节没有文稿文本，无法切换到 TTS 朗读');
+        showToast('当前章节没有文稿文本，无法切换到 TTS 朗读', 'warning');
         return;
       }
       const wasPlaying = isPlaying;
@@ -1058,9 +1385,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const setSleepTimer = useCallback(
     (timer: SleepTimerMode) => {
       setSleepTimerState(timer);
-      if (timer.type === 'off') showToast('已关闭睡眠定时');
-      else if (timer.type === 'end-of-chapter') showToast('已设置：播完本章后自动暂停');
-      else showToast(`已设置睡眠定时：${timer.totalMinutes} 分钟后暂停`);
+      if (timer.type === 'off') showToast('已关闭睡眠定时', 'info');
+      else if (timer.type === 'end-of-chapter') showToast('已设置：播完本章后自动暂停', 'success');
+      else showToast(`已设置睡眠定时：${timer.totalMinutes} 分钟后暂停`, 'success');
     },
     [showToast]
   );
@@ -1072,11 +1399,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const addBook = useCallback(
     (book: Book, autoPlay = false) => {
       setBooks((prev) => [book, ...prev]);
-      showToast(`已将《${book.title}》加入书架`);
+      showToast(`已将《${book.title}》加入书架`, 'success');
       if (autoPlay) {
         setActiveBookId(book.id);
         setActiveChapterIndex(0);
-        setIsPlayerExpanded(true);
+        openImmersivePlayer();
         void loadChapterResources(book, 0, book.progress.mode, {
           positionSec: 0,
           sentenceIndex: 0,
@@ -1084,14 +1411,24 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       }
     },
-    [loadChapterResources, showToast]
+    [loadChapterResources, openImmersivePlayer, showToast]
   );
 
   const updateBookMeta = useCallback(
     (
       bookId: string,
       updates: Partial<
-        Pick<Book, 'title' | 'author' | 'narrator' | 'description' | 'tags' | 'coverUrl'>
+        Pick<
+          Book,
+          | 'title'
+          | 'author'
+          | 'narrator'
+          | 'description'
+          | 'tags'
+          | 'coverUrl'
+          | 'copyrightStatus'
+          | 'boundVoicePresetId'
+        >
       >
     ) => {
       setBooks((prev) =>
@@ -1111,7 +1448,224 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           prev.map((n) => (n.bookId === bookId ? { ...n, bookTitle: nextTitle } : n))
         );
       }
-      showToast('已更新书籍信息');
+      showToast('已更新书籍信息', 'success');
+    },
+    [showToast]
+  );
+
+  const updateBookChapters = useCallback(
+    (
+      bookId: string,
+      updater: (chapters: BookChapter[]) => BookChapter[],
+      extra?: Partial<Pick<Book, 'totalDurationSec' | 'sourceKind'>>
+    ) => {
+      setBooks((prev) =>
+        prev.map((book) => {
+          if (book.id !== bookId) return book;
+          const nextChapters = updater(book.chapters);
+          const totalDurationSec =
+            extra?.totalDurationSec ??
+            nextChapters.reduce((sum, ch) => sum + (ch.durationSec ?? 0), 0);
+          return {
+            ...book,
+            ...extra,
+            chapters: nextChapters,
+            totalDurationSec,
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const attachChapterAudioBlob = useCallback(
+    async (bookId: string, chapterIndex: number, blob: Blob, durationSec?: number) => {
+      const targetBook = booksRef.current.find((b) => b.id === bookId);
+      const targetChapter = targetBook?.chapters[chapterIndex];
+      if (!targetBook || !targetChapter) return;
+      const key = cachedAudioKey(bookId, targetChapter.id);
+      await saveAudioBlob(key, blob);
+      updateBookChapters(bookId, (chapters) =>
+        chapters.map((ch, idx) =>
+          idx === chapterIndex
+            ? {
+                ...ch,
+                cachedAudioKey: key,
+                durationSec: durationSec ?? ch.durationSec,
+              }
+            : ch
+        )
+      );
+    },
+    [updateBookChapters]
+  );
+
+  const cacheChapterAudio = useCallback(
+    async (bookId: string, chapterIndex: number): Promise<boolean> => {
+      const targetBook = booksRef.current.find((b) => b.id === bookId);
+      const chapter = targetBook?.chapters[chapterIndex];
+      if (!targetBook || !chapter || !chapter.audioUrl) {
+        showToast('当前章节不支持远程离线缓存', 'warning');
+        return false;
+      }
+      const cacheTag = `${bookId}:${chapterIndex}`;
+      setCachingChapterKey(cacheTag);
+      try {
+        const res = await fetch(chapter.audioUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (blob.size < 1024) throw new Error('下载内容为空');
+        await attachChapterAudioBlob(bookId, chapterIndex, blob);
+        showToast(`已离线缓存「${chapter.title}」（${(blob.size / 1024 / 1024).toFixed(1)} MB）`, 'success');
+        return true;
+      } catch (err) {
+        showToast(
+          `离线缓存失败：${err instanceof Error ? err.message : '音频源不支持跨域抓取'}`,
+          'error'
+        );
+        return false;
+      } finally {
+        setCachingChapterKey(null);
+      }
+    },
+    [attachChapterAudioBlob, showToast]
+  );
+
+  // Play Queue actions
+  const enqueueBook = useCallback(
+    (bookId: string, chapterIndex?: number) => {
+      const book = booksRef.current.find((b) => b.id === bookId);
+      if (!book) return;
+      const chIdx = chapterIndex ?? book.progress.chapterIndex ?? 0;
+      const item: PlayQueueItem = {
+        id: generateId('q'),
+        bookId,
+        chapterIndex: chIdx,
+        addedAt: Date.now(),
+      };
+      setPlayQueue((prev) => [...prev, item]);
+      showToast(`已将《${book.title}》加入播放队列`, 'success');
+    },
+    [showToast]
+  );
+
+  const playNextInQueue = useCallback(
+    (bookId: string, chapterIndex?: number) => {
+      const book = booksRef.current.find((b) => b.id === bookId);
+      if (!book) return;
+      const chIdx = chapterIndex ?? book.progress.chapterIndex ?? 0;
+      const item: PlayQueueItem = {
+        id: generateId('q'),
+        bookId,
+        chapterIndex: chIdx,
+        addedAt: Date.now(),
+      };
+      setPlayQueue((prev) => [item, ...prev]);
+      showToast(`已将《${book.title}》设为下一首播放`, 'success');
+    },
+    [showToast]
+  );
+
+  const removeFromQueue = useCallback((itemId: string) => {
+    setPlayQueue((prev) => prev.filter((item) => item.id !== itemId));
+  }, []);
+
+  const moveQueueItem = useCallback((itemId: string, direction: 'up' | 'down') => {
+    setPlayQueue((prev) => {
+      const idx = prev.findIndex((item) => item.id === itemId);
+      if (idx === -1) return prev;
+      const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, moved);
+      return copy;
+    });
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    setPlayQueue([]);
+    showToast('已清空播放队列', 'info');
+  }, [showToast]);
+
+  const playQueueItem = useCallback(
+    (itemId: string) => {
+      const item = playQueueRef.current.find((q) => q.id === itemId);
+      if (!item) return;
+      setPlayQueue((prev) => prev.filter((q) => q.id !== itemId));
+      playBook(item.bookId, {
+        chapterIndex: item.chapterIndex,
+        autoPlay: true,
+        expandPlayer: true,
+      });
+    },
+    [playBook]
+  );
+
+  // Voice Presets actions
+  const saveVoicePreset = useCallback(
+    (preset: VoicePreset) => {
+      setVoicePresets((prev) => {
+        const exists = prev.some((p) => p.id === preset.id);
+        return exists ? prev.map((p) => (p.id === preset.id ? preset : p)) : [preset, ...prev];
+      });
+      showToast(`已保存音色预设「${preset.name}」`, 'success');
+    },
+    [showToast]
+  );
+
+  const deleteVoicePreset = useCallback(
+    (presetId: string) => {
+      setVoicePresets((prev) => prev.filter((p) => p.id !== presetId));
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.boundVoicePresetId === presetId ? { ...b, boundVoicePresetId: undefined } : b
+        )
+      );
+      showToast('已删除该音色预设', 'info');
+    },
+    [showToast]
+  );
+
+  const applyVoicePreset = useCallback(
+    (presetId: string) => {
+      const preset = voicePresetsRef.current.find((p) => p.id === presetId);
+      if (!preset) return;
+      updateSettings({
+        activeVoicePresetId: preset.id,
+        ttsRate: preset.rate,
+        ttsPitch: preset.pitch,
+        volume: preset.volume,
+        ttsVoiceURI: preset.engineId === 'openai-compat' ? settingsRef.current.ttsVoiceURI : preset.voiceId,
+        ttsConfig: {
+          ...settingsRef.current.ttsConfig,
+          primaryEngine: preset.engineId,
+          compatDefaultVoice:
+            preset.engineId === 'openai-compat' && preset.voiceId
+              ? preset.voiceId
+              : settingsRef.current.ttsConfig.compatDefaultVoice,
+        },
+      });
+      showToast(`已启用音色预设「${preset.name}」`, 'success');
+    },
+    [showToast, updateSettings]
+  );
+
+  const bindVoicePresetToBook = useCallback(
+    (bookId: string, presetId?: string) => {
+      setBooks((prev) =>
+        prev.map((b) => (b.id === bookId ? { ...b, boundVoicePresetId: presetId || undefined } : b))
+      );
+      const book = booksRef.current.find((b) => b.id === bookId);
+      const preset = voicePresetsRef.current.find((p) => p.id === presetId);
+      if (book) {
+        showToast(
+          preset
+            ? `已将《${book.title}》绑定到音色预设「${preset.name}」`
+            : `已取消《${book.title}》的专属音色绑定`,
+          'success'
+        );
+      }
     },
     [showToast]
   );
@@ -1123,8 +1677,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       dailyStats,
       history,
       settings,
+      playQueue,
+      voicePresets,
     });
-  }, [books, dailyStats, history, notes, settings]);
+  }, [books, dailyStats, history, notes, playQueue, settings, voicePresets]);
 
   const restoreBackupPayload = useCallback(
     (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
@@ -1135,12 +1691,15 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setDailyStats(payload.dailyStats);
         setHistory(payload.history);
         setSettings(payload.settings);
+        if (payload.playQueue) setPlayQueue(payload.playQueue);
+        if (payload.voicePresets && payload.voicePresets.length > 0) {
+          setVoicePresets(payload.voicePresets);
+        }
         setActiveBookId(payload.books[0]?.id ?? null);
-        showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`);
+        showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
         return;
       }
 
-      // Merge mode: preserve existing items and merge non-duplicate records
       setBooks((prev) => {
         const map = new Map(prev.map((b) => [b.id, b]));
         for (const b of payload.books) {
@@ -1179,9 +1738,15 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         for (const h of payload.history) {
           if (!seen.has(h.id)) merged.push(h);
         }
-        return merged.sort((a, b) => b.playedAt - a.playedAt).slice(0, 60);
+        return merged.sort((a, b) => b.playedAt - a.playedAt).slice(0, 80);
       });
-      showToast(`已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`);
+      if (payload.voicePresets && payload.voicePresets.length > 0) {
+        setVoicePresets((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...payload.voicePresets!.filter((p) => !seen.has(p.id))];
+        });
+      }
+      showToast(`已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
     },
     [showToast, stopAllEngines]
   );
@@ -1189,18 +1754,21 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const restoreSeedBooks = useCallback(() => {
     setBooks((prev) => {
       const existingIds = new Set(prev.map((b) => b.id));
-      const toAdd = SEED_PUBLIC_DOMAIN_BOOKS.filter((b) => !existingIds.has(b.id));
+      const toAdd = SEED_PUBLIC_DOMAIN_BOOKS.filter((b) => !existingIds.has(b.id)).map((b) => ({
+        ...b,
+        copyrightStatus: 'public-domain' as const,
+      }));
       if (toAdd.length === 0) return prev;
       return [...toAdd, ...prev];
     });
-    showToast('已恢复内置公版经典示范书');
+    showToast('已恢复内置公版经典示范书', 'success');
   }, [showToast]);
 
   const removeBook = useCallback(
     async (bookId: string) => {
-      const target = books.find((b) => b.id === bookId);
+      const target = booksRef.current.find((b) => b.id === bookId);
       if (!target) return;
-      const remaining = books.filter((b) => b.id !== bookId);
+      const remaining = booksRef.current.filter((b) => b.id !== bookId);
 
       if (activeBookId === bookId) {
         stopAllEngines();
@@ -1229,9 +1797,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await cleanupBookMedia(target);
       setBooks(remaining);
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
-      showToast(`已从书架移除《${target.title}》`);
+      setPlayQueue((prev) => prev.filter((q) => q.bookId !== bookId));
+      showToast(`已从书架移除《${target.title}》`, 'info');
     },
-    [activeBookId, books, loadChapterResources, showToast, stopAllEngines]
+    [activeBookId, loadChapterResources, showToast, stopAllEngines]
   );
 
   const toggleFavorite = useCallback((bookId: string) => {
@@ -1263,7 +1832,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         createdAt: Date.now(),
       };
       setNotes((prev) => [newNote, ...prev]);
-      showToast('已保存书签与听书笔记');
+      showToast('已保存书签与听书笔记', 'success');
       return newNote;
     },
     [
@@ -1281,7 +1850,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const deleteNote = useCallback(
     (noteId: string) => {
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
-      showToast('已删除该条笔记');
+      showToast('已删除该条笔记', 'info');
     },
     [showToast]
   );
@@ -1334,9 +1903,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     startCurrentPlayback,
   ]);
 
-  // Global keyboard shortcuts when not typing in form controls
+  // Customizable global keyboard shortcuts when not typing in form controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -1355,54 +1925,81 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         return;
       }
-      if (e.code === 'Space') {
+      const sc = settingsRef.current.shortcuts;
+      if (matchesShortcut(e, sc.togglePlay)) {
         e.preventDefault();
         togglePlay();
-      } else if (e.code === 'ArrowLeft') {
+      } else if (matchesShortcut(e, sc.skipBack)) {
         e.preventDefault();
         skipBy(-settingsRef.current.skipBackSec);
-      } else if (e.code === 'ArrowRight') {
+      } else if (matchesShortcut(e, sc.skipForward)) {
         e.preventDefault();
         skipBy(settingsRef.current.skipForwardSec);
-      } else if (e.key === 'b' || e.key === 'B') {
+      } else if (matchesShortcut(e, sc.quickBookmark)) {
         if (activeBook) {
           e.preventDefault();
           setOpenQuickNoteModal(true);
         }
-      } else if (e.key === ']') {
+      } else if (matchesShortcut(e, sc.speedUp)) {
         const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
         const cur = settingsRef.current[key];
         const next = Math.min(mode === 'audio' ? 3 : 2.5, Math.round((cur + 0.25) * 100) / 100);
         updateSettings({ [key]: next });
-        showToast(`语速/倍速：${next}x`);
-      } else if (e.key === '[') {
+        showToast(`语速/倍速：${next}x`, 'info');
+      } else if (matchesShortcut(e, sc.speedDown)) {
         const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
         const cur = settingsRef.current[key];
         const next = Math.max(0.5, Math.round((cur - 0.25) * 100) / 100);
         updateSettings({ [key]: next });
-        showToast(`语速/倍速：${next}x`);
+        showToast(`语速/倍速：${next}x`, 'info');
+      } else if (matchesShortcut(e, sc.toggleImmersive)) {
+        if (activeBook) {
+          e.preventDefault();
+          if (activeTab === 'player') closeImmersivePlayer();
+          else openImmersivePlayer();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeBook, isPlayerExpanded, mode, openQuickNoteModal, showToast, skipBy, togglePlay, updateSettings]);
+  }, [
+    activeBook,
+    activeTab,
+    closeImmersivePlayer,
+    isPlayerExpanded,
+    mode,
+    openImmersivePlayer,
+    openQuickNoteModal,
+    showToast,
+    skipBy,
+    togglePlay,
+    updateSettings,
+  ]);
 
   const value: EchoShelfContextValue = {
     activeTab,
     setActiveTab,
+    openImmersivePlayer,
+    closeImmersivePlayer,
     isPlayerExpanded,
     setIsPlayerExpanded,
-    toast,
+    resolvedTheme,
+    toasts,
     showToast,
+    dismissToast,
     books,
     notes,
     dailyStats,
     history,
     settings,
+    playQueue,
+    voicePresets,
     updateSettings,
     addBook,
     restoreSeedBooks,
     updateBookMeta,
+    updateBookChapters,
+    attachChapterAudioBlob,
     removeBook,
     toggleFavorite,
     addNote,
@@ -1410,6 +2007,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     jumpToNote,
     exportBackupPayload,
     restoreBackupPayload,
+    enqueueBook,
+    playNextInQueue,
+    removeFromQueue,
+    moveQueueItem,
+    clearQueue,
+    playQueueItem,
+    cachingChapterKey,
+    cacheChapterAudio,
+    saveVoicePreset,
+    deleteVoicePreset,
+    applyVoicePreset,
+    bindVoicePresetToBook,
     activeBook,
     activeChapter,
     activeChapterIndex,

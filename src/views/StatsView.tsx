@@ -1,19 +1,38 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpenCheck,
   ClipboardPaste,
   Clock,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Copy,
+  Database,
   DatabaseBackup,
   Download,
   Flame,
   History,
+  Loader2,
   Play,
+  RotateCcw,
+  ShieldCheck,
   Upload,
+  Wifi,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { parseLibraryBackup } from '../storage/libraryStore';
+import {
+  CURRENT_SCHEMA_VERSION,
+  getV1MigrationSnapshot,
+  rollbackStorageToV1,
+} from '../storage/migrations';
+import { getMediaDbSummary, type MediaDbSummary } from '../storage/mediaDb';
+import {
+  downloadBackupFromWebDav,
+  testWebDavConnection,
+  uploadBackupToWebDav,
+} from '../sync/webdavSync';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import {
   formatDurationHuman,
@@ -28,6 +47,8 @@ export const StatsView: React.FC = () => {
     history,
     books,
     notes,
+    settings,
+    updateSettings,
     playBook,
     exportBackupPayload,
     restoreBackupPayload,
@@ -38,6 +59,83 @@ export const StatsView: React.FC = () => {
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
   const [showPasteRestore, setShowPasteRestore] = useState(false);
   const [pastedBackupJson, setPastedBackupJson] = useState('');
+
+  // Storage & Migration state
+  const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
+  const [confirmRollback, setConfirmRollback] = useState(false);
+  const v1Snapshot = useMemo(() => getV1MigrationSnapshot(), []);
+
+  // Optional WebDAV sync state
+  const [isSyncingDav, setIsSyncingDav] = useState(false);
+  const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getMediaDbSummary().then(setMediaSummary);
+  }, [books.length]);
+
+  const updateWebdav = (partial: Partial<typeof settings.webdavConfig>) => {
+    updateSettings({
+      webdavConfig: {
+        ...settings.webdavConfig,
+        ...partial,
+      },
+    });
+  };
+
+  const handleTestWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const res = await testWebDavConnection(settings.webdavConfig);
+      setDavStatusMsg(res.message);
+      showToast(res.message, res.ok ? 'success' : 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handlePushWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const payload = exportBackupPayload();
+      await uploadBackupToWebDav(settings.webdavConfig, payload);
+      updateWebdav({ lastSyncedAt: Date.now() });
+      const msg = `已上传脱敏同步快照至 WebDAV（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`;
+      setDavStatusMsg(msg);
+      showToast(msg, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '上传至 WebDAV 失败';
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handlePullWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const payload = await downloadBackupFromWebDav(settings.webdavConfig);
+      restoreBackupPayload(payload, restoreStrategy);
+      updateWebdav({ lastSyncedAt: Date.now() });
+      setDavStatusMsg(`已从 WebDAV 拉取并${restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复数据`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '从 WebDAV 拉取失败';
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handleRollbackToV1 = () => {
+    const ok = rollbackStorageToV1();
+    if (ok) {
+      showToast('已回滚至 v1 迁移前快照，即将刷新应用生效...', 'info');
+      window.setTimeout(() => window.location.reload(), 900);
+    } else {
+      showToast('未找到可用的 v1 迁移快照', 'warning');
+    }
+  };
 
   const handleExportBackup = async () => {
     const payload = exportBackupPayload();
@@ -496,6 +594,240 @@ export const StatsView: React.FC = () => {
                 确认{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复
               </button>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Optional Privacy-First WebDAV Sync */}
+      <section
+        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-base flex items-center gap-2">
+              <Cloud className="w-4 h-4 text-[var(--accent)]" />
+              <span>可选 WebDAV 同步（默认关闭 · 绝不自动上传）</span>
+            </h3>
+            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              隐私优先：EchoShelf 不强制登录，绝不默认上传你的书籍、音频或笔记。仅当你主动启用并点击同步时，才将脱敏后的书架目录、进度与笔记 JSON 同步至你自有的坚果云 / Nextcloud / Alist WebDAV 空间（不会包含 API Key 或本地大音频）。
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={settings.webdavConfig.enabled}
+              onChange={(e) => updateWebdav({ enabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent)]"
+            />
+            <span>启用 WebDAV 同步</span>
+          </label>
+        </div>
+
+        {settings.webdavConfig.enabled && (
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  WebDAV 服务器地址
+                </label>
+                <input
+                  type="url"
+                  value={settings.webdavConfig.endpointUrl}
+                  onChange={(e) => updateWebdav({ endpointUrl: e.target.value })}
+                  placeholder="https://dav.jianguoyun.com/dav/EchoShelf"
+                  className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+              <div>
+                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  远端同步文件路径
+                </label>
+                <input
+                  type="text"
+                  value={settings.webdavConfig.remotePath}
+                  onChange={(e) => updateWebdav({ remotePath: e.target.value })}
+                  placeholder="/echoshelf-sync.json"
+                  className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+              <div>
+                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  用户名 / 邮箱
+                </label>
+                <input
+                  type="text"
+                  value={settings.webdavConfig.username}
+                  onChange={(e) => updateWebdav({ username: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+              <div>
+                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  应用专用密码（仅保存在本机）
+                </label>
+                <input
+                  type="password"
+                  value={settings.webdavConfig.password}
+                  onChange={(e) => updateWebdav({ password: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isSyncingDav}
+                onClick={() => void handleTestWebDav()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {isSyncingDav ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
+                <span>测试连接</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSyncingDav}
+                onClick={() => void handlePushWebDav()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                <span>手动上传同步快照</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSyncingDav}
+                onClick={() => void handlePullWebDav()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
+                style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+              >
+                <CloudDownload className="w-3.5 h-3.5" />
+                <span>拉取并{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复</span>
+              </button>
+              {settings.webdavConfig.lastSyncedAt && (
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  上次同步：{formatRelativeTime(settings.webdavConfig.lastSyncedAt)}
+                </span>
+              )}
+            </div>
+
+            {davStatusMsg && (
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {davStatusMsg}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Local Storage Health & Schema Migration / Rollback */}
+      <section
+        className="rounded-3xl border p-5 sm:p-6 space-y-3"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold text-base flex items-center gap-2">
+            <Database className="w-4 h-4 text-[var(--accent)]" />
+            <span>本地存储健康度与数据结构迁移</span>
+          </h3>
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
+            style={{ backgroundColor: 'rgba(47,125,87,0.12)', color: 'var(--success)' }}
+          >
+            <ShieldCheck className="w-3 h-3" />
+            <span>Schema v{CURRENT_SCHEMA_VERSION}</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>离线音频缓存项</div>
+            <div className="font-bold text-sm mt-0.5">{mediaSummary?.audioCount ?? 0} 个</div>
+          </div>
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>离线章节文稿数</div>
+            <div className="font-bold text-sm mt-0.5">{mediaSummary?.textCount ?? 0} 章</div>
+          </div>
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>已占本地空间</div>
+            <div className="font-bold text-sm mt-0.5">
+              {mediaSummary?.estimatedUsageBytes
+                ? `${(mediaSummary.estimatedUsageBytes / 1024 / 1024).toFixed(1)} MB`
+                : '轻量'}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>v1 迁移前快照</div>
+            <div className="font-bold text-sm mt-0.5">{v1Snapshot ? '已留存可回滚' : '全新 v2 库'}</div>
+          </div>
+        </div>
+
+        {v1Snapshot && (
+          <div
+            className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <span style={{ color: 'var(--text-muted)' }}>
+              系统已于 {new Date(v1Snapshot.migratedAt).toLocaleString()} 自动保存 v1 原始数据快照，随时支持无损回滚。
+            </span>
+            {confirmRollback ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleRollbackToV1}
+                  className="px-3 py-1.5 rounded-lg font-semibold bg-red-600 text-white cursor-pointer"
+                >
+                  确认回滚至 v1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRollback(false)}
+                  className="px-2.5 py-1.5 rounded-lg cursor-pointer"
+                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmRollback(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>回滚至 v1 迁移前快照</span>
+              </button>
+            )}
           </div>
         )}
       </section>

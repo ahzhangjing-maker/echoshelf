@@ -1,0 +1,63 @@
+import React from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import type { ToastLevel } from '../types/book';
+
+const LEVEL_STYLES: Record<
+  ToastLevel,
+  { icon: React.ComponentType<{ className?: string }>; colorVar: string }
+> = {
+  info: { icon: Info, colorVar: 'var(--accent)' },
+  success: { icon: CheckCircle2, colorVar: 'var(--success)' },
+  warning: { icon: AlertTriangle, colorVar: 'var(--warning)' },
+  error: { icon: AlertCircle, colorVar: 'var(--danger)' },
+};
+
+export const ToastStack: React.FC = () => {
+  const { toasts, dismissToast } = useEchoShelf();
+
+  if (toasts.length === 0) return null;
+
+  return (
+    <div
+      role="region"
+      aria-label="系统通知"
+      aria-live="polite"
+      className="fixed top-toast-safe right-4 z-[80] flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-sm pointer-events-none"
+    >
+      {toasts.map((item) => {
+        const meta = LEVEL_STYLES[item.level] ?? LEVEL_STYLES.info;
+        const Icon = meta.icon;
+        return (
+          <div
+            key={item.id}
+            role="status"
+            className="pointer-events-auto animate-toast-in flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border backdrop-blur-md text-xs sm:text-sm"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+              borderColor: 'var(--border-strong)',
+              borderLeftWidth: '3px',
+              borderLeftColor: meta.colorVar,
+              color: 'var(--text-primary)',
+              boxShadow: 'var(--shadow-float)',
+            }}
+          >
+            <span className="shrink-0 mt-0.5" style={{ color: meta.colorVar }}>
+              <Icon className="w-4 h-4" />
+            </span>
+            <span className="flex-1 leading-snug">{item.message}</span>
+            <button
+              type="button"
+              onClick={() => dismissToast(item.id)}
+              aria-label="关闭通知"
+              className="p-0.5 rounded-md hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+};

@@ -84,10 +84,45 @@ export async function deleteChapterText(key: string): Promise<void> {
   });
 }
 
+export interface MediaDbSummary {
+  audioCount: number;
+  textCount: number;
+  estimatedUsageBytes?: number;
+}
+
+export async function getMediaDbSummary(): Promise<MediaDbSummary> {
+  const db = await openDb();
+  const countStore = (name: string) =>
+    new Promise<number>((resolve) => {
+      const tx = db.transaction(name, 'readonly');
+      const req = tx.objectStore(name).count();
+      req.onsuccess = () => resolve(req.result || 0);
+      req.onerror = () => resolve(0);
+    });
+  const [audioCount, textCount] = await Promise.all([
+    countStore(STORE_BLOBS),
+    countStore(STORE_TEXTS),
+  ]);
+  let estimatedUsageBytes: number | undefined;
+  if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+    try {
+      const est = await navigator.storage.estimate();
+      estimatedUsageBytes = est.usage;
+    } catch {
+      // ignore
+    }
+  }
+  return { audioCount, textCount, estimatedUsageBytes };
+}
+
 export function chapterTextKey(bookId: string, chapterId: string): string {
   return `txt:${bookId}:${chapterId}`;
 }
 
 export function audioBlobKey(bookId: string, chapterId: string): string {
   return `aud:${bookId}:${chapterId}`;
+}
+
+export function cachedAudioKey(bookId: string, chapterId: string): string {
+  return `cache:${bookId}:${chapterId}`;
 }

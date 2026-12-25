@@ -1,0 +1,684 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CloudRain,
+  Download,
+  Drama,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Square,
+  Users,
+  Volume2,
+} from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import {
+  type DramaRoleCast,
+  type DramaScriptLine,
+  parseNovelToDramaScript,
+} from '../drama/scriptParser';
+import {
+  AMBIENT_PRESETS,
+  type AmbientPresetId,
+  AmbientSoundscapeEngine,
+} from '../drama/ambientAudio';
+import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { auditionWithFallback, listAllUnifiedVoices, stopAllTtsAuditions } from '../tts/manager';
+import type { UnifiedVoice } from '../tts/adapters';
+import { exportTextFile } from '../utils/exportHelper';
+
+export const DramaView: React.FC = () => {
+  const { books, activeBook, activeChapterIndex, settings, showToast } = useEchoShelf();
+
+  const [selectedBookId, setSelectedBookId] = useState(activeBook?.id ?? books[0]?.id ?? '');
+  const [chapterIdx, setChapterIdx] = useState(activeChapterIndex || 0);
+  const [isLoadingText, setIsLoadingText] = useState(false);
+
+  const [lines, setLines] = useState<DramaScriptLine[]>([]);
+  const [roles, setRoles] = useState<DramaRoleCast[]>([]);
+  const [voices, setVoices] = useState<UnifiedVoice[]>([]);
+  const [newRoleName, setNewRoleName] = useState('');
+
+  // Ambient soundscape state
+  const [ambientPreset, setAmbientPreset] = useState<AmbientPresetId>('off');
+  const [ambientVolume, setAmbientVolume] = useState(0.2);
+  const ambientEngineRef = useRef<AmbientSoundscapeEngine | null>(null);
+
+  // Multi-role playback state
+  const [isPlayingDrama, setIsPlayingDrama] = useState(false);
+  const [isPausedDrama, setIsPausedDrama] = useState(false);
+  const [activeLineIdx, setActiveLineIdx] = useState<number>(-1);
+  const playbackGenRef = useRef(0);
+  const pauseRef = useRef(false);
+  const activeLineElRef = useRef<HTMLDivElement | null>(null);
+
+  const book = useMemo(
+    () => books.find((b) => b.id === selectedBookId) ?? books[0] ?? null,
+    [books, selectedBookId]
+  );
+
+  // Initialize ambient Web Audio engine & load voices
+  useEffect(() => {
+    ambientEngineRef.current = new AmbientSoundscapeEngine();
+    void listAllUnifiedVoices(settings.ttsConfig).then(setVoices);
+    return () => {
+      playbackGenRef.current++;
+      stopAllTtsAuditions();
+      ambientEngineRef.current?.dispose();
+    };
+  }, [settings.ttsConfig]);
+
+  // Reset chapter index when book changes
+  useEffect(() => {
+    setChapterIdx(0);
+  }, [book?.id]);
+
+  // Load & parse chapter text into Radio Drama script
+  const loadAndParseChapter = async () => {
+    if (!book) return;
+    const ch = book.chapters[chapterIdx];
+    if (!ch) return;
+    stopDramaPlayback();
+    setIsLoadingText(true);
+    try {
+      const text = await loadBookChapterText(book.id, ch);
+      if (!text.trim()) {
+        setLines([]);
+        setRoles([]);
+        return;
+      }
+      const parsed = parseNovelToDramaScript(text);
+      setLines(parsed.lines);
+      setRoles(parsed.roles);
+    } finally {
+      setIsLoadingText(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAndParseChapter();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book?.id, chapterIdx]);
+
+  useEffect(() => {
+    if (activeLineIdx >= 0 && activeLineElRef.current) {
+      activeLineElRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeLineIdx]);
+
+  const roleMap = useMemo(() => {
+    const map = new Map<string, DramaRoleCast>();
+    roles.forEach((r) => map.set(r.role, r));
+    return map;
+  }, [roles]);
+
+  const stopDramaPlayback = () => {
+    playbackGenRef.current++;
+    pauseRef.current = false;
+    setIsPlayingDrama(false);
+    setIsPausedDrama(false);
+    setActiveLineIdx(-1);
+    stopAllTtsAuditions();
+    ambientEngineRef.current?.stop();
+  };
+
+  const speakSingleLine = async (line: DramaScriptLine) => {
+    const cast = roleMap.get(line.role);
+    const engineId =
+      cast?.voiceId && voices.find((v) => v.id === cast.voiceId)?.engineId
+        ? voices.find((v) => v.id === cast.voiceId)!.engineId
+        : settings.ttsConfig.primaryEngine;
+
+    await auditionWithFallback(
+      line.text,
+      engineId,
+      {
+        voiceId: cast?.voiceId || undefined,
+        lang: book?.language || 'zh-CN',
+        rate: cast?.rate ?? 1.0,
+        pitch: cast?.pitch ?? 1.0,
+        volume: settings.volume,
+        emotion: line.emotion || cast?.emotion,
+      },
+      settings.ttsConfig
+    );
+  };
+
+  const startDramaPlayback = async (startFromIdx = 0) => {
+    if (lines.length === 0) return;
+    stopDramaPlayback();
+    const gen = ++playbackGenRef.current;
+    setIsPlayingDrama(true);
+    setIsPausedDrama(false);
+    pauseRef.current = false;
+
+    if (ambientPreset !== 'off') {
+      ambientEngineRef.current?.start(ambientPreset, ambientVolume);
+    }
+
+    for (let i = startFromIdx; i < lines.length; i++) {
+      while (pauseRef.current && gen === playbackGenRef.current) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (gen !== playbackGenRef.current) return;
+
+      setActiveLineIdx(i);
+      try {
+        await speakSingleLine(lines[i]);
+      } catch (err) {
+        if (gen !== playbackGenRef.current) return;
+        showToast(
+          `第 ${i + 1} 句演播异常：${err instanceof Error ? err.message : '跳过继续'}`,
+          'warning'
+        );
+      }
+      if (gen !== playbackGenRef.current) return;
+      // Short dramatic pause between speakers
+      await new Promise((r) => setTimeout(r, lines[i].type === 'dialogue' ? 240 : 160));
+    }
+
+    if (gen === playbackGenRef.current) {
+      stopDramaPlayback();
+      showToast('本章广播剧演播完毕', 'success');
+    }
+  };
+
+  const handleTogglePauseDrama = () => {
+    if (!isPlayingDrama) return;
+    const next = !isPausedDrama;
+    pauseRef.current = next;
+    setIsPausedDrama(next);
+    if (next) {
+      stopAllTtsAuditions();
+      ambientEngineRef.current?.stop();
+    } else if (ambientPreset !== 'off') {
+      ambientEngineRef.current?.start(ambientPreset, ambientVolume);
+    }
+  };
+
+  const handlePreviewLine = async (line: DramaScriptLine) => {
+    stopAllTtsAuditions();
+    setActiveLineIdx(line.index);
+    try {
+      await speakSingleLine(line);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '单句预览失败', 'error');
+    }
+  };
+
+  const updateRoleCast = (roleName: string, partial: Partial<DramaRoleCast>) => {
+    setRoles((prev) =>
+      prev.map((r) => (r.role === roleName ? { ...r, ...partial } : r))
+    );
+  };
+
+  const updateLineRole = (lineId: string, nextRole: string) => {
+    setLines((prev) => {
+      const updated = prev.map((l) =>
+        l.id === lineId
+          ? { ...l, role: nextRole, type: nextRole === '旁白' ? ('narrator' as const) : ('dialogue' as const) }
+          : l
+      );
+      // Recount role line counts cleanly
+      const counts = new Map<string, number>();
+      updated.forEach((l) => counts.set(l.role, (counts.get(l.role) ?? 0) + 1));
+      setRoles((prevRoles) =>
+        prevRoles.map((r) => ({ ...r, lineCount: counts.get(r.role) ?? 0 }))
+      );
+      return updated;
+    });
+  };
+
+  const handleAddCustomRole = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newRoleName.trim();
+    if (!name) return;
+    if (roles.some((r) => r.role === name)) {
+      showToast(`角色「${name}」已存在`, 'warning');
+      return;
+    }
+    const palette = ['#C85A32', '#2D7A5C', '#3B5BDB', '#8B4367', '#B86B1A', '#0E7490'];
+    setRoles((prev) => [
+      ...prev,
+      {
+        role: name,
+        lineCount: 0,
+        color: palette[prev.length % palette.length],
+        voiceId: '',
+        rate: 1.0,
+        pitch: 1.05,
+        emotion: '自然对话',
+      },
+    ]);
+    setNewRoleName('');
+    showToast(`已新增角色「${name}」，可在右侧台词列表中指派`, 'success');
+  };
+
+  const handleAmbientChange = (preset: AmbientPresetId) => {
+    setAmbientPreset(preset);
+    if (isPlayingDrama && !isPausedDrama) {
+      if (preset === 'off') ambientEngineRef.current?.stop();
+      else ambientEngineRef.current?.start(preset, ambientVolume);
+    }
+  };
+
+  const handleExportScript = async () => {
+    if (!book || lines.length === 0) return;
+    const payload = {
+      bookTitle: book.title,
+      chapterTitle: book.chapters[chapterIdx]?.title ?? `第 ${chapterIdx + 1} 章`,
+      ambientPreset,
+      roles,
+      lines,
+    };
+    const res = await exportTextFile(
+      `${book.title}-drama-ch${chapterIdx + 1}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json;charset=utf-8'
+    );
+    showToast(res === 'copied' ? '已复制广播剧剧本 JSON 到剪贴板' : '已导出广播剧剧本 JSON', 'success');
+  };
+
+  if (!book) {
+    return (
+      <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+        <p className="font-medium">请先在书架导入或选择一本包含文稿的书籍。</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 max-w-6xl">
+      {/* Header & Book/Chapter Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
+            <Drama className="w-6 h-6 text-[var(--accent)]" />
+            <span>AI 广播剧演播台</span>
+          </h2>
+          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+            自动识别小说旁白与人物对话、为每个角色分配独立音色与音调，支持演播前手动修正角色归属与离线背景音效混音。
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={book.id}
+            onChange={(e) => setSelectedBookId(e.target.value)}
+            className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[180px]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                《{b.title}》
+              </option>
+            ))}
+          </select>
+          <select
+            value={chapterIdx}
+            onChange={(e) => setChapterIdx(Number(e.target.value))}
+            className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[200px]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {book.chapters.map((ch, idx) => (
+              <option key={ch.id} value={idx}>
+                {idx + 1}. {ch.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => void loadAndParseChapter()}
+            title="重新解析本章对话"
+            className="p-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Transport & Ambient Soundscape Control Bar */}
+      <section
+        className="rounded-2xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {!isPlayingDrama ? (
+            <button
+              type="button"
+              disabled={lines.length === 0}
+              onClick={() => void startDramaPlayback(Math.max(0, activeLineIdx))}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>开始多角色交替演播（{lines.length} 句）</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleTogglePauseDrama}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {isPausedDrama ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                <span>{isPausedDrama ? '继续演播' : '暂停'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={stopDramaPlayback}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>停止</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={lines.length === 0}
+            onClick={() => void handleExportScript()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>导出剧本 JSON</span>
+          </button>
+        </div>
+
+        {/* Pure Web Audio Offline Ambient Soundscape */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <CloudRain className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>背景音效：</span>
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {AMBIENT_PRESETS.map((ap) => (
+              <button
+                key={ap.id}
+                type="button"
+                onClick={() => handleAmbientChange(ap.id)}
+                title={ap.desc}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+                style={
+                  ambientPreset === ap.id
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                }
+              >
+                {ap.label}
+              </button>
+            ))}
+          </div>
+          {ambientPreset !== 'off' && (
+            <div className="flex items-center gap-1.5 w-24">
+              <Volume2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+              <input
+                type="range"
+                min={0.05}
+                max={0.5}
+                step={0.02}
+                value={ambientVolume}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setAmbientVolume(v);
+                  ambientEngineRef.current?.setVolume(v);
+                }}
+                className="echo-slider w-full"
+                aria-label="背景音效音量"
+              />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {isLoadingText ? (
+        <div className="py-16 flex flex-col items-center gap-3">
+          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            正在解析章节人物与对话结构...
+          </p>
+        </div>
+      ) : lines.length === 0 ? (
+        <div
+          className="rounded-3xl border p-12 text-center space-y-2"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+        >
+          <Drama className="w-10 h-10 mx-auto opacity-30" />
+          <p className="font-medium text-sm">当前章节没有文本内容</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            请选择包含文稿的章节（如内置的《聊斋志异》《爱丽丝梦游仙境》或本地导入的 TXT/EPUB/PDF/DOCX/MOBI）。
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Character Role Casting */}
+          <section
+            className="lg:col-span-5 rounded-3xl border p-4 sm:p-5 space-y-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-sm sm:text-base flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-[var(--accent)]" />
+                <span>角色配音表（识别出 {roles.length} 个声部）</span>
+              </h3>
+            </div>
+
+            <form onSubmit={handleAddCustomRole} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newRoleName}
+                onChange={(e) => setNewRoleName(e.target.value)}
+                placeholder="手动新增角色名（如：老道士）..."
+                className="flex-1 px-3 py-1.5 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer shrink-0"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新增角色</span>
+              </button>
+            </form>
+
+            <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+              {roles.map((r) => (
+                <div
+                  key={r.role}
+                  className="p-3 rounded-2xl border space-y-2"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: r.color }}
+                      />
+                      <span className="font-semibold text-xs sm:text-sm truncate">{r.role}</span>
+                      <span
+                        className="text-[10px] px-1.5 py-0.5 rounded-full"
+                        style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                      >
+                        {r.lineCount} 句
+                      </span>
+                    </div>
+                  </div>
+
+                  <select
+                    value={r.voiceId}
+                    onChange={(e) => updateRoleCast(r.role, { voiceId: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <option value="">跟随默认语音（自动区分音调）</option>
+                    {voices.map((v) => (
+                      <option key={`${v.engineId}:${v.id}`} value={v.id}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <label className="flex items-center gap-1.5">
+                      <span style={{ color: 'var(--text-muted)' }}>语速 {r.rate.toFixed(2)}x</span>
+                      <input
+                        type="range"
+                        min={0.7}
+                        max={1.6}
+                        step={0.05}
+                        value={r.rate}
+                        onChange={(e) => updateRoleCast(r.role, { rate: Number(e.target.value) })}
+                        className="echo-slider flex-1"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <span style={{ color: 'var(--text-muted)' }}>音调 {r.pitch.toFixed(2)}</span>
+                      <input
+                        type="range"
+                        min={0.7}
+                        max={1.4}
+                        step={0.05}
+                        value={r.pitch}
+                        onChange={(e) => updateRoleCast(r.role, { pitch: Number(e.target.value) })}
+                        className="echo-slider flex-1"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Right: Interactive Editable Drama Script Preview */}
+          <section
+            className="lg:col-span-7 rounded-3xl border p-4 sm:p-5 space-y-3"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-sm">
+                台词剧本与手动纠偏（演播前可任意修改归属角色并单句试听）
+              </span>
+              <span style={{ color: 'var(--text-muted)' }}>共 {lines.length} 句</span>
+            </div>
+
+            <div className="space-y-2 max-h-[570px] overflow-y-auto pr-1">
+              {lines.map((line, idx) => {
+                const cast = roleMap.get(line.role);
+                const isActive = idx === activeLineIdx;
+                return (
+                  <div
+                    key={line.id}
+                    ref={isActive ? activeLineElRef : null}
+                    className="p-3 rounded-2xl border transition-all space-y-1.5"
+                    style={{
+                      backgroundColor: isActive ? 'var(--accent-soft)' : 'var(--bg-app)',
+                      borderColor: isActive ? 'var(--accent)' : 'var(--border-subtle)',
+                      borderLeftWidth: '3px',
+                      borderLeftColor: cast?.color ?? '#6E665C',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                          #{idx + 1}
+                        </span>
+                        <select
+                          value={line.role}
+                          onChange={(e) => updateLineRole(line.id, e.target.value)}
+                          aria-label={`第 ${idx + 1} 句归属角色`}
+                          className="px-2 py-0.5 rounded-lg text-xs font-semibold border outline-none cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                            color: cast?.color ?? 'var(--text-primary)',
+                          }}
+                        >
+                          {roles.map((r) => (
+                            <option key={r.role} value={r.role}>
+                              {r.role}
+                            </option>
+                          ))}
+                        </select>
+                        {line.emotion && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded-full"
+                            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                          >
+                            {line.emotion}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handlePreviewLine(line)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>试听</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void startDramaPlayback(idx)}
+                          className="px-2 py-1 rounded-lg text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          从此演播
+                        </button>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`text-xs sm:text-sm leading-relaxed font-serif-editorial ${
+                        line.type === 'dialogue' ? 'font-medium' : ''
+                      }`}
+                    >
+                      {line.type === 'dialogue' ? `“${line.text}”` : line.text}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};

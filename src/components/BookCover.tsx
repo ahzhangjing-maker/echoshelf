@@ -13,7 +13,9 @@ interface BookCoverProps {
 }
 
 export function getBookModeBadge(book: Book): 'audio' | 'tts' | 'dual' {
-  const hasAudio = book.chapters.some((c) => Boolean(c.audioUrl || c.localBlobKey));
+  const hasAudio = book.chapters.some((c) =>
+    Boolean(c.audioUrl || c.localBlobKey || c.cachedAudioKey)
+  );
   const hasText = book.chapters.some((c) => Boolean(c.textContent || c.hasStoredText));
   if (hasAudio && hasText) return 'dual';
   return hasAudio ? 'audio' : 'tts';

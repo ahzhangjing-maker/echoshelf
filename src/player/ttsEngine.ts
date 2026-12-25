@@ -1,5 +1,7 @@
 import type { PluginListenerHandle } from '@capacitor/core';
+import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from './nativeTts';
+import { openAICompatibleTtsAdapter } from '../tts/adapters';
 
 export interface TTSVoiceOption {
   voiceURI: string;
@@ -14,15 +16,20 @@ export interface TTSSpeakOptions {
   pitch: number;
   volume: number;
   voiceURI?: string;
+  engineId?: TTSEngineId;
+  emotion?: string;
+  ttsConfig?: TTSEngineConfig;
   onSentenceStart: (index: number) => void;
   onChapterComplete: () => void;
   onError: (message: string) => void;
+  onEngineFallback?: (reason: string) => void;
 }
 
 /**
- * Dual-backend sentence-by-sentence TTS playback controller:
- * 1. Android Capacitor native app -> Android system TextToSpeech bridge (NativeTtsPlugin).
- * 2. Web / PWA / Desktop (Tauri)  -> Browser Web Speech API with Chromium keep-alive.
+ * Unified multi-backend sentence-by-sentence TTS playback controller:
+ * 1. Local/OpenAI-compatible neural HTTP TTS (Kokoro-FastAPI / Piper / Edge-TTS / OpenAI) with next-sentence pre-fetching & automatic fallback.
+ * 2. Android Capacitor native TextToSpeech bridge (NativeTtsPlugin).
+ * 3. Browser Web Speech API with Chromium keep-alive.
  * Uses a monotonic generation token to avoid stale callbacks across skips/stops.
  */
 export class TTSEngine {
@@ -36,6 +43,13 @@ export class TTSEngine {
   private nativeListenersAttached = false;
   private nativeHandles: PluginListenerHandle[] = [];
   private activeUtteranceId = '';
+
+  // Neural HTTP TTS audio element + 1-sentence prefetch cache
+  private httpAudio: HTMLAudioElement | null = null;
+  private httpObjectUrl: string | null = null;
+  private httpAbort: AbortController | null = null;
+  private prefetchedIndex = -1;
+  private prefetchedBlob: Blob | null = null;
 
   static isSupported(): boolean {
     if (isAndroidNativeTtsAvailable()) return true;
@@ -138,6 +152,24 @@ export class TTSEngine {
     }
   }
 
+  private stopHttpAudio(): void {
+    if (this.httpAbort) {
+      this.httpAbort.abort();
+      this.httpAbort = null;
+    }
+    if (this.httpAudio) {
+      this.httpAudio.pause();
+      this.httpAudio.src = '';
+      this.httpAudio = null;
+    }
+    if (this.httpObjectUrl) {
+      URL.revokeObjectURL(this.httpObjectUrl);
+      this.httpObjectUrl = null;
+    }
+    this.prefetchedIndex = -1;
+    this.prefetchedBlob = null;
+  }
+
   start(sentences: string[], startIndex: number, options: TTSSpeakOptions): void {
     this.stop();
     if (sentences.length === 0) {
@@ -155,7 +187,9 @@ export class TTSEngine {
   }
 
   updateParams(
-    params: Partial<Pick<TTSSpeakOptions, 'rate' | 'pitch' | 'volume' | 'voiceURI'>>
+    params: Partial<
+      Pick<TTSSpeakOptions, 'rate' | 'pitch' | 'volume' | 'voiceURI' | 'engineId' | 'ttsConfig'>
+    >
   ): void {
     if (!this.currentOptions) return;
     this.currentOptions = { ...this.currentOptions, ...params };
@@ -171,6 +205,7 @@ export class TTSEngine {
     this.isActive = false;
     this.activeUtteranceId = '';
     this.stopKeepAlive();
+    this.stopHttpAudio();
     if (this.fallbackTimer !== null) {
       window.clearTimeout(this.fallbackTimer);
       this.fallbackTimer = null;
@@ -195,20 +230,103 @@ export class TTSEngine {
     this.nativeListenersAttached = false;
   }
 
-  private speakCurrent(gen: number): void {
-    if (!this.isActive || gen !== this.generation || !this.currentOptions) return;
-
-    if (this.currentIndex >= this.sentences.length) {
-      this.isActive = false;
-      this.stopKeepAlive();
-      this.currentOptions.onChapterComplete();
+  private speakViaHttpCompat(gen: number, sentence: string, opts: TTSSpeakOptions): void {
+    const config = opts.ttsConfig;
+    if (!config || !config.compatBaseUrl.trim()) {
+      this.speakViaSystemEngine(gen, sentence, opts);
       return;
     }
 
-    const sentence = this.sentences[this.currentIndex];
-    const opts = this.currentOptions;
-    opts.onSentenceStart(this.currentIndex);
+    const abort = new AbortController();
+    this.httpAbort = abort;
 
+    const loadBlob = async (): Promise<Blob> => {
+      if (this.prefetchedIndex === this.currentIndex && this.prefetchedBlob) {
+        const cached = this.prefetchedBlob;
+        this.prefetchedIndex = -1;
+        this.prefetchedBlob = null;
+        return cached;
+      }
+      return openAICompatibleTtsAdapter.synthesizeAudio!(
+        sentence,
+        {
+          voiceId: opts.voiceURI || config.compatDefaultVoice,
+          lang: opts.lang || 'zh-CN',
+          rate: opts.rate,
+          emotion: opts.emotion,
+          format: 'mp3',
+        },
+        config,
+        abort.signal
+      );
+    };
+
+    void loadBlob()
+      .then((blob) => {
+        if (!this.isActive || gen !== this.generation) return;
+
+        // Quietly prefetch next sentence in parallel
+        const nextIdx = this.currentIndex + 1;
+        if (nextIdx < this.sentences.length) {
+          void openAICompatibleTtsAdapter
+            .synthesizeAudio!(
+              this.sentences[nextIdx],
+              {
+                voiceId: opts.voiceURI || config.compatDefaultVoice,
+                lang: opts.lang || 'zh-CN',
+                rate: opts.rate,
+                emotion: opts.emotion,
+                format: 'mp3',
+              },
+              config,
+              abort.signal
+            )
+            .then((nextBlob) => {
+              if (gen === this.generation && this.isActive) {
+                this.prefetchedIndex = nextIdx;
+                this.prefetchedBlob = nextBlob;
+              }
+            })
+            .catch(() => {});
+        }
+
+        if (this.httpObjectUrl) URL.revokeObjectURL(this.httpObjectUrl);
+        const objUrl = URL.createObjectURL(blob);
+        this.httpObjectUrl = objUrl;
+        const audio = new Audio(objUrl);
+        audio.volume = Math.max(0, Math.min(1, opts.volume));
+        this.httpAudio = audio;
+
+        audio.onended = () => {
+          if (!this.isActive || gen !== this.generation) return;
+          this.currentIndex++;
+          this.speakCurrent(gen);
+        };
+        audio.onerror = () => {
+          if (!this.isActive || gen !== this.generation) return;
+          opts.onEngineFallback?.('神经语音音频解码失败，已自动切回系统备用语音');
+          this.speakViaSystemEngine(gen, sentence, opts);
+        };
+        void audio.play().catch(() => {
+          if (!this.isActive || gen !== this.generation) return;
+          opts.onEngineFallback?.('浏览器阻止了神经语音自动播放，已切回系统语音');
+          this.speakViaSystemEngine(gen, sentence, opts);
+        });
+      })
+      .catch((err) => {
+        if (!this.isActive || gen !== this.generation) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        // Seamless automatic fallback to system voice!
+        const reason = err instanceof Error ? err.message : '本地神经语音服务不可达';
+        if (this.currentOptions) {
+          this.currentOptions = { ...this.currentOptions, engineId: 'browser-web-speech' };
+        }
+        opts.onEngineFallback?.(`${reason}，已自动切换至系统备用语音继续朗读`);
+        this.speakViaSystemEngine(gen, sentence, opts);
+      });
+  }
+
+  private speakViaSystemEngine(gen: number, sentence: string, opts: TTSSpeakOptions): void {
     // Path 1: Android native Capacitor TextToSpeech bridge
     if (isAndroidNativeTtsAvailable()) {
       const uttId = `es_${gen}_${this.currentIndex}`;
@@ -234,7 +352,7 @@ export class TTSEngine {
       return;
     }
 
-    // Path 2: Web Speech API (with simulation fallback if headless/no voices)
+    // Path 2: Web Speech API (with silent timing fallback if headless/no voices)
     if (
       typeof window === 'undefined' ||
       !('speechSynthesis' in window) ||
@@ -277,7 +395,7 @@ export class TTSEngine {
         this.isActive = false;
         this.stopKeepAlive();
         opts.onError(
-          `系统语音朗读中断（${event.error}），请尝试在播放器中切换其他语音音色。`
+          `系统语音朗读中断（${event.error}），请尝试在 AI 音色工坊切换其他语音音色。`
         );
       }
     };
@@ -289,5 +407,27 @@ export class TTSEngine {
       this.isActive = false;
       this.stopKeepAlive();
     }
+  }
+
+  private speakCurrent(gen: number): void {
+    if (!this.isActive || gen !== this.generation || !this.currentOptions) return;
+
+    if (this.currentIndex >= this.sentences.length) {
+      this.isActive = false;
+      this.stopKeepAlive();
+      this.currentOptions.onChapterComplete();
+      return;
+    }
+
+    const sentence = this.sentences[this.currentIndex];
+    const opts = this.currentOptions;
+    opts.onSentenceStart(this.currentIndex);
+
+    if (opts.engineId === 'openai-compat') {
+      this.speakViaHttpCompat(gen, sentence, opts);
+      return;
+    }
+
+    this.speakViaSystemEngine(gen, sentence, opts);
   }
 }

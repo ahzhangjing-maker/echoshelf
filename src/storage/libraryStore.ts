@@ -4,6 +4,8 @@ import type {
   DailyListeningStat,
   ListeningHistoryEntry,
   PlayerSettings,
+  PlayQueueItem,
+  VoicePreset,
 } from '../types/book';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
@@ -11,6 +13,12 @@ import {
   deleteChapterText,
   chapterTextKey,
 } from './mediaDb';
+import {
+  inferCopyrightStatus,
+  migrateBooksV1ToV2,
+  migrateSettingsV1ToV2,
+  runStorageMigrations,
+} from './migrations';
 
 const KEY_BOOKS = 'echoshelf_books_v1';
 const KEY_NOTES = 'echoshelf_notes_v1';
@@ -18,29 +26,130 @@ const KEY_STATS = 'echoshelf_daily_stats_v1';
 const KEY_HISTORY = 'echoshelf_history_v1';
 const KEY_SETTINGS = 'echoshelf_settings_v1';
 const KEY_ACTIVE_BOOK = 'echoshelf_active_book_v1';
+const KEY_PLAY_QUEUE = 'echoshelf_play_queue_v2';
+const KEY_VOICE_PRESETS = 'echoshelf_voice_presets_v2';
+
+export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
+  {
+    id: 'preset-zh-storyteller',
+    name: '温润中文说书',
+    engineId: 'browser-web-speech',
+    voiceId: '',
+    lang: 'zh-CN',
+    rate: 1.0,
+    pitch: 1.0,
+    volume: 0.92,
+    emotion: '温暖从容、富有叙事感',
+    tags: ['中文', '文学', '默认'],
+    builtIn: true,
+  },
+  {
+    id: 'preset-zh-bedtime',
+    name: '深夜慢听助眠',
+    engineId: 'browser-web-speech',
+    voiceId: '',
+    lang: 'zh-CN',
+    rate: 0.85,
+    pitch: 0.92,
+    volume: 0.82,
+    emotion: '轻柔舒缓、适合睡前',
+    tags: ['中文', '助眠', '慢速'],
+    builtIn: true,
+  },
+  {
+    id: 'preset-en-classic',
+    name: '经典英文精听',
+    engineId: 'browser-web-speech',
+    voiceId: '',
+    lang: 'en-US',
+    rate: 0.95,
+    pitch: 1.0,
+    volume: 0.92,
+    emotion: '清晰标准、自然停顿',
+    tags: ['English', '精听'],
+    builtIn: true,
+  },
+  {
+    id: 'preset-local-kokoro',
+    name: '本地开源 Kokoro / Piper',
+    engineId: 'openai-compat',
+    voiceId: 'af_bella',
+    lang: 'zh-CN',
+    rate: 1.0,
+    pitch: 1.0,
+    volume: 0.95,
+    emotion: '自然高保真',
+    tags: ['本地开源', '可导出音频'],
+    builtIn: true,
+  },
+];
 
 export const DEFAULT_SETTINGS: PlayerSettings = {
   theme: 'paper',
+  accentPreset: 'terracotta',
   playbackRate: 1.0,
   ttsRate: 1.0,
   ttsPitch: 1.0,
   ttsVoiceURI: '',
+  activeVoicePresetId: 'preset-zh-storyteller',
   volume: 0.9,
   skipBackSec: 15,
   skipForwardSec: 30,
   transcriptFontSize: 'md',
   autoScrollTranscript: true,
+  preloadNextChapter: true,
+  shortcuts: {
+    togglePlay: 'Space',
+    skipBack: 'ArrowLeft',
+    skipForward: 'ArrowRight',
+    quickBookmark: 'b',
+    speedDown: '[',
+    speedUp: ']',
+    toggleImmersive: 'f',
+  },
+  ttsConfig: {
+    primaryEngine: 'browser-web-speech',
+    fallbackEngine: 'browser-web-speech',
+    compatBaseUrl: 'http://localhost:8880/v1',
+    compatApiKey: '',
+    compatModel: 'kokoro',
+    compatDefaultVoice: 'zf_xiaobei',
+    maxRetries: 2,
+  },
+  aiConfig: {
+    provider: 'offline-extractive',
+    baseUrl: 'http://localhost:11434/v1',
+    apiKey: '',
+    model: 'qwen2.5:7b',
+    temperature: 0.3,
+  },
+  webdavConfig: {
+    enabled: false,
+    endpointUrl: '',
+    username: '',
+    password: '',
+    remotePath: '/echoshelf-sync.json',
+  },
 };
 
 export interface EchoShelfBackupPayload {
   app: 'EchoShelf';
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   exportedAt: string;
   books: Book[];
   notes: BookmarkNote[];
   dailyStats: DailyListeningStat[];
   history: ListeningHistoryEntry[];
   settings: PlayerSettings;
+  playQueue?: PlayQueueItem[];
+  voicePresets?: VoicePreset[];
+}
+
+let migrationExecuted = false;
+export function ensureMigrated(): void {
+  if (migrationExecuted) return;
+  migrationExecuted = true;
+  runStorageMigrations(DEFAULT_SETTINGS);
 }
 
 function safeRead<T>(key: string, fallback: T): T {
@@ -62,12 +171,17 @@ function safeWrite<T>(key: string, value: T): void {
 }
 
 export function loadBooks(): Book[] {
+  ensureMigrated();
   const existing = safeRead<Book[] | null>(KEY_BOOKS, null);
   if (existing !== null && Array.isArray(existing)) {
-    return existing;
+    return migrateBooksV1ToV2(existing);
   }
-  safeWrite(KEY_BOOKS, SEED_PUBLIC_DOMAIN_BOOKS);
-  return SEED_PUBLIC_DOMAIN_BOOKS;
+  const seeded = SEED_PUBLIC_DOMAIN_BOOKS.map((b) => ({
+    ...b,
+    copyrightStatus: inferCopyrightStatus(b),
+  }));
+  safeWrite(KEY_BOOKS, seeded);
+  return seeded;
 }
 
 export function saveBooks(books: Book[]): void {
@@ -85,6 +199,9 @@ export async function cleanupBookMedia(book: Book): Promise<void> {
     if (ch.localBlobKey) {
       await deleteAudioBlob(ch.localBlobKey).catch(() => {});
     }
+    if (ch.cachedAudioKey) {
+      await deleteAudioBlob(ch.cachedAudioKey).catch(() => {});
+    }
     if (ch.hasStoredText) {
       await deleteChapterText(chapterTextKey(book.id, ch.id)).catch(() => {});
     }
@@ -92,6 +209,7 @@ export async function cleanupBookMedia(book: Book): Promise<void> {
 }
 
 export function loadNotes(): BookmarkNote[] {
+  ensureMigrated();
   return safeRead<BookmarkNote[]>(KEY_NOTES, []);
 }
 
@@ -100,6 +218,7 @@ export function saveNotes(notes: BookmarkNote[]): void {
 }
 
 export function loadDailyStats(): DailyListeningStat[] {
+  ensureMigrated();
   return safeRead<DailyListeningStat[]>(KEY_STATS, []);
 }
 
@@ -108,22 +227,43 @@ export function saveDailyStats(stats: DailyListeningStat[]): void {
 }
 
 export function loadHistory(): ListeningHistoryEntry[] {
+  ensureMigrated();
   return safeRead<ListeningHistoryEntry[]>(KEY_HISTORY, []);
 }
 
 export function saveHistory(history: ListeningHistoryEntry[]): void {
-  safeWrite(KEY_HISTORY, history.slice(0, 60));
+  safeWrite(KEY_HISTORY, history.slice(0, 80));
 }
 
 export function loadSettings(): PlayerSettings {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...safeRead<Partial<PlayerSettings>>(KEY_SETTINGS, {}),
-  };
+  ensureMigrated();
+  const raw = safeRead<Partial<PlayerSettings>>(KEY_SETTINGS, {});
+  return migrateSettingsV1ToV2(raw, DEFAULT_SETTINGS);
 }
 
 export function saveSettings(settings: PlayerSettings): void {
   safeWrite(KEY_SETTINGS, settings);
+}
+
+export function loadPlayQueue(): PlayQueueItem[] {
+  ensureMigrated();
+  return safeRead<PlayQueueItem[]>(KEY_PLAY_QUEUE, []);
+}
+
+export function savePlayQueue(queue: PlayQueueItem[]): void {
+  safeWrite(KEY_PLAY_QUEUE, queue);
+}
+
+export function loadVoicePresets(): VoicePreset[] {
+  ensureMigrated();
+  const saved = safeRead<VoicePreset[] | null>(KEY_VOICE_PRESETS, null);
+  if (saved && Array.isArray(saved) && saved.length > 0) return saved;
+  safeWrite(KEY_VOICE_PRESETS, DEFAULT_VOICE_PRESETS);
+  return DEFAULT_VOICE_PRESETS;
+}
+
+export function saveVoicePresets(presets: VoicePreset[]): void {
+  safeWrite(KEY_VOICE_PRESETS, presets);
 }
 
 export function loadActiveBookId(): string | null {
@@ -149,16 +289,27 @@ export function createLibraryBackup(params: {
   dailyStats: DailyListeningStat[];
   history: ListeningHistoryEntry[];
   settings: PlayerSettings;
+  playQueue?: PlayQueueItem[];
+  voicePresets?: VoicePreset[];
 }): EchoShelfBackupPayload {
+  // Never export sensitive remote API keys or WebDAV passwords inside plaintext shareable backups unless explicitly kept
+  const sanitizedSettings: PlayerSettings = {
+    ...params.settings,
+    ttsConfig: { ...params.settings.ttsConfig, compatApiKey: '' },
+    aiConfig: { ...params.settings.aiConfig, apiKey: '' },
+    webdavConfig: { ...params.settings.webdavConfig, password: '' },
+  };
   return {
     app: 'EchoShelf',
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     books: params.books,
     notes: params.notes,
     dailyStats: params.dailyStats,
     history: params.history,
-    settings: params.settings,
+    settings: sanitizedSettings,
+    playQueue: params.playQueue ?? [],
+    voicePresets: params.voicePresets ?? [],
   };
 }
 
@@ -175,7 +326,7 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
   }
 
   const obj = parsed as Partial<EchoShelfBackupPayload>;
-  if (obj.app !== 'EchoShelf' || obj.schemaVersion !== 1) {
+  if (obj.app !== 'EchoShelf' || (obj.schemaVersion !== 1 && obj.schemaVersion !== 2)) {
     throw new Error('不支持的备份文件版本，请选择由 EchoShelf 导出的备份文件。');
   }
 
@@ -185,15 +336,14 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
 
   return {
     app: 'EchoShelf',
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: obj.exportedAt || new Date().toISOString(),
-    books: obj.books,
+    books: migrateBooksV1ToV2(obj.books),
     notes: obj.notes,
     dailyStats: Array.isArray(obj.dailyStats) ? obj.dailyStats : [],
     history: Array.isArray(obj.history) ? obj.history : [],
-    settings: {
-      ...DEFAULT_SETTINGS,
-      ...(obj.settings ?? {}),
-    },
+    settings: migrateSettingsV1ToV2(obj.settings ?? {}, DEFAULT_SETTINGS),
+    playQueue: Array.isArray(obj.playQueue) ? obj.playQueue : [],
+    voicePresets: Array.isArray(obj.voicePresets) ? obj.voicePresets : undefined,
   };
 }

@@ -5,13 +5,34 @@ export type SourceKind =
   | 'local-audio'
   | 'local-txt'
   | 'local-epub'
+  | 'local-pdf'
+  | 'local-docx'
+  | 'local-mobi'
   | 'librivox'
   | 'rss'
-  | 'custom-provider';
+  | 'custom-provider'
+  | 'studio-synthesized';
 
-export type AppTheme = 'paper' | 'sepia' | 'vinyl';
+export type CopyrightStatus =
+  | 'public-domain'
+  | 'cc-licensed'
+  | 'personal-local'
+  | 'custom-source';
+
+export type AppTheme = 'system' | 'paper' | 'sepia' | 'vinyl';
+
+export type AccentPresetId = 'terracotta' | 'forest' | 'indigo' | 'plum' | 'amber';
 
 export type TranscriptFontSize = 'sm' | 'md' | 'lg' | 'xl';
+
+export type ToastLevel = 'info' | 'success' | 'warning' | 'error';
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  level: ToastLevel;
+  createdAt: number;
+}
 
 export type SleepTimerMode =
   | { type: 'off' }
@@ -25,9 +46,11 @@ export interface BookChapter {
   durationSec?: number;
   audioUrl?: string;
   localBlobKey?: string;
+  /** Optional offline cached audio blob key for remote streams or studio-synthesized chapters */
+  cachedAudioKey?: string;
   /** Inline or cached chapter text content (large local books can also load from IndexedDB) */
   textContent?: string;
-  /** True if text content is stored in IndexedDB under chapterText:<bookId>:<chapterId> */
+  /** True if text content is stored in IndexedDB under txt:<bookId>:<chapterId> */
   hasStoredText?: boolean;
 }
 
@@ -49,6 +72,7 @@ export interface Book {
   language: string;
   tags: string[];
   sourceKind: SourceKind;
+  copyrightStatus?: CopyrightStatus;
   sourceId?: string;
   sourceUrl?: string;
   coverUrl?: string;
@@ -58,7 +82,16 @@ export interface Book {
   isFavorite: boolean;
   addedAt: number;
   lastPlayedAt?: number;
+  /** Bound voice preset ID from AI Voice Workshop */
+  boundVoicePresetId?: string;
   progress: BookProgress;
+}
+
+export interface PlayQueueItem {
+  id: string;
+  bookId: string;
+  chapterIndex: number;
+  addedAt: number;
 }
 
 export interface BookmarkNote {
@@ -94,17 +127,91 @@ export interface ListeningHistoryEntry {
   durationSec: number;
 }
 
+export type TTSEngineId = 'browser-web-speech' | 'android-native' | 'openai-compat';
+
+export interface VoicePreset {
+  id: string;
+  name: string;
+  engineId: TTSEngineId;
+  voiceId: string;
+  lang: string;
+  rate: number;
+  pitch: number;
+  volume: number;
+  /** Emotion / speaking style hint for engines that support style instructions (e.g. OpenAI-compat / Kokoro / CosyVoice) */
+  emotion?: string;
+  tags: string[];
+  builtIn?: boolean;
+}
+
+export interface TTSEngineConfig {
+  primaryEngine: TTSEngineId;
+  fallbackEngine: TTSEngineId;
+  /** Base URL for local/remote OpenAI-compatible TTS servers (e.g. Kokoro-FastAPI, Piper-HTTP, Edge-TTS proxy, OpenAI) */
+  compatBaseUrl: string;
+  compatApiKey: string;
+  compatModel: string;
+  compatDefaultVoice: string;
+  maxRetries: number;
+}
+
+export interface AICompanionConfig {
+  /** 'offline-extractive' works 100% offline with zero API; 'openai-compat' connects to local Ollama/LM Studio or compatible cloud API */
+  provider: 'offline-extractive' | 'openai-compat';
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  temperature: number;
+}
+
+export interface WebDAVConfig {
+  enabled: boolean;
+  endpointUrl: string;
+  username: string;
+  password: string;
+  remotePath: string;
+  lastSyncedAt?: number;
+}
+
+export interface KeyboardShortcutMap {
+  togglePlay: string;
+  skipBack: string;
+  skipForward: string;
+  quickBookmark: string;
+  speedDown: string;
+  speedUp: string;
+  toggleImmersive: string;
+}
+
 export interface PlayerSettings {
   theme: AppTheme;
+  accentPreset: AccentPresetId;
+  customAccentHex?: string;
   playbackRate: number;
   ttsRate: number;
   ttsPitch: number;
   ttsVoiceURI: string;
+  activeVoicePresetId?: string;
   volume: number;
   skipBackSec: number;
   skipForwardSec: number;
   transcriptFontSize: TranscriptFontSize;
   autoScrollTranscript: boolean;
+  preloadNextChapter: boolean;
+  shortcuts: KeyboardShortcutMap;
+  ttsConfig: TTSEngineConfig;
+  aiConfig: AICompanionConfig;
+  webdavConfig: WebDAVConfig;
 }
 
-export type ActiveTab = 'shelf' | 'discover' | 'import' | 'notes' | 'stats';
+export type ActiveTab =
+  | 'shelf'
+  | 'player'
+  | 'discover'
+  | 'import'
+  | 'voices'
+  | 'studio'
+  | 'drama'
+  | 'companion'
+  | 'notes'
+  | 'stats';

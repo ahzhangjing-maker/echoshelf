@@ -16,6 +16,40 @@ import {
   DEFAULT_SETTINGS,
   parseLibraryBackup,
 } from '../storage/libraryStore';
+import {
+  CURRENT_SCHEMA_VERSION,
+  getV1MigrationSnapshot,
+  inferCopyrightStatus,
+  KEY_SCHEMA_VERSION,
+  migrateBooksV1ToV2,
+  rollbackStorageToV1,
+  runStorageMigrations,
+} from '../storage/migrations';
+import {
+  cleanExtractedEbookText,
+  decompressPalmDoc,
+  EBOOK_FORMAT_MATRIX,
+} from '../parsers/ebookParsers';
+import {
+  cleanChapterTextForSpeech,
+  DEFAULT_CLEANING_RULES,
+} from '../studio/textCleaner';
+import { stripId3v2Header, writeId3v2Tag } from '../studio/id3Writer';
+import {
+  buildFfmetadataText,
+  splitTextIntoSynthesisChunks,
+} from '../studio/audiobookBuilder';
+import { ALL_TTS_ADAPTERS } from '../tts/adapters';
+import { auditionWithFallback } from '../tts/manager';
+import { parseNovelToDramaScript } from '../drama/scriptParser';
+import {
+  analyzeCharactersOffline,
+  extractKeyTakeawaysOffline,
+  organizeNotesOffline,
+  retrieveGroundedPassages,
+  summarizeChapterOffline,
+} from '../ai/offlineAnalyzer';
+import { buildWebDavFileUrl } from '../sync/webdavSync';
 import { compareSemver } from './updater';
 
 describe('format utilities', () => {
@@ -134,5 +168,267 @@ describe('chapter, epub path, backup & source registry', () => {
     expect(compareSemver('v1.3.0', '1.3.0')).toBe(0);
     expect(compareSemver('1.2.4', 'v1.3.0')).toBe(-1);
     expect(compareSemver('2.0.0', '1.9.9')).toBe(1);
+  });
+});
+
+describe('v2 schema migration, rollback & ebook parsers', () => {
+  it('infers copyright status and migrates v1 books safely to v2', () => {
+    expect(inferCopyrightStatus({ sourceKind: 'librivox' })).toBe('public-domain');
+    expect(inferCopyrightStatus({ sourceKind: 'local-pdf' })).toBe('personal-local');
+    expect(inferCopyrightStatus({ sourceKind: 'rss' })).toBe('custom-source');
+
+    const migrated = migrateBooksV1ToV2(SEED_PUBLIC_DOMAIN_BOOKS);
+    expect(migrated.every((b) => b.copyrightStatus === 'public-domain')).toBe(true);
+  });
+
+  it('migrates v1 localStorage to v2 with rollback snapshot and restores cleanly', () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    const orig = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+    });
+    try {
+      const rawV1Books = JSON.stringify([SEED_PUBLIC_DOMAIN_BOOKS[0]]);
+      const rawV1Settings = JSON.stringify({ theme: 'sepia', playbackRate: 1.25 });
+      mockStorage.setItem('echoshelf_books_v1', rawV1Books);
+      mockStorage.setItem('echoshelf_settings_v1', rawV1Settings);
+
+      const res = runStorageMigrations(DEFAULT_SETTINGS);
+      expect(res.migrated).toBe(true);
+      expect(res.version).toBe(CURRENT_SCHEMA_VERSION);
+      expect(mockStorage.getItem(KEY_SCHEMA_VERSION)).toBe('2');
+
+      const snap = getV1MigrationSnapshot();
+      expect(snap).not.toBeNull();
+      expect(snap?.rawSettings).toBe(rawV1Settings);
+
+      const upgradedSettings = JSON.parse(mockStorage.getItem('echoshelf_settings_v1')!);
+      expect(upgradedSettings.theme).toBe('sepia');
+      expect(upgradedSettings.shortcuts.togglePlay).toBe('Space');
+
+      // Rollback back to v1
+      expect(rollbackStorageToV1()).toBe(true);
+      expect(mockStorage.getItem(KEY_SCHEMA_VERSION)).toBe('1');
+      expect(mockStorage.getItem('echoshelf_settings_v1')).toBe(rawV1Settings);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: orig,
+        configurable: true,
+      });
+    }
+  });
+
+  it('strips sensitive API keys and WebDAV passwords from exported backups', () => {
+    const dirtySettings = {
+      ...DEFAULT_SETTINGS,
+      ttsConfig: { ...DEFAULT_SETTINGS.ttsConfig, compatApiKey: 'sk-secret-tts' },
+      aiConfig: { ...DEFAULT_SETTINGS.aiConfig, apiKey: 'sk-secret-ai' },
+      webdavConfig: { ...DEFAULT_SETTINGS.webdavConfig, password: 'my-secret-password' },
+    };
+    const backup = createLibraryBackup({
+      books: SEED_PUBLIC_DOMAIN_BOOKS,
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: dirtySettings,
+    });
+    expect(backup.schemaVersion).toBe(2);
+    expect(backup.settings.ttsConfig.compatApiKey).toBe('');
+    expect(backup.settings.aiConfig.apiKey).toBe('');
+    expect(backup.settings.webdavConfig.password).toBe('');
+  });
+
+  it('cleans extracted ebook text and decompresses PalmDOC LZ77 bytes', () => {
+    const raw = '\uFEFF第一章\r\n\r\n- 12 -\r\n\r\nhello\u00ADworld   \n\n\n\n第二段';
+    const cleaned = cleanExtractedEbookText(raw);
+    expect(cleaned).not.toContain('\uFEFF');
+    expect(cleaned).not.toContain('\u00AD');
+    expect(cleaned).not.toContain('- 12 -');
+    expect(cleaned).toContain('helloworld');
+
+    // PalmDOC test: literal "ABC" + space-compressed 'd' (0x80 | 0x64 = 0xE4 -> " d")
+    const encoded = new Uint8Array([0x41, 0x42, 0x43, 0xe4]);
+    const decoded = new TextDecoder().decode(decompressPalmDoc(encoded));
+    expect(decoded).toBe('ABC d');
+    expect(EBOOK_FORMAT_MATRIX.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('AI Voice Workshop & Audiobook Studio engines', () => {
+  it('cleans noisy PDF/TXT chapters with accurate line removal and line merging stats', () => {
+    const noisy = [
+      '第 12 页',
+      '窗外细雨绵绵',
+      '少年推开木门走入长街。',
+      '关注微信公众号获取最新章节 https://example.com',
+      'Page 13',
+      '他说[1]：今夜月色真美！！！',
+    ].join('\n');
+
+    const res = cleanChapterTextForSpeech(noisy, {
+      ...DEFAULT_CLEANING_RULES,
+      removeFootnoteMarkers: true,
+    });
+
+    expect(res.stats.removedLines).toBe(3);
+    expect(res.stats.mergedLines).toBe(1);
+    expect(res.cleanedText).toContain('窗外细雨绵绵少年推开木门走入长街。');
+    expect(res.cleanedText).not.toContain('微信公众号');
+    expect(res.cleanedText).not.toContain('[1]');
+    expect(res.cleanedText).toContain('今夜月色真美！');
+  });
+
+  it('writes valid ID3v2.3 header with Unicode metadata + APIC cover and strips cleanly', () => {
+    const fakeMp3Frames = new Uint8Array([0xff, 0xfb, 0x90, 0x64, 0x11, 0x22, 0x33, 0x44]);
+    const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+    const tagged = writeId3v2Tag(fakeMp3Frames, {
+      title: '第一章 道德经',
+      artist: '老子',
+      album: '道德经精读',
+      track: '1/3',
+      coverBytes: fakeJpeg,
+      coverMime: 'image/jpeg',
+    });
+
+    // Starts with "ID3" version 3.0
+    expect(String.fromCharCode(tagged[0], tagged[1], tagged[2])).toBe('ID3');
+    expect(tagged[3]).toBe(3);
+    expect(tagged.length).toBeGreaterThan(fakeMp3Frames.length + fakeJpeg.length + 30);
+
+    // Stripping returns original audio frames byte-for-byte
+    const stripped = stripId3v2Header(tagged);
+    expect(Array.from(stripped)).toEqual(Array.from(fakeMp3Frames));
+  });
+
+  it('splits long text on sentence boundaries and builds valid FFMETADATA1 chapters', () => {
+    const text = '这是一句很标准的中文测试句子。'.repeat(50);
+    const chunks = splitTextIntoSynthesisChunks(text, 200);
+    expect(chunks.length).toBeGreaterThan(2);
+    expect(chunks.every((c) => c.length <= 200)).toBe(true);
+
+    const ffmeta = buildFfmetadataText(SEED_PUBLIC_DOMAIN_BOOKS[0], [
+      { title: '第一章', durationSec: 120 },
+      { title: '第二章', durationSec: 90 },
+    ]);
+    expect(ffmeta).toContain(';FFMETADATA1');
+    expect(ffmeta).toContain('START=0');
+    expect(ffmeta).toContain('END=120000');
+    expect(ffmeta).toContain('START=120000');
+    expect(ffmeta).toContain('END=210000');
+  });
+
+  it('falls back automatically to fallbackEngine when primary TTS engine fails', async () => {
+    const origCompat = ALL_TTS_ADAPTERS['openai-compat'].audition;
+    const origBrowser = ALL_TTS_ADAPTERS['browser-web-speech'].audition;
+    let fallbackCalled = false;
+
+    ALL_TTS_ADAPTERS['openai-compat'].audition = async () => {
+      throw new Error('ECONNREFUSED');
+    };
+    ALL_TTS_ADAPTERS['browser-web-speech'].audition = async () => {
+      fallbackCalled = true;
+    };
+
+    try {
+      const res = await auditionWithFallback(
+        '测试自动故障降级',
+        'openai-compat',
+        { lang: 'zh-CN', rate: 1, pitch: 1, volume: 0.9 },
+        { ...DEFAULT_SETTINGS.ttsConfig, maxRetries: 0, fallbackEngine: 'browser-web-speech' }
+      );
+      expect(res.fellBack).toBe(true);
+      expect(res.usedEngineId).toBe('browser-web-speech');
+      expect(fallbackCalled).toBe(true);
+    } finally {
+      ALL_TTS_ADAPTERS['openai-compat'].audition = origCompat;
+      ALL_TTS_ADAPTERS['browser-web-speech'].audition = origBrowser;
+    }
+  });
+});
+
+describe('AI Radio Drama, Offline Companion & WebDAV Sync', () => {
+  it('extracts narrator and alternating speakers from Chinese and English prose', () => {
+    const story = [
+      '山林暮色沉沉。王生拱手笑道：“仙长法术高深，还望赐教。”',
+      '道士微微颔首道：“切记不可心生贪念，否则穿墙必受其咎！”',
+      '“弟子谨记在心！”',
+      'Alice asked, "Where is the White Rabbit going?"',
+    ].join('\n');
+
+    const { lines, roles } = parseNovelToDramaScript(story);
+    expect(lines.some((l) => l.role === '旁白')).toBe(true);
+    expect(lines.some((l) => l.role === '王生' && l.type === 'dialogue')).toBe(true);
+    expect(lines.some((l) => l.role === '道士' && l.type === 'dialogue')).toBe(true);
+    expect(lines.some((l) => l.role === 'Alice' && l.type === 'dialogue')).toBe(true);
+    // Third quote without explicit speaker alternates back to 王生
+    const thirdQuote = lines.find((l) => l.text.includes('弟子谨记在心'));
+    expect(thirdQuote?.role).toBe('王生');
+    expect(roles.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('produces offline chapter summary, character co-occurrence graph, grounded quotes & study notes', () => {
+    const chText = [
+      '王生慕道多年，听闻崂山道士精于仙术，遂登山拜师。',
+      '王生与道士在松下对坐论道，道士传授王生穿墙口诀。',
+      '王生笑曰：“若能学会此术，归家定可令妻子惊叹。”',
+      '道士叹道：“王生心浮气躁，恐难守戒律。”',
+    ].join('\n');
+    const records = [{ chapterIndex: 0, chapterTitle: '崂山道士', text: chText }];
+
+    const summary = summarizeChapterOffline(0, '崂山道士', chText, 2);
+    expect(summary.bullets.length).toBe(2);
+    expect(summary.quotes[0].chapterTitle).toBe('崂山道士');
+
+    const graph = analyzeCharactersOffline(records);
+    expect(graph.nodes.some((n) => n.name === '王生')).toBe(true);
+    expect(graph.nodes.some((n) => n.name === '道士')).toBe(true);
+    expect(graph.edges.some((e) => e.weight >= 1)).toBe(true);
+
+    const passages = retrieveGroundedPassages('穿墙口诀', records, 3);
+    expect(passages.length).toBeGreaterThan(0);
+    expect(passages[0].quote).toContain('穿墙口诀');
+
+    const takeaways = extractKeyTakeawaysOffline(records, 3);
+    expect(takeaways.length).toBeGreaterThan(0);
+
+    const md = organizeNotesOffline('聊斋志异', [
+      {
+        id: 'n1',
+        bookId: 'b1',
+        bookTitle: '聊斋志异',
+        chapterIndex: 0,
+        chapterTitle: '崂山道士',
+        mode: 'tts',
+        positionSec: 0,
+        sentenceIndex: 0,
+        excerpt: '不可心生贪念',
+        note: '做人戒骄戒躁',
+        tag: '寓言',
+        createdAt: 1700000000000,
+      },
+    ]);
+    expect(md).toContain('## 崂山道士');
+    expect(md).toContain('做人戒骄戒躁');
+  });
+
+  it('normalizes WebDAV file URLs cleanly', () => {
+    expect(buildWebDavFileUrl('https://dav.example.com/root/', 'sync.json')).toBe(
+      'https://dav.example.com/root/sync.json'
+    );
+    expect(buildWebDavFileUrl('https://dav.example.com/root', '/echoshelf-sync.json')).toBe(
+      'https://dav.example.com/root/echoshelf-sync.json'
+    );
+    expect(() => buildWebDavFileUrl('', '/sync.json')).toThrow();
   });
 });

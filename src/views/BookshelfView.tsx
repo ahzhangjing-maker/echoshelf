@@ -5,6 +5,7 @@ import {
   Heart,
   LayoutGrid,
   List,
+  ListPlus,
   Pencil,
   Play,
   Plus,
@@ -15,10 +16,27 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover, getBookModeBadge } from '../components/BookCover';
 import { EditBookModal } from '../components/EditBookModal';
-import type { Book } from '../types/book';
+import type { Book, CopyrightStatus } from '../types/book';
 import { formatDurationHuman, formatRelativeTime } from '../utils/format';
 
 type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
+
+const COPYRIGHT_BADGE: Record<CopyrightStatus, { label: string; tone: string }> = {
+  'public-domain': { label: '公版', tone: 'var(--success)' },
+  'cc-licensed': { label: 'CC 许可', tone: 'var(--success)' },
+  'personal-local': { label: '个人本地', tone: 'var(--text-muted)' },
+  'custom-source': { label: '订阅源', tone: 'var(--text-muted)' },
+};
+
+const LOCAL_KINDS = new Set([
+  'local-audio',
+  'local-txt',
+  'local-epub',
+  'local-pdf',
+  'local-docx',
+  'local-mobi',
+  'studio-synthesized',
+]);
 
 export const BookshelfView: React.FC = () => {
   const {
@@ -26,11 +44,12 @@ export const BookshelfView: React.FC = () => {
     activeBook,
     isPlaying,
     playBook,
+    enqueueBook,
     toggleFavorite,
     removeBook,
     restoreSeedBooks,
     setActiveTab,
-    setIsPlayerExpanded,
+    openImmersivePlayer,
   } = useEchoShelf();
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
@@ -39,7 +58,6 @@ export const BookshelfView: React.FC = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
 
-  // Auto-reset delete confirmation after 5s so touch users never stay stuck in confirm state
   useEffect(() => {
     if (!confirmDeleteId) return;
     const timer = window.setTimeout(() => setConfirmDeleteId(null), 5000);
@@ -51,12 +69,7 @@ export const BookshelfView: React.FC = () => {
     return books.filter((b) => {
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
-      if (
-        filter === 'local' &&
-        !['local-audio', 'local-txt', 'local-epub'].includes(b.sourceKind)
-      ) {
-        return false;
-      }
+      if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
       if (
         filter === 'public' &&
         !['librivox', 'builtin-demo', 'rss', 'custom-provider'].includes(b.sourceKind)
@@ -81,84 +94,92 @@ export const BookshelfView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6 pb-32">
-      {/* Hero: Continue Listening Card */}
+    <div className="space-y-5">
+      {/* Compact Continue Listening Strip (Space-efficient Hero) */}
       {activeBook && (
         <section
-          className="rounded-3xl border p-5 sm:p-6 relative overflow-hidden"
+          aria-label="继续收听"
+          className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div className="w-24 sm:w-28 shrink-0">
-              <BookCover
-                title={activeBook.title}
-                author={activeBook.author}
-                coverUrl={activeBook.coverUrl}
-                palette={activeBook.coverPalette}
-                modeBadge={getBookModeBadge(activeBook)}
-              />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
+              <div className="shrink-0">
+                <BookCover
+                  title={activeBook.title}
+                  author={activeBook.author}
+                  coverUrl={activeBook.coverUrl}
+                  palette={activeBook.coverPalette}
+                  size="sm"
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1 text-[var(--accent)]">
+                    <Sparkles className="w-3 h-3" />
+                    <span>{isPlaying ? '正在播放' : '继续上次收听'}</span>
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>·</span>
+                  <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+                    {activeBook.chapters[activeBook.progress.chapterIndex]?.title ||
+                      activeBook.author}
+                  </span>
+                </div>
+
+                <h2 className="font-serif-editorial text-base sm:text-lg font-bold leading-snug truncate">
+                  {activeBook.title}
+                </h2>
+
+                <div className="flex items-center gap-2.5 max-w-md pt-0.5">
+                  <div
+                    className="flex-1 h-1.5 rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.max(2, activeBook.progress.percent)}%`,
+                        backgroundColor: 'var(--accent)',
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-[11px] font-medium shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {activeBook.progress.percent}%
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex-1 min-w-0 space-y-2.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{isPlaying ? '正在播放中' : '继续上次收听'}</span>
-              </div>
-              <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-snug truncate">
-                {activeBook.title}
-              </h2>
-              <p className="text-xs sm:text-sm line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
-                {activeBook.chapters[activeBook.progress.chapterIndex]?.title || activeBook.description}
-              </p>
-
-              {/* Progress bar */}
-              <div className="flex items-center gap-3 pt-1 max-w-md">
-                <div
-                  className="flex-1 h-2 rounded-full overflow-hidden"
-                  style={{ backgroundColor: 'var(--bg-subtle)' }}
-                >
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.max(2, activeBook.progress.percent)}%`,
-                      backgroundColor: 'var(--accent)',
-                    }}
-                  />
-                </div>
-                <span className="text-xs font-medium shrink-0" style={{ color: 'var(--text-muted)' }}>
-                  已听 {activeBook.progress.percent}%
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    playBook(activeBook.id, { autoPlay: true, expandPlayer: true })
-                  }
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 cursor-pointer transition-opacity"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>{isPlaying ? '打开沉浸听书台' : '继续听书'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPlayerExpanded(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                  style={{
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>查看文稿与目录</span>
-                </button>
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => playBook(activeBook.id, { autoPlay: true, expandPlayer: true })}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shadow-sm hover:opacity-95 cursor-pointer transition-opacity"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>{isPlaying ? '进入沉浸播放' : '继续听书'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={openImmersivePlayer}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">文稿目录</span>
+              </button>
             </div>
           </div>
         </section>
@@ -198,6 +219,7 @@ export const BookshelfView: React.FC = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索书名、作者或标签..."
+              aria-label="搜索书架书籍"
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -252,9 +274,9 @@ export const BookshelfView: React.FC = () => {
           <Headphones className="w-10 h-10 mx-auto opacity-30" />
           <p className="font-medium">这里还没有匹配的书籍</p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            你可以拖拽本地 MP3/M4B/TXT/EPUB 进来，或去「发现」页免费添加 LibriVox 公版经典有声书。
+            你可以导入本地 MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI 文件，或前往「公版书库」免费添加经典有声书。
           </p>
-          <div className="flex items-center justify-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <button
               type="button"
               onClick={() => setActiveTab('import')}
@@ -285,11 +307,12 @@ export const BookshelfView: React.FC = () => {
           </div>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
+        <div className="shelf-grid">
           {filteredBooks.map((book) => {
             const isCurrent = activeBook?.id === book.id;
+            const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
             return (
-              <div
+              <article
                 key={book.id}
                 className="group rounded-2xl border p-3 flex flex-col transition-all hover:-translate-y-0.5"
                 style={{
@@ -320,21 +343,36 @@ export const BookshelfView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-3 flex-1 flex flex-col">
+                <div className="mt-2.5 flex-1 flex flex-col">
                   <h3
                     onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
                     className="font-semibold text-sm leading-snug line-clamp-2 cursor-pointer hover:text-[var(--accent)] transition-colors"
                   >
                     {book.title}
                   </h3>
-                  <p className="text-xs truncate mt-1" style={{ color: 'var(--text-muted)' }}>
-                    {book.author}
-                  </p>
+                  <div className="flex items-center justify-between gap-1.5 mt-1">
+                    <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                      {book.author}
+                    </p>
+                    {cr && (
+                      <span
+                        className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+                        style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
+                      >
+                        {cr.label}
+                      </span>
+                    )}
+                  </div>
 
                   {/* Mini Progress Bar */}
-                  <div className="mt-auto pt-3 space-y-2">
-                    <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      <span>{book.chapters.length} 章 · {formatDurationHuman(book.totalDurationSec)}</span>
+                  <div className="mt-auto pt-2.5 space-y-2">
+                    <div
+                      className="flex items-center justify-between text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <span>
+                        {book.chapters.length} 章 · {formatDurationHuman(book.totalDurationSec)}
+                      </span>
                       <span>{book.progress.percent}%</span>
                     </div>
                     <div
@@ -350,17 +388,28 @@ export const BookshelfView: React.FC = () => {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                         {formatRelativeTime(book.lastPlayedAt)}
                       </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => enqueueBook(book.id)}
+                          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                          title="加入播放队列"
+                          aria-label={`将《${book.title}》加入播放队列`}
+                        >
+                          <ListPlus className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setEditingBook(book)}
                           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                           style={{ color: 'var(--text-muted)' }}
-                          title="编辑书名、作者与封面"
+                          title="编辑书名、作者、封面与音色"
+                          aria-label={`编辑《${book.title}》`}
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -370,8 +419,11 @@ export const BookshelfView: React.FC = () => {
                           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                           style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
                           title={book.isFavorite ? '取消收藏' : '收藏'}
+                          aria-label={book.isFavorite ? '取消收藏' : '收藏'}
                         >
-                          <Heart className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`} />
+                          <Heart
+                            className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`}
+                          />
                         </button>
                         {confirmDeleteId === book.id ? (
                           <div className="inline-flex items-center gap-1">
@@ -404,6 +456,7 @@ export const BookshelfView: React.FC = () => {
                             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                             style={{ color: 'var(--text-muted)' }}
                             title="移出书架"
+                            aria-label={`移出《${book.title}》`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -412,7 +465,7 @@ export const BookshelfView: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -420,8 +473,9 @@ export const BookshelfView: React.FC = () => {
         <div className="space-y-2.5">
           {filteredBooks.map((book) => {
             const isCurrent = activeBook?.id === book.id;
+            const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
             return (
-              <div
+              <article
                 key={book.id}
                 className="rounded-2xl border p-3.5 flex items-center gap-4 transition-colors"
                 style={{
@@ -437,7 +491,7 @@ export const BookshelfView: React.FC = () => {
                   size="sm"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3
                       onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
                       className="font-semibold text-sm sm:text-base truncate cursor-pointer hover:text-[var(--accent)]"
@@ -446,10 +500,21 @@ export const BookshelfView: React.FC = () => {
                     </h3>
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
-                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: 'var(--text-secondary)',
+                      }}
                     >
                       {book.chapters.length} 章
                     </span>
+                    {cr && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
+                        style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
+                      >
+                        {cr.label}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                     {book.author} · {formatDurationHuman(book.totalDurationSec)} · 上次收听：
@@ -473,7 +538,16 @@ export const BookshelfView: React.FC = () => {
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => enqueueBook(book.id)}
+                    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                    title="加入播放队列"
+                  >
+                    <ListPlus className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setEditingBook(book)}
@@ -537,7 +611,7 @@ export const BookshelfView: React.FC = () => {
                     <span className="hidden sm:inline">收听</span>
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>

@@ -1,23 +1,38 @@
 import React, { useRef, useState } from 'react';
-import { ImagePlus, RotateCcw, Save, X } from 'lucide-react';
-import type { Book } from '../types/book';
+import { ImagePlus, Loader2, RotateCcw, Save, Search, X } from 'lucide-react';
+import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
+import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
 
 interface EditBookModalProps {
   book: Book | null;
   onClose: () => void;
 }
 
+const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
+  { value: 'public-domain', label: '公版书目（Public Domain）' },
+  { value: 'cc-licensed', label: '知识共享许可（CC）' },
+  { value: 'personal-local', label: '个人本地自有文件' },
+  { value: 'custom-source', label: '外部订阅 / 自定义书源' },
+];
+
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
-  const { updateBookMeta, showToast } = useEchoShelf();
+  const { updateBookMeta, voicePresets, showToast } = useEchoShelf();
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
   const [tagsText, setTagsText] = useState((book?.tags ?? []).join('，'));
   const [description, setDescription] = useState(book?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(book?.coverUrl ?? '');
+  const [copyrightStatus, setCopyrightStatus] = useState<CopyrightStatus>(
+    book?.copyrightStatus ?? 'personal-local'
+  );
+  const [boundVoicePresetId, setBoundVoicePresetId] = useState(book?.boundVoicePresetId ?? '');
+
+  const [isSearchingCovers, setIsSearchingCovers] = useState(false);
+  const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!book) return null;
@@ -26,9 +41,30 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
     try {
       const dataUrl = await compressImageBlobToDataUrl(file, 360, 0.82);
       setCoverUrl(dataUrl);
-      showToast('封面已压缩载入，点击保存即可生效');
+      showToast('封面已压缩载入，点击保存即可生效', 'success');
     } catch {
-      showToast('封面图片解析失败，请换一张 JPG/PNG/WebP 图片');
+      showToast('封面图片解析失败，请换一张 JPG/PNG/WebP 图片', 'error');
+    }
+  };
+
+  const handleAutoSearchCovers = async () => {
+    if (!title.trim()) {
+      showToast('请先输入书名再搜索封面', 'warning');
+      return;
+    }
+    setIsSearchingCovers(true);
+    try {
+      const results = await searchBookCovers(title, author);
+      setCoverCandidates(results);
+      if (results.length === 0) {
+        showToast('Open Library 未检索到匹配封面，可尝试英文书名或本地上传', 'info');
+      } else {
+        showToast(`找到 ${results.length} 个候选封面，点击即可选用`, 'success');
+      }
+    } catch {
+      showToast('封面检索服务暂不可达，请检查网络或改用本地上传', 'error');
+    } finally {
+      setIsSearchingCovers(false);
     }
   };
 
@@ -47,6 +83,8 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       description: description.trim(),
       tags,
       coverUrl: coverUrl.trim() || undefined,
+      copyrightStatus,
+      boundVoicePresetId: boundVoicePresetId || undefined,
     });
     onClose();
   };
@@ -54,12 +92,15 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="编辑书籍信息与封面"
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border p-5 sm:p-6 space-y-4"
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border p-5 sm:p-6 space-y-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -67,10 +108,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         }}
       >
         <div className="flex items-center justify-between">
-          <h3 className="font-serif-editorial text-lg font-bold">编辑书籍信息与封面</h3>
+          <h3 className="font-serif-editorial text-lg font-bold">编辑书籍信息、封面与绑定音色</h3>
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭"
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -78,66 +120,118 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
           </button>
         </div>
 
-        {/* Cover Preview + Upload */}
-        <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-          <div className="w-24 shrink-0">
-            <BookCover
-              title={title || book.title}
-              author={author || book.author}
-              coverUrl={coverUrl || undefined}
-              palette={book.coverPalette}
-            />
-          </div>
-          <div className="flex-1 w-full space-y-2">
-            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              封面图片链接或本地上传
-            </label>
-            <input
-              type="text"
-              value={coverUrl.startsWith('data:') ? '（已选择本地压缩封面图）' : coverUrl}
-              onChange={(e) => setCoverUrl(e.target.value)}
-              placeholder="https://... 留空则使用默认纸墨排版书封"
-              className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            />
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Cover Preview + Upload + Auto Fetch */}
+        <div
+          className="space-y-3 p-3.5 rounded-2xl"
+          style={{ backgroundColor: 'var(--bg-app)' }}
+        >
+          <div className="flex flex-col sm:flex-row items-center gap-4">
+            <div className="w-24 shrink-0">
+              <BookCover
+                title={title || book.title}
+                author={author || book.author}
+                coverUrl={coverUrl || undefined}
+                palette={book.coverPalette}
+              />
+            </div>
+            <div className="flex-1 w-full space-y-2">
+              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                封面来源（支持自动检索、本地上传、外链或自动生成纸墨书封）
+              </label>
               <input
-                ref={coverInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleCoverUpload(file);
-                  e.target.value = '';
+                type="text"
+                value={coverUrl.startsWith('data:') ? '（已选择本地压缩封面图）' : coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                placeholder="https://... 留空则自动生成默认纸墨排版书封"
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
                 }}
               />
-              <button
-                type="button"
-                onClick={() => coverInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>上传本地图片</span>
-              </button>
-              {coverUrl && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleCoverUpload(file);
+                    e.target.value = '';
+                  }}
+                />
                 <button
                   type="button"
-                  onClick={() => setCoverUrl('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer"
-                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                  disabled={isSearchingCovers}
+                  onClick={() => void handleAutoSearchCovers()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>恢复排版书封</span>
+                  {isSearchingCovers ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5" />
+                  )}
+                  <span>自动获取封面</span>
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>上传本地图片</span>
+                </button>
+                {coverUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCoverUrl('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer"
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>默认生成封面</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {coverCandidates.length > 0 && (
+            <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                来自 Open Library 公共书目（点击选用）：
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {coverCandidates.map((cand) => (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    onClick={() => {
+                      setCoverUrl(cand.coverUrl);
+                      showToast(`已选用《${cand.title}》的封面`, 'success');
+                    }}
+                    className="group rounded-lg overflow-hidden border p-1 text-left cursor-pointer hover:border-[var(--accent)] transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor:
+                        coverUrl === cand.coverUrl ? 'var(--accent)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <img
+                      src={cand.coverUrl}
+                      alt={cand.title}
+                      className="w-full aspect-[3/4] object-cover rounded"
+                    />
+                    <div className="text-[10px] truncate mt-1 font-medium">{cand.title}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Fields */}
@@ -207,6 +301,49 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                 color: 'var(--text-primary)',
               }}
             />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              来源与版权状态标记
+            </label>
+            <select
+              value={copyrightStatus}
+              onChange={(e) => setCopyrightStatus(e.target.value as CopyrightStatus)}
+              className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {COPYRIGHT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              本书专属绑定音色预设
+            </label>
+            <select
+              value={boundVoicePresetId}
+              onChange={(e) => setBoundVoicePresetId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border text-sm outline-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <option value="">跟随全局默认音色</option>
+              {voicePresets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.rate}x)
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

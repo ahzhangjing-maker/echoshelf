@@ -18,6 +18,7 @@ on:
           - all
           - android
           - desktop
+          - macos
           - offline-web
 
 permissions:
@@ -158,12 +159,13 @@ jobs:
 
   build-desktop:
     needs: prepare-release
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'desktop'
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'desktop' || inputs.target == 'macos'
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: macos-latest
+            id: macos
             args: '--target universal-apple-darwin --bundles dmg,app'
             rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
             artifact_glob: |
@@ -171,6 +173,7 @@ jobs:
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - platform: windows-latest
+            id: windows
             args: '--bundles nsis,msi'
             rust_targets: ''
             artifact_glob: |
@@ -179,6 +182,7 @@ jobs:
               src-tauri/target/release/bundle/msi/*.msi
               src-tauri/target/release/bundle/msi/*.msi.sig
           - platform: ubuntu-22.04
+            id: linux
             args: '--bundles deb,appimage'
             rust_targets: ''
             artifact_glob: |
@@ -187,52 +191,73 @@ jobs:
               src-tauri/target/release/bundle/appimage/*.AppImage.sig
     runs-on: ${{ matrix.platform }}
     steps:
+      - name: Skip non-macOS when target=macos
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'macos' && matrix.id != 'macos'
+        run: echo "Skipping ${{ matrix.id }} for macos-only run"
+
       - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
 
       - uses: actions/setup-node@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         with:
           node-version: 24
           cache: npm
 
       - name: Install Rust toolchain
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_targets }}
 
       - name: Rust cache
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
 
       - name: Install Linux Tauri dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-22.04' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos')
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Install frontend dependencies
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         run: npm ci
 
       - name: Build Tauri native desktop installers & updater artifacts
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
+        shell: bash
         env:
           NO_STRIP: 'true'
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Optional Apple Developer signing & notarization
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri -- build ${{ matrix.args }}
+          OPT_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          OPT_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          OPT_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          OPT_APPLE_ID: ${{ secrets.APPLE_ID }}
+          OPT_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          OPT_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$OPT_APPLE_CERTIFICATE" ]; then
+            export APPLE_CERTIFICATE="$OPT_APPLE_CERTIFICATE"
+            export APPLE_CERTIFICATE_PASSWORD="$OPT_APPLE_CERTIFICATE_PASSWORD"
+            export APPLE_SIGNING_IDENTITY="$OPT_APPLE_SIGNING_IDENTITY"
+            export APPLE_ID="$OPT_APPLE_ID"
+            export APPLE_PASSWORD="$OPT_APPLE_PASSWORD"
+            export APPLE_TEAM_ID="$OPT_APPLE_TEAM_ID"
+          fi
+          npm run tauri -- build ${{ matrix.args }}
 
       - name: Attest Build Provenance (Desktop)
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: ${{ matrix.artifact_glob }}
 
       - name: Upload Desktop Installers & Updater Signatures to Release
+        if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}

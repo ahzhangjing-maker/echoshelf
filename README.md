@@ -156,6 +156,14 @@ EchoShelf 将播放器与内容源完全解耦。你可以参考 [书源插件�
 
 ---
 
+## Code Signing Policy / 代码签名策略
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+详见 [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)、[PRIVACY.md](./PRIVACY.md) 与 [SECURITY.md](./SECURITY.md)。
+
+---
+
 ## 开源协议
 
 本项目基于 [MIT License](./LICENSE) 开源，欢迎提交 Issue 与 Pull Request！

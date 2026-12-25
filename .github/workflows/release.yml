@@ -250,6 +250,46 @@ jobs:
           fi
           npm run tauri -- build ${{ matrix.args }}
 
+      - name: Upload Unsigned Windows Installers for SignPath
+        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        id: upload-windows-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-${{ needs.prepare-release.outputs.tag_name }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+      - name: Sign Windows Installers with SignPath Foundation
+        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'echoshelf' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-windows-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ./signed-windows
+
+      - name: Replace Windows Installers & Re-sign Tauri Updater Signatures
+        if: matrix.id == 'windows' && (github.event_name != 'workflow_dispatch' || inputs.target != 'macos') && secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -e
+          find ./signed-windows -type f -name '*.exe' -exec cp -f {} src-tauri/target/release/bundle/nsis/ \;
+          find ./signed-windows -type f -name '*.msi' -exec cp -f {} src-tauri/target/release/bundle/msi/ \;
+          # Re-generate Tauri Ed25519 updater .sig files against the SignPath-signed installers
+          for f in src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi; do
+            if [ -f "$f" ]; then
+              npx tauri signer sign "$f"
+            fi
+          done
+
       - name: Attest Build Provenance (Desktop)
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         uses: actions/attest-build-provenance@v2

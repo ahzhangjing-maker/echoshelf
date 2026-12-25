@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Headphones,
@@ -38,6 +38,13 @@ export const BookshelfView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+
+  // Auto-reset delete confirmation after 5s so touch users never stay stuck in confirm state
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -367,17 +374,29 @@ export const BookshelfView: React.FC = () => {
                           <Heart className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`} />
                         </button>
                         {confirmDeleteId === book.id ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void removeBook(book.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            onMouseLeave={() => setConfirmDeleteId(null)}
-                            className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-600 text-white cursor-pointer"
-                          >
-                            确认删除
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void removeBook(book.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-600 text-white cursor-pointer"
+                            >
+                              确认
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-1.5 py-0.5 rounded text-[10px] cursor-pointer"
+                              style={{
+                                backgroundColor: 'var(--bg-elevated)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              取消
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -469,9 +488,45 @@ export const BookshelfView: React.FC = () => {
                     onClick={() => toggleFavorite(book.id)}
                     className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
+                    title={book.isFavorite ? '取消收藏' : '收藏'}
                   >
                     <Heart className={`w-4 h-4 ${book.isFavorite ? 'fill-current' : ''}`} />
                   </button>
+                  {confirmDeleteId === book.id ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void removeBook(book.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white cursor-pointer"
+                      >
+                        确认删除
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2 py-1.5 rounded-lg text-xs cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(book.id)}
+                      className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                      title="移出书架"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}

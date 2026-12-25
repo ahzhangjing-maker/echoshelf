@@ -267,7 +267,7 @@ const AppShell: React.FC = () => {
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
             </a>
-            <span>v1.2.3</span>
+            <span>v1.2.4</span>
           </div>
         </div>
       </aside>

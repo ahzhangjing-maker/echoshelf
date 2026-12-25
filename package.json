@@ -1,7 +1,7 @@
 {
   "name": "echoshelf",
   "private": false,
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "EchoShelf — An open-source, privacy-first web, PWA, desktop (Tauri) & Android (Capacitor) audiobook and TTS listening client.",
   "type": "module",
   "license": "MIT",

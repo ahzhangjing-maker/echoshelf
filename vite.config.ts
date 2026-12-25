@@ -10,8 +10,15 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons/icon.svg'],
+      includeAssets: [
+        'favicon.svg',
+        'icons/icon.svg',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/apple-touch-icon.png',
+      ],
       manifest: {
+        id: './',
         name: 'EchoShelf 回声书架 — 开源听书客户端',
         short_name: 'EchoShelf',
         description:
@@ -21,14 +28,27 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: './',
+        scope: './',
         lang: 'zh-CN',
         categories: ['books', 'entertainment', 'education'],
         icons: [
           {
+            src: 'icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
             src: 'icons/icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },

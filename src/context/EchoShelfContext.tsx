@@ -20,6 +20,8 @@ import type {
 } from '../types/book';
 import {
   cleanupBookMedia,
+  createLibraryBackup,
+  type EchoShelfBackupPayload,
   loadActiveBookId,
   loadBooks,
   loadDailyStats,
@@ -70,11 +72,17 @@ interface EchoShelfContextValue {
 
   // Library Mutations
   addBook: (book: Book, autoPlay?: boolean) => void;
+  updateBookMeta: (
+    bookId: string,
+    updates: Partial<Pick<Book, 'title' | 'author' | 'narrator' | 'description' | 'tags' | 'coverUrl'>>
+  ) => void;
   removeBook: (bookId: string) => Promise<void>;
   toggleFavorite: (bookId: string) => void;
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
   deleteNote: (noteId: string) => void;
   jumpToNote: (note: BookmarkNote) => void;
+  exportBackupPayload: () => EchoShelfBackupPayload;
+  restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => void;
 
   // Active Player State
   activeBook: Book | null;
@@ -835,21 +843,43 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const step = deltaSec > 0 ? 1 : -1;
         const nextIdx = Math.max(0, Math.min(sentences.length - 1, currentSentenceIndex + step));
         setCurrentSentenceIndex(nextIdx);
-        if (isPlaying && activeBook && activeChapter) {
-          ttsEngineRef.current.start(sentences, nextIdx, {
-            lang: activeBook.language || 'zh-CN',
-            rate: settingsRef.current.ttsRate,
-            pitch: settingsRef.current.ttsPitch,
-            volume: settingsRef.current.volume,
-            voiceURI: settingsRef.current.ttsVoiceURI || undefined,
-            onSentenceStart: (idx) => setCurrentSentenceIndex(idx),
-            onChapterComplete: () =>
-              handleChapterEndedRef.current(activeBook, activeChapterIndex, 'tts'),
-            onError: (msg) => {
-              setPlayerError(msg);
-              setIsPlaying(false);
-            },
-          });
+        if (activeBook && activeChapter) {
+          persistProgress(
+            activeBook.id,
+            activeChapterIndex,
+            'tts',
+            0,
+            activeChapter.durationSec ?? 0,
+            nextIdx,
+            sentences.length
+          );
+          if (isPlaying) {
+            ttsEngineRef.current.start(sentences, nextIdx, {
+              lang: activeBook.language || 'zh-CN',
+              rate: settingsRef.current.ttsRate,
+              pitch: settingsRef.current.ttsPitch,
+              volume: settingsRef.current.volume,
+              voiceURI: settingsRef.current.ttsVoiceURI || undefined,
+              onSentenceStart: (idx) => {
+                setCurrentSentenceIndex(idx);
+                persistProgress(
+                  activeBook.id,
+                  activeChapterIndex,
+                  'tts',
+                  0,
+                  activeChapter.durationSec ?? 0,
+                  idx,
+                  sentences.length
+                );
+              },
+              onChapterComplete: () =>
+                handleChapterEndedRef.current(activeBook, activeChapterIndex, 'tts'),
+              onError: (msg) => {
+                setPlayerError(msg);
+                setIsPlaying(false);
+              },
+            });
+          }
         }
       }
     },
@@ -861,6 +891,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       currentTime,
       isPlaying,
       mode,
+      persistProgress,
       seekAudio,
       sentences,
     ]
@@ -1023,6 +1054,105 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     },
     [loadChapterResources, showToast]
+  );
+
+  const updateBookMeta = useCallback(
+    (
+      bookId: string,
+      updates: Partial<
+        Pick<Book, 'title' | 'author' | 'narrator' | 'description' | 'tags' | 'coverUrl'>
+      >
+    ) => {
+      setBooks((prev) =>
+        prev.map((book) => {
+          if (book.id !== bookId) return book;
+          return {
+            ...book,
+            ...updates,
+            title: updates.title?.trim() || book.title,
+            author: updates.author?.trim() || book.author,
+          };
+        })
+      );
+      if (updates.title?.trim()) {
+        const nextTitle = updates.title.trim();
+        setNotes((prev) =>
+          prev.map((n) => (n.bookId === bookId ? { ...n, bookTitle: nextTitle } : n))
+        );
+      }
+      showToast('已更新书籍信息');
+    },
+    [showToast]
+  );
+
+  const exportBackupPayload = useCallback((): EchoShelfBackupPayload => {
+    return createLibraryBackup({
+      books,
+      notes,
+      dailyStats,
+      history,
+      settings,
+    });
+  }, [books, dailyStats, history, notes, settings]);
+
+  const restoreBackupPayload = useCallback(
+    (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
+      stopAllEngines();
+      if (strategy === 'replace') {
+        setBooks(payload.books);
+        setNotes(payload.notes);
+        setDailyStats(payload.dailyStats);
+        setHistory(payload.history);
+        setSettings(payload.settings);
+        setActiveBookId(payload.books[0]?.id ?? null);
+        showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`);
+        return;
+      }
+
+      // Merge mode: preserve existing items and merge non-duplicate records
+      setBooks((prev) => {
+        const map = new Map(prev.map((b) => [b.id, b]));
+        for (const b of payload.books) {
+          const existing = map.get(b.id);
+          if (!existing || (b.lastPlayedAt ?? 0) > (existing.lastPlayedAt ?? 0)) {
+            map.set(b.id, b);
+          }
+        }
+        return Array.from(map.values());
+      });
+      setNotes((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        const merged = [...prev];
+        for (const n of payload.notes) {
+          if (!seen.has(n.id)) merged.push(n);
+        }
+        return merged.sort((a, b) => b.createdAt - a.createdAt);
+      });
+      setDailyStats((prev) => {
+        const map = new Map(prev.map((s) => [s.date, { ...s }]));
+        for (const s of payload.dailyStats) {
+          const cur = map.get(s.date);
+          if (!cur) {
+            map.set(s.date, { ...s });
+          } else {
+            cur.seconds = Math.max(cur.seconds, s.seconds);
+            cur.sessions = Math.max(cur.sessions, s.sessions);
+            cur.chaptersCompleted = Math.max(cur.chaptersCompleted, s.chaptersCompleted);
+          }
+        }
+        return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+      });
+      setHistory((prev) => {
+        const seen = new Set(prev.map((h) => h.id));
+        const merged = [...prev];
+        for (const h of payload.history) {
+          if (!seen.has(h.id)) merged.push(h);
+        }
+        return merged.sort((a, b) => b.playedAt - a.playedAt).slice(0, 60);
+      });
+      showToast(`已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`);
+    },
+    [showToast, stopAllEngines]
   );
 
   const removeBook = useCallback(
@@ -1209,11 +1339,14 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     settings,
     updateSettings,
     addBook,
+    updateBookMeta,
     removeBook,
     toggleFavorite,
     addNote,
     deleteNote,
     jumpToNote,
+    exportBackupPayload,
+    restoreBackupPayload,
     activeBook,
     activeChapter,
     activeChapterIndex,

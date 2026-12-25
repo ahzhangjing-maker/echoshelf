@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpDown,
   Bookmark,
   BookmarkPlus,
   CheckCircle2,
   ChevronDown,
+  Crosshair,
   FileText,
   Gauge,
   Headphones,
@@ -15,6 +17,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Search,
   SkipBack,
   SkipForward,
   Sparkles,
@@ -82,9 +85,50 @@ export const FullPlayerModal: React.FC = () => {
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice'>('none');
+  const [chapterQuery, setChapterQuery] = useState('');
+  const [chapterDesc, setChapterDesc] = useState(false);
   const activeSentenceRef = useRef<HTMLDivElement | null>(null);
+  const activeChapterBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const bookNotes = notes.filter((n) => n.bookId === activeBook?.id);
+
+  // Group TTS voices so voices matching the active book's language appear first
+  const groupedVoices = useMemo(() => {
+    const langPrefix = (activeBook?.language || 'zh-CN').toLowerCase().slice(0, 2);
+    const recommended = availableVoices.filter((v) =>
+      v.lang.toLowerCase().startsWith(langPrefix)
+    );
+    const others = availableVoices.filter(
+      (v) => !v.lang.toLowerCase().startsWith(langPrefix)
+    );
+    return { recommended, others, langPrefix };
+  }, [activeBook?.language, availableVoices]);
+
+  // Filtered and ordered chapters for long books (hundreds/thousands of chapters)
+  const visibleChapters = useMemo(() => {
+    if (!activeBook) return [];
+    const q = chapterQuery.trim().toLowerCase();
+    const list = activeBook.chapters
+      .map((ch, idx) => ({ ch, idx }))
+      .filter(({ ch, idx }) => {
+        if (!q) return true;
+        return (
+          ch.title.toLowerCase().includes(q) ||
+          String(idx + 1).includes(q)
+        );
+      });
+    return chapterDesc ? [...list].reverse() : list;
+  }, [activeBook, chapterDesc, chapterQuery]);
+
+  const scrollToCurrentChapter = () => {
+    setChapterQuery('');
+    window.setTimeout(() => {
+      activeChapterBtnRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 30);
+  };
 
   // Auto-scroll highlighted sentence smoothly into view
   useEffect(() => {
@@ -574,11 +618,26 @@ export const FullPlayerModal: React.FC = () => {
                   }}
                 >
                   <option value="">自动匹配书籍语言（推荐）</option>
-                  {availableVoices.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
-                    </option>
-                  ))}
+                  {groupedVoices.recommended.length > 0 && (
+                    <optgroup
+                      label={`推荐：匹配本书语言 (${groupedVoices.langPrefix.toUpperCase()} · ${groupedVoices.recommended.length})`}
+                    >
+                      {groupedVoices.recommended.map((v) => (
+                        <option key={v.voiceURI} value={v.voiceURI}>
+                          {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {groupedVoices.others.length > 0 && (
+                    <optgroup label={`其他语言音色 (${groupedVoices.others.length})`}>
+                      {groupedVoices.others.map((v) => (
+                        <option key={v.voiceURI} value={v.voiceURI}>
+                          {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
                 <div className="flex items-center gap-3 text-xs">
                   <span style={{ color: 'var(--text-secondary)' }}>音调 {settings.ttsPitch.toFixed(1)}</span>
@@ -798,65 +857,130 @@ export const FullPlayerModal: React.FC = () => {
             )}
 
             {panelTab === 'chapters' && (
-              <div className="max-w-2xl mx-auto space-y-2 pb-12">
-                {activeBook.chapters.map((ch, idx) => {
-                  const isCurrent = idx === activeChapterIndex;
-                  const isDone = activeBook.progress.completedChapters.includes(idx);
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => selectChapter(idx, true)}
-                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left transition-all cursor-pointer"
-                      style={{
-                        backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
-                        borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
-                      }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0"
-                          style={
-                            isCurrent
-                              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                              : {
-                                  backgroundColor: 'var(--bg-elevated)',
-                                  color: 'var(--text-secondary)',
-                                }
-                          }
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <div
-                            className="text-sm font-medium truncate"
-                            style={{ color: isCurrent ? 'var(--accent)' : 'var(--text-primary)' }}
-                          >
-                            {ch.title}
-                          </div>
-                          <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                            {ch.durationSec ? formatDurationHuman(ch.durationSec) : '点击收听'}
-                            {ch.audioUrl || ch.localBlobKey ? ' · 音频' : ''}
-                            {ch.textContent || ch.hasStoredText ? ' · 文稿' : ''}
-                          </div>
-                        </div>
-                      </div>
+              <div className="max-w-2xl mx-auto space-y-3 pb-12">
+                {/* Chapter search, sort & locate toolbar */}
+                <div className="flex flex-wrap items-center gap-2 sticky top-0 z-10 py-1.5 backdrop-blur-md" style={{ backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)' }}>
+                  <div
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px]"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                    <input
+                      type="text"
+                      value={chapterQuery}
+                      onChange={(e) => setChapterQuery(e.target.value)}
+                      placeholder={`搜索目录（共 ${activeBook.chapters.length} 章）...`}
+                      className="bg-transparent text-xs outline-none w-full"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChapterDesc((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    title="切换正序 / 倒序"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    <span>{chapterDesc ? '倒序' : '正序'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={scrollToCurrentChapter}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                    }}
+                    title="滚动定位到当前播放章节"
+                  >
+                    <Crosshair className="w-3.5 h-3.5" />
+                    <span>定位当前</span>
+                  </button>
+                </div>
 
-                      <div className="shrink-0 flex items-center gap-2">
-                        {isDone && (
-                          <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--success)' }} />
-                        )}
-                        {isCurrent && isPlaying && (
-                          <div className="flex items-end gap-0.5 h-3.5">
-                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-1" />
-                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-2" />
-                            <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-3" />
+                {visibleChapters.length === 0 ? (
+                  <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    未找到包含 “{chapterQuery}” 的章节
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {visibleChapters.map(({ ch, idx }) => {
+                      const isCurrent = idx === activeChapterIndex;
+                      const isDone = activeBook.progress.completedChapters.includes(idx);
+                      return (
+                        <button
+                          key={ch.id}
+                          ref={isCurrent ? activeChapterBtnRef : null}
+                          type="button"
+                          onClick={() => selectChapter(idx, true)}
+                          className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left transition-all cursor-pointer"
+                          style={{
+                            backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
+                            borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0"
+                              style={
+                                isCurrent
+                                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                                  : {
+                                      backgroundColor: 'var(--bg-elevated)',
+                                      color: 'var(--text-secondary)',
+                                    }
+                              }
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div
+                                className="text-sm font-medium truncate"
+                                style={{
+                                  color: isCurrent ? 'var(--accent)' : 'var(--text-primary)',
+                                }}
+                              >
+                                {ch.title}
+                              </div>
+                              <div
+                                className="text-xs mt-0.5"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {ch.durationSec ? formatDurationHuman(ch.durationSec) : '点击收听'}
+                                {ch.audioUrl || ch.localBlobKey ? ' · 音频' : ''}
+                                {ch.textContent || ch.hasStoredText ? ' · 文稿' : ''}
+                              </div>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+
+                          <div className="shrink-0 flex items-center gap-2">
+                            {isDone && (
+                              <CheckCircle2
+                                className="w-4 h-4"
+                                style={{ color: 'var(--success)' }}
+                              />
+                            )}
+                            {isCurrent && isPlaying && (
+                              <div className="flex items-end gap-0.5 h-3.5">
+                                <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-1" />
+                                <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-2" />
+                                <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-3" />
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

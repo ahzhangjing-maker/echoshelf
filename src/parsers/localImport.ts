@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import type { Book, BookChapter } from '../types/book';
 import {
   audioBlobKey,
@@ -55,8 +54,10 @@ export async function importLocalAudioFiles(
     meta?.title?.trim() ||
     (sorted.length === 1
       ? stripExtension(sorted[0].name)
-      : stripExtension(sorted[0].name).replace(/[\s_-]*(第?\d+[章集回话]?|ch(apter)?\s*\d+|part\s*\d+)$/i, '') ||
-        '本地有声书专辑');
+      : stripExtension(sorted[0].name).replace(
+          /[\s_-]*(第?\d+[章集回话]?|ch(apter)?\s*\d+|part\s*\d+)$/i,
+          ''
+        ) || '本地有声书专辑');
 
   const chapters: BookChapter[] = [];
   for (let i = 0; i < sorted.length; i++) {
@@ -235,8 +236,15 @@ export async function importTxtFile(
   };
 }
 
-function resolveZipPath(baseDir: string, relativePath: string): string {
-  const combined = baseDir ? `${baseDir}/${relativePath}` : relativePath;
+export function resolveZipPath(baseDir: string, relativePath: string): string {
+  const withoutFragment = relativePath.split('#')[0];
+  let decoded = withoutFragment;
+  try {
+    decoded = decodeURIComponent(withoutFragment);
+  } catch {
+    // keep raw path if malformed percent-encoding
+  }
+  const combined = baseDir ? `${baseDir}/${decoded}` : decoded;
   const parts = combined.split('/');
   const stack: string[] = [];
   for (const part of parts) {
@@ -247,7 +255,62 @@ function resolveZipPath(baseDir: string, relativePath: string): string {
   return stack.join('/');
 }
 
-function extractReadableTextFromXhtml(xhtml: string): { heading?: string; text: string } {
+/**
+ * Pure helper to parse EPUB 2 (toc.ncx) XML into a normalized path -> chapter title map.
+ */
+export function parseNcxTocXml(ncxXml: string, ncxBaseDir: string): Map<string, string> {
+  const tocMap = new Map<string, string>();
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(ncxXml, 'application/xml');
+  const navPoints = Array.from(doc.getElementsByTagName('navPoint'));
+  for (const np of navPoints) {
+    const label = np.getElementsByTagName('text')[0]?.textContent?.replace(/\s+/g, ' ').trim();
+    const src = np.getElementsByTagName('content')[0]?.getAttribute('src')?.trim();
+    if (label && src) {
+      const normalizedPath = resolveZipPath(ncxBaseDir, src);
+      if (!tocMap.has(normalizedPath)) {
+        tocMap.set(normalizedPath, label);
+      }
+    }
+  }
+  return tocMap;
+}
+
+/**
+ * Pure helper to parse EPUB 3 (nav.xhtml) into a normalized path -> chapter title map.
+ */
+export function parseNavXhtmlToc(navXhtml: string, navBaseDir: string): Map<string, string> {
+  const tocMap = new Map<string, string>();
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(navXhtml, 'application/xhtml+xml');
+  const htmlDoc = doc.querySelector('parsererror')
+    ? parser.parseFromString(navXhtml, 'text/html')
+    : doc;
+
+  const navs = Array.from(htmlDoc.querySelectorAll('nav'));
+  const tocNav =
+    navs.find((n) => (n.getAttribute('epub:type') || n.getAttribute('role') || '').includes('toc')) ||
+    navs[0];
+  const scope = tocNav ?? htmlDoc;
+
+  const links = Array.from(scope.querySelectorAll('a[href]'));
+  for (const a of links) {
+    const href = a.getAttribute('href')?.trim();
+    const label = a.textContent?.replace(/\s+/g, ' ').trim();
+    if (href && label) {
+      const normalizedPath = resolveZipPath(navBaseDir, href);
+      if (!tocMap.has(normalizedPath)) {
+        tocMap.set(normalizedPath, label);
+      }
+    }
+  }
+  return tocMap;
+}
+
+function extractReadableTextFromXhtml(
+  xhtml: string,
+  bookTitle: string
+): { heading?: string; text: string } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xhtml, 'application/xhtml+xml');
   const parseError = doc.querySelector('parsererror');
@@ -256,15 +319,19 @@ function extractReadableTextFromXhtml(xhtml: string): { heading?: string; text: 
   // Remove script/style/nav noise
   htmlDoc.querySelectorAll('script, style, nav').forEach((el) => el.remove());
 
-  const headingEl = htmlDoc.querySelector('h1, h2, h3, title');
-  const heading = headingEl?.textContent?.replace(/\s+/g, ' ').trim();
+  const hEl = htmlDoc.querySelector('h1, h2, h3');
+  const titleEl = htmlDoc.querySelector('title');
+  const rawHeading = hEl?.textContent?.replace(/\s+/g, ' ').trim();
+  const rawDocTitle = titleEl?.textContent?.replace(/\s+/g, ' ').trim();
+  const heading =
+    rawHeading ||
+    (rawDocTitle && rawDocTitle.toLowerCase() !== bookTitle.toLowerCase() ? rawDocTitle : undefined);
 
   const blockEls = htmlDoc.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div');
   const paragraphs: string[] = [];
 
   if (blockEls.length > 0) {
     blockEls.forEach((el) => {
-      // Skip wrapper divs that contain nested paragraphs
       if (el.tagName.toLowerCase() === 'div' && el.querySelector('p, div, h1, h2, h3')) {
         return;
       }
@@ -284,13 +351,14 @@ function extractReadableTextFromXhtml(xhtml: string): { heading?: string; text: 
 }
 
 /**
- * Pure client-side EPUB parser powered by JSZip.
- * Extracts metadata, cover image (as DataURL), and ordered spine chapters.
+ * Pure client-side EPUB parser powered by lazy-loaded JSZip (keeps initial bundle slim).
+ * Extracts metadata, cover image (as DataURL), EPUB 2/3 TOC chapter titles, and ordered spine chapters.
  */
 export async function importEpubFile(
   file: File,
   metaOverride?: { title?: string; author?: string }
 ): Promise<Book> {
+  const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(file);
   const parser = new DOMParser();
 
@@ -301,8 +369,7 @@ export async function importEpubFile(
   }
   const containerXml = await containerFile.async('text');
   const containerDoc = parser.parseFromString(containerXml, 'application/xml');
-  const opfPath =
-    containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
+  const opfPath = containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
   const opfFile = zip.file(opfPath);
   if (!opfFile) {
     throw new Error('无效的 EPUB 文件：未找到 OPF 清单文件');
@@ -316,15 +383,15 @@ export async function importEpubFile(
 
   const getMetaText = (tag: string) => {
     const el =
-      opfDoc.getElementsByTagName(`dc:${tag}`)[0] ??
-      opfDoc.getElementsByTagName(tag)[0];
+      opfDoc.getElementsByTagName(`dc:${tag}`)[0] ?? opfDoc.getElementsByTagName(tag)[0];
     return el?.textContent?.trim() || '';
   };
 
   const title = metaOverride?.title?.trim() || getMetaText('title') || stripExtension(file.name);
   const author = metaOverride?.author?.trim() || getMetaText('creator') || '未知作者';
   const description =
-    getMetaText('description') || '由本地 EPUB 电子书完整解析，支持章节导航与 TTS 逐句同步听书。';
+    getMetaText('description') ||
+    '由本地 EPUB 电子书完整解析，支持标准 TOC 目录导航与 TTS 逐句同步听书。';
   const rawLang = getMetaText('language') || '';
 
   // 2. Build manifest map
@@ -332,13 +399,45 @@ export async function importEpubFile(
   const itemEls = Array.from(opfDoc.getElementsByTagName('item'));
   for (const el of itemEls) {
     const id = el.getAttribute('id') ?? '';
-    const href = decodeURIComponent(el.getAttribute('href') ?? '');
+    const href = el.getAttribute('href') ?? '';
     const mediaType = el.getAttribute('media-type') ?? '';
     const properties = el.getAttribute('properties') ?? '';
     if (id && href) manifest.set(id, { href, mediaType, properties });
   }
 
-  // 3. Try extracting cover image
+  // 3. Parse standard TOC (EPUB 3 nav.xhtml first, then EPUB 2 toc.ncx fallback)
+  const tocTitles = new Map<string, string>();
+  const navItem = Array.from(manifest.values()).find((m) =>
+    m.properties.split(/\s+/).includes('nav')
+  );
+  if (navItem) {
+    const navPath = resolveZipPath(opfBaseDir, navItem.href);
+    const navEntry = zip.file(navPath);
+    if (navEntry) {
+      const navBaseDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/')) : '';
+      const navMap = parseNavXhtmlToc(await navEntry.async('text'), navBaseDir);
+      navMap.forEach((label, key) => tocTitles.set(key, label));
+    }
+  }
+
+  const spineEl = opfDoc.getElementsByTagName('spine')[0];
+  const ncxId = spineEl?.getAttribute('toc') ?? '';
+  const ncxItem =
+    (ncxId ? manifest.get(ncxId) : undefined) ||
+    Array.from(manifest.values()).find((m) => m.mediaType === 'application/x-dtbncx+xml');
+  if (ncxItem) {
+    const ncxPath = resolveZipPath(opfBaseDir, ncxItem.href);
+    const ncxEntry = zip.file(ncxPath);
+    if (ncxEntry) {
+      const ncxBaseDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/')) : '';
+      const ncxMap = parseNcxTocXml(await ncxEntry.async('text'), ncxBaseDir);
+      ncxMap.forEach((label, key) => {
+        if (!tocTitles.has(key)) tocTitles.set(key, label);
+      });
+    }
+  }
+
+  // 4. Try extracting cover image
   let coverUrl: string | undefined;
   let coverHref: string | undefined;
   let coverMime = 'image/jpeg';
@@ -374,7 +473,7 @@ export async function importEpubFile(
     }
   }
 
-  // 4. Read spine items in reading order
+  // 5. Read spine items in reading order
   const spineRefs = Array.from(opfDoc.getElementsByTagName('itemref'))
     .map((el) => el.getAttribute('idref') ?? '')
     .filter(Boolean);
@@ -386,23 +485,27 @@ export async function importEpubFile(
   for (const idref of spineRefs) {
     const item = manifest.get(idref);
     if (!item) continue;
+    // Skip navigation document if accidentally listed in spine
+    if (item.properties.split(/\s+/).includes('nav')) continue;
+
     const path = resolveZipPath(opfBaseDir, item.href);
     const entry = zip.file(path);
     if (!entry) continue;
 
     const xhtml = await entry.async('text');
-    const { heading, text } = extractReadableTextFromXhtml(xhtml);
-    if (text.length < 30) continue; // skip blank cover/copyright placeholders
+    const { heading, text } = extractReadableTextFromXhtml(xhtml, title);
+    if (text.length < 30) continue;
 
     if (!sampleText) sampleText = text.slice(0, 600);
     const chIndex = chapters.length;
     const chId = generateId(`ech${chIndex}`);
     await saveChapterText(chapterTextKey(bookId, chId), text);
 
+    const tocLabel = tocTitles.get(path);
     const chTitle =
-      heading && heading.length <= 70 && !/^unknown$/i.test(heading)
-        ? heading
-        : `第 ${chIndex + 1} 章`;
+      (tocLabel && tocLabel.length <= 90 ? tocLabel : undefined) ||
+      (heading && heading.length <= 80 && !/^unknown$/i.test(heading) ? heading : undefined) ||
+      `第 ${chIndex + 1} 章`;
 
     chapters.push({
       id: chId,
@@ -417,8 +520,7 @@ export async function importEpubFile(
     throw new Error('未能从该 EPUB 文件中提取到可读文本章节（可能为纯扫描图片版或加密 DRM 文件）。');
   }
 
-  const detectedLang =
-    rawLang || (/[\u4e00-\u9fff]/.test(sampleText) ? 'zh-CN' : 'en-US');
+  const detectedLang = rawLang || (/[\u4e00-\u9fff]/.test(sampleText) ? 'zh-CN' : 'en-US');
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
 
   return {

@@ -1,7 +1,7 @@
 {
   "name": "echoshelf",
   "private": false,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "EchoShelf — An open-source, privacy-first web & PWA audiobook and TTS listening client supporting local MP3/M4B/TXT/EPUB, public-domain LibriVox, RSS feeds, synced transcripts, bookmarks, and extensible book sources.",
   "type": "module",
   "license": "MIT",

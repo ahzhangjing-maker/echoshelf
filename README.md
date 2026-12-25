@@ -3,10 +3,15 @@
 > 开源、隐私优先的现代有声书与文本朗读（TTS）Web / PWA 听书客户端。  
 > Open-source, privacy-first web & PWA audiobook and TTS listening client.
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-在线体验-C85A32?style=for-the-badge)](https://ahzhangjing-maker.github.io/echoshelf/)
+[![CI](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml)
+[![Deploy Pages](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C85A32.svg)](./LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Installable-2F7D57.svg)](https://web.dev/progressive-web-apps/)
+
+**在线体验（免安装，手机/电脑均支持添加到主屏幕）**：https://ahzhangjing-maker.github.io/echoshelf/
 
 ---
 
@@ -14,23 +19,25 @@
 
 - **双引擎专业听书播放器（Audio + TTS）**
   - **原声音频模式**：支持 `0.5x ~ 3.0x` 无变调倍速调节、快退 15s / 快进 30s、断点续播、章节连播、音量控制与系统 **Media Session API**（支持锁屏与蓝牙耳机控制）。
-  - **Web Speech TTS 文本朗读模式**：自动匹配系统中文/英文自然音色，支持 `0.6x ~ 2.25x` 语速与音调调节、逐句同步高亮跟随、**点击文稿任意一句指哪读哪**。
+  - **Web Speech TTS 文本朗读模式**：自动匹配并置顶推荐同语种系统自然音色，内置 Chromium 长朗读防挂起保活机制，支持 `0.6x ~ 2.25x` 语速与音调调节、逐句同步高亮跟随、**点击文稿任意一句指哪读哪**。
   - **双模无缝切换**：对于同时拥有原声和文稿的书籍，支持在沉浸听书台一键切换「原声音频」与「TTS 朗读」。
   - **睡前定时关闭**：支持 15 / 30 / 45 / 60 分钟倒计时，以及「播完当前章节自动暂停」。
+  - **长篇目录增强**：支持目录关键词检索、正序/倒序切换以及一键滚动定位到当前播放章。
 - **多格式纯本地离线导入（隐私安全）**
   - **本地有声书音频**：支持 `.mp3`、`.m4b`、`.m4a`、`.wav`、`.ogg`、`.flac`、`.aac`、`.opus`，多选文件自动自然排序合并为多章节专辑，持久化至本地 `IndexedDB`。
   - **TXT 电子书**：自动识别 UTF-8 / GB18030 中文编码防乱码，正则智能切分「第X章 / 回 / Chapter」生成章节目录。
-  - **EPUB 电子书**：基于 `JSZip` 纯客户端解析封面、书名、作者与全部章节正文，无需上传服务器。
+  - **EPUB 电子书**：按需懒加载 `JSZip`（不拖慢首屏加载），纯客户端完整解析 EPUB 3 (`nav.xhtml`) / EPUB 2 (`toc.ncx`) 标准目录、封面、元信息与全部正文。
 - **合规公版书库 & 可扩展插件化书源**
   - **LibriVox / Internet Archive 开放书库**：开箱检索全球免费公版有声书（Public Domain / CC0），一键解析真实多章节音频流。
   - **标准 RSS 2.0 播客 / 有声书订阅**：支持远程 RSS URL 及粘贴 XML 原文导入。
   - **开放 JSON 书源 & 插件接口**：提供清晰的 `BookSourceProvider` TypeScript 接口，社区可轻松扩展 **Audiobookshelf / WebDAV / Alist / OPDS** 等自建后端适配器。
-- **同步文稿、书签笔记与收听统计**
+- **同步文稿、书签笔记、数据备份与收听统计**
   - 文稿区支持字号切换、自动滚动跟随、悬停单句一键摘录金句。
   - 随时按键盘 `B` 键打书签写批注，点击即可精准回跳原声时间戳或朗读原句，支持**一键导出 Markdown（`.md`）**同步至 Obsidian / Notion。
+  - 支持**书籍信息与自定义封面编辑**（本地图片自动压缩存储）以及**书架/进度/笔记/统计一键 JSON 备份与合并/覆盖恢复**。
   - 内置连续收听天数（Streak）、近 7 天收听趋势图与最近收听足迹。
 - **多端响应式与三套护眼主题**
-  - 完整 **PWA** 支持，可安装至 iOS / Android 主屏幕及桌面端独立窗口运行。
+  - 完整 **PWA** 支持（配备 `180×180` / `192×192` / `512×512` 真 PNG 图标），完美适配 iOS / Android 主屏幕及桌面端独立窗口运行。
   - 提供「纸墨暖白」「护眼羊皮纸」「夜读黑胶」三套自适应主题。
 
 ---
@@ -40,7 +47,7 @@
 ```mermaid
 flowchart LR
   subgraph Sources["书源与导入层"]
-    Local["本地解析 (MP3/M4B/TXT/EPUB)"]
+    Local["本地解析 (MP3/M4B/TXT/EPUB · JSZip 懒加载)"]
     LibriVox["LibriVox / Archive API"]
     RSS["RSS 2.0 XML 解析"]
     Plugin["BookSourceProvider 插件接口"]
@@ -48,7 +55,7 @@ flowchart LR
 
   subgraph Core["状态与存储核心"]
     IDB["IndexedDB (离线音频/大文本)"]
-    LS["LocalStorage (书架/进度/笔记/统计)"]
+    LS["LocalStorage (书架/进度/笔记/统计 + JSON 备份)"]
     Ctx["EchoShelfContext"]
   end
 
@@ -115,6 +122,7 @@ npm run preview
 | `←` / `→` | 快退 15 秒 / 快进 30 秒（TTS 模式下切换上一句 / 下一句） |
 | `[` / `]` | 降低 / 提高播放倍速或朗读语速 |
 | `B` | 快捷添加当前时间戳 / 当前句书签与笔记 |
+| `Esc` | 关闭笔记弹窗或收起全屏沉浸播放台 |
 
 ---
 

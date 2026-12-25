@@ -7,10 +7,15 @@ import {
   naturalCompare,
   splitIntoSentences,
 } from './format';
-import { splitTextIntoChapters } from '../parsers/localImport';
+import { resolveZipPath, splitTextIntoChapters } from '../parsers/localImport';
 import { parseCustomJsonBook, SAMPLE_CUSTOM_JSON } from '../sources/customJsonProvider';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import { sourceRegistry } from '../sources/registry';
+import {
+  createLibraryBackup,
+  DEFAULT_SETTINGS,
+  parseLibraryBackup,
+} from '../storage/libraryStore';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -70,13 +75,37 @@ describe('format utilities', () => {
   });
 });
 
-describe('chapter, seed data & source registry', () => {
+describe('chapter, epub path, backup & source registry', () => {
   it('auto-detects Chinese chapter headings in plain TXT files', () => {
     const raw = `楔子\n这是一个简短的开场介绍段落，用来测试序言识别是否正常。\n\n第一章 初入江湖\n清晨山雾缭绕，少年背起行囊踏上旅途。\n\n第二章 风雨夜归\n夜幕低垂，客栈灯火摇曳。`;
     const chapters = splitTextIntoChapters(raw, '测试小说');
     expect(chapters.length).toBe(3);
     expect(chapters[1].title).toContain('第一章');
     expect(chapters[2].title).toContain('第二章');
+  });
+
+  it('resolves relative EPUB zip paths and strips hash anchors', () => {
+    expect(resolveZipPath('OEBPS/Text', '../Text/ch01.xhtml#section2')).toBe(
+      'OEBPS/Text/ch01.xhtml'
+    );
+    expect(resolveZipPath('OEBPS', 'chapter%201.xhtml#top')).toBe('OEBPS/chapter 1.xhtml');
+  });
+
+  it('creates and validates library backup payloads', () => {
+    const backup = createLibraryBackup({
+      books: SEED_PUBLIC_DOMAIN_BOOKS,
+      notes: [],
+      dailyStats: [{ date: '2026-12-24', seconds: 320, sessions: 2, chaptersCompleted: 1 }],
+      history: [],
+      settings: DEFAULT_SETTINGS,
+    });
+    const parsed = parseLibraryBackup(JSON.stringify(backup));
+    expect(parsed.app).toBe('EchoShelf');
+    expect(parsed.books).toHaveLength(3);
+    expect(parsed.dailyStats[0].seconds).toBe(320);
+
+    expect(() => parseLibraryBackup('{"app":"Other"}')).toThrow();
+    expect(() => parseLibraryBackup('not-json')).toThrow();
   });
 
   it('parses EchoShelf Open JSON book specification', () => {

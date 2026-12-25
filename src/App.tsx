@@ -182,11 +182,16 @@ const AppShell: React.FC = () => {
             className="flex items-center justify-between px-2 text-[11px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span className="inline-flex items-center gap-1.5">
+            <a
+              href="https://github.com/ahzhangjing-maker/echoshelf"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
+            >
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
-            </span>
-            <span>v1.0</span>
+            </a>
+            <span>v1.1</span>
           </div>
         </div>
       </aside>

@@ -32,6 +32,17 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   autoScrollTranscript: true,
 };
 
+export interface EchoShelfBackupPayload {
+  app: 'EchoShelf';
+  schemaVersion: 1;
+  exportedAt: string;
+  books: Book[];
+  notes: BookmarkNote[];
+  dailyStats: DailyListeningStat[];
+  history: ListeningHistoryEntry[];
+  settings: PlayerSettings;
+}
+
 function safeRead<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -55,13 +66,11 @@ export function loadBooks(): Book[] {
   if (existing && Array.isArray(existing) && existing.length > 0) {
     return existing;
   }
-  // Initialize with curated 100% public-domain starter books on first visit
   safeWrite(KEY_BOOKS, SEED_PUBLIC_DOMAIN_BOOKS);
   return SEED_PUBLIC_DOMAIN_BOOKS;
 }
 
 export function saveBooks(books: Book[]): void {
-  // Strip huge inline textContent when chapter is already stored in IndexedDB
   const lightweight = books.map((book) => ({
     ...book,
     chapters: book.chapters.map((ch) =>
@@ -132,4 +141,59 @@ export function saveActiveBookId(bookId: string | null): void {
   } catch {
     // ignore
   }
+}
+
+export function createLibraryBackup(params: {
+  books: Book[];
+  notes: BookmarkNote[];
+  dailyStats: DailyListeningStat[];
+  history: ListeningHistoryEntry[];
+  settings: PlayerSettings;
+}): EchoShelfBackupPayload {
+  return {
+    app: 'EchoShelf',
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    books: params.books,
+    notes: params.notes,
+    dailyStats: params.dailyStats,
+    history: params.history,
+    settings: params.settings,
+  };
+}
+
+export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('备份文件不是有效的 JSON 格式。');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('备份文件内容格式无效。');
+  }
+
+  const obj = parsed as Partial<EchoShelfBackupPayload>;
+  if (obj.app !== 'EchoShelf' || obj.schemaVersion !== 1) {
+    throw new Error('不支持的备份文件版本，请选择由 EchoShelf 导出的备份文件。');
+  }
+
+  if (!Array.isArray(obj.books) || !Array.isArray(obj.notes)) {
+    throw new Error('备份文件缺少必需的书架或笔记字段。');
+  }
+
+  return {
+    app: 'EchoShelf',
+    schemaVersion: 1,
+    exportedAt: obj.exportedAt || new Date().toISOString(),
+    books: obj.books,
+    notes: obj.notes,
+    dailyStats: Array.isArray(obj.dailyStats) ? obj.dailyStats : [],
+    history: Array.isArray(obj.history) ? obj.history : [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(obj.settings ?? {}),
+    },
+  };
 }

@@ -18,7 +18,9 @@ export interface TTSSpeakOptions {
 
 /**
  * Robust Web Speech API sentence-by-sentence TTS playback controller.
- * Uses a monotonic generation token to avoid stale callbacks across skips/stops.
+ * - Uses a monotonic generation token to avoid stale callbacks across skips/stops.
+ * - Includes a lightweight Chrome speechSynthesis keep-alive ticker to mitigate
+ *   Chromium's known ~15s silent stall bug on long utterances.
  */
 export class TTSEngine {
   private generation = 0;
@@ -27,9 +29,14 @@ export class TTSEngine {
   private isActive = false;
   private currentOptions: TTSSpeakOptions | null = null;
   private fallbackTimer: number | null = null;
+  private keepAliveTimer: number | null = null;
 
   static isSupported(): boolean {
-    return typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    return (
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      'SpeechSynthesisUtterance' in window
+    );
   }
 
   static getVoices(): TTSVoiceOption[] {
@@ -55,14 +62,38 @@ export class TTSEngine {
     const prefix = lang.toLowerCase().slice(0, 2);
     const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
     if (matching.length > 0) {
-      // Prefer enhanced / natural / local voices
       const preferred =
-        matching.find((v) => /natural|premium|enhanced|tingting|xiaoxiao|samantha|google/i.test(v.name)) ||
+        matching.find((v) =>
+          /natural|premium|enhanced|tingting|xiaoxiao|samantha|google/i.test(v.name)
+        ) ||
         matching.find((v) => v.localService) ||
         matching[0];
       return preferred;
     }
     return voices[0];
+  }
+
+  private startKeepAlive(): void {
+    this.stopKeepAlive();
+    if (!TTSEngine.isSupported()) return;
+    // Periodically nudge Chromium speechSynthesis so long passages never silently freeze
+    this.keepAliveTimer = window.setInterval(() => {
+      if (!this.isActive) return;
+      try {
+        if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        // ignore browser-specific quirks
+      }
+    }, 10000);
+  }
+
+  private stopKeepAlive(): void {
+    if (this.keepAliveTimer !== null) {
+      window.clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
   }
 
   start(sentences: string[], startIndex: number, options: TTSSpeakOptions): void {
@@ -76,14 +107,16 @@ export class TTSEngine {
     this.currentIndex = Math.max(0, Math.min(startIndex, sentences.length - 1));
     this.currentOptions = options;
     this.isActive = true;
+    this.startKeepAlive();
     const gen = ++this.generation;
     this.speakCurrent(gen);
   }
 
-  updateParams(params: Partial<Pick<TTSSpeakOptions, 'rate' | 'pitch' | 'volume' | 'voiceURI'>>): void {
+  updateParams(
+    params: Partial<Pick<TTSSpeakOptions, 'rate' | 'pitch' | 'volume' | 'voiceURI'>>
+  ): void {
     if (!this.currentOptions) return;
     this.currentOptions = { ...this.currentOptions, ...params };
-    // Restart current sentence seamlessly with updated voice/rate if currently speaking
     if (this.isActive) {
       const idx = this.currentIndex;
       const opts = this.currentOptions;
@@ -94,6 +127,7 @@ export class TTSEngine {
   stop(): void {
     this.generation++;
     this.isActive = false;
+    this.stopKeepAlive();
     if (this.fallbackTimer !== null) {
       window.clearTimeout(this.fallbackTimer);
       this.fallbackTimer = null;
@@ -112,6 +146,7 @@ export class TTSEngine {
 
     if (this.currentIndex >= this.sentences.length) {
       this.isActive = false;
+      this.stopKeepAlive();
       this.currentOptions.onChapterComplete();
       return;
     }
@@ -152,13 +187,15 @@ export class TTSEngine {
     utterance.onerror = (event) => {
       if (gen !== this.generation || !this.isActive) return;
       if (event.error === 'interrupted' || event.error === 'canceled') return;
-      // Fallback gracefully if OS speech engine transiently fails
       this.currentIndex++;
       if (this.currentIndex < this.sentences.length) {
         this.speakCurrent(gen);
       } else {
         this.isActive = false;
-        opts.onError(`系统语音朗读中断（${event.error}），请尝试在播放器中切换其他语音音色。`);
+        this.stopKeepAlive();
+        opts.onError(
+          `系统语音朗读中断（${event.error}），请尝试在播放器中切换其他语音音色。`
+        );
       }
     };
 
@@ -167,6 +204,7 @@ export class TTSEngine {
     } catch {
       opts.onError('无法启动浏览器语音合成，请检查浏览器权限或语音包设置。');
       this.isActive = false;
+      this.stopKeepAlive();
     }
   }
 }

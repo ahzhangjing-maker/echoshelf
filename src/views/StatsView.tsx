@@ -1,13 +1,17 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpenCheck,
   Clock,
+  DatabaseBackup,
+  Download,
   Flame,
   History,
   Play,
+  Upload,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { parseLibraryBackup } from '../storage/libraryStore';
 import {
   formatDurationHuman,
   formatRelativeTime,
@@ -16,7 +20,42 @@ import {
 } from '../utils/format';
 
 export const StatsView: React.FC = () => {
-  const { dailyStats, history, books, notes, playBook } = useEchoShelf();
+  const {
+    dailyStats,
+    history,
+    books,
+    notes,
+    playBook,
+    exportBackupPayload,
+    restoreBackupPayload,
+    showToast,
+  } = useEchoShelf();
+
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
+
+  const handleExportBackup = () => {
+    const payload = exportBackupPayload();
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `echoshelf-backup-${getTodayDateKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+  };
+
+  const handleRestoreFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const payload = parseLibraryBackup(text);
+      restoreBackupPayload(payload, restoreStrategy);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '备份恢复失败');
+    }
+  };
 
   const summary = useMemo(() => {
     const totalSeconds = dailyStats.reduce((sum, d) => sum + d.seconds, 0);
@@ -284,6 +323,97 @@ export const StatsView: React.FC = () => {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Local Data Backup & Restore */}
+      <section
+        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-base flex items-center gap-2">
+              <DatabaseBackup className="w-4 h-4 text-[var(--accent)]" />
+              <span>本地数据备份与恢复</span>
+            </h3>
+            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              导出书架书目、播放进度、全部书签笔记、收听统计与偏好设置为标准 JSON 文件，换设备或清理浏览器缓存前一键迁移。（注：本地导入的大体积音频与全文文件保存在浏览器 IndexedDB，跨设备需重新导入原文件。）
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <Download className="w-4 h-4" />
+            <span>导出 JSON 备份</span>
+          </button>
+
+          <div
+            className="inline-flex items-center rounded-xl border p-0.5 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setRestoreStrategy('merge')}
+              className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
+              style={
+                restoreStrategy === 'merge'
+                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                  : { color: 'var(--text-muted)' }
+              }
+            >
+              合并恢复
+            </button>
+            <button
+              type="button"
+              onClick={() => setRestoreStrategy('replace')}
+              className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
+              style={
+                restoreStrategy === 'replace'
+                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                  : { color: 'var(--text-muted)' }
+              }
+            >
+              覆盖恢复
+            </button>
+          </div>
+
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleRestoreFile(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => backupInputRef.current?.click()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Upload className="w-4 h-4" />
+            <span>导入备份文件</span>
+          </button>
+        </div>
       </section>
     </div>
   );

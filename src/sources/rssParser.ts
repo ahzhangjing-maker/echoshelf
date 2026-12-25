@@ -12,10 +12,34 @@ function parseItunesDuration(raw?: string | null): number {
   return parts[0] || 0;
 }
 
-function stripHtml(html: string): string {
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+function stripHtmlSafely(html: string): string {
+  if (!html) return '';
+  // Use inert DOMParser instead of innerHTML so untrusted third-party RSS feeds can never execute XSS payloads
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  return (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function getXmlTagText(parent: Element, tagNames: string[]): string {
+  for (const name of tagNames) {
+    const colonIdx = name.indexOf(':');
+    const localName = colonIdx >= 0 ? name.slice(colonIdx + 1) : name;
+    const direct = parent.getElementsByTagName(name)[0];
+    if (direct?.textContent?.trim()) return direct.textContent.trim();
+    if (colonIdx >= 0) {
+      const nsMatch = parent.getElementsByTagNameNS('*', localName)[0];
+      if (nsMatch?.textContent?.trim()) return nsMatch.textContent.trim();
+    }
+  }
+  return '';
+}
+
+function getItunesImageHref(parent: Element): string | undefined {
+  const direct =
+    parent.getElementsByTagName('itunes:image')[0] ??
+    parent.getElementsByTagNameNS('*', 'image')[0];
+  const href = direct?.getAttribute('href')?.trim();
+  return href || undefined;
 }
 
 /**
@@ -33,22 +57,14 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
     throw new Error('未在 RSS 内容中找到 <channel> 节点。');
   }
 
-  const getText = (parent: Element, selectors: string[]): string => {
-    for (const sel of selectors) {
-      const found = parent.querySelector(sel);
-      if (found?.textContent?.trim()) return found.textContent.trim();
-    }
-    return '';
-  };
-
-  const title = getText(channel, ['title']) || '未命名 RSS 有声专辑';
+  const title = getXmlTagText(channel, ['title']) || '未命名 RSS 有声专辑';
   const author =
-    getText(channel, ['itunes\\:author', 'author', 'managingEditor']) || 'RSS 播客源';
-  const rawDesc = getText(channel, ['description', 'itunes\\:summary']);
-  const description = stripHtml(rawDesc) || '通过标准 RSS 2.0 播客/有声书源导入。';
-  const language = getText(channel, ['language']) || 'zh-CN';
+    getXmlTagText(channel, ['itunes:author', 'author', 'managingEditor']) || 'RSS 播客源';
+  const rawDesc = getXmlTagText(channel, ['description', 'itunes:summary']);
+  const description = stripHtmlSafely(rawDesc) || '通过标准 RSS 2.0 播客/有声书源导入。';
+  const language = getXmlTagText(channel, ['language']) || 'zh-CN';
 
-  const itunesImage = channel.querySelector('itunes\\:image')?.getAttribute('href');
+  const itunesImage = getItunesImageHref(channel);
   const standardImage = channel.querySelector('image > url')?.textContent?.trim();
   const coverUrl = itunesImage || standardImage || undefined;
 
@@ -61,10 +77,10 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
     const audioUrl = enclosure?.getAttribute('url')?.trim();
     if (!audioUrl) return;
 
-    const epTitle = getText(item, ['title']) || `第 ${chapters.length + 1} 集`;
-    const durRaw = getText(item, ['itunes\\:duration', 'duration']);
+    const epTitle = getXmlTagText(item, ['title']) || `第 ${chapters.length + 1} 集`;
+    const durRaw = getXmlTagText(item, ['itunes:duration', 'duration']);
     const durationSec = parseItunesDuration(durRaw);
-    const epDesc = stripHtml(getText(item, ['description', 'itunes\\:summary']));
+    const epDesc = stripHtmlSafely(getXmlTagText(item, ['description', 'itunes:summary']));
 
     chapters.push({
       id: generateId(`rssch${chapters.length}`),

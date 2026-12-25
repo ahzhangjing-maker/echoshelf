@@ -172,6 +172,14 @@ input[type="range"].echo-slider:hover::-webkit-slider-thumb {
   padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.top-toast-safe {
+  top: calc(1.25rem + env(safe-area-inset-top));
+}
+
 .bottom-mini-safe {
   bottom: calc(4.25rem + env(safe-area-inset-bottom));
 }

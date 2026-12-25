@@ -173,7 +173,7 @@ export const FullPlayerModal: React.FC = () => {
     >
       {/* Top Bar */}
       <header
-        className="flex items-center justify-between px-4 sm:px-6 py-3 border-b shrink-0"
+        className="flex items-center justify-between px-4 sm:px-6 pb-3 pt-safe border-b shrink-0"
         style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-surface)' }}
       >
         <button

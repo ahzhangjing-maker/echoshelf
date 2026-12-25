@@ -267,14 +267,14 @@ const AppShell: React.FC = () => {
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
             </a>
-            <span>v1.2.2</span>
+            <span>v1.2.3</span>
           </div>
         </div>
       </aside>
 
       {/* Mobile Header */}
       <header
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b backdrop-blur-md"
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-3 pt-safe border-b backdrop-blur-md"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -374,7 +374,7 @@ const AppShell: React.FC = () => {
       {toast && (
         <div
           role="status"
-          className="fixed top-5 right-5 z-[70] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg transition-all"
+          className="fixed top-toast-safe right-5 z-[70] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-white shadow-lg transition-all"
           style={{ backgroundColor: '#1F1D1A' }}
         >
           {toast}

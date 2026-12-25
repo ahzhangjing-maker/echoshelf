@@ -286,6 +286,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) {
+      audio.defaultPlaybackRate = settings.playbackRate;
       audio.playbackRate = settings.playbackRate;
       audio.volume = settings.volume;
     }
@@ -479,6 +480,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }
           }
           audio.src = src;
+          audio.defaultPlaybackRate = settingsRef.current.playbackRate;
           audio.playbackRate = settingsRef.current.playbackRate;
           audio.volume = settingsRef.current.volume;
           const targetSec = opts?.positionSec ?? 0;
@@ -487,6 +489,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
           audio.onloadedmetadata = () => {
             if (token !== loadTokenRef.current) return;
+            // Re-assert playbackRate after metadata loads (Safari/WebKit may reset to 1.0 on new src)
+            audio.defaultPlaybackRate = settingsRef.current.playbackRate;
+            audio.playbackRate = settingsRef.current.playbackRate;
             const realDur = Number.isFinite(audio.duration)
               ? audio.duration
               : chapter.durationSec ?? 0;
@@ -509,6 +514,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         pushHistoryEntry(book, chIndex, resolvedMode);
         if (resolvedMode === 'audio' && audio && hasAud) {
           try {
+            audio.defaultPlaybackRate = settingsRef.current.playbackRate;
+            audio.playbackRate = settingsRef.current.playbackRate;
             await audio.play();
             if (token === loadTokenRef.current) {
               setIsPlaying(true);
@@ -750,6 +757,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
       try {
+        audio.defaultPlaybackRate = settingsRef.current.playbackRate;
+        audio.playbackRate = settingsRef.current.playbackRate;
         await audio.play();
         setIsPlaying(true);
       } catch {

@@ -72,6 +72,11 @@ jobs:
             - **macOS**：拖入 Applications 后，**右键**点应用选「打开」；如提示已损坏，终端运行 `xattr -cr /Applications/EchoShelf.app`
             - **Android**：点击「仍然下载」并允许浏览器安装未知来源应用
 
+            ---
+
+            ### Code Signing Policy
+            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See our [Code Signing Policy](https://github.com/ahzhangjing-maker/echoshelf/blob/main/CODE_SIGNING_POLICY.md) and [Privacy Policy](https://github.com/ahzhangjing-maker/echoshelf/blob/main/PRIVACY.md).
+
   build-offline-web:
     needs: prepare-release
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'offline-web'

@@ -63,6 +63,25 @@ const AppShell: React.FC = () => {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
+  // Intercept external target="_blank" links inside Tauri desktop shell so they open in system browser
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+    const onLinkClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (/^https?:\/\//i.test(href) && anchor.target === '_blank') {
+        e.preventDefault();
+        void import('@tauri-apps/plugin-opener')
+          .then(({ openUrl }) => openUrl(href))
+          .catch(() => window.open(href, '_blank'));
+      }
+    };
+    document.addEventListener('click', onLinkClick);
+    return () => document.removeEventListener('click', onLinkClick);
+  }, []);
+
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -201,7 +220,7 @@ const AppShell: React.FC = () => {
               <Github className="w-3.5 h-3.5" />
               <span>MIT Open Source</span>
             </a>
-            <span>v1.2</span>
+            <span>v1.2.1</span>
           </div>
         </div>
       </aside>

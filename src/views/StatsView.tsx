@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpenCheck,
+  ClipboardPaste,
   Clock,
+  Copy,
   DatabaseBackup,
   Download,
   Flame,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { parseLibraryBackup } from '../storage/libraryStore';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import {
   formatDurationHuman,
   formatRelativeTime,
@@ -33,28 +36,47 @@ export const StatsView: React.FC = () => {
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
+  const [showPasteRestore, setShowPasteRestore] = useState(false);
+  const [pastedBackupJson, setPastedBackupJson] = useState('');
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     const payload = exportBackupPayload();
     const json = JSON.stringify(payload, null, 2);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `echoshelf-backup-${getTodayDateKey()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
+    const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+    if (result === 'copied') {
+      showToast(`已将备份 JSON 复制到剪贴板（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    } else if (result === 'shared') {
+      showToast(`已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    } else {
+      showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    }
   };
 
-  const handleRestoreFile = async (file: File) => {
+  const handleCopyBackup = async () => {
+    const payload = exportBackupPayload();
+    const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
+    showToast(
+      ok
+        ? `已复制完整 JSON 备份到剪贴板（${payload.books.length} 本书）`
+        : '复制失败，请改用导出文件'
+    );
+  };
+
+  const handleRestoreRawJson = (rawText: string) => {
     try {
-      const text = await file.text();
-      const payload = parseLibraryBackup(text);
+      const payload = parseLibraryBackup(rawText);
       restoreBackupPayload(payload, restoreStrategy);
+      setPastedBackupJson('');
+      setShowPasteRestore(false);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '备份恢复失败');
     }
+  };
+
+  const handleRestoreFile = async (file: File) => {
+    const text = await file.text();
+    handleRestoreRawJson(text);
   };
 
   const summary = useMemo(() => {
@@ -346,15 +368,28 @@ export const StatsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={handleExportBackup}
+            onClick={() => void handleExportBackup()}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <Download className="w-4 h-4" />
             <span>导出 JSON 备份</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyBackup()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Copy className="w-4 h-4" />
+            <span>复制 JSON</span>
           </button>
 
           <div
@@ -393,7 +428,7 @@ export const StatsView: React.FC = () => {
           <input
             ref={backupInputRef}
             type="file"
-            accept=".json,application/json"
+            accept=".json,application/json,*/*"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -404,16 +439,65 @@ export const StatsView: React.FC = () => {
           <button
             type="button"
             onClick={() => backupInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
             <Upload className="w-4 h-4" />
-            <span>导入备份文件</span>
+            <span>从文件恢复</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPasteRestore((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              borderColor: showPasteRestore ? 'var(--accent)' : 'var(--border-subtle)',
+              color: showPasteRestore ? 'var(--accent)' : 'var(--text-primary)',
+            }}
+          >
+            <ClipboardPaste className="w-4 h-4" />
+            <span>粘贴 JSON 恢复</span>
           </button>
         </div>
+
+        {showPasteRestore && (
+          <div className="space-y-2.5 pt-2">
+            <textarea
+              rows={5}
+              value={pastedBackupJson}
+              onChange={(e) => setPastedBackupJson(e.target.value)}
+              placeholder='在此粘贴 EchoShelf 导出的 JSON 备份内容...'
+              className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasteRestore(false)}
+                className="px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
+                style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={!pastedBackupJson.trim()}
+                onClick={() => handleRestoreRawJson(pastedBackupJson)}
+                className="px-4 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                确认{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

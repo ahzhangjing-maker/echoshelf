@@ -1,0 +1,42 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+
+export interface NativeVoiceInfo {
+  voiceURI: string;
+  name: string;
+  lang: string;
+  localService: boolean;
+}
+
+interface NativeTtsPluginInterface {
+  speak(options: {
+    text: string;
+    lang: string;
+    rate: number;
+    pitch: number;
+    volume: number;
+    voiceURI?: string;
+    utteranceId: string;
+  }): Promise<void>;
+  stop(): Promise<void>;
+  getVoices(): Promise<{ voices: NativeVoiceInfo[] }>;
+  addListener(
+    eventName: 'utteranceDone',
+    listenerFunc: (data: { utteranceId: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'utteranceError',
+    listenerFunc: (data: { utteranceId: string; error: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'ttsReady',
+    listenerFunc: () => void
+  ): Promise<PluginListenerHandle>;
+}
+
+const NativeTts = registerPlugin<NativeTtsPluginInterface>('NativeTts');
+
+export function isAndroidNativeTtsAvailable(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export { NativeTts };

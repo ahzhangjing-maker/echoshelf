@@ -1,3 +1,6 @@
+import type { PluginListenerHandle } from '@capacitor/core';
+import { isAndroidNativeTtsAvailable, NativeTts } from './nativeTts';
+
 export interface TTSVoiceOption {
   voiceURI: string;
   name: string;
@@ -17,10 +20,10 @@ export interface TTSSpeakOptions {
 }
 
 /**
- * Robust Web Speech API sentence-by-sentence TTS playback controller.
- * - Uses a monotonic generation token to avoid stale callbacks across skips/stops.
- * - Includes a lightweight Chrome speechSynthesis keep-alive ticker to mitigate
- *   Chromium's known ~15s silent stall bug on long utterances.
+ * Dual-backend sentence-by-sentence TTS playback controller:
+ * 1. Android Capacitor native app -> Android system TextToSpeech bridge (NativeTtsPlugin).
+ * 2. Web / PWA / Desktop (Tauri)  -> Browser Web Speech API with Chromium keep-alive.
+ * Uses a monotonic generation token to avoid stale callbacks across skips/stops.
  */
 export class TTSEngine {
   private generation = 0;
@@ -30,8 +33,12 @@ export class TTSEngine {
   private currentOptions: TTSSpeakOptions | null = null;
   private fallbackTimer: number | null = null;
   private keepAliveTimer: number | null = null;
+  private nativeListenersAttached = false;
+  private nativeHandles: PluginListenerHandle[] = [];
+  private activeUtteranceId = '';
 
   static isSupported(): boolean {
+    if (isAndroidNativeTtsAvailable()) return true;
     return (
       typeof window !== 'undefined' &&
       'speechSynthesis' in window &&
@@ -40,7 +47,7 @@ export class TTSEngine {
   }
 
   static getVoices(): TTSVoiceOption[] {
-    if (!TTSEngine.isSupported()) return [];
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
     return window.speechSynthesis.getVoices().map((v) => ({
       voiceURI: v.voiceURI,
       name: v.name,
@@ -49,8 +56,43 @@ export class TTSEngine {
     }));
   }
 
+  static async loadVoicesAsync(): Promise<TTSVoiceOption[]> {
+    if (isAndroidNativeTtsAvailable()) {
+      try {
+        const res = await NativeTts.getVoices();
+        return res.voices ?? [];
+      } catch {
+        return [];
+      }
+    }
+    return TTSEngine.getVoices();
+  }
+
+  private async ensureNativeListeners(): Promise<void> {
+    if (this.nativeListenersAttached || !isAndroidNativeTtsAvailable()) return;
+    this.nativeListenersAttached = true;
+
+    const doneHandle = await NativeTts.addListener('utteranceDone', ({ utteranceId }) => {
+      if (!this.isActive || utteranceId !== this.activeUtteranceId) return;
+      const gen = this.generation;
+      this.currentIndex++;
+      this.speakCurrent(gen);
+    });
+
+    const errHandle = await NativeTts.addListener('utteranceError', ({ utteranceId, error }) => {
+      if (!this.isActive) return;
+      if (utteranceId && utteranceId !== this.activeUtteranceId) return;
+      this.isActive = false;
+      this.currentOptions?.onError(
+        `Android 系统语音朗读异常（${error}），请确认系统设置中已启用语音合成（TTS）引擎。`
+      );
+    });
+
+    this.nativeHandles.push(doneHandle, errHandle);
+  }
+
   private pickVoice(lang: string, voiceURI?: string): SpeechSynthesisVoice | null {
-    if (!TTSEngine.isSupported()) return null;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
     const voices = window.speechSynthesis.getVoices();
     if (voices.length === 0) return null;
 
@@ -75,8 +117,8 @@ export class TTSEngine {
 
   private startKeepAlive(): void {
     this.stopKeepAlive();
-    if (!TTSEngine.isSupported()) return;
-    // Periodically nudge Chromium speechSynthesis so long passages never silently freeze
+    if (isAndroidNativeTtsAvailable()) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     this.keepAliveTimer = window.setInterval(() => {
       if (!this.isActive) return;
       try {
@@ -127,18 +169,30 @@ export class TTSEngine {
   stop(): void {
     this.generation++;
     this.isActive = false;
+    this.activeUtteranceId = '';
     this.stopKeepAlive();
     if (this.fallbackTimer !== null) {
       window.clearTimeout(this.fallbackTimer);
       this.fallbackTimer = null;
     }
-    if (TTSEngine.isSupported()) {
+    if (isAndroidNativeTtsAvailable()) {
+      void NativeTts.stop().catch(() => {});
+      return;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {
-        // ignore cancel errors in restricted environments
+        // ignore
       }
     }
+  }
+
+  dispose(): void {
+    this.stop();
+    this.nativeHandles.forEach((h) => void h.remove());
+    this.nativeHandles = [];
+    this.nativeListenersAttached = false;
   }
 
   private speakCurrent(gen: number): void {
@@ -155,8 +209,37 @@ export class TTSEngine {
     const opts = this.currentOptions;
     opts.onSentenceStart(this.currentIndex);
 
-    // Graceful simulation fallback if browser lacks Web Speech voices (e.g. headless browser)
-    if (!TTSEngine.isSupported() || window.speechSynthesis.getVoices().length === 0) {
+    // Path 1: Android native Capacitor TextToSpeech bridge
+    if (isAndroidNativeTtsAvailable()) {
+      const uttId = `es_${gen}_${this.currentIndex}`;
+      this.activeUtteranceId = uttId;
+      void this.ensureNativeListeners()
+        .then(() => {
+          if (gen !== this.generation || !this.isActive) return;
+          return NativeTts.speak({
+            text: sentence,
+            lang: opts.lang || 'zh-CN',
+            rate: Math.max(0.5, Math.min(2.5, opts.rate)),
+            pitch: Math.max(0.5, Math.min(1.8, opts.pitch)),
+            volume: Math.max(0, Math.min(1, opts.volume)),
+            voiceURI: opts.voiceURI || '',
+            utteranceId: uttId,
+          });
+        })
+        .catch(() => {
+          if (gen !== this.generation || !this.isActive) return;
+          this.isActive = false;
+          opts.onError('调用 Android 原生语音引擎失败。');
+        });
+      return;
+    }
+
+    // Path 2: Web Speech API (with simulation fallback if headless/no voices)
+    if (
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window) ||
+      window.speechSynthesis.getVoices().length === 0
+    ) {
       const estimatedMs = Math.max(
         1400,
         Math.round((sentence.length * 140) / Math.max(0.5, opts.rate))

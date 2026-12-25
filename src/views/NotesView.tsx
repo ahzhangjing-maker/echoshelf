@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bookmark,
+  Copy,
   Download,
   Play,
   Search,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { exportNotesToMarkdown, formatTime } from '../utils/format';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 
 export const NotesView: React.FC = () => {
   const { notes, books, deleteNote, jumpToNote, showToast } = useEchoShelf();
@@ -28,20 +30,31 @@ export const NotesView: React.FC = () => {
     });
   }, [notes, query, selectedBookId]);
 
-  const handleExportMarkdown = () => {
+  const handleExportMarkdown = async () => {
     if (filteredNotes.length === 0) {
       showToast('当前没有可导出的书签笔记');
       return;
     }
     const md = exportNotesToMarkdown(filteredNotes);
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `echoshelf-notes-${new Date().toISOString().slice(0, 10)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`已导出 ${filteredNotes.length} 条听书笔记为 Markdown`);
+    const filename = `echoshelf-notes-${new Date().toISOString().slice(0, 10)}.md`;
+    const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+    if (result === 'copied') {
+      showToast(`已将 ${filteredNotes.length} 条 Markdown 笔记复制到剪贴板`);
+    } else if (result === 'shared') {
+      showToast(`已通过系统分享导出 ${filteredNotes.length} 条笔记`);
+    } else {
+      showToast(`已导出 ${filteredNotes.length} 条听书笔记为 Markdown`);
+    }
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (filteredNotes.length === 0) {
+      showToast('当前没有可复制的书签笔记');
+      return;
+    }
+    const md = exportNotesToMarkdown(filteredNotes);
+    const ok = await copyTextToClipboard(md);
+    showToast(ok ? `已复制 ${filteredNotes.length} 条 Markdown 笔记到剪贴板` : '复制失败，请重试');
   };
 
   return (
@@ -55,15 +68,29 @@ export const NotesView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportMarkdown}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer shrink-0 hover:opacity-95"
-          style={{ backgroundColor: 'var(--accent)' }}
-        >
-          <Download className="w-4 h-4" />
-          <span>导出 Markdown ({filteredNotes.length})</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleCopyMarkdown()}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Copy className="w-4 h-4" />
+            <span>复制 Markdown</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportMarkdown()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <Download className="w-4 h-4" />
+            <span>导出 Markdown ({filteredNotes.length})</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters */}

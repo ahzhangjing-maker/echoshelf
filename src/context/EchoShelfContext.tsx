@@ -37,6 +37,7 @@ import {
 } from '../storage/libraryStore';
 import { chapterTextKey, getAudioBlob, getChapterText } from '../storage/mediaDb';
 import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
+import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import {
   formatTime,
   generateId,
@@ -227,15 +228,34 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveActiveBookId(activeBookId), [activeBookId]);
 
-  // Load TTS voices
+  // Load TTS voices (supports both Web Speech API and Android native TextToSpeech)
   useEffect(() => {
-    const refresh = () => setAvailableVoices(TTSEngine.getVoices());
+    let disposed = false;
+    const refresh = () => {
+      void TTSEngine.loadVoicesAsync().then((list) => {
+        if (!disposed && list.length > 0) setAvailableVoices(list);
+      });
+    };
     refresh();
-    if (TTSEngine.isSupported()) {
-      window.speechSynthesis.addEventListener('voiceschanged', refresh);
-      return () => window.speechSynthesis.removeEventListener('voiceschanged', refresh);
+
+    if (isAndroidNativeTtsAvailable()) {
+      const handlePromise = NativeTts.addListener('ttsReady', refresh);
+      return () => {
+        disposed = true;
+        void handlePromise.then((h) => h.remove());
+      };
     }
-    return undefined;
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', refresh);
+      return () => {
+        disposed = true;
+        window.speechSynthesis.removeEventListener('voiceschanged', refresh);
+      };
+    }
+    return () => {
+      disposed = true;
+    };
   }, []);
 
   // Create singleton HTMLAudioElement
@@ -251,7 +271,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
       }
-      ttsEngineRef.current.stop();
+      ttsEngineRef.current.dispose();
     };
   }, []);
 

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Blocks,
   Code2,
@@ -299,7 +300,11 @@ export const ImportSourcesView: React.FC = () => {
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".mp3,.m4b,.m4a,.wav,.ogg,.flac,.aac,.opus,.txt,.epub"
+              accept={
+                Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+                  ? '*/*'
+                  : '.mp3,.m4b,.m4a,.wav,.ogg,.flac,.aac,.opus,.txt,.epub'
+              }
               onChange={(e) => {
                 if (e.target.files) void processFiles(e.target.files);
                 e.target.value = '';

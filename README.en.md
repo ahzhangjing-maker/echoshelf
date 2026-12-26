@@ -13,13 +13,15 @@
 
 ---
 
-## Screenshots
+## Screenshots (v2.1)
 
-| Paper Bookshelf & Compact Continue Listening | Vinyl Dark Standalone Immersive Player |
+| Paper Bookshelf & Custom Collections | Vinyl Dark Immersive Player & In-Book Search |
 | :---: | :---: |
 | ![EchoShelf Paper Bookshelf](./docs/screenshots/bookshelf-paper.png) | ![EchoShelf Vinyl Dark Player](./docs/screenshots/player-vinyl.png) |
 
-![EchoShelf AI Reading Companion](./docs/screenshots/companion-summary.png)
+| Sepia Eye-Care · AI Radio Drama Studio | Paper · Grounded AI Reading Companion |
+| :---: | :---: |
+| ![EchoShelf AI Radio Drama](./docs/screenshots/drama-sepia.png) | ![EchoShelf AI Reading Companion](./docs/screenshots/companion-summary.png) |
 
 ---
 

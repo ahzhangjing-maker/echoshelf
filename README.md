@@ -15,13 +15,15 @@
 
 ---
 
-## 界面预览
+## 界面预览（v2.1 实景截图）
 
-| 纸墨书架与紧凑续听条 | 夜读黑胶独立沉浸播放台 |
+| 纸墨书架 · 紧凑续听条与自定义书单 | 夜读黑胶 · 独立沉浸播放台与全文搜词 |
 | :---: | :---: |
 | ![EchoShelf 纸墨书架](./docs/screenshots/bookshelf-paper.png) | ![EchoShelf 夜读沉浸播放台](./docs/screenshots/player-vinyl.png) |
 
-![EchoShelf AI 智能伴读](./docs/screenshots/companion-summary.png)
+| 护眼主题 · AI 广播剧演播台与混音导出 | 纸墨主题 · AI 智能伴读（原文溯源） |
+| :---: | :---: |
+| ![EchoShelf AI 广播剧演播台](./docs/screenshots/drama-sepia.png) | ![EchoShelf AI 智能伴读](./docs/screenshots/companion-summary.png) |
 
 ---
 

@@ -622,9 +622,11 @@ export const DramaView: React.FC = () => {
                     ))}
                   </select>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <label className="flex items-center gap-1.5">
-                      <span style={{ color: 'var(--text-muted)' }}>语速 {r.rate.toFixed(2)}x</span>
+                  <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                    <label className="flex items-center gap-1.5 min-w-0">
+                      <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
+                        语速 {r.rate.toFixed(2)}x
+                      </span>
                       <input
                         type="range"
                         min={0.7}
@@ -632,11 +634,13 @@ export const DramaView: React.FC = () => {
                         step={0.05}
                         value={r.rate}
                         onChange={(e) => updateRoleCast(r.role, { rate: Number(e.target.value) })}
-                        className="echo-slider flex-1"
+                        className="echo-slider flex-1 min-w-0"
                       />
                     </label>
-                    <label className="flex items-center gap-1.5">
-                      <span style={{ color: 'var(--text-muted)' }}>音调 {r.pitch.toFixed(2)}</span>
+                    <label className="flex items-center gap-1.5 min-w-0">
+                      <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
+                        音调 {r.pitch.toFixed(2)}
+                      </span>
                       <input
                         type="range"
                         min={0.7}
@@ -644,7 +648,7 @@ export const DramaView: React.FC = () => {
                         step={0.05}
                         value={r.pitch}
                         onChange={(e) => updateRoleCast(r.role, { pitch: Number(e.target.value) })}
-                        className="echo-slider flex-1"
+                        className="echo-slider flex-1 min-w-0"
                       />
                     </label>
                   </div>

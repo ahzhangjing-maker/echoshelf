@@ -96,6 +96,7 @@ export const ZH_DICT = {
 
   // Import & NAS Sources
   'import.tabLocal': '本地音频与多格式电子书',
+  'import.tabWeb': '网页 / 文本速听',
   'import.tabAbs': 'Audiobookshelf (NAS)',
   'import.tabOpds': 'OPDS 电子书库',
   'import.tabRss': 'RSS 播客 / 书源',
@@ -210,6 +211,7 @@ export const EN_DICT: Record<I18nKey, string> = {
 
   // Import & NAS Sources
   'import.tabLocal': 'Local Audio & Ebooks',
+  'import.tabWeb': 'Web URL & Text',
   'import.tabAbs': 'Audiobookshelf (NAS)',
   'import.tabOpds': 'OPDS Catalogs',
   'import.tabRss': 'RSS Podcasts',

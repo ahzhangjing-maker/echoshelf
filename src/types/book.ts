@@ -95,7 +95,24 @@ export interface Book {
   lastPlayedAt?: number;
   /** Bound voice preset ID from AI Voice Workshop */
   boundVoicePresetId?: string;
+  /** Per-book skip intro duration in seconds (applied to audio chapters) */
+  skipIntroSec?: number;
+  /** Per-book skip outro duration in seconds before auto-advancing */
+  skipOutroSec?: number;
   progress: BookProgress;
+}
+
+export interface PronunciationRule {
+  id: string;
+  /** Original word or regex pattern shown in transcript */
+  pattern: string;
+  /** Spoken replacement text sent only to TTS engines */
+  replacement: string;
+  isRegex?: boolean;
+  /** 'global' applies to all books; otherwise a specific bookId */
+  scope: 'global' | string;
+  enabled: boolean;
+  note?: string;
 }
 
 export interface PlayQueueItem {
@@ -228,6 +245,12 @@ export interface PlayerSettings {
   voiceBoost: boolean;
   /** Web Audio DSP: smoothly speed through long silent pauses */
   trimSilence: boolean;
+  /** Smoothly ramp volume down during final N seconds of timed sleep timer (0 = instant stop) */
+  sleepFadeOutSec: number;
+  /** Automatically rewind N seconds when resuming audio after >5 min pause (0 = disabled) */
+  smartRewindSec: number;
+  /** Global & per-book TTS pronunciation / polyphone correction lexicon */
+  pronunciationRules: PronunciationRule[];
   shortcuts: KeyboardShortcutMap;
   ttsConfig: TTSEngineConfig;
   aiConfig: AICompanionConfig;

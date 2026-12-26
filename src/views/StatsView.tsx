@@ -52,8 +52,10 @@ export const StatsView: React.FC = () => {
     playBook,
     exportBackupPayload,
     restoreBackupPayload,
+    resolvedLocale,
     showToast,
   } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
@@ -223,27 +225,31 @@ export const StatsView: React.FC = () => {
 
   const metricCards = [
     {
-      label: '今日已收听',
+      label: isEn ? 'Listened Today' : '今日已收听',
       value: summary.todaySeconds >= 60
-        ? formatDurationHuman(summary.todaySeconds)
-        : `${summary.todaySeconds} 秒`,
+        ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
+        : isEn
+          ? `${summary.todaySeconds}s`
+          : `${summary.todaySeconds} 秒`,
       icon: Clock,
     },
     {
-      label: '累计听书时长',
+      label: isEn ? 'Total Listening' : '累计听书时长',
       value: summary.totalSeconds >= 60
-        ? formatDurationHuman(summary.totalSeconds)
-        : `${summary.totalSeconds} 秒`,
+        ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
+        : isEn
+          ? `${summary.totalSeconds}s`
+          : `${summary.totalSeconds} 秒`,
       icon: Award,
     },
     {
-      label: '连续收听天数',
-      value: `${summary.streak} 天`,
+      label: isEn ? 'Current Streak' : '连续收听天数',
+      value: isEn ? `${summary.streak} days` : `${summary.streak} 天`,
       icon: Flame,
     },
     {
-      label: '书架藏书 / 笔记',
-      value: `${books.length} 本 · ${notes.length} 条`,
+      label: isEn ? 'Library / Notes' : '书架藏书 / 笔记',
+      value: isEn ? `${books.length} books · ${notes.length} notes` : `${books.length} 本 · ${notes.length} 条`,
       icon: BookOpenCheck,
     },
   ];
@@ -251,9 +257,13 @@ export const StatsView: React.FC = () => {
   return (
     <div className="space-y-6 pb-32 max-w-4xl">
       <div>
-        <h2 className="font-serif-editorial text-2xl font-bold">收听统计与足迹</h2>
+        <h2 className="font-serif-editorial text-2xl font-bold">
+          {isEn ? 'Listening Stats & Local Data' : '收听统计与足迹'}
+        </h2>
         <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          所有收听记录均存储在本地浏览器中，尊重隐私，持续陪伴你的阅读节奏。
+          {isEn
+            ? 'All listening history, backups, and media stay strictly local by default—privacy-first with optional WebDAV sync.'
+            : '所有收听记录均存储在本地浏览器中，尊重隐私，持续陪伴你的阅读节奏。'}
         </p>
       </div>
 

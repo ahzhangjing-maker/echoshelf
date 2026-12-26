@@ -46,8 +46,10 @@ export const CompanionView: React.FC = () => {
     settings,
     updateSettings,
     playBook,
+    resolvedLocale,
     showToast,
   } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
 
   const [selectedBookId, setSelectedBookId] = useState(activeBook?.id ?? books[0]?.id ?? '');
   const [chapterIdx, setChapterIdx] = useState(activeChapterIndex || 0);
@@ -252,10 +254,12 @@ export const CompanionView: React.FC = () => {
         <div>
           <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
             <Brain className="w-6 h-6 text-[var(--accent)]" />
-            <span>AI 智能伴读</span>
+            <span>{isEn ? 'AI Reading Companion' : 'AI 智能伴读'}</span>
           </h2>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            默认内置 100% 离线原文抽取分析（零 API），也可接入本地 Ollama / LM Studio 或兼容大模型；所有结果严格区分「📖 原文引用」与「✨ AI 生成」。
+            {isEn
+              ? 'Built-in 100% offline extractive analysis (zero API) or connect local Ollama / LM Studio / OpenAI-compatible LLMs. Strictly distinguishes verbatim quotes from AI synthesis.'
+              : '默认内置 100% 离线原文抽取分析（零 API），也可接入本地 Ollama / LM Studio 或兼容大模型；所有结果严格区分「📖 原文引用」与「✨ AI 生成」。'}
           </p>
         </div>
 
@@ -272,7 +276,7 @@ export const CompanionView: React.FC = () => {
           >
             {books.map((b) => (
               <option key={b.id} value={b.id}>
-                《{b.title}》
+                {isEn ? b.title : `《${b.title}》`}
               </option>
             ))}
           </select>
@@ -299,8 +303,10 @@ export const CompanionView: React.FC = () => {
             <Settings2 className="w-3.5 h-3.5" />
             <span>
               {settings.aiConfig.provider === 'openai-compat'
-                ? `大模型：${settings.aiConfig.model}`
-                : '当前：纯离线模式'}
+                ? `${isEn ? 'LLM: ' : '大模型：'}${settings.aiConfig.model}`
+                : isEn
+                  ? 'Mode: Offline Extractive'
+                  : '当前：纯离线模式'}
             </span>
           </button>
         </div>

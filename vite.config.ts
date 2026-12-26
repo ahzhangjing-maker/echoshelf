@@ -78,6 +78,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -89,6 +90,9 @@ export default defineConfig({
           }
           if (id.includes('node_modules/jszip')) {
             return 'epub-zip';
+          }
+          if (id.includes('node_modules/pdfjs-dist')) {
+            return 'pdf-engine';
           }
         },
       },

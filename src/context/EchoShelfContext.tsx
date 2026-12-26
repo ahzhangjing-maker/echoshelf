@@ -53,6 +53,12 @@ import {
   saveAudioBlob,
 } from '../storage/mediaDb';
 import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
+import { applyPronunciationRules } from '../tts/pronunciation';
+import {
+  computeChapterSkipBounds,
+  computeSleepFadeVolume,
+  computeSmartRewindTarget,
+} from '../utils/audioPlaybackHelpers';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import {
@@ -158,6 +164,8 @@ interface EchoShelfContextValue {
         | 'coverUrl'
         | 'copyrightStatus'
         | 'boundVoicePresetId'
+        | 'skipIntroSec'
+        | 'skipOutroSec'
       >
     >
   ) => void;
@@ -350,6 +358,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const loadedMediaKeyRef = useRef<string>('');
   const activeChapterBoundsRef = useRef<{ startSec: number; endSec?: number }>({ startSec: 0 });
   const m4bChapterEndFiredRef = useRef<boolean>(false);
+  const lastPausedAtRef = useRef<number | null>(null);
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
   const ttsEngineRef = useRef<TTSEngine>(new TTSEngine());
@@ -788,8 +797,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       startIdx: number
     ) => {
       const ttsParams = resolveTtsParamsForBook(book);
+      const spokenSents = sents.map((s) =>
+        applyPronunciationRules(s, settingsRef.current.pronunciationRules, book.id)
+      );
       setIsPlaying(true);
-      ttsEngineRef.current.start(sents, startIdx, {
+      ttsEngineRef.current.start(spokenSents, startIdx, {
         lang: ttsParams.lang,
         rate: ttsParams.rate,
         pitch: ttsParams.pitch,
@@ -909,7 +921,19 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 ? `blob:${chapter.cachedAudioKey}`
                 : `url:${chapter.audioUrl ?? ''}`;
 
-          const targetRel = opts?.positionSec ?? 0;
+          const rawTargetRel = opts?.positionSec ?? 0;
+          const skipBounds = computeChapterSkipBounds({
+            chapterStartSec: chStart,
+            chapterDurationSec:
+              chEnd !== undefined ? Math.max(0, chEnd - chStart) : chapter.durationSec ?? 0,
+            skipIntroSec: book.skipIntroSec,
+            skipOutroSec: book.skipOutroSec,
+          });
+          // Apply per-book Skip Intro only when starting a fresh chapter near 0s
+          const targetRel =
+            rawTargetRel <= 0.5 && (book.skipIntroSec ?? 0) > 0
+              ? Math.max(0, skipBounds.effectiveStartSec - chStart)
+              : rawTargetRel;
           const targetAbs = chStart + targetRel;
 
           // Fast path: switching chapters inside the SAME single-file M4B -> instant zero-reload seek!
@@ -1146,12 +1170,23 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      // Single-file M4B embedded chapter end boundary check
-      if (
-        bounds.endSec !== undefined &&
-        absT >= bounds.endSec - 0.18 &&
-        !m4bChapterEndFiredRef.current
-      ) {
+      // Single-file M4B embedded chapter end boundary check + Per-book Skip Outro check
+      const skipBounds = activeBook
+        ? computeChapterSkipBounds({
+            chapterStartSec: bounds.startSec,
+            chapterDurationSec: chDur,
+            skipIntroSec: activeBook.skipIntroSec,
+            skipOutroSec: activeBook.skipOutroSec,
+          })
+        : { effectiveStartSec: bounds.startSec, outroTriggerSec: null };
+
+      const hitM4bEnd = bounds.endSec !== undefined && absT >= bounds.endSec - 0.18;
+      const hitSkipOutro =
+        skipBounds.outroTriggerSec !== null &&
+        absT >= skipBounds.outroTriggerSec &&
+        !abLoopRef.current.active;
+
+      if ((hitM4bEnd || hitSkipOutro) && !m4bChapterEndFiredRef.current) {
         m4bChapterEndFiredRef.current = true;
         if (activeBook) {
           handleChapterEndedRef.current(activeBook, activeChapterIndex, 'audio');
@@ -1277,28 +1312,48 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => window.clearInterval(interval);
   }, [isPlaying, recordListeningDelta]);
 
-  // Sleep timer countdown ticker
+  // Sleep timer countdown ticker with smooth volume fade-out during final N seconds
   useEffect(() => {
     if (sleepTimer.type !== 'minutes') {
       setSleepRemainingSec(null);
+      if (audioRef.current) {
+        audioRef.current.volume = settingsRef.current.volume;
+      }
       return;
     }
     const tick = () => {
       const rem = Math.max(0, Math.ceil((sleepTimer.endsAt - Date.now()) / 1000));
       setSleepRemainingSec(rem);
+      const audio = audioRef.current;
+      if (audio && rem > 0) {
+        audio.volume = computeSleepFadeVolume({
+          baseVolume: settingsRef.current.volume,
+          remainingSec: rem,
+          fadeOutSec: settingsRef.current.sleepFadeOutSec ?? 15,
+        });
+      }
       if (rem <= 0) {
         stopAllEngines();
+        if (audioRef.current) {
+          audioRef.current.volume = settingsRef.current.volume;
+        }
         setSleepTimerState({ type: 'off' });
         setSleepRemainingSec(null);
-        showToast('睡眠定时已到，已为您自动暂停播放，晚安', 'info');
+        showToast('睡眠定时已到，已平滑淡出并暂停播放，晚安', 'info');
       }
     };
     tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(tick, 500);
+    return () => {
+      window.clearInterval(id);
+      if (audioRef.current) {
+        audioRef.current.volume = settingsRef.current.volume;
+      }
+    };
   }, [sleepTimer, showToast, stopAllEngines]);
 
   const pause = useCallback(() => {
+    lastPausedAtRef.current = Date.now();
     stopAllEngines();
     if (activeBook) {
       const relPos =
@@ -1344,6 +1399,21 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
       try {
+        // Smart Rewind: if paused for >= 5 minutes, gently rewind N seconds to restore context
+        const rewind = computeSmartRewindTarget({
+          pausedAtMs: lastPausedAtRef.current,
+          nowMs: Date.now(),
+          currentTimeSec: audio.currentTime,
+          chapterStartSec: activeChapterBoundsRef.current.startSec,
+          smartRewindSec: settingsRef.current.smartRewindSec ?? 8,
+        });
+        lastPausedAtRef.current = null;
+        if (rewind.shouldRewind) {
+          audio.currentTime = rewind.targetSec;
+          setCurrentTime(Math.max(0, rewind.targetSec - activeChapterBoundsRef.current.startSec));
+          showToast(`久停续播：已自动智能回退 ${rewind.rewoundBySec} 秒`, 'info');
+        }
+        audio.volume = settingsRef.current.volume;
         audio.defaultPlaybackRate = settingsRef.current.playbackRate;
         audio.playbackRate = settingsRef.current.playbackRate;
         audioProcessorRef.current.applyConfig({
@@ -1792,6 +1862,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           | 'coverUrl'
           | 'copyrightStatus'
           | 'boundVoicePresetId'
+          | 'skipIntroSec'
+          | 'skipOutroSec'
         >
       >
     ) => {

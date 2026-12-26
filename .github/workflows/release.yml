@@ -44,7 +44,7 @@ jobs:
           echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure GitHub Release Exists
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
           name: "EchoShelf ${{ steps.meta.outputs.tag_name }} — 全平台客户端与离线安装包"
@@ -152,12 +152,12 @@ jobs:
           (cd offline-pkg && zip -r "../EchoShelf-${TAG}-offline-web.zip" .)
 
       - name: Attest Build Provenance (Offline Web)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-offline-web.zip
 
       - name: Upload Offline Web Zip to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-offline-web.zip
@@ -272,7 +272,7 @@ jobs:
       - name: Upload Unsigned Windows Installers for SignPath
         if: steps.check-signpath.outputs.enabled == 'true'
         id: upload-windows-unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-unsigned-${{ needs.prepare-release.outputs.tag_name }}
           path: |
@@ -311,13 +311,13 @@ jobs:
 
       - name: Attest Build Provenance (Desktop)
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ matrix.artifact_glob }}
 
       - name: Upload Desktop Installers & Updater Signatures to Release
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: ${{ matrix.artifact_glob }}
@@ -340,7 +340,7 @@ jobs:
           java-version: '21'
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Accept preinstalled Android SDK licenses
         shell: bash
@@ -417,12 +417,12 @@ jobs:
           ls -lh "$SIGNED_APK"
 
       - name: Attest Build Provenance (Android)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk
 
       - name: Upload Android APK to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk

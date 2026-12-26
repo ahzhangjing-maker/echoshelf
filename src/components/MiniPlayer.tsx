@@ -26,6 +26,7 @@ export const MiniPlayer: React.FC = () => {
     sleepTimer,
     settings,
     playQueue,
+    resolvedLocale,
     t,
     togglePlay,
     skipBy,
@@ -106,7 +107,9 @@ export const MiniPlayer: React.FC = () => {
                   color: 'var(--accent)',
                 }}
               >
-                {mode === 'audio' ? `${settings.playbackRate}x 音频` : `${settings.ttsRate}x TTS`}
+                {mode === 'audio'
+                  ? `${settings.playbackRate}x ${resolvedLocale === 'en' ? 'Audio' : '音频'}`
+                  : `${settings.ttsRate}x TTS`}
               </span>
               {playQueue.length > 0 && (
                 <span
@@ -117,12 +120,12 @@ export const MiniPlayer: React.FC = () => {
                   }}
                 >
                   <ListOrdered className="w-2.5 h-2.5" />
-                  <span>队列 {playQueue.length}</span>
+                  <span>{resolvedLocale === 'en' ? `Queue ${playQueue.length}` : `队列 ${playQueue.length}`}</span>
                 </span>
               )}
               {sleepTimer.type !== 'off' && (
                 <span
-                  className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     color: 'var(--text-secondary)',
@@ -130,21 +133,23 @@ export const MiniPlayer: React.FC = () => {
                 >
                   <Moon className="w-2.5 h-2.5" />
                   {sleepTimer.type === 'end-of-chapter'
-                    ? '本章末停'
+                    ? resolvedLocale === 'en' ? 'End of Ch.' : '本章末停'
                     : sleepRemainingSec !== null
                       ? formatTime(sleepRemainingSec)
                       : ''}
                 </span>
               )}
             </div>
-            <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+            <div className="text-xs truncate mt-0.5 font-tabular" style={{ color: 'var(--text-secondary)' }}>
               {activeChapter.title}
               <span className="mx-1.5 opacity-40">·</span>
               {mode === 'audio'
                 ? `${formatTime(currentTime)} / ${formatTime(duration)}`
                 : sentences.length > 0
-                  ? `第 ${currentSentenceIndex + 1} / ${sentences.length} 句`
-                  : '准备就绪'}
+                  ? resolvedLocale === 'en'
+                    ? `Line ${currentSentenceIndex + 1} / ${sentences.length}`
+                    : `第 ${currentSentenceIndex + 1} / ${sentences.length} 句`
+                  : resolvedLocale === 'en' ? 'Ready' : '准备就绪'}
             </div>
           </div>
         </button>

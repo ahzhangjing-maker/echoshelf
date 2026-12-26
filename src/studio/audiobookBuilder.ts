@@ -1,4 +1,5 @@
-import type { Book, BookChapter, TTSEngineConfig } from '../types/book';
+import type { Book, BookChapter, PronunciationRule, TTSEngineConfig } from '../types/book';
+import { applyPronunciationRules } from '../tts/pronunciation';
 import {
   chapterTextKey,
   getAudioBlob,
@@ -84,10 +85,16 @@ export async function synthesizeChapterToMp3Blob(params: {
   rate: number;
   emotion?: string;
   ttsConfig: TTSEngineConfig;
+  pronunciationRules?: PronunciationRule[];
   signal?: AbortSignal;
   onChunkProgress?: (done: number, total: number) => void;
 }): Promise<{ blob: Blob; durationSec: number }> {
-  const chunks = splitTextIntoSynthesisChunks(params.text, 520);
+  const spokenText = applyPronunciationRules(
+    params.text,
+    params.pronunciationRules,
+    params.book.id
+  );
+  const chunks = splitTextIntoSynthesisChunks(spokenText, 520);
   if (chunks.length === 0) {
     throw new Error('章节正文为空，无法合成音频');
   }

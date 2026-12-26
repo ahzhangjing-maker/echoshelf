@@ -114,14 +114,20 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     );
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
-    expect(tauriConf.version).toBe('2.3.1');
+    expect(tauriConf.version).toBe('2.4.0');
     expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
     expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 
     const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
     expect(gradle).toContain('applicationId "io.github.ahzhangjing.echoshelf"');
-    expect(gradle).toContain('versionName "2.3.1"');
+    expect(gradle).toContain('versionName "2.4.0"');
+
+    // Developer package manager manifests present and version-aligned
+    const brewCask = fs.readFileSync(path.join(ROOT, 'packaging/homebrew/echoshelf.rb'), 'utf8');
+    const wingetYaml = fs.readFileSync(path.join(ROOT, 'packaging/winget/EchoShelf.yaml'), 'utf8');
+    expect(brewCask).toContain('version "2.4.0"');
+    expect(wingetYaml).toContain('PackageVersion: 2.4.0');
   });
 
   it('has zero broken local asset or doc links in README.md, README.en.md & BRAND_GUIDELINES.md', () => {

@@ -21,6 +21,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { PronunciationManagerPanel } from '../components/PronunciationManagerPanel';
 import type { TTSEngineId, VoicePreset } from '../types/book';
 import {
   COMPAT_TTS_PRESETS,
@@ -123,8 +124,10 @@ export const VoiceWorkshopView: React.FC = () => {
     deleteVoicePreset,
     applyVoicePreset,
     bindVoicePresetToBook,
+    resolvedLocale,
     showToast,
   } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
 
   const [healthList, setHealthList] = useState<TTSEngineHealth[]>([]);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
@@ -355,10 +358,12 @@ export const VoiceWorkshopView: React.FC = () => {
         <div>
           <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
             <AudioWaveform className="w-6 h-6 text-[var(--accent)]" />
-            <span>AI 音色工坊</span>
+            <span>{isEn ? 'AI Voice Workshop' : 'AI 音色工坊'}</span>
           </h2>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            统一调度系统语音、本地免费开源神经语音（Kokoro / Piper / Edge-TTS 代理）与可选兼容接口；支持音色试听、预设管理、按书绑定与故障自动降级。
+            {isEn
+              ? 'Unified orchestration for desktop built-in neural voices, system speech, local open-source Kokoro/Piper, and OpenAI-compatible TTS with pronunciation lexicon & auto-failover.'
+              : '统一调度系统语音、本地免费开源神经语音（Kokoro / Piper / Edge-TTS 代理）与可选兼容接口；支持音色试听、预设管理、按书绑定与故障自动降级。'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -369,7 +374,7 @@ export const VoiceWorkshopView: React.FC = () => {
             style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
           >
             <Wand2 className="w-4 h-4" />
-            <span>一键优选自然人声</span>
+            <span>{isEn ? 'Auto-Pick Best Voice' : '一键优选自然人声'}</span>
           </button>
           <button
             type="button"
@@ -386,7 +391,7 @@ export const VoiceWorkshopView: React.FC = () => {
             ) : (
               <Radar className="w-4 h-4 text-[var(--accent)]" />
             )}
-            <span>探测本机 AI 服务</span>
+            <span>{isEn ? 'Scan Local AI Services' : '探测本机 AI 服务'}</span>
           </button>
           <button
             type="button"
@@ -399,7 +404,7 @@ export const VoiceWorkshopView: React.FC = () => {
             }}
           >
             <RefreshCw className={`w-4 h-4 ${isCheckingHealth ? 'animate-spin' : ''}`} />
-            <span>检测引擎状态</span>
+            <span>{isEn ? 'Check Health' : '检测引擎状态'}</span>
           </button>
         </div>
       </div>
@@ -1236,6 +1241,9 @@ export const VoiceWorkshopView: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* Pronunciation & Polyphone Correction Dictionary */}
+      <PronunciationManagerPanel />
     </div>
   );
 };

@@ -2,6 +2,32 @@
 
 All notable changes to **EchoShelf · 回声** are documented in this file.
 
+## [2.4.0] - 2026-12-26
+
+### Flagship Reading Ergonomics, Web-to-Audiobook, Pronunciation Lexicon, Quote Cards & Full Bilingual Polish
+
+#### Daily Listening & AI Speech Breakthroughs
+- **Web Article URL & Quick Text/Markdown to Audiobook (`src/parsers/webArticleParser.ts`, `QuickWebTextImportPanel.tsx`)**: Paste any blog/newsletter/essay URL (fetched CORS-free via Rust native HTTP bridge on Desktop with automatic Readability-style main-content extraction) or paste raw text/Markdown to generate a chaptered audiobook in 1 click.
+- **Custom TTS Pronunciation & Polyphone Dictionary (`src/tts/pronunciation.ts`, `PronunciationManagerPanel.tsx`)**: Configure global and per-book pronunciation rules (literal or regular expressions) in AI Voice Workshop. Rules transform spoken speech across live TTS playback, Audiobook Studio MP3/M4B synthesis, and AI Radio Drama while keeping displayed transcript text 100% original.
+- **Four Studio-Grade Listening Ergonomics (`src/utils/audioPlaybackHelpers.ts`, `GlobalDropOverlay.tsx`)**:
+  - **Sleep Timer Smooth Fade-Out**: Quadratic loudness taper over the final `10 / 15 / 30s` before pausing (and automatic volume restoration), eliminating jarring cutoffs.
+  - **Smart Rewind After Pause**: Automatically rewinds `5 / 8 / 15s` when resuming after being paused ≥ 5 minutes so context picks up naturally.
+  - **Per-Book Skip Intro / Outro**: Configure chapter intro/outro trim seconds in `EditBookModal` with short-chapter safety bounds.
+  - **Global Drag-and-Drop**: Drop MP3/M4B/EPUB/PDF/TXT/DOCX/MOBI files onto any view to import immediately without switching tabs.
+
+#### Global Reach, Content & Social Sharing
+- **100% Bilingual Chinese + English Interface**: Completed English coverage across Bookshelf cards/badges, Preferences, Edit Book modal, Player controls & all 5 side panes, Notes, Discover, Voice Workshop, Studio, Radio Drama, AI Companion, Stats, About, and Onboarding, plus locale-aware duration and relative timestamps.
+- **Built-In Curated Chinese Public-Domain Classics (`src/sources/zhPublicDomainProvider.ts`)**: Added 6 curated Chinese classical works (`道德经`, `论语精选`, `孙子兵法`, `唐诗宋词精选`, `世说新语精选`, `聊斋志异精选`) alongside LibriVox in the Discover view, auto-selecting by UI language.
+- **Shareable Quote Card PNG Generator (`src/utils/quoteCardGenerator.ts`, `QuoteCardModal.tsx`)**: Export crisp `1080×1350` vertical editorial quote cards (Paper / Forest / Midnight themes with authentic integrated Book+Wave mark) straight from synced transcript lines or saved notes.
+- **Global Command Palette (`Ctrl/Cmd + K`, `CommandPaletteModal.tsx`)**: Instant keyboard launcher to search your entire library, switch themes, jump to any view, or run playback commands.
+
+#### Architecture, CI & Packaging Ecosystem
+- **Modular Player Refactoring**: Extracted `PlayerWorkspace.tsx` right-hand workspace into 5 clean sub-components under `src/components/player/` (`PlayerTranscriptPane`, `PlayerChaptersPane`, `PlayerSearchPane`, `PlayerQueuePane`, `PlayerNotesPane`), cutting `PlayerWorkspace.tsx` by ~470 lines.
+- **Zero-Warning Node 24 CI & Lazy PDF Chunk**: Upgraded `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5`, `actions/attest-build-provenance@v4`, `actions/upload-artifact@v7`, `softprops/action-gh-release@v3`, and `gradle/actions/setup-gradle@v6`, and isolated `pdfjs-dist` into its own `pdf-engine` Vite chunk.
+- **Homebrew Cask & WinGet Manifests (`packaging/`)**: Added ready-to-use `packaging/homebrew/echoshelf.rb`, `packaging/winget/EchoShelf.yaml`, and maintainer guide `packaging/README.md`.
+
+---
+
 ## [2.3.1] - 2026-12-26
 
 ### Confirmed Integrated Book + Soundwave Logo (Scheme B) & Full-Scale Desktop Icon Upgrade

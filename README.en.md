@@ -30,7 +30,7 @@ Open-source AI Audiobook Workspace.
 
 ---
 
-## Screenshots (v2.3 New Visual Identity)
+## Screenshots (v2.4 Flagship Visual Identity & Workspace)
 
 | Paper Light Theme & Fluid Bookshelf | Midnight Night Theme (`#17191D` / `#23262B`) |
 | :---: | :---: |
@@ -58,12 +58,12 @@ Open-source AI Audiobook Workspace.
 
 ## Key Features
 
-- **Native Desktop & Mobile Experience**: System tray with close-to-tray playback, always-on-top mini subtitle bar, single-instance guard, global media hotkeys (`Ctrl+Alt+Space`), CORS-free native HTTP bridge, zero-copy local folder streaming, and Android `MediaSessionCompat` Bluetooth/car controls.
-- **Bookshelf & Standalone Immersive Player**: Paper / Forest Eye-Care / Midnight Night / System themes, custom accent colors, custom collections, batch management, windowed transcript for 50k+ char chapters, cross-chapter full-text search, play queue, real-time Web Audio **Voice Boost** & **Trim Silence**, and **A-B Loop Repeat**.
-- **Multi-Format & NAS Libraries**: Local `MP3`, `M4B` (native embedded chapters & cover), `M4A`, `WAV`, `OGG`, `FLAC`, `TXT`, `EPUB 2/3`, `DOCX`, text-layer `PDF`, DRM-free `MOBI`, plus **Audiobookshelf**, **OPDS 1.2/2.0**, **RSS 2.0**, and **LibriVox** public-domain catalog.
-- **AI Voice Workshop & Audiobook Studio**: Zero-Docker built-in desktop neural voices, one-click natural system voice pick, local Kokoro/Piper/Edge-TTS proxy & OpenAI-compatible adapters, text cleaning pipeline, resumable batch synthesis, **ID3v2.3** MP3 export, and **M4B** chapter bundle export.
+- **Native Desktop & Mobile Experience**: System tray with close-to-tray playback, always-on-top mini subtitle bar, single-instance guard, global media hotkeys (`Ctrl+Alt+Space`), **`Ctrl/Cmd + K` Command Palette**, **Global Drag-and-Drop** onto any view, CORS-free native HTTP bridge, zero-copy local folder streaming, and Android `MediaSessionCompat` Bluetooth/car controls.
+- **Bookshelf & Studio-Grade Immersive Player**: Paper / Forest Eye-Care / Midnight Night / System themes, 100% bilingual Chinese + English UI, **Sleep Timer Smooth Fade-Out**, **Smart Rewind** after extended pause, per-book **Skip Intro / Outro**, windowed transcript for 50k+ char chapters, cross-chapter search, real-time Web Audio **Voice Boost** & **Trim Silence**, **A-B Loop Repeat**, and 1-click **1080×1350 Shareable Quote Card PNG** export.
+- **Multi-Format, Web Articles & Bilingual Public-Domain Catalog**: Local `MP3`, `M4B` (native embedded chapters & cover), `M4A`, `WAV`, `OGG`, `FLAC`, `TXT`, `EPUB 2/3`, `DOCX`, text-layer `PDF`, DRM-free `MOBI`, **Web Article URL & Markdown Quick-Listen**, **Audiobookshelf**, **OPDS 1.2/2.0**, **RSS 2.0**, plus both **LibriVox** and curated **Chinese Public-Domain Classics**.
+- **AI Voice Workshop, Pronunciation Lexicon & Audiobook Studio**: Zero-Docker built-in desktop neural voices, global + per-book **TTS Pronunciation & Polyphone Dictionary** (literal + regex, original transcript untouched), local Kokoro/Piper/Edge-TTS proxy & OpenAI-compatible adapters, text cleaning pipeline, resumable batch synthesis, **ID3v2.3** MP3 export, and **M4B** chapter bundle export.
 - **AI Radio Drama & Grounded Offline Companion**: Automatic bilingual character/dialogue casting with manual edits and mixed MP3/WAV export; 100% offline chapter summaries, interactive SVG character graphs, verbatim-cited Q&A, plus optional local Ollama / LM Studio integration.
-- **Backup & Optional WebDAV Sync**: Schema v2 JSON export/restore and opt-in manual WebDAV sync.
+- **Backup, Optional WebDAV Sync & Package Managers**: Schema v2 JSON export/restore, opt-in WebDAV sync, plus ready-to-use **[Homebrew Cask & WinGet manifests](./packaging/README.md)**.
 
 ---
 

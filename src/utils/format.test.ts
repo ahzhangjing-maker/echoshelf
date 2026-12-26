@@ -3,6 +3,7 @@ import {
   estimateTextDurationSec,
   exportNotesToMarkdown,
   formatDurationHuman,
+  formatRelativeTime,
   formatTime,
   naturalCompare,
   splitIntoSentences,
@@ -59,6 +60,22 @@ import { mapAbsItemDetailToBook } from '../sources/audiobookshelfProvider';
 import { parseOpdsFeed } from '../sources/opdsProvider';
 import { CURATED_DESKTOP_NEURAL_VOICES } from '../tts/adapters';
 import { sortBooksList } from '../views/BookshelfView';
+import {
+  applyPronunciationRules,
+  createPronunciationRule,
+  validatePronunciationRule,
+} from '../tts/pronunciation';
+import {
+  buildQuickTextBook,
+  cleanMarkdownForListening,
+  extractArticleFromHtml,
+} from '../parsers/webArticleParser';
+import {
+  computeChapterSkipBounds,
+  computeSleepFadeVolume,
+  computeSmartRewindTarget,
+} from './audioPlaybackHelpers';
+import { ZhPublicDomainProvider } from '../sources/zhPublicDomainProvider';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -674,5 +691,180 @@ describe('v2.2.0 i18n, Audiobookshelf NAS, OPDS catalogs, desktop neural TTS & b
     expect(sortBooksList(sample, 'duration')[0].totalDurationSec).toBe(1500);
     expect(sortBooksList(sample, 'progress')[0].progress.percent).toBe(60);
     expect(sortBooksList(sample, 'added')[0].addedAt).toBe(1200);
+  });
+});
+
+describe('v2.4.0 flagship features: pronunciation lexicon, web-to-audiobook, listening ergonomics & Chinese classics', () => {
+  it('applies global and book-scoped literal & regex pronunciation rules safely', () => {
+    const globalRule = createPronunciationRule({
+      pattern: 'Tauri',
+      replacement: '陶瑞',
+      scope: 'global',
+      enabled: true,
+    });
+    const bookOverride = createPronunciationRule({
+      pattern: 'Tauri',
+      replacement: '塔乌里',
+      scope: 'book-special',
+      enabled: true,
+    });
+    const regexRule = createPronunciationRule({
+      pattern: 'v(\\d+)\\.(\\d+)',
+      replacement: '第$1点$2版',
+      isRegex: true,
+      scope: 'global',
+      enabled: true,
+    });
+    const brokenRegex = createPronunciationRule({
+      pattern: '[unclosed',
+      replacement: 'X',
+      isRegex: true,
+      scope: 'global',
+      enabled: true,
+    });
+    const disabledRule = createPronunciationRule({
+      pattern: 'EchoShelf',
+      replacement: 'Ignored',
+      scope: 'global',
+      enabled: false,
+    });
+
+    expect(validatePronunciationRule(regexRule.pattern, true).valid).toBe(true);
+    expect(validatePronunciationRule('[unclosed', true).valid).toBe(false);
+
+    const rules = [globalRule, bookOverride, regexRule, brokenRegex, disabledRule];
+    const spokenDefault = applyPronunciationRules('EchoShelf uses Tauri v2.4', rules, 'other-book');
+    expect(spokenDefault).toBe('EchoShelf uses 陶瑞 第2点4版');
+
+    // Per-book rule takes precedence over global rule
+    const spokenSpecial = applyPronunciationRules('Tauri v2.4', rules, 'book-special');
+    expect(spokenSpecial).toBe('塔乌里 第2点4版');
+  });
+
+  it('extracts clean readable article content from HTML & cleans Markdown into chaptered books', () => {
+    const html = `<!doctype html><html><head>
+      <title>Ignored Fallback</title>
+      <meta property="og:title" content="Deep Listening in 2026" />
+      <meta name="author" content="Ada Lovelace" />
+      <style>body { color: red; }</style>
+    </head><body>
+      <nav>Home | About | Login</nav>
+      <article>
+        <h1>Deep Listening in 2026</h1>
+        <p>This is the first substantive paragraph about calm open-source audiobooks and local neural voices that make evening reading restful.</p>
+        <p>Second paragraph explains why privacy-first reading tools feel effortless every single evening without accounts or telemetry tracking.</p>
+      </article>
+      <script>alert('evil')</script>
+    </body></html>`;
+
+    const extracted = extractArticleFromHtml(html, 'https://example.org/blog/deep-listening');
+    expect(extracted.title).toBe('Deep Listening in 2026');
+    expect(extracted.author).toBe('Ada Lovelace');
+    expect(extracted.textContent).toContain('first substantive paragraph');
+    expect(extracted.textContent).not.toContain('alert(');
+    expect(extracted.textContent).not.toContain('Home | About');
+
+    const cleanedMd = cleanMarkdownForListening('# Title\n\nCheck **bold** and [EchoShelf](https://example.com)!\n> Quote');
+    expect(cleanedMd).toContain('bold');
+    expect(cleanedMd).toContain('EchoShelf');
+    expect(cleanedMd).not.toContain('**');
+    expect(cleanedMd).not.toContain('https://example.com');
+
+    const book = buildQuickTextBook({
+      title: 'Quick Essay',
+      author: 'Reader',
+      text: '这是一段足够长的 Markdown 文章测试内容，用于验证快速入库后自动估算朗读时长并生成标准有声书对象。',
+      sourceUrl: 'https://example.org/essay',
+      isMarkdown: true,
+    });
+    expect(book.title).toBe('Quick Essay');
+    expect(book.chapters.length).toBe(1);
+    expect(book.progress.mode).toBe('tts');
+    expect(book.totalDurationSec).toBeGreaterThanOrEqual(15);
+  });
+
+  it('computes studio-grade smart rewind, quadratic sleep fade-out, and safe skip intro/outro bounds', () => {
+    const now = 1_700_000_000_000;
+    // Smart Rewind: < 5 min pause -> no rewind; >= 5 min pause -> rewind & clamp at chapterStartSec
+    expect(
+      computeSmartRewindTarget({
+        pausedAtMs: now - 2 * 60_000,
+        nowMs: now,
+        currentTimeSec: 40,
+        chapterStartSec: 0,
+        smartRewindSec: 8,
+      })
+    ).toEqual({ shouldRewind: false, targetSec: 40, rewoundBySec: 0 });
+
+    expect(
+      computeSmartRewindTarget({
+        pausedAtMs: now - 6 * 60_000,
+        nowMs: now,
+        currentTimeSec: 40,
+        chapterStartSec: 0,
+        smartRewindSec: 8,
+      })
+    ).toEqual({ shouldRewind: true, targetSec: 32, rewoundBySec: 8 });
+
+    expect(
+      computeSmartRewindTarget({
+        pausedAtMs: now - 10 * 60_000,
+        nowMs: now,
+        currentTimeSec: 13,
+        chapterStartSec: 10,
+        smartRewindSec: 8,
+      })
+    ).toEqual({ shouldRewind: true, targetSec: 10, rewoundBySec: 3 });
+
+    // Sleep Fade-Out: outside fade window stays full, mid-fade drops smoothly, 0s -> muted
+    expect(computeSleepFadeVolume({ baseVolume: 0.8, remainingSec: 30, fadeOutSec: 15 })).toBe(0.8);
+    const midVol = computeSleepFadeVolume({ baseVolume: 0.8, remainingSec: 7.5, fadeOutSec: 15 });
+    expect(midVol).toBeCloseTo(0.2, 5);
+    expect(computeSleepFadeVolume({ baseVolume: 0.8, remainingSec: 0, fadeOutSec: 15 })).toBe(0);
+    expect(computeSleepFadeVolume({ baseVolume: 0.8, remainingSec: 5, fadeOutSec: 0 })).toBe(0.8);
+
+    // Skip Intro / Outro bounds + short-chapter safety guard
+    expect(
+      computeChapterSkipBounds({
+        chapterStartSec: 100,
+        chapterDurationSec: 300,
+        skipIntroSec: 15,
+        skipOutroSec: 20,
+      })
+    ).toEqual({
+      effectiveStartSec: 115,
+      outroTriggerSec: 380,
+    });
+    expect(
+      computeChapterSkipBounds({
+        chapterStartSec: 0,
+        chapterDurationSec: 25,
+        skipIntroSec: 15,
+        skipOutroSec: 20,
+      })
+    ).toEqual({
+      effectiveStartSec: 0,
+      outroTriggerSec: null,
+    });
+  });
+
+  it('provides curated Chinese public-domain classics & locale-aware time formatting', async () => {
+    const zhProvider = new ZhPublicDomainProvider();
+    expect(sourceRegistry.get('zh-public-domain')).toBeDefined();
+
+    const featured = await zhProvider.getFeatured();
+    expect(featured.length).toBeGreaterThanOrEqual(6);
+
+    const searchHits = await zhProvider.search('赤壁');
+    expect(searchHits.length).toBeGreaterThanOrEqual(1);
+    const book = await zhProvider.resolveBook(searchHits[0]);
+    expect(book.copyrightStatus).toBe('public-domain');
+    expect(book.chapters.length).toBeGreaterThanOrEqual(2);
+    expect(book.chapters[0].textContent).toContain('壬戌之秋');
+
+    expect(formatDurationHuman(90 * 60, 'en')).toBe('1h 30m');
+    expect(formatDurationHuman(120, 'en')).toBe('2 min');
+    expect(formatRelativeTime(undefined, 'en')).toBe('Not played yet');
+    expect(formatRelativeTime(Date.now() - 10_000, 'en')).toBe('Just now');
   });
 });

@@ -44,11 +44,11 @@ export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
   return copy.sort((a, b) => b.totalDurationSec - a.totalDurationSec);
 }
 
-const COPYRIGHT_BADGE: Record<CopyrightStatus, { label: string; tone: string }> = {
-  'public-domain': { label: '公版', tone: 'var(--success)' },
-  'cc-licensed': { label: 'CC 许可', tone: 'var(--success)' },
-  'personal-local': { label: '个人本地', tone: 'var(--text-muted)' },
-  'custom-source': { label: '订阅源', tone: 'var(--text-muted)' },
+const COPYRIGHT_BADGE: Record<CopyrightStatus, { zh: string; en: string; tone: string }> = {
+  'public-domain': { zh: '公版', en: 'Public Domain', tone: 'var(--success)' },
+  'cc-licensed': { zh: 'CC 许可', en: 'CC Licensed', tone: 'var(--success)' },
+  'personal-local': { zh: '个人本地', en: 'Local', tone: 'var(--text-muted)' },
+  'custom-source': { zh: '订阅源', en: 'Feed', tone: 'var(--text-muted)' },
 };
 
 const LOCAL_KINDS = new Set([
@@ -67,6 +67,7 @@ export const BookshelfView: React.FC = () => {
     collections,
     activeBook,
     isPlaying,
+    resolvedLocale,
     t,
     playBook,
     enqueueBook,
@@ -81,6 +82,7 @@ export const BookshelfView: React.FC = () => {
     setActiveTab,
     openImmersivePlayer,
   } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
   const [sortBy, setSortBy] = useState<ShelfSortKey>('recent');
@@ -171,7 +173,7 @@ export const BookshelfView: React.FC = () => {
                 <div className="flex items-center gap-2 text-[11px] font-medium">
                   <span className="inline-flex items-center gap-1 text-[var(--accent)]">
                     <Sparkles className="w-3 h-3" />
-                    <span>{isPlaying ? '正在播放' : '继续上次收听'}</span>
+                    <span>{isPlaying ? t('shelf.playing') : t('shelf.resume')}</span>
                   </span>
                   <span style={{ color: 'var(--text-muted)' }}>·</span>
                   <span className="truncate" style={{ color: 'var(--text-muted)' }}>
@@ -215,7 +217,7 @@ export const BookshelfView: React.FC = () => {
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isPlaying ? '进入沉浸播放' : '继续听书'}</span>
+                <span>{isPlaying ? t('shelf.enterPlayer') : t('shelf.continueListen')}</span>
               </button>
               <button
                 type="button"
@@ -227,7 +229,7 @@ export const BookshelfView: React.FC = () => {
                 }}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">文稿目录</span>
+                <span className="hidden md:inline">{t('shelf.transcript')}</span>
               </button>
             </div>
           </div>
@@ -369,7 +371,7 @@ export const BookshelfView: React.FC = () => {
           style={{ color: 'var(--text-muted)' }}
         >
           <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
-          <span>书单：</span>
+          <span>{t('shelf.collections')}</span>
         </span>
         {collections.map((col) => {
           const count = books.filter((b) => (b.collections ?? []).includes(col)).length;
@@ -424,7 +426,7 @@ export const BookshelfView: React.FC = () => {
               autoFocus
               value={newCollectionName}
               onChange={(e) => setNewCollectionName(e.target.value)}
-              placeholder="输入书单名后回车..."
+              placeholder={isEn ? 'Collection name...' : '输入书单名后回车...'}
               className="px-2.5 py-1 rounded-full border text-xs outline-none w-36"
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -437,7 +439,7 @@ export const BookshelfView: React.FC = () => {
               className="px-2.5 py-1 rounded-full text-xs font-medium text-white cursor-pointer"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              确定
+              {isEn ? 'Add' : '确定'}
             </button>
             <button
               type="button"
@@ -459,7 +461,7 @@ export const BookshelfView: React.FC = () => {
             style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
           >
             <Plus className="w-3 h-3" />
-            <span>新建书单</span>
+            <span>{t('shelf.newCollection')}</span>
           </button>
         )}
       </div>
@@ -486,7 +488,11 @@ export const BookshelfView: React.FC = () => {
               className="px-2.5 py-1 rounded-lg font-medium cursor-pointer"
               style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             >
-              {selectedIds.length === filteredBooks.length ? '取消全选' : t('shelf.batchSelectAll')}
+              {selectedIds.length === filteredBooks.length
+                ? isEn
+                  ? 'Deselect All'
+                  : '取消全选'
+                : t('shelf.batchSelectAll')}
             </button>
             <span className="font-semibold" style={{ color: 'var(--accent)' }}>
               {t('shelf.batchSelected')} {selectedIds.length} / {filteredBooks.length}
@@ -591,9 +597,9 @@ export const BookshelfView: React.FC = () => {
           <div className="flex justify-center opacity-50">
             <BrandLogo size={46} variant="mono" decorative />
           </div>
-          <p className="font-medium">这里还没有匹配的书籍</p>
+          <p className="font-medium">{t('shelf.emptyTitle')}</p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            你可以导入本地 MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI 文件，或前往「公版书库」免费添加经典有声书。
+            {t('shelf.emptyHint')}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <button
@@ -603,7 +609,7 @@ export const BookshelfView: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Plus className="w-4 h-4" />
-              <span>导入本地书籍</span>
+              <span>{t('shelf.importLocal')}</span>
             </button>
             <button
               type="button"
@@ -611,7 +617,7 @@ export const BookshelfView: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <span>浏览公版书库</span>
+              <span>{t('shelf.browsePublic')}</span>
             </button>
             {books.length === 0 && (
               <button
@@ -620,7 +626,7 @@ export const BookshelfView: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer"
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
               >
-                <span>恢复公版示例书</span>
+                <span>{t('shelf.restoreDemo')}</span>
               </button>
             )}
           </div>
@@ -674,6 +680,7 @@ export const BookshelfView: React.FC = () => {
                     coverUrl={book.coverUrl}
                     palette={book.coverPalette}
                     modeBadge={getBookModeBadge(book)}
+                    locale={resolvedLocale}
                   />
                   {/* Hover Play Overlay */}
                   <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
@@ -702,7 +709,7 @@ export const BookshelfView: React.FC = () => {
                         className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
                         style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
                       >
-                        {cr.label}
+                        {isEn ? cr.en : cr.zh}
                       </span>
                     )}
                   </div>
@@ -730,7 +737,8 @@ export const BookshelfView: React.FC = () => {
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <span>
-                        {book.chapters.length} 章 · {formatDurationHuman(book.totalDurationSec)}
+                        {book.chapters.length} {isEn ? 'ch' : '章'} ·{' '}
+                        {formatDurationHuman(book.totalDurationSec, resolvedLocale)}
                       </span>
                       <span>{book.progress.percent}%</span>
                     </div>
@@ -749,7 +757,7 @@ export const BookshelfView: React.FC = () => {
 
                     <div className="flex items-center justify-between pt-0.5">
                       <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                        {formatRelativeTime(book.lastPlayedAt)}
+                        {formatRelativeTime(book.lastPlayedAt, resolvedLocale)}
                       </span>
                       <div className="flex items-center gap-0.5">
                         <button
@@ -864,20 +872,21 @@ export const BookshelfView: React.FC = () => {
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      {book.chapters.length} 章
+                      {book.chapters.length} {isEn ? 'ch' : '章'}
                     </span>
                     {cr && (
                       <span
                         className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
                         style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
                       >
-                        {cr.label}
+                        {isEn ? cr.en : cr.zh}
                       </span>
                     )}
                   </div>
                   <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                    {book.author} · {formatDurationHuman(book.totalDurationSec)} · 上次收听：
-                    {formatRelativeTime(book.lastPlayedAt)}
+                    {book.author} · {formatDurationHuman(book.totalDurationSec, resolvedLocale)} ·{' '}
+                    {isEn ? 'Last played: ' : '上次收听：'}
+                    {formatRelativeTime(book.lastPlayedAt, resolvedLocale)}
                   </p>
                   <div className="mt-2 flex items-center gap-3 max-w-sm">
                     <div
@@ -967,7 +976,7 @@ export const BookshelfView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span className="hidden sm:inline">收听</span>
+                    <span className="hidden sm:inline">{isEn ? 'Listen' : '收听'}</span>
                   </button>
                 </div>
               </article>

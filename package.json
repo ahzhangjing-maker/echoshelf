@@ -1,7 +1,7 @@
 {
   "name": "echoshelf",
   "private": false,
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "EchoShelf · 回声 — Open-source AI Audiobook Workspace. Every book deserves a voice.",
   "type": "module",
   "license": "MIT",

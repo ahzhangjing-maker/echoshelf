@@ -27,11 +27,14 @@ import {
 import { renderAndExportDramaAudio } from '../drama/dramaRenderer';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
 import { auditionWithFallback, listAllUnifiedVoices, stopAllTtsAuditions } from '../tts/manager';
+import { applyPronunciationRules } from '../tts/pronunciation';
 import type { UnifiedVoice } from '../tts/adapters';
 import { exportTextFile } from '../utils/exportHelper';
 
 export const DramaView: React.FC = () => {
-  const { books, activeBook, activeChapterIndex, settings, showToast } = useEchoShelf();
+  const { books, activeBook, activeChapterIndex, settings, resolvedLocale, showToast } =
+    useEchoShelf();
+  const isEn = resolvedLocale === 'en';
 
   const [selectedBookId, setSelectedBookId] = useState(activeBook?.id ?? books[0]?.id ?? '');
   const [chapterIdx, setChapterIdx] = useState(activeChapterIndex || 0);
@@ -137,8 +140,10 @@ export const DramaView: React.FC = () => {
         ? voices.find((v) => v.id === cast.voiceId)!.engineId
         : settings.ttsConfig.primaryEngine;
 
+    const spokenText = applyPronunciationRules(line.text, settings.pronunciationRules, book?.id);
+
     await auditionWithFallback(
-      line.text,
+      spokenText,
       engineId,
       {
         voiceId: cast?.voiceId || undefined,
@@ -303,6 +308,7 @@ export const DramaView: React.FC = () => {
         ambientPreset,
         ambientVolume,
         ttsConfig: settings.ttsConfig,
+        pronunciationRules: settings.pronunciationRules,
         signal: controller.signal,
         onProgress: (done, total) => setRenderProgress({ done, total }),
       });
@@ -326,7 +332,11 @@ export const DramaView: React.FC = () => {
   if (!book) {
     return (
       <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-        <p className="font-medium">请先在书架导入或选择一本包含文稿的书籍。</p>
+        <p className="font-medium">
+          {isEn
+            ? 'Import or select a book with text chapters first.'
+            : '请先在书架导入或选择一本包含文稿的书籍。'}
+        </p>
       </div>
     );
   }
@@ -338,10 +348,12 @@ export const DramaView: React.FC = () => {
         <div>
           <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
             <Drama className="w-6 h-6 text-[var(--accent)]" />
-            <span>AI 广播剧演播台</span>
+            <span>{isEn ? 'AI Radio Drama Stage' : 'AI 广播剧演播台'}</span>
           </h2>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            自动识别小说旁白与人物对话、为每个角色分配独立音色与音调，支持演播前手动修正角色归属与离线背景音效混音。
+            {isEn
+              ? 'Auto-detects narration and dialogue characters, assigns unique voices & pitch per role, supports manual overrides and offline ambient soundscape mixing.'
+              : '自动识别小说旁白与人物对话、为每个角色分配独立音色与音调，支持演播前手动修正角色归属与离线背景音效混音。'}
           </p>
         </div>
 
@@ -409,7 +421,11 @@ export const DramaView: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>开始多角色交替演播（{lines.length} 句）</span>
+              <span>
+                {isEn
+                  ? `Play Multi-Role Drama (${lines.length} lines)`
+                  : `开始多角色交替演播（${lines.length} 句）`}
+              </span>
             </button>
           ) : (
             <>
@@ -420,7 +436,9 @@ export const DramaView: React.FC = () => {
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 {isPausedDrama ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                <span>{isPausedDrama ? '继续演播' : '暂停'}</span>
+                <span>
+                  {isPausedDrama ? (isEn ? 'Resume' : '继续演播') : isEn ? 'Pause' : '暂停'}
+                </span>
               </button>
               <button
                 type="button"
@@ -429,7 +447,7 @@ export const DramaView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>停止</span>
+                <span>{isEn ? 'Stop' : '停止'}</span>
               </button>
             </>
           )}
@@ -441,7 +459,7 @@ export const DramaView: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <Download className="w-3.5 h-3.5" />
-            <span>导出剧本 JSON</span>
+            <span>{isEn ? 'Export Script JSON' : '导出剧本 JSON'}</span>
           </button>
           {isRenderingAudio ? (
             <button

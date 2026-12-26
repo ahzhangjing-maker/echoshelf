@@ -12,6 +12,7 @@ import {
   FolderOpen,
   FolderSearch,
   FolderUp,
+  Globe,
   HardDrive,
   Info,
   Library,
@@ -63,8 +64,9 @@ import {
   SAMPLE_CUSTOM_JSON,
 } from '../sources/customJsonProvider';
 import { sourceRegistry } from '../sources/registry';
+import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
 
-type ImportMode = 'local' | 'abs' | 'opds' | 'rss' | 'plugins';
+type ImportMode = 'local' | 'web' | 'abs' | 'opds' | 'rss' | 'plugins';
 
 export const ImportSourcesView: React.FC = () => {
   const { addBook, settings, updateSettings, showToast, setActiveTab, t } = useEchoShelf();
@@ -402,6 +404,23 @@ export const ImportSourcesView: React.FC = () => {
         <button
           type="button"
           onClick={() => {
+            setTab('web');
+            setImportError(null);
+          }}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
+          style={
+            tab === 'web'
+              ? { backgroundColor: 'var(--accent)', color: '#fff' }
+              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
+          }
+        >
+          <Globe className="w-4 h-4" />
+          <span>{t('import.tabWeb')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             setTab('abs');
             setImportError(null);
           }}
@@ -480,6 +499,9 @@ export const ImportSourcesView: React.FC = () => {
           {importError}
         </div>
       )}
+
+      {/* TAB 1b: Web Article URL & Quick Text */}
+      {tab === 'web' && <QuickWebTextImportPanel />}
 
       {/* TAB 1: Local Files */}
       {tab === 'local' && (

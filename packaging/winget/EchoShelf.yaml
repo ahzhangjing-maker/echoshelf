@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+# Populate InstallerSha256 from SHA256SUMS.txt of Release v2.4.0 before submitting to microsoft/winget-pkgs.
+
+PackageIdentifier: EchoShelf.EchoShelf
+PackageVersion: 2.4.0
+PackageLocale: en-US
+Publisher: EchoShelf Contributors
+PublisherUrl: https://github.com/ahzhangjing-maker/echoshelf
+PublisherSupportUrl: https://github.com/ahzhangjing-maker/echoshelf/issues
+PrivacyUrl: https://github.com/ahzhangjing-maker/echoshelf/blob/main/PRIVACY.md
+PackageName: EchoShelf
+PackageUrl: https://github.com/ahzhangjing-maker/echoshelf
+License: MIT
+LicenseUrl: https://github.com/ahzhangjing-maker/echoshelf/blob/main/LICENSE
+ShortDescription: Open-source local-first AI Audiobook Workspace. Every book deserves a voice.
+Description: >-
+  EchoShelf is an open-source, local-first AI audiobook reader and production workspace.
+  It supports local MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI, Web Article URL quick-listen,
+  Audiobookshelf/OPDS/RSS, built-in neural TTS with custom pronunciation dictionary,
+  AI Radio Drama, offline reading companion, and MP3/M4B export.
+Moniker: echoshelf
+Tags:
+  - audiobook
+  - epub
+  - tts
+  - ebook
+  - podcast
+  - open-source
+  - local-first
+ReleaseNotesUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/tag/v2.4.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.4.0/EchoShelf_2.4.0_x64-setup.exe
+    InstallerSha256: REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS_TXT
+ManifestType: singleton
+ManifestVersion: 1.6.0

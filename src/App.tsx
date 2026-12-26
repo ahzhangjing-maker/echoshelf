@@ -18,6 +18,7 @@ import {
   Moon,
   RefreshCw,
   ScrollText,
+  Search,
   SlidersHorizontal,
   Sun,
   Wrench,
@@ -33,6 +34,8 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { AboutModal } from './components/AboutModal';
 import { BrandLogo } from './components/BrandLogo';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
 import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
@@ -134,6 +137,7 @@ const AppShell: React.FC = () => {
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(() => {
     try {
@@ -204,8 +208,23 @@ const AppShell: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
+
+  useEffect(() => {
     const win = window as Window & { __echoShelfHandleBack?: () => boolean };
     win.__echoShelfHandleBack = () => {
+      if (showCommandPalette) {
+        setShowCommandPalette(false);
+        return true;
+      }
       if (openQuickNoteModal) {
         setOpenQuickNoteModal(false);
         return true;
@@ -251,6 +270,7 @@ const AppShell: React.FC = () => {
     setIsPlayerExpanded,
     setOpenQuickNoteModal,
     showAboutModal,
+    showCommandPalette,
     showInstallModal,
     showOnboardingModal,
     showPreferencesModal,
@@ -307,6 +327,29 @@ const AppShell: React.FC = () => {
                 {t('app.subtitle')}
               </p>
             </div>
+          </button>
+
+          {/* Quick Command Palette Trigger (Ctrl/Cmd + K) */}
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer hover:border-[var(--accent)] transition-colors"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{resolvedLocale === 'zh' ? '快捷搜索 / 指令...' : 'Quick Search...'}</span>
+            </span>
+            <kbd
+              className="text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              ⌘K
+            </kbd>
           </button>
 
           {/* Primary Navigation */}
@@ -710,6 +753,14 @@ const AppShell: React.FC = () => {
         onCheckUpdate={() => setShowUpdateModal(true)}
         onReplayOnboarding={() => setShowOnboardingModal(true)}
       />
+      <CommandPaletteModal
+        open={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onOpenPreferences={() => setShowPreferencesModal(true)}
+        onOpenAbout={() => setShowAboutModal(true)}
+        onOpenUpdate={() => setShowUpdateModal(true)}
+      />
+      <GlobalDropOverlay />
 
       {/* Lightweight Multi-Level Toast Stack */}
       <ToastStack />

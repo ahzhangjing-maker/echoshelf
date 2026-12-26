@@ -9,6 +9,7 @@ interface BookCoverProps {
   palette: [string, string, string];
   size?: 'xs' | 'sm' | 'md' | 'lg';
   modeBadge?: 'audio' | 'tts' | 'dual';
+  locale?: 'zh' | 'en';
   className?: string;
 }
 
@@ -28,6 +29,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
   palette,
   size = 'md',
   modeBadge,
+  locale = 'zh',
   className = '',
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -128,12 +130,12 @@ export const BookCover: React.FC<BookCoverProps> = ({
           {modeBadge === 'dual' ? (
             <>
               <Headphones className="w-3 h-3" />
-              <span>双模</span>
+              <span>{locale === 'en' ? 'Dual' : '双模'}</span>
             </>
           ) : modeBadge === 'audio' ? (
             <>
               <Headphones className="w-3 h-3" />
-              <span>音频</span>
+              <span>{locale === 'en' ? 'Audio' : '音频'}</span>
             </>
           ) : (
             <>

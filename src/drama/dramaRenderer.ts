@@ -1,7 +1,8 @@
-import type { Book, TTSEngineConfig } from '../types/book';
+import type { Book, PronunciationRule, TTSEngineConfig } from '../types/book';
 import type { DramaRoleCast, DramaScriptLine } from './scriptParser';
 import type { AmbientPresetId } from './ambientAudio';
 import { synthesizeAudioWithRetry } from '../tts/manager';
+import { applyPronunciationRules } from '../tts/pronunciation';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { resolveCoverImageBytes, stripId3v2Header, writeId3v2Tag } from '../studio/id3Writer';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
@@ -107,11 +108,21 @@ export async function renderAndExportDramaAudio(params: {
   ambientPreset: AmbientPresetId;
   ambientVolume: number;
   ttsConfig: TTSEngineConfig;
+  pronunciationRules?: PronunciationRule[];
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
 }): Promise<{ filename: string; sizeBytes: number; format: 'mp3' | 'wav' }> {
-  const { book, chapterTitle, lines, roles, ambientPreset, ambientVolume, ttsConfig, signal } =
-    params;
+  const {
+    book,
+    chapterTitle,
+    lines,
+    roles,
+    ambientPreset,
+    ambientVolume,
+    ttsConfig,
+    pronunciationRules,
+    signal,
+  } = params;
 
   const canUseDesktopNeural = isTauriDesktop();
   if (!canUseDesktopNeural && !ttsConfig.compatBaseUrl.trim()) {
@@ -128,8 +139,9 @@ export async function renderAndExportDramaAudio(params: {
     params.onProgress?.(i, lines.length);
     const line = lines[i];
     const cast = roleMap.get(line.role);
+    const spokenLine = applyPronunciationRules(line.text, pronunciationRules ?? [], book.id);
     const blob = await synthesizeAudioWithRetry(
-      line.text,
+      spokenLine,
       {
         voiceId:
           cast?.voiceId ||

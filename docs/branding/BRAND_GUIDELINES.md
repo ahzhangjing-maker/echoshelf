@@ -1,6 +1,6 @@
 # EchoShelf · 回声 — 品牌视觉规范指南（Brand Guidelines）
 
-> **版本**：v2.3.1  
+> **版本**：v2.4.0  
 > **适用范围**：EchoShelf · 回声桌面端（Windows / macOS / Linux）、移动端（Android）、Web / PWA 客户端、GitHub 开源仓库及所有官方宣传物料。
 
 ---

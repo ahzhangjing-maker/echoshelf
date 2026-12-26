@@ -118,6 +118,9 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   closeToTray: true,
   voiceBoost: false,
   trimSilence: false,
+  sleepFadeOutSec: 15,
+  smartRewindSec: 8,
+  pronunciationRules: [],
   shortcuts: {
     togglePlay: 'Space',
     skipBack: 'ArrowLeft',

@@ -1,0 +1,367 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AudioWaveform,
+  BarChart3,
+  Bookmark,
+  BookmarkPlus,
+  BookOpen,
+  Brain,
+  Compass,
+  Disc3,
+  Drama,
+  FolderPlus,
+  Info,
+  Link2,
+  Monitor,
+  Moon,
+  Pause,
+  Play,
+  RefreshCw,
+  ScrollText,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import type { ActiveTab, AppTheme } from '../types/book';
+
+interface CommandPaletteModalProps {
+  open: boolean;
+  onClose: () => void;
+  onOpenPreferences: () => void;
+  onOpenAbout: () => void;
+  onOpenUpdate: () => void;
+}
+
+interface PaletteAction {
+  id: string;
+  group: 'books' | 'actions' | 'nav' | 'themes';
+  title: string;
+  subtitle?: string;
+  keywords: string;
+  icon: React.ComponentType<{ className?: string }>;
+  run: () => void;
+}
+
+export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
+  open,
+  onClose,
+  onOpenPreferences,
+  onOpenAbout,
+  onOpenUpdate,
+}) => {
+  const {
+    books,
+    activeBook,
+    isPlaying,
+    resolvedLocale,
+    playBook,
+    togglePlay,
+    setActiveTab,
+    updateSettings,
+    setOpenQuickNoteModal,
+  } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
+  const [query, setQuery] = useState('');
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setSelectedIdx(0);
+      window.setTimeout(() => inputRef.current?.focus(), 20);
+    }
+  }, [open]);
+
+  const allItems = useMemo<PaletteAction[]>(() => {
+    const closeAnd = (fn: () => void) => () => {
+      onClose();
+      fn();
+    };
+
+    const bookItems: PaletteAction[] = books.map((b) => ({
+      id: `book:${b.id}`,
+      group: 'books',
+      title: b.title,
+      subtitle: `${b.author} · ${b.progress.percent}%`,
+      keywords: `${b.title} ${b.author} ${b.tags.join(' ')} ${(b.collections ?? []).join(' ')}`,
+      icon: BookOpen,
+      run: closeAnd(() => playBook(b.id, { autoPlay: true, expandPlayer: true })),
+    }));
+
+    const quickActions: PaletteAction[] = [
+      ...(activeBook
+        ? [
+            {
+              id: 'act:toggle-play',
+              group: 'actions' as const,
+              title: isPlaying
+                ? isEn ? `Pause "${activeBook.title}"` : `暂停播放《${activeBook.title}》`
+                : isEn ? `Resume "${activeBook.title}"` : `继续播放《${activeBook.title}》`,
+              subtitle: 'Space',
+              keywords: 'play pause 播放 暂停 续播',
+              icon: isPlaying ? Pause : Play,
+              run: closeAnd(() => togglePlay()),
+            },
+            {
+              id: 'act:quick-note',
+              group: 'actions' as const,
+              title: isEn ? 'Add Quick Bookmark / Note' : '快捷添加听书书签 / 笔记',
+              subtitle: 'B',
+              keywords: 'bookmark note 书签 笔记 记一笔',
+              icon: BookmarkPlus,
+              run: closeAnd(() => setOpenQuickNoteModal(true)),
+            },
+          ]
+        : []),
+      {
+        id: 'act:web-quick-listen',
+        group: 'actions',
+        title: isEn ? 'Quick Listen: Web URL or Pasted Text' : '网页文章 URL / 粘贴文本一键速听',
+        subtitle: isEn ? 'Import' : '导入 / 书源',
+        keywords: 'url web article paste text 网页 文章 剪贴板 速听',
+        icon: Link2,
+        run: closeAnd(() => setActiveTab('import')),
+      },
+      {
+        id: 'act:prefs',
+        group: 'actions',
+        title: isEn ? 'Open Preferences & Shortcuts' : '打开外观、语言、听感与快捷键设置',
+        keywords: 'settings preferences shortcuts language 设置 偏好 快捷键',
+        icon: SlidersHorizontal,
+        run: closeAnd(onOpenPreferences),
+      },
+      {
+        id: 'act:update',
+        group: 'actions',
+        title: isEn ? 'Check for App Updates' : '检查软件更新',
+        keywords: 'update upgrade version 更新 检查新版',
+        icon: RefreshCw,
+        run: closeAnd(onOpenUpdate),
+      },
+      {
+        id: 'act:about',
+        group: 'actions',
+        title: isEn ? 'About EchoShelf' : '关于 EchoShelf 回声',
+        keywords: 'about version license 关于 品牌',
+        icon: Info,
+        run: closeAnd(onOpenAbout),
+      },
+    ];
+
+    const navDefs: {
+      id: ActiveTab;
+      zh: string;
+      en: string;
+      kw: string;
+      icon: React.ComponentType<{ className?: string }>;
+    }[] = [
+      { id: 'shelf', zh: '前往：我的书架', en: 'Go to: Bookshelf', kw: 'shelf 书架 首页', icon: BookOpen },
+      { id: 'player', zh: '前往：沉浸播放页', en: 'Go to: Immersive Player', kw: 'player 沉浸 播放', icon: Disc3 },
+      { id: 'discover', zh: '前往：公版书库（中文古籍 / LibriVox）', en: 'Go to: Public Domain Catalog', kw: 'discover public domain 公版 书库 古籍 librivox', icon: Compass },
+      { id: 'import', zh: '前往：导入 / 网页速听 / NAS 书源', en: 'Go to: Import / Web / NAS', kw: 'import nas audiobookshelf opds rss 导入 书源', icon: FolderPlus },
+      { id: 'voices', zh: '前往：AI 音色工坊 & 发音词典', en: 'Go to: AI Voice Workshop & Lexicon', kw: 'voice tts pronunciation 音色 发音 词典 多音字', icon: AudioWaveform },
+      { id: 'studio', zh: '前往：有声书制作工坊', en: 'Go to: Audiobook Studio', kw: 'studio mp3 m4b export 工坊 合成 导出', icon: Wrench },
+      { id: 'drama', zh: '前往：AI 广播剧演播台', en: 'Go to: AI Radio Drama', kw: 'drama 广播剧 角色', icon: Drama },
+      { id: 'companion', zh: '前往：AI 智能伴读', en: 'Go to: AI Reading Companion', kw: 'companion ai summary qa 伴读 总结 问答', icon: Brain },
+      { id: 'notes', zh: '前往：书签笔记 & 金句海报', en: 'Go to: Bookmarks & Quote Cards', kw: 'notes bookmark quote poster 书签 笔记 海报', icon: Bookmark },
+      { id: 'stats', zh: '前往：收听统计 & 备份同步', en: 'Go to: Stats, Backup & WebDAV', kw: 'stats backup webdav 统计 备份 同步', icon: BarChart3 },
+    ];
+
+    const navItems: PaletteAction[] = navDefs.map((n) => ({
+      id: `nav:${n.id}`,
+      group: 'nav',
+      title: isEn ? n.en : n.zh,
+      keywords: `${n.zh} ${n.en} ${n.kw}`,
+      icon: n.icon,
+      run: closeAnd(() => setActiveTab(n.id)),
+    }));
+
+    const themeDefs: { id: AppTheme; zh: string; en: string; icon: React.ComponentType<{ className?: string }> }[] = [
+      { id: 'paper', zh: '切换主题：纸墨浅色', en: 'Theme: Paper Light', icon: Sun },
+      { id: 'sepia', zh: '切换主题：护眼森林绿', en: 'Theme: Forest Eye-Care', icon: ScrollText },
+      { id: 'vinyl', zh: '切换主题：深夜黑夜读', en: 'Theme: Midnight Night', icon: Moon },
+      { id: 'system', zh: '切换主题：跟随系统', en: 'Theme: Follow System', icon: Monitor },
+    ];
+
+    const themeItems: PaletteAction[] = themeDefs.map((th) => ({
+      id: `theme:${th.id}`,
+      group: 'themes',
+      title: isEn ? th.en : th.zh,
+      keywords: `theme 主题 ${th.zh} ${th.en}`,
+      icon: th.icon,
+      run: closeAnd(() => updateSettings({ theme: th.id })),
+    }));
+
+    return [...quickActions, ...bookItems, ...navItems, ...themeItems];
+  }, [
+    activeBook,
+    books,
+    isEn,
+    isPlaying,
+    onClose,
+    onOpenAbout,
+    onOpenPreferences,
+    onOpenUpdate,
+    playBook,
+    setActiveTab,
+    setOpenQuickNoteModal,
+    togglePlay,
+    updateSettings,
+  ]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allItems.slice(0, 14);
+    return allItems
+      .filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
+          item.keywords.toLowerCase().includes(q)
+      )
+      .slice(0, 18);
+  }, [allItems, query]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIdx((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIdx((i) =>
+          filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0
+        );
+      } else if (e.key === 'Enter' && filtered[selectedIdx]) {
+        e.preventDefault();
+        filtered[selectedIdx].run();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filtered, onClose, open, selectedIdx]);
+
+  if (!open) return null;
+
+  const groupLabel: Record<PaletteAction['group'], string> = isEn
+    ? { actions: 'Quick Actions', books: 'Library Books', nav: 'Navigation', themes: 'Themes' }
+    : { actions: '快捷操作', books: '我的书架', nav: '功能模块', themes: '外观主题' };
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-start justify-center pt-[10vh] p-4 bg-black/50 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? 'Command Palette' : '全局命令面板'}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl rounded-2xl border overflow-hidden"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-strong)',
+          boxShadow: 'var(--shadow-float)',
+        }}
+      >
+        <div
+          className="flex items-center gap-3 px-4 py-3.5 border-b"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={
+              isEn
+                ? 'Search books, views, themes, or actions...'
+                : '搜索书名、模块、主题或快捷指令...'
+            }
+            className="flex-1 bg-transparent text-sm outline-none"
+            style={{ color: 'var(--text-primary)' }}
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? 'Close' : '关闭'}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5">
+          {filtered.length === 0 ? (
+            <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              {isEn ? `No results for "${query}"` : `未找到与 “${query}” 匹配的书籍或命令`}
+            </div>
+          ) : (
+            filtered.map((item, idx) => {
+              const Icon = item.icon;
+              const isSelected = idx === selectedIdx;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onMouseEnter={() => setSelectedIdx(idx)}
+                  onClick={item.run}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
+                  style={
+                    isSelected
+                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                      : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
+                  }
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">{item.title}</div>
+                      {item.subtitle && (
+                        <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                          {item.subtitle}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded-md shrink-0"
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                  >
+                    {groupLabel[item.group]}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div
+          className="px-4 py-2 border-t flex items-center justify-between text-[11px]"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-app)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <span>{isEn ? '↑↓ Navigate · Enter Execute · Esc Close' : '↑↓ 切换 · Enter 执行 · Esc 关闭'}</span>
+          <span className="font-mono">Ctrl / ⌘ + K</span>
+        </div>
+      </div>
+    </div>
+  );
+};

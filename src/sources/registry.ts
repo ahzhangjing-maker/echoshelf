@@ -1,5 +1,6 @@
 import type { BookSourceProvider } from './types';
 import { LibriVoxArchiveProvider } from './librivoxProvider';
+import { ZhPublicDomainProvider } from './zhPublicDomainProvider';
 
 /**
  * Central plugin registry for all book source providers.
@@ -23,4 +24,5 @@ class BookSourceRegistry {
 }
 
 export const sourceRegistry = new BookSourceRegistry();
+sourceRegistry.register(new ZhPublicDomainProvider());
 sourceRegistry.register(new LibriVoxArchiveProvider());

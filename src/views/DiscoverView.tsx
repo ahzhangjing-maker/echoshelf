@@ -13,23 +13,31 @@ import type { CatalogBookItem } from '../sources/types';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
 
-const QUICK_KEYWORDS = ['Sherlock Holmes', 'Jules Verne', 'Jane Austen', 'Plato', 'Shakespeare', 'Fairy Tales'];
+const EN_KEYWORDS = ['Sherlock Holmes', 'Jules Verne', 'Jane Austen', 'Plato', 'Shakespeare', 'Fairy Tales'];
+const ZH_KEYWORDS = ['苏轼', '世说新语', '陶渊明', '唐诗', '王国维', '庄子'];
 
 export const DiscoverView: React.FC = () => {
-  const { books, addBook, showToast } = useEchoShelf();
+  const { books, addBook, showToast, resolvedLocale } = useEchoShelf();
+  const isEn = resolvedLocale === 'en';
   const providers = sourceRegistry.getAll();
-  const [selectedProviderId, setSelectedProviderId] = useState(providers[0]?.id ?? 'librivox');
+  const defaultProviderId = isEn
+    ? providers.find((p) => p.id === 'librivox')?.id ?? providers[0]?.id ?? 'librivox'
+    : providers.find((p) => p.id === 'zh-public-domain')?.id ?? providers[0]?.id ?? 'librivox';
+
+  const [selectedProviderId, setSelectedProviderId] = useState(defaultProviderId);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<CatalogBookItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const activeProvider = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
+  const isZhCatalog = activeProvider?.id === 'zh-public-domain';
 
   useEffect(() => {
     if (!activeProvider) return;
     let cancelled = false;
     setIsSearching(true);
+    setQuery('');
     activeProvider
       .getFeatured()
       .then((res) => {
@@ -53,7 +61,11 @@ export const DiscoverView: React.FC = () => {
         : await activeProvider.getFeatured();
       setItems(res);
     } catch {
-      showToast('在线检索超时，已展示内置精选公版书目');
+      showToast(
+        isEn
+          ? 'Catalog search timed out; showing curated public-domain picks'
+          : '在线检索超时，已展示内置精选公版书目'
+      );
     } finally {
       setIsSearching(false);
     }
@@ -66,11 +78,19 @@ export const DiscoverView: React.FC = () => {
       const resolved = await activeProvider.resolveBook(item);
       addBook(resolved, true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '解析公版书章节失败，请稍后重试');
+      showToast(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to resolve chapters, please retry'
+            : '解析公版书章节失败，请稍后重试'
+      );
     } finally {
       setResolvingId(null);
     }
   };
+
+  const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;
 
   return (
     <div className="space-y-6 pb-32">
@@ -87,33 +107,49 @@ export const DiscoverView: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] mb-1">
               <ShieldCheck className="w-4 h-4" />
-              <span>100% 合法公版开放书库 · Public Domain</span>
+              <span>
+                {isEn
+                  ? '100% Legal Public Domain Library (CC0)'
+                  : '100% 合法公版开放书库 · Public Domain'}
+              </span>
             </div>
             <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold">
-              发现免费公版有声书
+              {isEn ? 'Discover Free Public-Domain Classics' : '发现免费公版有声书与古籍名篇'}
             </h2>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              直连 LibriVox / Internet Archive 开放目录，所有书籍均为免费公版（CC0），一键解析真实多章节音频流加入书架。
+              {isZhCatalog
+                ? isEn
+                  ? 'Curated classical Chinese public-domain texts ready for instant 1-click free neural TTS playback.'
+                  : '精选合法中文公版古籍与宋词散文名篇，免下载大文件，加入书架即刻享受免费神经人声朗读与原文同步高亮。'
+                : isEn
+                  ? 'Connected to LibriVox & Internet Archive public-domain audiobooks — 1-click multi-chapter streaming.'
+                  : '直连 LibriVox / Internet Archive 开放目录，所有书籍均为免费公版（CC0），一键解析真实多章节原声音频流加入书架。'}
             </p>
           </div>
 
           {providers.length > 1 && (
-            <div className="flex items-center gap-1.5">
-              {providers.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedProviderId(p.id)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-                  style={
-                    selectedProviderId === p.id
-                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                      : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-                  }
-                >
-                  {p.name}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {providers.map((p) => {
+                const label =
+                  p.id === 'zh-public-domain'
+                    ? isEn ? 'Chinese Classics (TTS)' : '中文公版古籍'
+                    : isEn ? 'LibriVox (English Audio)' : 'LibriVox 英文有声';
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedProviderId(p.id)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                    style={
+                      selectedProviderId === p.id
+                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -128,17 +164,22 @@ export const DiscoverView: React.FC = () => {
         >
           <div
             className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border flex-1"
-            style={{
-              backgroundColor: 'var(--bg-app)',
-              borderColor: 'var(--border-subtle)',
-            }}
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
           >
             <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="输入英文书名或作者检索数万本 LibriVox 公版有声书（如 Sherlock、Tolstoy）..."
+              placeholder={
+                isZhCatalog
+                  ? isEn
+                    ? 'Search curated Chinese classics (e.g. Su Shi, Tang poetry)...'
+                    : '搜索中文公版古籍书名、作者或标签（如 苏轼、唐诗、庄子）...'
+                  : isEn
+                    ? 'Search thousands of free LibriVox audiobooks (e.g. Sherlock, Tolstoy)...'
+                    : '输入英文书名或作者检索数万本 LibriVox 公版有声书（如 Sherlock、Tolstoy）...'
+              }
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -150,25 +191,22 @@ export const DiscoverView: React.FC = () => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-            <span>检索公版库</span>
+            <span>{isEn ? 'Search Catalog' : '检索公版库'}</span>
           </button>
         </form>
 
         {/* Quick keyword pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs mr-1" style={{ color: 'var(--text-muted)' }}>
-            热门探索：
+            {isEn ? 'Popular:' : '热门探索：'}
           </span>
-          {QUICK_KEYWORDS.map((kw) => (
+          {quickKeywords.map((kw) => (
             <button
               key={kw}
               type="button"
               onClick={() => void handleSearch(kw)}
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer transition-colors hover:opacity-85"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--text-secondary)',
-              }}
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
             >
               {kw}
             </button>
@@ -180,7 +218,7 @@ export const DiscoverView: React.FC = () => {
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer"
               style={{ color: 'var(--accent)' }}
             >
-              恢复精选
+              {isEn ? 'Reset' : '恢复精选'}
             </button>
           )}
         </div>
@@ -191,26 +229,35 @@ export const DiscoverView: React.FC = () => {
         <div className="py-16 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            正在从 Internet Archive / LibriVox 检索公版书目...
+            {isEn ? 'Loading public-domain catalog...' : '正在检索公版书目...'}
           </p>
         </div>
       ) : items.length === 0 ? (
         <div
           className="rounded-3xl border p-12 text-center"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <p className="font-medium text-sm">没有找到匹配的公版有声书</p>
+          <p className="font-medium text-sm">
+            {isEn ? 'No matching public-domain titles found' : '没有找到匹配的公版书目'}
+          </p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-            LibriVox 公版库以英文经典为主，建议使用英文作者名或书名关键词检索。
+            {isZhCatalog
+              ? isEn
+                ? 'Try switching to LibriVox for English audiobooks.'
+                : '可尝试更换关键词或切换至「LibriVox 英文有声」检索海外经典。'
+              : isEn
+                ? 'Try searching by English author or title keywords.'
+                : 'LibriVox 公版库以英文经典为主，建议使用英文作者名或书名检索。'}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((item) => {
-            const alreadyAdded = books.some((b) => b.sourceUrl && b.sourceUrl === item.sourceUrl);
+            const alreadyAdded = books.some(
+              (b) =>
+                (b.sourceUrl && item.sourceUrl && b.sourceUrl === item.sourceUrl) ||
+                (b.sourceId && b.sourceId === item.id)
+            );
             const isResolving = resolvingId === item.id;
 
             return (
@@ -229,7 +276,7 @@ export const DiscoverView: React.FC = () => {
                     author={item.author}
                     coverUrl={item.coverUrl}
                     palette={item.coverPalette}
-                    modeBadge="audio"
+                    modeBadge={isZhCatalog ? 'tts' : 'audio'}
                   />
                 </div>
 
@@ -243,7 +290,7 @@ export const DiscoverView: React.FC = () => {
                         href={item.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        title="在 Internet Archive 查看原始公版条目"
+                        title={isEn ? 'View source on Internet Archive' : '在 Internet Archive 查看原始公版条目'}
                         className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
                         style={{ color: 'var(--text-muted)' }}
                       >
@@ -267,10 +314,7 @@ export const DiscoverView: React.FC = () => {
                   <div className="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
                     <span
                       className="text-[11px] px-2 py-0.5 rounded-full"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        color: 'var(--text-secondary)',
-                      }}
+                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                     >
                       {item.license}
                     </span>
@@ -282,27 +326,24 @@ export const DiscoverView: React.FC = () => {
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity disabled:opacity-60"
                       style={
                         alreadyAdded
-                          ? {
-                              backgroundColor: 'var(--bg-elevated)',
-                              color: 'var(--text-primary)',
-                            }
+                          ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                           : { backgroundColor: 'var(--accent)', color: '#fff' }
                       }
                     >
                       {isResolving ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>解析章节中...</span>
+                          <span>{isEn ? 'Loading...' : '解析章节中...'}</span>
                         </>
                       ) : alreadyAdded ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
-                          <span>已在书架（再次添加）</span>
+                          <span>{isEn ? 'In Library' : '已在书架（再次添加）'}</span>
                         </>
                       ) : (
                         <>
                           <Plus className="w-3.5 h-3.5" />
-                          <span>加入书架并收听</span>
+                          <span>{isEn ? 'Add & Listen' : '加入书架并收听'}</span>
                         </>
                       )}
                     </button>

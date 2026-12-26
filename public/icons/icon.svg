@@ -1,20 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="es-bg-a" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E89459"/>
-      <stop offset="48%" stop-color="#C45D35"/>
-      <stop offset="100%" stop-color="#A34128"/>
+    <linearGradient id="es-brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E88649"/>
+      <stop offset="100%" stop-color="#B44426"/>
     </linearGradient>
   </defs>
-  <!-- Smooth squircle container -->
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#es-bg-a)"/>
-  <!-- Rising 5-bar acoustic soundwave aligned to open book crease -->
-  <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
-  <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
-  <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7"/>
-  <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
-  <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
-  <!-- Open geometric book pages with negative-space central spine -->
-  <path d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z" fill="#FFFCF7"/>
-  <path d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z" fill="#FFFCF7"/>
+  <!-- Background fills 95.3% of canvas (122/128), corner radius 22.1% (27/122) -->
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#es-brand)"/>
+  <!-- Optically centered open book outline (outer width 98.2px = 80.5% of background) -->
+  <path
+    d="M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z"
+    stroke="#FFF7E8"
+    stroke-width="6.2"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <!-- Central book spine -->
+  <path
+    d="M64 42.5 V102"
+    stroke="#FFF7E8"
+    stroke-width="5.2"
+    stroke-linecap="round"
+  />
+  <!-- Integrated acoustic waveform running across both pages -->
+  <path
+    d="M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5"
+    stroke="#FFF7E8"
+    stroke-width="5.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

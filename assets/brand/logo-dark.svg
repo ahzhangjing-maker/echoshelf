@@ -1,10 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <!-- Dark background standalone brand symbol (Warm Ivory + Apricot on Deep Night) -->
-  <rect x="171" y="136" width="22" height="36" rx="11" fill="#E89459"/>
-  <rect x="208" y="114" width="22" height="72" rx="11" fill="#E89459"/>
-  <rect x="245" y="88" width="22" height="114" rx="11" fill="#FFFCF7"/>
-  <rect x="282" y="114" width="22" height="72" rx="11" fill="#E89459"/>
-  <rect x="319" y="136" width="22" height="36" rx="11" fill="#E89459"/>
-  <path d="M104 222 C104 214 110 208 118 207 C168 201 214 214 246 246 L246 398 C246 403 241 406 236 404 C203 386 164 378 118 382 C110 383 104 377 104 369 Z" fill="#FFFCF7"/>
-  <path d="M408 222 C408 214 402 208 394 207 C344 201 298 214 266 246 L266 398 C266 403 271 406 276 404 C309 386 348 378 394 382 C402 383 408 377 408 369 Z" fill="#FFFCF7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
+  <!-- Standalone brand mark for dark night backgrounds -->
+  <path
+    d="M14 30.5 C31.5 24.5 50 28.5 64 40.5 C78 28.5 96.5 24.5 114 30.5 V94 C96.5 89 78 92 64 105.5 C50 92 31.5 89 14 94 Z"
+    stroke="#FFF7E8"
+    stroke-width="6.8"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <path d="M64 40.5 V105.5" stroke="#FFF7E8" stroke-width="5.6" stroke-linecap="round"/>
+  <path
+    d="M22.5 63.5 H33.5 L42.5 47.5 L53 79.5 L64 53 L75 79.5 L85.5 47.5 L94.5 63.5 H105.5"
+    stroke="#E88649"
+    stroke-width="6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

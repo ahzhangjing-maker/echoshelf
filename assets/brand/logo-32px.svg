@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="es-brand-32" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E88649"/>
+      <stop offset="100%" stop-color="#B44426"/>
+    </linearGradient>
+  </defs>
+  <!-- Medium optical grade (32px / 48px): slightly bolder strokes for Taskbar & Desktop clarity -->
+  <rect x="2" y="2" width="124" height="124" rx="27.5" fill="url(#es-brand-32)"/>
+  <path
+    d="M17.5 33 C33.5 27.5 51 31 64 42 C77 31 94.5 27.5 110.5 33 V91.5 C94.5 87 77 90 64 102.5 C51 90 33.5 87 17.5 91.5 Z"
+    stroke="#FFF7E8"
+    stroke-width="7.2"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <path
+    d="M64 42 V102.5"
+    stroke="#FFF7E8"
+    stroke-width="5.8"
+    stroke-linecap="round"
+  />
+  <path
+    d="M25 63.5 H35 L43.5 48 L53.5 78.5 L64 53 L74.5 78.5 L84.5 48 L93 63.5 H103"
+    stroke="#FFF7E8"
+    stroke-width="6.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

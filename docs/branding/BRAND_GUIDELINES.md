@@ -1,6 +1,6 @@
 # EchoShelf · 回声 — 品牌视觉规范指南（Brand Guidelines）
 
-> **版本**：v2.3.0  
+> **版本**：v2.3.1  
 > **适用范围**：EchoShelf · 回声桌面端（Windows / macOS / Linux）、移动端（Android）、Web / PWA 客户端、GitHub 开源仓库及所有官方宣传物料。
 
 ---
@@ -48,37 +48,42 @@
 
 ---
 
-## 3. Logo 设计理念、方案评估与选型
+## 3. 最终定稿 Logo：书页与声波一体化（方案 B）
 
-本次视觉升级彻底去除旧版复杂耳机元素，确立 **「书页与声波融合」** 的原创几何品牌符号。我们并行设计并评估了三套独立原创矢量方案（见 [logo-concepts-comparison.png](assets/marketing/logo-concepts-comparison.png)）：
+EchoShelf · 回声最终确立 **「书页与声波一体化」** 原创几何品牌符号：彻底移除耳机元素与旧版悬浮分体声波，以饱满统一的暖奶油色线条（`#FFF7E8`）将打开的书本轮廓、中央书脊与贯穿两页的连续音频波形融为单一品牌符号，承载于温暖现代的圆角矩形渐变底（`#E88649 → #B44426`）中。
 
-| 方案 | 设计说明 | 品牌辨识度 | 设计独特性 | 小尺寸可读性 | 视觉统一性 | 综合结论 |
-| --- | --- | :---: | :---: | :---: | :---: | --- |
-| **方案 A（采用）** | 翻开的几何书页承托中轴升起的 5 柱声波，书脊负空间自然贯通阅读与发声，暖橙陶土色圆角矩形承载象牙白图形 | **9.8** | **9.4** | **9.6** | **9.7** | **综合 9.6 · 最终采用** |
-| **方案 B（备选）** | 负空间融合书脊与隐藏字母 E 的三层声波切页 | 8.8 | 9.1 | 8.1 | 8.8 | 16px 下横向负空间缝隙略易粘连 |
-| **方案 C（备选）** | 雕塑感单页书叶向右侧发散同心回声弧线 | 8.9 | 9.4 | 8.4 | 9.0 | 极小托盘尺寸下右侧细弧线偏纤细 |
+### 3.1 精确视觉比例与防偏小规范
 
-### 3.1 最终 Logo 变体规范
+- **背景画布填充率**：**95.3%**（`122 / 128`，外围仅保留 `2.3%` 平滑抗锯齿透明边），彻底解决桌面图标视觉偏小问题，与主流桌面软件保持一致的视觉体量；
+- **主体图形占背景宽度**：**80.5%**（规范区间 `78%—82%`），光学居中（略微上移平衡底部书脊 V 角）；
+- **圆角比例**：**22.1%**（`rx=27 / 122`），现代克制、无厚重阴影、无玻璃拟态与多余纹理；
+- **三档光学线条优化**：
+  - `64px ~ 1024px`（[logo.svg](assets/brand/logo.svg)）：标准优雅线宽（书页 `6.2` / 书脊 `5.2` / 声波 `5.4`）；
+  - `32px ~ 48px`（[logo-32px.svg](assets/brand/logo-32px.svg)）：任务栏与桌面中尺寸加强线宽（`7.2 / 5.8 / 6.2`），背景占比 `96.9%`；
+  - `16px ~ 24px`（[logo-16px.svg](assets/brand/logo-16px.svg)）：系统托盘与极小图标加粗光学稿（`9.0 / 7.0 / 7.8`），背景占比 `98.4%`，杜绝缩小时发虚丢细节。
+
+### 3.2 最终 Logo 变体清单
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `assets/brand/logo.svg` | 标准主标志（暖杏橙 `#E89459` → 品牌暖橙 `#C45D35` → 深陶土 `#A34128` 轻微渐变圆角方底 + 象牙白 `#FFFCF7` 图形） |
+| `assets/brand/logo.svg` | 标准主标志（`#E88649 → #B44426` 圆角方底 + `#FFF7E8` 书页声波一体化图形） |
+| `assets/brand/logo-32px.svg` | 中尺寸光学优化版（`32×32` / `48×48` 桌面与任务栏专用） |
+| `assets/brand/logo-16px.svg` | 极小尺寸光学优化版（`16×16` / `24×24` 系统托盘与标题栏专用） |
 | `assets/brand/logo-flat.svg` | 纯色版本（`#C45D35` 单色底），适用于印刷、极简徽章或禁用渐变场景 |
-| `assets/brand/logo-16px.svg` | 小尺寸像素级优化版（`≤ 24px` 专用，将 5 柱声波精简加粗为 3 柱，保证 16×16 任务栏与托盘清晰锐利） |
-| `assets/brand/logo-light.svg` | 浅色纸墨背景独立图形（暖橙书页 + 深陶土声波） |
-| `assets/brand/logo-dark.svg` | 深色深夜背景独立图形（纯暖白书页 + 暖杏橙声波） |
+| `assets/brand/logo-light.svg` | 浅色纸墨背景独立图形（`#C45D35` 书页 + `#B44426` 声波） |
+| `assets/brand/logo-dark.svg` | 深色深夜背景独立图形（`#FFF7E8` 书页 + `#E88649` 声波） |
 | `assets/brand/logo-mono.svg` | 单色图形（继承 CSS `currentColor`，适用于水印、反白或纯色图标系统） |
 | `assets/brand/wordmark.svg` | `EchoShelf` 英文品牌文字标志 |
 | `assets/brand/brand-horizontal.svg` | 横向完整品牌组合（图形 + `EchoShelf · 回声` + 双语宣传语） |
 | `assets/brand/brand-vertical.svg` | 纵向完整品牌组合（适用于启动页、关于弹窗、海报居中排版） |
 
-### 3.2 安全留白与最小尺寸
+### 3.3 安全留白与最小尺寸
 
 - **安全留白（Clear Space）**：以图标边长 `X` 为基准，标志四周至少保留 **`0.25X`** 的净空区域，不得侵入文字、边框或其他图标。
 - **最小显示尺寸（Minimum Size）**：
-  - 独立图形（系统托盘 / Favicon）：最小 **`16 × 16 px`**（`≤ 24px` 时必须使用像素级优化稿 `logo-16px.svg` 或对应渲染位图）；
-  - 标准 5 柱完整图形：推荐 **`≥ 28 × 28 px`**；
-  - 横向品牌组合（`brand-horizontal.svg`）：最小宽度 **`140 px`**；
+  - 独立图形（系统托盘 / Favicon）：最小 **`16 × 16 px`**（`≤ 24px` 启用 `logo-16px.svg`，`32–48px` 启用 `logo-32px.svg`）；
+  - 标准主图形（`logo.svg`）：用于 **`≥ 64 × 64 px`**；
+  - 横向品牌组合（`brand-horizontal.svg`）：最小宽度 **`160 px`**；
   - 纵向品牌组合（`brand-vertical.svg`）：最小宽度 **`96 px`**。
 
 ---
@@ -125,10 +130,10 @@
 
 ## 6. 应用图标与跨平台规范
 
-所有平台图标均基于同一套方案 A 透明矢量源渲染，外圆角矩形之外均为 **100% 纯透明 Alpha 通道（`RGBA = 0,0,0,0`）**，杜绝 Windows 桌面出现白底方块。
+所有平台图标均基于同一套定稿方案 B 透明矢量源渲染，背景填充画布 **95.3%**，外圆角矩形之外均为 **100% 纯透明 Alpha 通道（`RGBA = 0,0,0,0`）**，杜绝 Windows 桌面出现白底方块或视觉偏小问题（修改前后实测对比见 [desktop-icon-comparison.png](assets/marketing/desktop-icon-comparison.png)）。
 
-- **标准 PNG 全套**：`assets/icons/icon-{16,24,32,48,64,96,128,256,512,1024}.png`（其中 `16` 与 `24` 由 `logo-16px.svg` 专门渲染）
-- **Windows 多分辨率 ICO**：`assets/icons/icon.ico` 与 `src-tauri/icons/icon.ico`（真正包含 7 层分辨率：`16/24/32/48/64px` 为 Microsoft 规范 32 位 BGRA DIB + 1 位透明掩码，`128/256px` 为高分 PNG；绝非改扩展名伪造）
+- **标准 PNG 全套**：`assets/icons/icon-{16,24,32,48,64,96,128,256,512,1024}.png`（`16/24` 由 `logo-16px.svg`、`32/48` 由 `logo-32px.svg`、`64..1024` 由 `logo.svg` 渲染）
+- **Windows 多分辨率 ICO**：`assets/icons/icon.ico` 与 `src-tauri/icons/icon.ico`（真正包含 **8 层分辨率**：`16/24/32/48/64px` 为 Microsoft 规范 32 位 BGRA DIB + 1 位透明掩码，`96/128/256px` 为高分 PNG；同步在 `tauri.conf.json` 显式配置 NSIS 安装程序图标）
 - **macOS ICNS**：`assets/icons/icon.icns` 与 `src-tauri/icons/icon.icns`（通过 macOS 原生 `iconutil -c icns` 生成全套 Retina `.iconset`）
 - **Linux**：`assets/icons/icon.svg`、`src-tauri/icons/{32x32,128x128,128x128@2x,icon}.png`，Tauri 自动写入 `.desktop` Desktop Entry 与 AppImage / `.deb` 图标
 - **Android**：`android/app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round,_foreground}.png` + `ic_launcher_background.xml`（`#C45D35` / `#F7F3EB`）
@@ -165,21 +170,21 @@
 
 ```text
 assets/
-├── brand/                    # 核心品牌矢量源文件（SVG）
-│   ├── concepts/             # 三套探索方案源文件（concept-a / b / c.svg）
-│   ├── logo.svg              # 标准渐变主图形
+├── brand/                    # 核心品牌矢量源文件（SVG，已清理旧草案）
+│   ├── logo.svg              # 标准渐变主图形（64–1024px，#E88649→#B44426 / #FFF7E8）
+│   ├── logo-32px.svg         # 中尺寸光学强化图形（32/48px 桌面与任务栏）
+│   ├── logo-16px.svg         # 极小尺寸加粗光学图形（16/24px 托盘与标题栏）
 │   ├── logo-flat.svg         # 纯色主图形
-│   ├── logo-16px.svg         # 小尺寸（16/24px）像素级优化图形
 │   ├── logo-light.svg        # 浅底独立图形
 │   ├── logo-dark.svg         # 深底独立图形
 │   ├── logo-mono.svg         # 单色自适应图形（currentColor）
 │   ├── wordmark.svg          # EchoShelf 英文文字标志
 │   ├── brand-horizontal.svg  # 横向完整品牌组合
 │   └── brand-vertical.svg    # 纵向完整品牌组合
-├── icons/                    # 跨平台分发图标归档（SVG / 10档PNG / ICO / ICNS）
+├── icons/                    # 跨平台分发图标归档（SVG / 10档PNG / 8层ICO / ICNS）
 ├── themes/
-│   └── tokens.json           # 品牌色彩、主题与字体单一事实来源（Single Source of Truth）
-└── marketing/                # GitHub 品牌横幅、方案对比图、视觉规范图、实机截图与 1280×640 Social Preview
+│   └── tokens.json           # 品牌色彩、Logo 参数、主题与字体单一事实来源
+└── marketing/                # GitHub 品牌横幅、视觉规范图、桌面图标对比图、实机截图与 1280×640 Social Preview
 docs/
 ├── branding/BRAND_GUIDELINES.md  # 品牌规范文档镜像
 └── screenshots/              # README 引用的最新版实机截图与社交分享图

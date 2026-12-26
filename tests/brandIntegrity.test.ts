@@ -13,13 +13,13 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   };
 }
 
-describe('v2.3.0 Brand Visual Identity, Multi-Platform Icons & Upgrade Compatibility', () => {
-  it('defines all 10 official brand HEX tokens in tokens.json and src/index.css', () => {
+describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibility', () => {
+  it('defines official brand HEX tokens and finalized Scheme B logo params in tokens.json & CSS', () => {
     const tokensRaw = fs.readFileSync(path.join(ROOT, 'assets/themes/tokens.json'), 'utf8');
     const tokens = JSON.parse(tokensRaw);
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
 
-    const expectedHex = [
+    const expectedUiHex = [
       '#C45D35',
       '#A34128',
       '#E89459',
@@ -31,29 +31,31 @@ describe('v2.3.0 Brand Visual Identity, Multi-Platform Icons & Upgrade Compatibi
       '#17191D',
       '#23262B',
     ];
-    for (const hex of expectedHex) {
+    for (const hex of expectedUiHex) {
       expect(tokensRaw.toUpperCase()).toContain(hex);
       expect(css.toUpperCase()).toContain(hex);
     }
-    expect(tokens.brand.nameEn).toBe('EchoShelf');
-    expect(tokens.brand.nameZh).toBe('回声');
     expect(tokens.brand.fullName).toBe('EchoShelf · 回声');
+    expect(tokens.logo.gradientStart).toBe('#E88649');
+    expect(tokens.logo.gradientEnd).toBe('#B44426');
+    expect(tokens.logo.foreground).toBe('#FFF7E8');
+    expect(tokens.logo.canvasFillRatio).toBeGreaterThanOrEqual(0.94);
+    expect(tokens.logo.subjectWidthRatio).toBeGreaterThanOrEqual(0.78);
+    expect(tokens.logo.subjectWidthRatio).toBeLessThanOrEqual(0.82);
   });
 
-  it('ships complete original SVG brand vectors and 3 concept explorations', () => {
+  it('ships complete finalized Scheme B SVG vectors with 3 optical grades and removes obsolete drafts', () => {
     const requiredSvgs = [
       'assets/brand/logo.svg',
-      'assets/brand/logo-flat.svg',
+      'assets/brand/logo-32px.svg',
       'assets/brand/logo-16px.svg',
+      'assets/brand/logo-flat.svg',
       'assets/brand/logo-light.svg',
       'assets/brand/logo-dark.svg',
       'assets/brand/logo-mono.svg',
       'assets/brand/wordmark.svg',
       'assets/brand/brand-horizontal.svg',
       'assets/brand/brand-vertical.svg',
-      'assets/brand/concepts/concept-a.svg',
-      'assets/brand/concepts/concept-b.svg',
-      'assets/brand/concepts/concept-c.svg',
       'assets/icons/icon.svg',
       'public/favicon.svg',
       'public/icons/icon.svg',
@@ -65,21 +67,31 @@ describe('v2.3.0 Brand Visual Identity, Multi-Platform Icons & Upgrade Compatibi
       const text = fs.readFileSync(full, 'utf8');
       expect(text).toContain('<svg');
     }
+
+    // Main logo matches confirmed Scheme B colors (#E88649, #B44426, #FFF7E8)
+    const mainLogo = fs.readFileSync(path.join(ROOT, 'assets/brand/logo.svg'), 'utf8');
+    expect(mainLogo).toContain('#E88649');
+    expect(mainLogo).toContain('#B44426');
+    expect(mainLogo).toContain('#FFF7E8');
+
+    // Deprecated legacy concept drafts cleaned up
+    expect(fs.existsSync(path.join(ROOT, 'assets/brand/concepts'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, 'assets/marketing/logo-concepts-comparison.png'))).toBe(false);
   });
 
-  it('ships all 10 exact PNG icon sizes plus genuine multi-res Windows ICO & macOS ICNS', () => {
+  it('ships all 10 exact PNG icon sizes plus genuine 8-layer Windows ICO & macOS ICNS', () => {
     const sizes = [16, 24, 32, 48, 64, 96, 128, 256, 512, 1024];
     for (const sz of sizes) {
       const dims = readPngDimensions(path.join(ROOT, `assets/icons/icon-${sz}.png`));
       expect(dims).toEqual({ width: sz, height: sz });
     }
 
-    // Genuine Windows ICO magic (00 00 01 00) + 7 resolution layers (NOT a renamed PNG!)
+    // Genuine Windows ICO magic (00 00 01 00) + 8 resolution layers (16..256)
     for (const rel of ['assets/icons/icon.ico', 'src-tauri/icons/icon.ico']) {
       const ico = fs.readFileSync(path.join(ROOT, rel));
       expect(ico.readUInt16LE(0)).toBe(0);
       expect(ico.readUInt16LE(2)).toBe(1);
-      expect(ico.readUInt16LE(4)).toBe(7);
+      expect(ico.readUInt16LE(4)).toBe(8);
     }
 
     // Genuine Apple ICNS magic ('icns')
@@ -96,19 +108,20 @@ describe('v2.3.0 Brand Visual Identity, Multi-Platform Icons & Upgrade Compatibi
     });
   });
 
-  it('preserves app identifiers and updater config for zero-data-loss upgrades', () => {
+  it('preserves app identifiers, NSIS installer icon and updater config for zero-data-loss upgrades', () => {
     const tauriConf = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'src-tauri/tauri.conf.json'), 'utf8')
     );
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
-    expect(tauriConf.version).toBe('2.3.0');
+    expect(tauriConf.version).toBe('2.3.1');
     expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
+    expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 
     const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
     expect(gradle).toContain('applicationId "io.github.ahzhangjing.echoshelf"');
-    expect(gradle).toContain('versionName "2.3.0"');
+    expect(gradle).toContain('versionName "2.3.1"');
   });
 
   it('has zero broken local asset or doc links in README.md, README.en.md & BRAND_GUIDELINES.md', () => {

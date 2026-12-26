@@ -2,6 +2,17 @@
 
 All notable changes to **EchoShelf · 回声** are documented in this file.
 
+## [2.3.1] - 2026-12-26
+
+### Confirmed Integrated Book + Soundwave Logo (Scheme B) & Full-Scale Desktop Icon Upgrade
+
+- **Integrated Open-Book & Acoustic Waveform Brand Mark**: Formally finalized the unified **Scheme B** vector mark (`#E88649 → #B44426` rounded squircle with `#FFF7E8` continuous open-book outline, central spine, and acoustic waveform piercing across both pages), retiring all legacy floating-wave drafts.
+- **Solved Small Windows Desktop Icon Footprint**: Expanded background canvas fill from `90.6%` to **`95.3%`** (`rx = 22.1%`) and inner subject width from `~62%` to **`80.5%`** with optical vertical centering so the EchoShelf icon matches standard desktop apps in visual weight with zero white outer corners.
+- **3-Tier Optical Icon Grading & 8-Layer Windows ICO**: Crafted dedicated optical stroke grades (`logo-16px.svg` for `16/24px`, `logo-32px.svg` for `32/48px`, `logo.svg` for `64–1024px`), rebuilt genuine 8-layer Microsoft-spec `icon.ico` (`16/24/32/48/64` 32-bit BGRA DIB + `96/128/256` PNG), explicitly pinned NSIS `installerIcon`, rebuilt native macOS `.icns`, Linux PNG/SVG, PWA maskable/touch icons, and Android adaptive mipmaps.
+- **Global In-App & GitHub Brand Replacement**: Upgraded `BrandLogo.tsx`, launch splash, sidebar, About modal, refreshed live 2× Retina app screenshots, desktop icon before/after comparison visual, README banner, and 1280×640 Social Preview while keeping `io.github.ahzhangjing.echoshelf` and all local user data 100% untouched.
+
+---
+
 ## [2.3.0] - 2026-12-26
 
 ### Complete Brand Visual Identity & Logo Redesign (`EchoShelf · 回声`)

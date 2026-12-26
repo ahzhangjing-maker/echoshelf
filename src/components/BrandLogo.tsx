@@ -8,8 +8,8 @@ export interface BrandLogoProps {
 }
 
 /**
- * EchoShelf · 回声 Official Geometric Brand Mark (Concept A: Open Book + Rising Acoustic Wave).
- * Renders crisp inline SVG vectors across all DPI scales with zero network or image flash.
+ * EchoShelf · 回声 Official Brand Mark (Confirmed Scheme B: Integrated Open Book + Acoustic Wave).
+ * Three optical stroke grades (<=24px, <=48px, >48px) ensure razor-sharp clarity across all DPI scales.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = 36,
@@ -19,48 +19,73 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const gradId = `es-logo-grad-${uid}`;
-  const isTiny = size <= 24;
 
   const ariaProps = decorative
     ? { 'aria-hidden': true as const }
     : { role: 'img', 'aria-label': 'EchoShelf · 回声' };
 
   if (variant === 'light' || variant === 'dark' || variant === 'mono') {
-    const pageFill =
-      variant === 'light' ? '#C45D35' : variant === 'dark' ? '#FFFCF7' : 'currentColor';
-    const waveFill =
-      variant === 'light' ? '#A34128' : variant === 'dark' ? '#E89459' : 'currentColor';
+    const bookStroke =
+      variant === 'light' ? '#C45D35' : variant === 'dark' ? '#FFF7E8' : 'currentColor';
+    const waveStroke =
+      variant === 'light' ? '#B44426' : variant === 'dark' ? '#E88649' : 'currentColor';
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
+        viewBox="0 0 128 128"
         width={size}
         height={size}
         fill="none"
         className={`shrink-0 ${className}`}
         {...ariaProps}
       >
-        <rect x="171" y="136" width="22" height="36" rx="11" fill={waveFill} opacity="0.88" />
-        <rect x="208" y="114" width="22" height="72" rx="11" fill={waveFill} opacity="0.95" />
-        <rect x="245" y="88" width="22" height="114" rx="11" fill={waveFill} />
-        <rect x="282" y="114" width="22" height="72" rx="11" fill={waveFill} opacity="0.95" />
-        <rect x="319" y="136" width="22" height="36" rx="11" fill={waveFill} opacity="0.88" />
         <path
-          d="M104 222 C104 214 110 208 118 207 C168 201 214 214 246 246 L246 398 C246 403 241 406 236 404 C203 386 164 378 118 382 C110 383 104 377 104 369 Z"
-          fill={pageFill}
+          d="M14 30.5 C31.5 24.5 50 28.5 64 40.5 C78 28.5 96.5 24.5 114 30.5 V94 C96.5 89 78 92 64 105.5 C50 92 31.5 89 14 94 Z"
+          stroke={bookStroke}
+          strokeWidth={size <= 24 ? 8.5 : 6.8}
+          strokeLinejoin="round"
+          strokeLinecap="round"
         />
         <path
-          d="M408 222 C408 214 402 208 394 207 C344 201 298 214 266 246 L266 398 C266 403 271 406 276 404 C309 386 348 378 394 382 C402 383 408 377 408 369 Z"
-          fill={pageFill}
+          d="M64 40.5 V105.5"
+          stroke={bookStroke}
+          strokeWidth={size <= 24 ? 6.8 : 5.6}
+          strokeLinecap="round"
+        />
+        <path
+          d="M22.5 63.5 H33.5 L42.5 47.5 L53 79.5 L64 53 L75 79.5 L85.5 47.5 L94.5 63.5 H105.5"
+          stroke={waveStroke}
+          strokeWidth={size <= 24 ? 7.4 : 6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
       </svg>
     );
   }
 
+  const isTiny = size <= 24;
+  const isMedium = !isTiny && size <= 48;
+
+  const rectInset = isTiny ? 1 : isMedium ? 2 : 3;
+  const rectSize = 128 - rectInset * 2;
+  const rectRx = isTiny ? 28 : isMedium ? 27.5 : 27;
+
+  const bookStrokeW = isTiny ? 9 : isMedium ? 7.2 : 6.2;
+  const spineStrokeW = isTiny ? 7 : isMedium ? 5.8 : 5.2;
+  const waveStrokeW = isTiny ? 7.8 : isMedium ? 6.2 : 5.4;
+
+  const bookPath = isTiny
+    ? 'M16 32 C33 26.5 50.5 30 64 41.5 C77.5 30 95 26.5 112 32 V92.5 C95 87.5 77.5 90.5 64 103.5 C50.5 90.5 33 87.5 16 92.5 Z'
+    : 'M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z';
+  const spinePath = isTiny ? 'M64 41.5 V103.5' : 'M64 42.5 V102';
+  const wavePath = isTiny
+    ? 'M24 64 H35 L44.5 47 L54 79.5 L64 52.5 L74 79.5 L83.5 47 L93 64 H104'
+    : 'M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5';
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 512 512"
+      viewBox="0 0 128 128"
       width={size}
       height={size}
       fill="none"
@@ -69,52 +94,40 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     >
       {variant === 'standard' && (
         <defs>
-          <linearGradient id={gradId} x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#E89459" />
-            <stop offset="48%" stopColor="#C45D35" />
-            <stop offset="100%" stopColor="#A34128" />
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#E88649" />
+            <stop offset="100%" stopColor="#B44426" />
           </linearGradient>
         </defs>
       )}
       <rect
-        x={isTiny ? 16 : 24}
-        y={isTiny ? 16 : 24}
-        width={isTiny ? 480 : 464}
-        height={isTiny ? 480 : 464}
-        rx={isTiny ? 116 : 112}
+        x={rectInset}
+        y={rectInset}
+        width={rectSize}
+        height={rectSize}
+        rx={rectRx}
         fill={variant === 'flat' ? '#C45D35' : `url(#${gradId})`}
       />
-      {isTiny ? (
-        <>
-          <rect x="158" y="132" width="44" height="72" rx="22" fill="#FFFCF7" />
-          <rect x="234" y="88" width="44" height="132" rx="22" fill="#FFFCF7" />
-          <rect x="310" y="132" width="44" height="72" rx="22" fill="#FFFCF7" />
-          <path
-            d="M90 236 C90 225 99 218 110 217 C164 212 212 226 240 258 L240 404 C240 411 233 415 227 412 C192 394 152 387 106 391 C97 392 90 385 90 376 Z"
-            fill="#FFFCF7"
-          />
-          <path
-            d="M422 236 C422 225 413 218 402 217 C348 212 300 226 272 258 L272 404 C272 411 279 415 285 412 C320 394 360 387 406 391 C415 392 422 385 422 376 Z"
-            fill="#FFFCF7"
-          />
-        </>
-      ) : (
-        <>
-          <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92" />
-          <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96" />
-          <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7" />
-          <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96" />
-          <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92" />
-          <path
-            d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z"
-            fill="#FFFCF7"
-          />
-          <path
-            d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z"
-            fill="#FFFCF7"
-          />
-        </>
-      )}
+      <path
+        d={bookPath}
+        stroke="#FFF7E8"
+        strokeWidth={bookStrokeW}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <path
+        d={spinePath}
+        stroke="#FFF7E8"
+        strokeWidth={spineStrokeW}
+        strokeLinecap="round"
+      />
+      <path
+        d={wavePath}
+        stroke="#FFF7E8"
+        strokeWidth={waveStrokeW}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 };

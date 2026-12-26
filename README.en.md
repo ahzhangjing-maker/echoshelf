@@ -44,7 +44,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI Voice Workshop](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf Brand Identity System](./assets/marketing/logo-showcase.png) |
 
-> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the complete visual identity specification, 3-concept logo exploration, WCAG contrast matrix, and Windows icon cache refresh tips.
+> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the finalized integrated Book & Wave visual identity specification, [desktop icon size audit](./assets/marketing/desktop-icon-comparison.png), WCAG contrast matrix, and Windows icon cache refresh tips.
 
 ---
 

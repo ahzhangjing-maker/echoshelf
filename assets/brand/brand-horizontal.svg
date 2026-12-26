@@ -1,22 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 624 144" width="624" height="144" fill="none">
   <defs>
-    <linearGradient id="es-h-bg" x1="20" y1="20" x2="140" y2="140" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E89459"/>
-      <stop offset="48%" stop-color="#C45D35"/>
-      <stop offset="100%" stop-color="#A34128"/>
+    <linearGradient id="es-h-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E88649"/>
+      <stop offset="100%" stop-color="#B44426"/>
     </linearGradient>
   </defs>
   <!-- Horizontal Brand Lockup -->
-  <g transform="translate(20, 20) scale(0.234375)">
-    <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#es-h-bg)"/>
-    <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
-    <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
-    <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7"/>
-    <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
-    <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
-    <path d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z" fill="#FFFCF7"/>
-    <path d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z" fill="#FFFCF7"/>
+  <g transform="translate(8, 8)">
+    <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#es-h-bg)"/>
+    <path
+      d="M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z"
+      stroke="#FFF7E8" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"
+    />
+    <path d="M64 42.5 V102" stroke="#FFF7E8" stroke-width="5.2" stroke-linecap="round"/>
+    <path
+      d="M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5"
+      stroke="#FFF7E8" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"
+    />
   </g>
-  <text x="164" y="84" fill="#252321" font-family="Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="46" font-weight="700" letter-spacing="-1.0">EchoShelf <tspan fill="#C45D35" font-weight="600">· 回声</tspan></text>
-  <text x="166" y="120" fill="#827D75" font-family="Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0.4">让每一本书，都被听见 · Every book deserves a voice.</text>
+  <text x="160" y="72" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', sans-serif" font-size="42" font-weight="700" letter-spacing="-0.8" fill="#252321">EchoShelf</text>
+  <text x="368" y="71" font-family="'PingFang SC', 'Source Han Sans SC', 'Microsoft YaHei', sans-serif" font-size="34" font-weight="600" fill="#C45D35">· 回声</text>
+  <text x="162" y="106" font-family="Inter, 'PingFang SC', 'Source Han Sans SC', sans-serif" font-size="15.5" font-weight="500" fill="#827D75">让每一本书，都被听见。 · Every book deserves a voice.</text>
 </svg>

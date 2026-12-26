@@ -1,16 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="64" height="64" fill="none">
   <defs>
-    <linearGradient id="es-bg-16" x1="36" y1="24" x2="476" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E89459"/>
-      <stop offset="50%" stop-color="#C45D35"/>
-      <stop offset="100%" stop-color="#A34128"/>
+    <linearGradient id="es-brand-16" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E88649"/>
+      <stop offset="100%" stop-color="#B44426"/>
     </linearGradient>
   </defs>
-  <!-- Pixel-tuned 16px/24px icon: bolder 3-bar soundwave + wider open pages for crisp tiny legibility -->
-  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#es-bg-16)"/>
-  <rect x="158" y="132" width="44" height="72" rx="22" fill="#FFFCF7"/>
-  <rect x="234" y="88" width="44" height="132" rx="22" fill="#FFFCF7"/>
-  <rect x="310" y="132" width="44" height="72" rx="22" fill="#FFFCF7"/>
-  <path d="M90 236 C90 225 99 218 110 217 C164 212 212 226 240 258 L240 404 C240 411 233 415 227 412 C192 394 152 387 106 391 C97 392 90 385 90 376 Z" fill="#FFFCF7"/>
-  <path d="M422 236 C422 225 413 218 402 217 C348 212 300 226 272 258 L272 404 C272 411 279 415 285 412 C320 394 360 387 406 391 C415 392 422 385 422 376 Z" fill="#FFFCF7"/>
+  <!-- Small optical grade (16px / 24px): 98.4% fill + reinforced bold strokes for zero sub-pixel blur -->
+  <rect x="1" y="1" width="126" height="126" rx="28" fill="url(#es-brand-16)"/>
+  <path
+    d="M16 32 C33 26.5 50.5 30 64 41.5 C77.5 30 95 26.5 112 32 V92.5 C95 87.5 77.5 90.5 64 103.5 C50.5 90.5 33 87.5 16 92.5 Z"
+    stroke="#FFF7E8"
+    stroke-width="9"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+  <path
+    d="M64 41.5 V103.5"
+    stroke="#FFF7E8"
+    stroke-width="7"
+    stroke-linecap="round"
+  />
+  <path
+    d="M24 64 H35 L44.5 47 L54 79.5 L64 52.5 L74 79.5 L83.5 47 L93 64 H104"
+    stroke="#FFF7E8"
+    stroke-width="7.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

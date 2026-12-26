@@ -45,7 +45,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI 音色工坊](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf 品牌标识矩阵](./assets/marketing/logo-showcase.png) |
 
-> 完整 Logo 三套设计方向评估、色彩对比度、字体规范与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
+> 完整「书页与声波一体化」品牌标识规范、色彩对比度、[桌面图标尺寸前后对比](./assets/marketing/desktop-icon-comparison.png) 与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
 
 ---
 

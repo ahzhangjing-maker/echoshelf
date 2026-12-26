@@ -2,6 +2,7 @@ import type { Book, TTSEngineConfig } from '../types/book';
 import type { DramaRoleCast, DramaScriptLine } from './scriptParser';
 import type { AmbientPresetId } from './ambientAudio';
 import { synthesizeAudioWithRetry } from '../tts/manager';
+import { isTauriDesktop } from '../utils/nativeFetch';
 import { resolveCoverImageBytes, stripId3v2Header, writeId3v2Tag } from '../studio/id3Writer';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
 
@@ -112,8 +113,9 @@ export async function renderAndExportDramaAudio(params: {
   const { book, chapterTitle, lines, roles, ambientPreset, ambientVolume, ttsConfig, signal } =
     params;
 
-  if (!ttsConfig.compatBaseUrl.trim()) {
-    throw new Error('请先在 AI 音色工坊配置本地 Kokoro-FastAPI / Piper 或兼容语音接口地址。');
+  const canUseDesktopNeural = isTauriDesktop();
+  if (!canUseDesktopNeural && !ttsConfig.compatBaseUrl.trim()) {
+    throw new Error('请先在 AI 音色工坊配置本地 Kokoro-FastAPI / Piper 接口，或在桌面客户端启用内置免费神经语音。');
   }
   if (lines.length === 0) {
     throw new Error('当前章节没有可合成的广播剧台词。');
@@ -129,7 +131,11 @@ export async function renderAndExportDramaAudio(params: {
     const blob = await synthesizeAudioWithRetry(
       line.text,
       {
-        voiceId: cast?.voiceId || ttsConfig.compatDefaultVoice || 'zf_xiaobei',
+        voiceId:
+          cast?.voiceId ||
+          (ttsConfig.primaryEngine === 'desktop-neural'
+            ? ttsConfig.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
+            : ttsConfig.compatDefaultVoice || 'zf_xiaobei'),
         lang: book.language || 'zh-CN',
         rate: cast?.rate ?? 1.0,
         emotion: line.emotion || cast?.emotion,

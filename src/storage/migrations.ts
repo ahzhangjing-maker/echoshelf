@@ -32,6 +32,7 @@ export function inferCopyrightStatus(book: Pick<Book, 'sourceKind' | 'copyrightS
     book.sourceKind === 'local-pdf' ||
     book.sourceKind === 'local-docx' ||
     book.sourceKind === 'local-mobi' ||
+    book.sourceKind === 'audiobookshelf' ||
     book.sourceKind === 'studio-synthesized'
   ) {
     return 'personal-local';
@@ -70,6 +71,10 @@ export function migrateSettingsV1ToV2(
     webdavConfig: {
       ...defaults.webdavConfig,
       ...(raw.webdavConfig ?? {}),
+    },
+    audiobookshelfConfig: {
+      ...defaults.audiobookshelfConfig,
+      ...(raw.audiobookshelfConfig ?? {}),
     },
   };
 }

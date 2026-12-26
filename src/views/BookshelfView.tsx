@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
   BookOpen,
+  CheckSquare,
   FolderHeart,
   Headphones,
   Heart,
@@ -12,6 +14,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,6 +25,24 @@ import type { Book, CopyrightStatus } from '../types/book';
 import { formatDurationHuman, formatRelativeTime } from '../utils/format';
 
 type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
+export type ShelfSortKey = 'recent' | 'added' | 'title' | 'progress' | 'duration';
+
+export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
+  const copy = [...list];
+  if (sortBy === 'recent') {
+    return copy.sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt));
+  }
+  if (sortBy === 'added') {
+    return copy.sort((a, b) => b.addedAt - a.addedAt);
+  }
+  if (sortBy === 'title') {
+    return copy.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  }
+  if (sortBy === 'progress') {
+    return copy.sort((a, b) => b.progress.percent - a.progress.percent);
+  }
+  return copy.sort((a, b) => b.totalDurationSec - a.totalDurationSec);
+}
 
 const COPYRIGHT_BADGE: Record<CopyrightStatus, { label: string; tone: string }> = {
   'public-domain': { label: '公版', tone: 'var(--success)' },
@@ -46,6 +67,7 @@ export const BookshelfView: React.FC = () => {
     collections,
     activeBook,
     isPlaying,
+    t,
     playBook,
     enqueueBook,
     toggleFavorite,
@@ -53,11 +75,15 @@ export const BookshelfView: React.FC = () => {
     restoreSeedBooks,
     createCollection,
     deleteCollection,
+    batchAddBooksToCollection,
+    batchSetFavorite,
+    batchRemoveBooks,
     setActiveTab,
     openImmersivePlayer,
   } = useEchoShelf();
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [sortBy, setSortBy] = useState<ShelfSortKey>('recent');
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [showNewCollection, setShowNewCollection] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
@@ -65,6 +91,12 @@ export const BookshelfView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+
+  // Batch multi-select mode
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+  const [batchTargetCollection, setBatchTargetCollection] = useState('');
 
   useEffect(() => {
     if (!confirmDeleteId) return;
@@ -74,14 +106,16 @@ export const BookshelfView: React.FC = () => {
 
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return books.filter((b) => {
+    const matched = books.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
       if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
       if (
         filter === 'public' &&
-        !['librivox', 'builtin-demo', 'rss', 'custom-provider'].includes(b.sourceKind)
+        !['librivox', 'builtin-demo', 'rss', 'audiobookshelf', 'opds', 'custom-provider'].includes(
+          b.sourceKind
+        )
       ) {
         return false;
       }
@@ -93,14 +127,19 @@ export const BookshelfView: React.FC = () => {
         (b.collections ?? []).some((c) => c.toLowerCase().includes(q))
       );
     });
-  }, [books, filter, query, selectedCollection]);
+    return sortBooksList(matched, sortBy);
+  }, [books, filter, query, selectedCollection, sortBy]);
+
+  const toggleSelectBook = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const filterChips: { id: ShelfFilter; label: string }[] = [
-    { id: 'all', label: `全部 (${books.length})` },
-    { id: 'listening', label: '最近收听' },
-    { id: 'favorite', label: '我的收藏' },
-    { id: 'local', label: '本地导入' },
-    { id: 'public', label: '公版 / 订阅' },
+    { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
+    { id: 'listening', label: t('shelf.filterListening') },
+    { id: 'favorite', label: t('shelf.filterFavorite') },
+    { id: 'local', label: t('shelf.filterLocal') },
+    { id: 'public', label: t('shelf.filterPublic') },
   ];
 
   return (
@@ -215,9 +254,9 @@ export const BookshelfView: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 md:w-60"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px] md:w-52"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -228,12 +267,63 @@ export const BookshelfView: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索书名、作者或标签..."
+              placeholder={t('shelf.searchPlaceholder')}
               aria-label="搜索书架书籍"
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
           </div>
+
+          {/* Sort dropdown */}
+          <div
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as ShelfSortKey)}
+              aria-label="书架排序方式"
+              className="bg-transparent outline-none cursor-pointer text-xs font-medium"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <option value="recent">{t('shelf.sortRecent')}</option>
+              <option value="added">{t('shelf.sortAdded')}</option>
+              <option value="title">{t('shelf.sortTitle')}</option>
+              <option value="progress">{t('shelf.sortProgress')}</option>
+              <option value="duration">{t('shelf.sortDuration')}</option>
+            </select>
+          </div>
+
+          {/* Batch Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setBatchMode((prev) => !prev);
+              setSelectedIds([]);
+              setConfirmBatchDelete(false);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer shrink-0 transition-colors"
+            style={
+              batchMode
+                ? {
+                    backgroundColor: 'var(--accent)',
+                    borderColor: 'var(--accent)',
+                    color: '#fff',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }
+            }
+          >
+            <CheckSquare className="w-3.5 h-3.5" />
+            <span>{batchMode ? t('shelf.batchExit') : t('shelf.batchManage')}</span>
+          </button>
 
           <div
             className="inline-flex rounded-xl border p-0.5 shrink-0"
@@ -374,6 +464,121 @@ export const BookshelfView: React.FC = () => {
         )}
       </div>
 
+      {/* Batch Selection Action Bar */}
+      {batchMode && (
+        <div
+          className="rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds(
+                  selectedIds.length === filteredBooks.length
+                    ? []
+                    : filteredBooks.map((b) => b.id)
+                )
+              }
+              className="px-2.5 py-1 rounded-lg font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+            >
+              {selectedIds.length === filteredBooks.length ? '取消全选' : t('shelf.batchSelectAll')}
+            </button>
+            <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+              {t('shelf.batchSelected')} {selectedIds.length} / {filteredBooks.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {collections.length > 0 && (
+              <div className="inline-flex items-center gap-1">
+                <select
+                  value={batchTargetCollection || collections[0]}
+                  onChange={(e) => setBatchTargetCollection(e.target.value)}
+                  className="px-2 py-1 rounded-lg border text-xs outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {collections.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={selectedIds.length === 0}
+                  onClick={() => {
+                    const targetCol = batchTargetCollection || collections[0];
+                    if (targetCol) {
+                      batchAddBooksToCollection(selectedIds, targetCol);
+                      setSelectedIds([]);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg font-medium text-white cursor-pointer disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {t('shelf.batchAddToCol')}
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={() => {
+                batchSetFavorite(selectedIds, true);
+                setSelectedIds([]);
+              }}
+              className="px-2.5 py-1 rounded-lg font-medium cursor-pointer disabled:opacity-40"
+              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+            >
+              {t('shelf.batchFav')}
+            </button>
+            {confirmBatchDelete ? (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void batchRemoveBooks(selectedIds);
+                    setSelectedIds([]);
+                    setConfirmBatchDelete(false);
+                    setBatchMode(false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg font-semibold bg-red-600 text-white cursor-pointer"
+                >
+                  确认移出 ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBatchDelete(false)}
+                  className="px-2 py-1 rounded-lg cursor-pointer"
+                  style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={selectedIds.length === 0}
+                onClick={() => setConfirmBatchDelete(true)}
+                className="px-2.5 py-1 rounded-lg font-medium text-red-600 cursor-pointer disabled:opacity-40"
+                style={{ backgroundColor: 'var(--bg-surface)' }}
+              >
+                {t('shelf.batchDelete')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Books Grid / List */}
       {filteredBooks.length === 0 ? (
         <div
@@ -422,19 +627,43 @@ export const BookshelfView: React.FC = () => {
         <div className="shelf-grid">
           {filteredBooks.map((book) => {
             const isCurrent = activeBook?.id === book.id;
+            const isSelected = selectedIds.includes(book.id);
             const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
             return (
               <article
                 key={book.id}
-                className="group rounded-2xl border p-3 flex flex-col transition-all hover:-translate-y-0.5"
+                className="group rounded-2xl border p-3 flex flex-col transition-all hover:-translate-y-0.5 relative"
                 style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+                  backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  borderColor:
+                    isSelected || isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
                   boxShadow: 'var(--shadow-card)',
                 }}
               >
+                {batchMode && (
+                  <button
+                    type="button"
+                    onClick={() => toggleSelectBook(book.id)}
+                    aria-label={isSelected ? '取消选择' : '选择本书'}
+                    className="absolute top-2 left-2 z-20 w-7 h-7 rounded-lg flex items-center justify-center shadow cursor-pointer"
+                    style={{
+                      backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg-surface)',
+                      color: isSelected ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {isSelected ? (
+                      <CheckSquare className="w-4 h-4" />
+                    ) : (
+                      <Square className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
                 <div
-                  onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
+                  onClick={() =>
+                    batchMode
+                      ? toggleSelectBook(book.id)
+                      : playBook(book.id, { autoPlay: true, expandPlayer: true })
+                  }
                   className="relative cursor-pointer"
                 >
                   <BookCover

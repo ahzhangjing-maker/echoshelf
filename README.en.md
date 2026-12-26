@@ -33,9 +33,18 @@
 
 ---
 
-## Highlights in v2.1
+## Highlights in v2.2
 
-### Desktop Native Integration & Android Background Playback
+### Zero-Docker Neural Voices, Self-Hosted NAS Libraries, Bilingual UI & Native OS Integration
+- **Built-In Free Desktop Neural Voices (Zero Docker)**: Native Rust `msedge-tts` integration delivers lifelike neural voices (Xiaoxiao, Yunxi, Ava, Andrew, Nanami) out of the box on Windows/macOS/Linux with zero Docker or API keys — powering live playback, MP3/M4B studio exports, and radio drama rendering with automatic offline fallback.
+- **Self-Hosted NAS Libraries (Audiobookshelf & OPDS 1.2/2.0)**: Connect directly to your **Audiobookshelf** server (with cover art, multi-track & M4B chapter support) or browse **Calibre-Web / Kavita / Standard Ebooks / Project Gutenberg** OPDS catalogs with 1-click import.
+- **Bilingual Chinese / English UI (`i18n`)**: Automatically follows OS language with instant 1-click toggle in the sidebar, mobile bar, and Preferences.
+- **Always-On-Top Floating Mini Subtitle Bar**: Frameless always-on-top desktop mini-bar window (draggable, synced live transcript & transport controls, toggleable from Tray) plus draggable in-page floating bar on Web/PWA.
+- **Bookshelf Sorting & Batch Management**: Sort by Recently Played, Date Added, Title, Progress, or Duration, plus multi-select batch collection assignment, favoriting, and removal.
+- **Android Bluetooth & Car Controls (`MediaSessionCompat`)**: Native Android `MediaPlaybackService` with `MediaSessionCompat` and `MediaStyle` notifications for rock-solid background playback and headset/car controls.
+- **Performance & Architecture**: High-frequency playback ticks isolated into `PlaybackProgressContext` to prevent full-tree re-renders during playback, plus Vite vendor chunk splitting (main app bundle reduced to `76 kB` gzip).
+
+### Desktop Native Integration & Background Playback
 - **System Tray & Close-to-Tray**: Native system tray icon with right-click playback menu (`Show/Hide`, `Play/Pause`, `Previous/Next Chapter`, `Quit`); closing the window keeps playback running in the tray (configurable in Preferences).
 - **Single-Instance, Window State & Global Media Hotkeys**: Prevents duplicate windows, remembers window bounds across restarts, and listens to OS-wide `MediaPlayPause`, `MediaTrackPrevious`, `MediaTrackNext`, and `Ctrl+Alt+Space`.
 - **CORS-Free Desktop HTTP Bridge**: Built-in Rust `reqwest` proxy removes CORS errors on Desktop for WebDAV, Ollama/LM Studio, RSS feeds, Open Library covers, and offline chapter caching.

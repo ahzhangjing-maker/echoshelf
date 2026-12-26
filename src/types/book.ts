@@ -10,8 +10,12 @@ export type SourceKind =
   | 'local-mobi'
   | 'librivox'
   | 'rss'
+  | 'audiobookshelf'
+  | 'opds'
   | 'custom-provider'
   | 'studio-synthesized';
+
+export type AppLocale = 'auto' | 'zh' | 'en';
 
 export type CopyrightStatus =
   | 'public-domain'
@@ -134,7 +138,11 @@ export interface ListeningHistoryEntry {
   durationSec: number;
 }
 
-export type TTSEngineId = 'browser-web-speech' | 'android-native' | 'openai-compat';
+export type TTSEngineId =
+  | 'browser-web-speech'
+  | 'android-native'
+  | 'desktop-neural'
+  | 'openai-compat';
 
 export interface VoicePreset {
   id: string;
@@ -154,12 +162,20 @@ export interface VoicePreset {
 export interface TTSEngineConfig {
   primaryEngine: TTSEngineId;
   fallbackEngine: TTSEngineId;
+  /** Built-in zero-Docker desktop neural voice ShortName (e.g. zh-CN-XiaoxiaoNeural) */
+  desktopNeuralVoice: string;
   /** Base URL for local/remote OpenAI-compatible TTS servers (e.g. Kokoro-FastAPI, Piper-HTTP, Edge-TTS proxy, OpenAI) */
   compatBaseUrl: string;
   compatApiKey: string;
   compatModel: string;
   compatDefaultVoice: string;
   maxRetries: number;
+}
+
+export interface AudiobookshelfConfig {
+  serverUrl: string;
+  apiToken: string;
+  libraryId: string;
 }
 
 export interface AICompanionConfig {
@@ -191,6 +207,7 @@ export interface KeyboardShortcutMap {
 }
 
 export interface PlayerSettings {
+  locale: AppLocale;
   theme: AppTheme;
   accentPreset: AccentPresetId;
   customAccentHex?: string;
@@ -215,6 +232,7 @@ export interface PlayerSettings {
   ttsConfig: TTSEngineConfig;
   aiConfig: AICompanionConfig;
   webdavConfig: WebDAVConfig;
+  audiobookshelfConfig: AudiobookshelfConfig;
 }
 
 export type ActiveTab =

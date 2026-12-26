@@ -1,7 +1,8 @@
 import type { PluginListenerHandle } from '@capacitor/core';
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from './nativeTts';
-import { openAICompatibleTtsAdapter } from '../tts/adapters';
+import { desktopNeuralTtsAdapter, openAICompatibleTtsAdapter } from '../tts/adapters';
+import { isTauriDesktop } from '../utils/nativeFetch';
 
 export interface TTSVoiceOption {
   voiceURI: string;
@@ -279,12 +280,31 @@ export class TTSEngine {
     this.nativeListenersAttached = false;
   }
 
-  private speakViaHttpCompat(gen: number, sentence: string, opts: TTSSpeakOptions): void {
+  private speakViaNeuralStream(
+    gen: number,
+    sentence: string,
+    opts: TTSSpeakOptions,
+    engine: 'desktop-neural' | 'openai-compat'
+  ): void {
     const config = opts.ttsConfig;
-    if (!config || !config.compatBaseUrl.trim()) {
+    if (!config) {
       this.speakViaSystemEngine(gen, sentence, opts);
       return;
     }
+    if (engine === 'openai-compat' && !config.compatBaseUrl.trim()) {
+      this.speakViaSystemEngine(gen, sentence, opts);
+      return;
+    }
+    if (engine === 'desktop-neural' && !isTauriDesktop()) {
+      this.speakViaSystemEngine(gen, sentence, opts);
+      return;
+    }
+
+    const adapter = engine === 'desktop-neural' ? desktopNeuralTtsAdapter : openAICompatibleTtsAdapter;
+    const defaultVoice =
+      engine === 'desktop-neural'
+        ? config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
+        : config.compatDefaultVoice;
 
     const abort = new AbortController();
     this.httpAbort = abort;
@@ -296,10 +316,10 @@ export class TTSEngine {
         this.prefetchedBlob = null;
         return cached;
       }
-      return openAICompatibleTtsAdapter.synthesizeAudio!(
+      return adapter.synthesizeAudio!(
         sentence,
         {
-          voiceId: opts.voiceURI || config.compatDefaultVoice,
+          voiceId: opts.voiceURI || defaultVoice,
           lang: opts.lang || 'zh-CN',
           rate: opts.rate,
           emotion: opts.emotion,
@@ -317,11 +337,11 @@ export class TTSEngine {
         // Quietly prefetch next sentence in parallel
         const nextIdx = this.currentIndex + 1;
         if (nextIdx < this.sentences.length) {
-          void openAICompatibleTtsAdapter
+          void adapter
             .synthesizeAudio!(
               this.sentences[nextIdx],
               {
-                voiceId: opts.voiceURI || config.compatDefaultVoice,
+                voiceId: opts.voiceURI || defaultVoice,
                 lang: opts.lang || 'zh-CN',
                 rate: opts.rate,
                 emotion: opts.emotion,
@@ -472,8 +492,8 @@ export class TTSEngine {
     const opts = this.currentOptions;
     opts.onSentenceStart(this.currentIndex);
 
-    if (opts.engineId === 'openai-compat') {
-      this.speakViaHttpCompat(gen, sentence, opts);
+    if (opts.engineId === 'openai-compat' || opts.engineId === 'desktop-neural') {
+      this.speakViaNeuralStream(gen, sentence, opts, opts.engineId);
       return;
     }
 

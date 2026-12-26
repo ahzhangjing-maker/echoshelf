@@ -1,4 +1,5 @@
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
+import { isTauriDesktop } from '../utils/nativeFetch';
 import {
   ALL_TTS_ADAPTERS,
   type TTSAuditionParams,
@@ -86,7 +87,15 @@ export async function synthesizeAudioWithRetry(
   config: TTSEngineConfig,
   signal?: AbortSignal
 ): Promise<Blob> {
-  const adapter = getTtsAdapter('openai-compat');
+  const preferredId: TTSEngineId =
+    config.primaryEngine === 'desktop-neural' && isTauriDesktop()
+      ? 'desktop-neural'
+      : config.compatBaseUrl.trim()
+        ? 'openai-compat'
+        : isTauriDesktop()
+          ? 'desktop-neural'
+          : 'openai-compat';
+  const adapter = getTtsAdapter(preferredId);
   if (!adapter.synthesizeAudio) {
     throw new Error('当前所选引擎不支持音频文件导出');
   }

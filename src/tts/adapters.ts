@@ -1,6 +1,10 @@
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
-import { nativeFetch } from '../utils/nativeFetch';
+import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
+import {
+  fetchNativeNeuralVoices,
+  synthesizeNativeNeuralTts,
+} from '../utils/desktopBridge';
 
 export interface UnifiedVoice {
   id: string;
@@ -578,7 +582,164 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
   },
 };
 
+export const CURATED_DESKTOP_NEURAL_VOICES: UnifiedVoice[] = [
+  { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓 Neural · 温暖自然中文女声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-CN-YunxiNeural', name: '云希 Neural · 阳光叙事中文男声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经男声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-CN-YunjianNeural', name: '云健 Neural · 沉稳评书/小说男声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经男声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-CN-XiaoyiNeural', name: '晓伊 Neural · 清甜故事女声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-CN-YunyangNeural', name: '云扬 Neural · 播音级新闻男声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经男声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-TW-HsiaoChenNeural', name: '曉臻 Neural · 台湾柔美中文女声', engineId: 'desktop-neural', lang: 'zh-TW', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'zh-HK-HiuMaanNeural', name: '曉曼 Neural · 粤语自然女声', engineId: 'desktop-neural', lang: 'zh-HK', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-US-AvaMultilingualNeural', name: 'Ava Multilingual Neural · Natural English', engineId: 'desktop-neural', lang: 'en-US', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew Multilingual Neural · Warm Male', engineId: 'desktop-neural', lang: 'en-US', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-GB-SoniaNeural', name: 'Sonia Neural · British English', engineId: 'desktop-neural', lang: 'en-GB', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'ja-JP-NanamiNeural', name: 'Nanami Neural · 日语自然女声', engineId: 'desktop-neural', lang: 'ja-JP', category: '日语音色', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+];
+
+let cachedDesktopNeuralVoices: UnifiedVoice[] | null = null;
+
+export const desktopNeuralTtsAdapter: TTSEngineAdapter = {
+  id: 'desktop-neural',
+  name: '桌面内置免费神经语音 (零 Docker 直连)',
+  description:
+    '桌面客户端 Rust 原生内置免费神经人声（晓晓 / 云希 / 云健 / Ava 等），无需 Docker 或 API Key，开箱支持类真人朗读与 MP3/M4B 导出。',
+  isLocal: false,
+  supportsAudioExport: true,
+  supportsEmotion: false,
+
+  async checkHealth(): Promise<TTSEngineHealth> {
+    if (!isTauriDesktop()) {
+      return {
+        engineId: 'desktop-neural',
+        name: this.name,
+        available: false,
+        status: 'unavailable',
+        voiceCount: CURATED_DESKTOP_NEURAL_VOICES.length,
+        supportsAudioExport: true,
+        supportsEmotion: false,
+        message: '仅在 Windows / macOS / Linux 桌面客户端内置可用（网页版可改用系统语音或本地兼容引擎）。',
+      };
+    }
+    const start = performance.now();
+    try {
+      const voices = await this.listVoices({} as TTSEngineConfig);
+      return {
+        engineId: 'desktop-neural',
+        name: this.name,
+        available: true,
+        status: 'ready',
+        latencyMs: Math.max(1, Math.round(performance.now() - start)),
+        voiceCount: voices.length,
+        supportsAudioExport: true,
+        supportsEmotion: false,
+        message: `零配置就绪（${voices.length} 个自然神经人声），支持实时朗读、广播剧混音与 MP3 导出。`,
+      };
+    } catch {
+      return {
+        engineId: 'desktop-neural',
+        name: this.name,
+        available: true,
+        status: 'degraded',
+        voiceCount: CURATED_DESKTOP_NEURAL_VOICES.length,
+        supportsAudioExport: true,
+        supportsEmotion: false,
+        message: '使用内置精选神经音色列表（需联网合成，断网时自动降级到系统语音）。',
+      };
+    }
+  },
+
+  async listVoices(): Promise<UnifiedVoice[]> {
+    if (!isTauriDesktop()) return [];
+    if (cachedDesktopNeuralVoices) return cachedDesktopNeuralVoices;
+    try {
+      const remote = await fetchNativeNeuralVoices();
+      if (remote.length > 0) {
+        const curatedMap = new Map(CURATED_DESKTOP_NEURAL_VOICES.map((v) => [v.id, v]));
+        const mapped: UnifiedVoice[] = remote
+          .filter((v) => /^(zh|en|ja)-/i.test(v.locale))
+          .slice(0, 60)
+          .map((v) => {
+            const curated = curatedMap.get(v.shortName);
+            if (curated) return curated;
+            return {
+              id: v.shortName,
+              name: v.friendlyName.replace(/^Microsoft\s+/i, ''),
+              engineId: 'desktop-neural',
+              lang: v.locale,
+              category: classifyLangCategory(v.locale, `${v.shortName} ${v.gender}`, false),
+              isLocal: false,
+              supportsEmotion: false,
+              supportsAudioExport: true,
+            };
+          });
+        // Put curated top voices first
+        const topIds = new Set(CURATED_DESKTOP_NEURAL_VOICES.map((v) => v.id));
+        cachedDesktopNeuralVoices = [
+          ...CURATED_DESKTOP_NEURAL_VOICES,
+          ...mapped.filter((v) => !topIds.has(v.id)),
+        ];
+        return cachedDesktopNeuralVoices;
+      }
+    } catch {
+      // Fallback to curated list
+    }
+    return CURATED_DESKTOP_NEURAL_VOICES;
+  },
+
+  async synthesizeAudio(text, params, config, signal): Promise<Blob> {
+    if (signal?.aborted) {
+      throw new DOMException('已取消合成任务', 'AbortError');
+    }
+    const voiceName = params.voiceId || config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural';
+    const blob = await synthesizeNativeNeuralTts({
+      text,
+      voiceName,
+      rate: params.rate ?? 1.0,
+      pitch: 1.0,
+    });
+    if (signal?.aborted) {
+      throw new DOMException('已取消合成任务', 'AbortError');
+    }
+    return blob;
+  },
+
+  async audition(text, params, config): Promise<void> {
+    this.stopAudition();
+    const blob = await synthesizeNativeNeuralTts({
+      text,
+      voiceName: params.voiceId || config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural',
+      rate: params.rate ?? 1.0,
+      pitch: params.pitch ?? 1.0,
+    });
+    const objUrl = URL.createObjectURL(blob);
+    activeAuditionObjectUrl = objUrl;
+    const audio = new Audio(objUrl);
+    audio.volume = Math.max(0, Math.min(1, params.volume));
+    activeAuditionAudio = audio;
+
+    await new Promise<void>((resolve, reject) => {
+      audio.onended = () => {
+        stopActiveAudioElement();
+        resolve();
+      };
+      audio.onerror = () => {
+        stopActiveAudioElement();
+        reject(new Error('内置神经语音解码播放失败'));
+      };
+      void audio.play().catch((err) => {
+        stopActiveAudioElement();
+        reject(err instanceof Error ? err : new Error('无法播放内置神经语音'));
+      });
+    });
+  },
+
+  stopAudition() {
+    stopActiveAudioElement();
+  },
+};
+
 export const ALL_TTS_ADAPTERS: Record<TTSEngineId, TTSEngineAdapter> = {
+  'desktop-neural': desktopNeuralTtsAdapter,
   'browser-web-speech': browserWebSpeechAdapter,
   'android-native': androidNativeTtsAdapter,
   'openai-compat': openAICompatibleTtsAdapter,

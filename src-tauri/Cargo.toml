@@ -1,6 +1,6 @@
 [package]
 name = "echoshelf"
-version = "2.1.0"
+version = "2.2.0"
 description = "EchoShelf — Open-source, local-first AI audiobook & TTS reading workbench"
 authors = ["EchoShelf Contributors"]
 license = "MIT"
@@ -31,3 +31,4 @@ tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-global-shortcut = "2"
+msedge-tts = { version = "0.4", default-features = false, features = ["tokio-runtime"] }

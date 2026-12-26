@@ -38,6 +38,41 @@ struct ScannedLocalFile {
     parent_dir: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeNeuralVoice {
+    name: String,
+    short_name: String,
+    locale: String,
+    gender: String,
+    friendly_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeNeuralTtsRequest {
+    text: String,
+    voice_name: String,
+    rate: Option<f32>,
+    pitch: Option<f32>,
+}
+
+fn escape_ssml_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 16);
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c if c.is_control() && c != '\n' && c != '\t' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[tauri::command]
 fn set_close_to_tray(enabled: bool, state: State<'_, CloseToTrayState>) {
     state.0.store(enabled, Ordering::Relaxed);
@@ -48,7 +83,142 @@ fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-/// CORS-free native HTTP client for Desktop (enables WebDAV, Ollama, local/remote TTS & RSS feeds seamlessly).
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    #[cfg(desktop)]
+    focus_main_window(&app);
+}
+
+/// Toggle a borderless always-on-top floating mini listening bar window on Desktop.
+#[tauri::command]
+fn toggle_mini_bar(show: bool, app: tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+        if let Some(win) = app.get_webview_window("mini-bar") {
+            if show {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+                return Ok(true);
+            } else {
+                let _ = win.hide();
+                return Ok(false);
+            }
+        }
+
+        if !show {
+            return Ok(false);
+        }
+
+        WebviewWindowBuilder::new(
+            &app,
+            "mini-bar",
+            WebviewUrl::App("index.html?mode=mini-bar".into()),
+        )
+        .title("EchoShelf Mini")
+        .inner_size(520.0, 96.0)
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .center()
+        .build()
+        .map_err(|e| format!("Failed to open floating mini-bar: {e}"))?;
+
+        Ok(true)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (show, app);
+        Ok(false)
+    }
+}
+
+/// Fetch live free Microsoft Edge Neural voices directly from Rust (zero Docker required).
+#[tauri::command]
+async fn native_neural_tts_voices() -> Result<Vec<NativeNeuralVoice>, String> {
+    #[cfg(desktop)]
+    {
+        let voices = msedge_tts::voice::tokio_runtime::get_voices_list_async()
+            .await
+            .map_err(|e| format!("Failed to fetch neural voice list: {e}"))?;
+
+        let list = voices
+            .into_iter()
+            .map(|v| {
+                let short = v.short_name.unwrap_or_else(|| v.name.clone());
+                let locale = v.locale.unwrap_or_else(|| "en-US".to_string());
+                let gender = v.gender.unwrap_or_else(|| "Neutral".to_string());
+                let friendly = v.friendly_name.unwrap_or_else(|| short.clone());
+                NativeNeuralVoice {
+                    name: v.name,
+                    short_name: short,
+                    locale,
+                    gender,
+                    friendly_name: friendly,
+                }
+            })
+            .collect();
+        Ok(list)
+    }
+    #[cfg(not(desktop))]
+    {
+        Err("Desktop built-in neural TTS is only available on desktop clients".to_string())
+    }
+}
+
+/// Synthesize high-quality neural MP3 directly via Rust WebSocket (zero Docker, zero API key).
+#[tauri::command]
+async fn native_neural_tts_synthesize(req: NativeNeuralTtsRequest) -> Result<String, String> {
+    #[cfg(desktop)]
+    {
+        use msedge_tts::tts::{client::tokio_runtime::connect_async, SpeechConfig};
+
+        let cleaned = escape_ssml_text(req.text.trim());
+        if cleaned.is_empty() {
+            return Err("Text to synthesize is empty".to_string());
+        }
+
+        let rate_pct = ((req.rate.unwrap_or(1.0) - 1.0) * 100.0)
+            .round()
+            .clamp(-50.0, 100.0) as i32;
+        let pitch_hz = ((req.pitch.unwrap_or(1.0) - 1.0) * 50.0)
+            .round()
+            .clamp(-50.0, 50.0) as i32;
+
+        let config = SpeechConfig {
+            voice_name: req.voice_name,
+            audio_format: "audio-24khz-48kbitrate-mono-mp3".to_string(),
+            pitch: pitch_hz,
+            rate: rate_pct,
+            volume: 0,
+        };
+
+        let mut client = connect_async()
+            .await
+            .map_err(|e| format!("Failed to connect to built-in neural voice service: {e}"))?;
+
+        let audio = client
+            .synthesize(&cleaned, &config)
+            .await
+            .map_err(|e| format!("Neural voice synthesis failed: {e}"))?;
+
+        if audio.audio_bytes.is_empty() {
+            return Err("Received empty audio stream from neural voice service".to_string());
+        }
+
+        Ok(base64::engine::general_purpose::STANDARD.encode(&audio.audio_bytes))
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = req;
+        Err("Desktop built-in neural TTS is only available on desktop clients".to_string())
+    }
+}
+
+/// CORS-free native HTTP client for Desktop (enables Audiobookshelf, OPDS, WebDAV, Ollama, TTS & RSS seamlessly).
 #[tauri::command]
 async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
     let timeout = Duration::from_millis(req.timeout_ms.unwrap_or(25_000).clamp(1_000, 180_000));
@@ -197,7 +367,7 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        // 1. Single-instance lock MUST be registered first (focus existing window instead of opening duplicates)
+        // 1. Single-instance lock MUST be registered first
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             focus_main_window(app);
         }));
@@ -216,6 +386,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_close_to_tray,
             quit_app,
+            show_main_window,
+            toggle_mini_bar,
+            native_neural_tts_voices,
+            native_neural_tts_synthesize,
             native_http_request,
             scan_local_folder,
             read_local_file_bytes,
@@ -233,10 +407,12 @@ pub fn run() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
 
-                // Native System Tray Icon + Playback Menu
+                // Native System Tray Icon + Playback & Mini-Bar Menu
                 let handle = app.handle();
                 let show_item =
                     MenuItem::with_id(handle, "show", "显示 / 隐藏 EchoShelf", true, None::<&str>)?;
+                let mini_item =
+                    MenuItem::with_id(handle, "mini-bar", "悬浮字幕小窗 (置顶)", true, None::<&str>)?;
                 let play_item =
                     MenuItem::with_id(handle, "toggle-play", "播放 / 暂停", true, None::<&str>)?;
                 let prev_item =
@@ -249,7 +425,15 @@ pub fn run() {
 
                 let menu = Menu::with_items(
                     handle,
-                    &[&show_item, &play_item, &prev_item, &next_item, &sep, &quit_item],
+                    &[
+                        &show_item,
+                        &mini_item,
+                        &play_item,
+                        &prev_item,
+                        &next_item,
+                        &sep,
+                        &quit_item,
+                    ],
                 )?;
 
                 let mut tray_builder = TrayIconBuilder::with_id("echoshelf-tray")
@@ -265,6 +449,13 @@ pub fn run() {
                                     focus_main_window(app);
                                 }
                             }
+                        }
+                        "mini-bar" => {
+                            let is_open = app
+                                .get_webview_window("mini-bar")
+                                .and_then(|w| w.is_visible().ok())
+                                .unwrap_or(false);
+                            let _ = toggle_mini_bar(!is_open, app.clone());
                         }
                         "toggle-play" => {
                             let _ = app.emit("echoshelf://tray-action", "toggle-play");
@@ -331,6 +522,11 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "mini-bar" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    return;
+                }
                 let close_to_tray = window
                     .state::<CloseToTrayState>()
                     .0

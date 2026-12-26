@@ -9,12 +9,18 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.support.v4.media.MediaMetadataCompat;
+import android.support.v4.media.session.MediaSessionCompat;
+import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
+import androidx.media.app.NotificationCompat.MediaStyle;
 
 /**
- * Foreground Media Playback Service for Android:
- * Keeps audiobook & TTS playback alive in background / screen-off and provides notification shade controls.
+ * Foreground Media Playback Service for Android with native MediaSessionCompat:
+ * - Keeps audiobook & TTS playback alive in background / screen-off.
+ * - Exposes native Bluetooth earbuds, car steering wheel, and Android lock-screen media controls.
  */
 public class MediaPlaybackService extends Service {
 
@@ -31,10 +37,56 @@ public class MediaPlaybackService extends Service {
     public static final String EXTRA_SUBTITLE = "subtitle";
     public static final String EXTRA_PLAYING = "isPlaying";
 
+    private MediaSessionCompat mediaSession;
+
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
+        initMediaSession();
+    }
+
+    private void initMediaSession() {
+        mediaSession = new MediaSessionCompat(this, "EchoShelfMediaSession");
+        mediaSession.setCallback(new MediaSessionCompat.Callback() {
+            @Override
+            public void onPlay() {
+                MediaControlPlugin.dispatchAction("toggle-play");
+            }
+
+            @Override
+            public void onPause() {
+                MediaControlPlugin.dispatchAction("toggle-play");
+            }
+
+            @Override
+            public void onSkipToPrevious() {
+                MediaControlPlugin.dispatchAction("prev-chapter");
+            }
+
+            @Override
+            public void onSkipToNext() {
+                MediaControlPlugin.dispatchAction("next-chapter");
+            }
+
+            @Override
+            public void onStop() {
+                MediaControlPlugin.dispatchAction("stop");
+                ServiceCompat.stopForeground(MediaPlaybackService.this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+                stopSelf();
+            }
+        });
+        mediaSession.setActive(true);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (mediaSession != null) {
+            mediaSession.setActive(false);
+            mediaSession.release();
+            mediaSession = null;
+        }
+        super.onDestroy();
     }
 
     private void createNotificationChannel() {
@@ -44,13 +96,38 @@ public class MediaPlaybackService extends Service {
                 "EchoShelf 后台听书播控",
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("保持有声书与 TTS 朗读在息屏和后台稳定运行，并提供快捷播控");
+            channel.setDescription("保持有声书与 TTS 朗读在息屏、蓝牙耳机与车载场景下稳定运行");
             channel.setShowBadge(false);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) {
                 nm.createNotificationChannel(channel);
             }
         }
+    }
+
+    private void updateSessionState(String title, String subtitle, boolean isPlaying) {
+        if (mediaSession == null) return;
+
+        MediaMetadataCompat metadata = new MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "EchoShelf")
+            .build();
+        mediaSession.setMetadata(metadata);
+
+        long actions = PlaybackStateCompat.ACTION_PLAY
+            | PlaybackStateCompat.ACTION_PAUSE
+            | PlaybackStateCompat.ACTION_PLAY_PAUSE
+            | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+            | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+            | PlaybackStateCompat.ACTION_STOP;
+
+        int state = isPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
+        PlaybackStateCompat playbackState = new PlaybackStateCompat.Builder()
+            .setActions(actions)
+            .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, isPlaying ? 1.0f : 0.0f)
+            .build();
+        mediaSession.setPlaybackState(playbackState);
     }
 
     @Override
@@ -70,7 +147,7 @@ public class MediaPlaybackService extends Service {
             return START_STICKY;
         } else if (ACTION_STOP.equals(action)) {
             MediaControlPlugin.dispatchAction("stop");
-            stopForeground(STOP_FOREGROUND_REMOVE);
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -80,6 +157,8 @@ public class MediaPlaybackService extends Service {
         boolean isPlaying = intent.getBooleanExtra(EXTRA_PLAYING, true);
         if (title == null || title.isEmpty()) title = "EchoShelf 回声书架";
         if (subtitle == null) subtitle = "正在听书";
+
+        updateSessionState(title, subtitle, isPlaying);
 
         Notification notification = buildNotification(title, subtitle, isPlaying);
         try {
@@ -115,6 +194,11 @@ public class MediaPlaybackService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        MediaStyle style = new MediaStyle().setShowActionsInCompactView(0, 1, 2);
+        if (mediaSession != null) {
+            style.setMediaSession(mediaSession.getSessionToken());
+        }
+
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
@@ -123,6 +207,7 @@ public class MediaPlaybackService extends Service {
             .setOngoing(isPlaying)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setStyle(style)
             .addAction(android.R.drawable.ic_media_previous, "上一章", actionPendingIntent(ACTION_PREV, 1))
             .addAction(
                 isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,

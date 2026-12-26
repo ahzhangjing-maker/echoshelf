@@ -1,0 +1,285 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  GripVertical,
+  Maximize2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  X,
+} from 'lucide-react';
+import {
+  emitDesktopTrayAction,
+  listenMiniBarState,
+  type MiniBarSyncState,
+  requestMiniBarInitialState,
+  showDesktopMainWindow,
+  toggleDesktopMiniBar,
+} from '../utils/desktopBridge';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+
+/**
+ * Standalone Always-On-Top Desktop Floating Mini-Bar Window (loaded when ?mode=mini-bar).
+ * Syncs live title, current TTS sentence / chapter subtitle, theme, and transport controls with the main window via Tauri events.
+ */
+export const DesktopMiniBarWindowApp: React.FC = () => {
+  const [state, setState] = useState<MiniBarSyncState>({
+    title: 'EchoShelf 回声书架',
+    chapterTitle: '准备就绪',
+    subtitle: '点击播放开始听书',
+    isPlaying: false,
+    theme: 'vinyl',
+    percent: 0,
+  });
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void listenMiniBarState((next) => setState(next)).then((fn) => {
+      unlisten = fn;
+      void requestMiniBarInitialState();
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', state.theme || 'vinyl');
+    if (state.accentHex) {
+      document.documentElement.style.setProperty('--accent', state.accentHex);
+    }
+  }, [state.accentHex, state.theme]);
+
+  return (
+    <div
+      data-tauri-drag-region
+      className="w-screen h-screen flex flex-col justify-between overflow-hidden select-none border"
+      style={{
+        backgroundColor: 'var(--bg-surface)',
+        color: 'var(--text-primary)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      {/* Top progress hairline */}
+      <div className="h-1 w-full shrink-0" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+        <div
+          className="h-full transition-all duration-300"
+          style={{
+            width: `${Math.max(2, Math.min(100, state.percent))}%`,
+            backgroundColor: 'var(--accent)',
+          }}
+        />
+      </div>
+
+      <div data-tauri-drag-region className="flex-1 px-3 flex items-center gap-2.5 min-w-0">
+        <div
+          data-tauri-drag-region
+          title="拖动小窗位置"
+          className="p-1 cursor-move shrink-0 opacity-50 hover:opacity-100"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <GripVertical className="w-4 h-4" />
+        </div>
+
+        <div data-tauri-drag-region className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold truncate">
+            <span className="truncate">{state.title}</span>
+            <span className="opacity-40 shrink-0">·</span>
+            <span className="truncate font-normal" style={{ color: 'var(--text-muted)' }}>
+              {state.chapterTitle}
+            </span>
+          </div>
+          <div
+            data-tauri-drag-region
+            className="text-xs sm:text-[13px] font-serif-editorial truncate mt-0.5 leading-snug"
+            style={{ color: 'var(--text-secondary)' }}
+            title={state.subtitle}
+          >
+            {state.subtitle}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void emitDesktopTrayAction('skip-back')}
+            title="快退 / 上一句"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void emitDesktopTrayAction('prev-chapter')}
+            title="上一章"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void emitDesktopTrayAction('toggle-play')}
+            title={state.isPlaying ? '暂停' : '播放'}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            {state.isPlaying ? (
+              <Pause className="w-4 h-4 fill-current" />
+            ) : (
+              <Play className="w-4 h-4 fill-current ml-0.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => void emitDesktopTrayAction('next-chapter')}
+            title="下一章"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <SkipForward className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void showDesktopMainWindow()}
+            title="显示主窗口"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleDesktopMiniBar(false)}
+            title="关闭悬浮小窗"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * In-page draggable Floating Subtitle & Mini Playback Bar for Web/PWA clients.
+ */
+export const WebFloatingMiniBar: React.FC = () => {
+  const {
+    showFloatingMiniBar,
+    toggleFloatingMiniBar,
+    activeBook,
+    activeChapter,
+    isPlaying,
+    sentences,
+    togglePlay,
+    skipBy,
+    settings,
+    openImmersivePlayer,
+  } = useEchoShelf();
+  const { currentSentenceIndex } = usePlaybackProgress();
+
+  const [pos, setPos] = useState({ x: 24, y: 24 });
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
+    null
+  );
+
+  if (!showFloatingMiniBar || !activeBook || !activeChapter) return null;
+
+  const liveLine = sentences[currentSentenceIndex] || activeChapter.title;
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
+    const onMove = (ev: PointerEvent) => {
+      if (!dragRef.current) return;
+      const dx = ev.clientX - dragRef.current.startX;
+      const dy = ev.clientY - dragRef.current.startY;
+      setPos({
+        x: Math.max(8, dragRef.current.origX - dx),
+        y: Math.max(8, dragRef.current.origY - dy),
+      });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <div
+      className="fixed z-50 w-[340px] sm:w-[440px] rounded-2xl border backdrop-blur-xl p-2.5 flex items-center gap-2.5 select-none"
+      style={{
+        right: `${pos.x}px`,
+        bottom: `${pos.y + 84}px`,
+        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+        borderColor: 'var(--accent)',
+        boxShadow: 'var(--shadow-float)',
+      }}
+    >
+      <div
+        onPointerDown={onPointerDown}
+        title="按住拖动字幕条"
+        className="p-1 cursor-grab active:cursor-grabbing shrink-0"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <GripVertical className="w-4 h-4" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="text-[10px] font-semibold truncate" style={{ color: 'var(--accent)' }}>
+          {activeBook.title} · {activeChapter.title}
+        </div>
+        <div className="text-xs font-serif-editorial truncate mt-0.5" title={liveLine}>
+          {liveLine}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => skipBy(-settings.skipBackSec)}
+          className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white cursor-pointer"
+          style={{ backgroundColor: 'var(--accent)' }}
+        >
+          {isPlaying ? (
+            <Pause className="w-3.5 h-3.5 fill-current" />
+          ) : (
+            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={openImmersivePlayer}
+          className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => void toggleFloatingMiniBar()}
+          className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+};

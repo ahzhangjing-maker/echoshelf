@@ -34,7 +34,7 @@ import {
   stopAllTtsAuditions,
 } from '../tts/manager';
 import { pickBestNaturalSystemVoice } from '../player/ttsEngine';
-import { nativeFetch } from '../utils/nativeFetch';
+import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { generateId } from '../utils/format';
 
@@ -132,6 +132,7 @@ export const VoiceWorkshopView: React.FC = () => {
   const [isProbingLocal, setIsProbingLocal] = useState(false);
   const [discoveredServices, setDiscoveredServices] = useState<DiscoveredLocalService[]>([]);
   const [hasProbedLocal, setHasProbedLocal] = useState(false);
+  const isDesktop = isTauriDesktop();
 
   // Voice explorer filters
   const [engineFilter, setEngineFilter] = useState<'all' | TTSEngineId>('all');
@@ -458,8 +459,55 @@ export const VoiceWorkshopView: React.FC = () => {
         </section>
       )}
 
+      {/* Desktop Zero-Docker Built-in Free Neural Voice Spotlight */}
+      {isDesktop && (
+        <section
+          className="rounded-3xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+          }}
+        >
+          <div className="space-y-1">
+            <div
+              className="inline-flex items-center gap-1.5 text-xs font-semibold"
+              style={{ color: 'var(--accent)' }}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>桌面端专属 · 零 Docker 开箱免费神经真人声</span>
+            </div>
+            <h3 className="font-serif-editorial text-base sm:text-lg font-bold">
+              无需配置 Docker 或 API Key，直接启用内置自然神经人声（晓晓 / 云希 / 云健 / Ava）
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Rust 原生直连免费神经语音，同时支持实时逐句朗读、有声书工坊导出带封面 MP3/M4B 与广播剧整章混音；断网时自动降级到本机系统语音。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              updateTtsConfig({
+                primaryEngine: 'desktop-neural',
+                desktopNeuralVoice:
+                  settings.ttsConfig.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural',
+              });
+              showToast('已启用桌面内置免费神经人声（晓晓 Neural）为默认主引擎', 'success');
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white shrink-0 cursor-pointer shadow-sm hover:opacity-95"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>
+              {settings.ttsConfig.primaryEngine === 'desktop-neural'
+                ? '已启用内置神经人声 ✓'
+                : '一键启用免费真人声'}
+            </span>
+          </button>
+        </section>
+      )}
+
       {/* 1. Engine Health Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {healthList.map((h) => {
           const isPrimary = settings.ttsConfig.primaryEngine === h.engineId;
           const statusColor =
@@ -712,6 +760,7 @@ export const VoiceWorkshopView: React.FC = () => {
               }}
             >
               <option value="browser-web-speech">系统 / 浏览器语音 (Web Speech)</option>
+              <option value="desktop-neural">桌面内置免费神经语音 (零 Docker)</option>
               <option value="android-native">Android 原生语音</option>
               <option value="openai-compat">本地神经语音 / 兼容引擎</option>
             </select>
@@ -754,8 +803,9 @@ export const VoiceWorkshopView: React.FC = () => {
               {(
                 [
                   { id: 'all', label: '全部引擎' },
+                  { id: 'desktop-neural', label: '桌面免费神经' },
                   { id: 'browser-web-speech', label: '系统语音' },
-                  { id: 'openai-compat', label: '神经/兼容' },
+                  { id: 'openai-compat', label: '本地/兼容' },
                 ] as const
               ).map((e) => (
                 <button

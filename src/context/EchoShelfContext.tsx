@@ -57,8 +57,12 @@ import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import {
   convertDesktopFileToSrc,
+  emitMiniBarState,
   listenDesktopTrayActions,
+  listenMiniBarStateRequests,
+  showDesktopMainWindow,
   syncDesktopCloseToTray,
+  toggleDesktopMiniBar,
   type NativeTrayAction,
 } from '../utils/desktopBridge';
 import {
@@ -66,7 +70,17 @@ import {
   stopAndroidMediaNotification,
   updateAndroidMediaNotification,
 } from '../player/androidMediaControl';
-import { nativeFetch } from '../utils/nativeFetch';
+import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
+import {
+  PlaybackProgressContext,
+  type PlaybackProgressValue,
+} from './PlaybackProgressContext';
+import {
+  type I18nKey,
+  type ResolvedLocale,
+  resolveLocale,
+  translate,
+} from '../i18n';
 import {
   formatTime,
   generateId,
@@ -100,6 +114,10 @@ interface EchoShelfContextValue {
   isPlayerExpanded: boolean;
   setIsPlayerExpanded: (expanded: boolean) => void;
   resolvedTheme: 'paper' | 'sepia' | 'vinyl';
+  resolvedLocale: ResolvedLocale;
+  t: (key: I18nKey) => string;
+  showFloatingMiniBar: boolean;
+  toggleFloatingMiniBar: () => Promise<void>;
   toasts: ToastItem[];
   showToast: (message: string, level?: ToastLevel) => void;
   dismissToast: (id: string) => void;
@@ -115,10 +133,13 @@ interface EchoShelfContextValue {
   voicePresets: VoicePreset[];
   updateSettings: (partial: Partial<PlayerSettings>) => void;
 
-  // Collections
+  // Collections & Batch Ops
   createCollection: (name: string) => void;
   deleteCollection: (name: string) => void;
   toggleBookCollection: (bookId: string, collectionName: string) => void;
+  batchAddBooksToCollection: (bookIds: string[], collectionName: string) => void;
+  batchSetFavorite: (bookIds: string[], favorite: boolean) => void;
+  batchRemoveBooks: (bookIds: string[]) => Promise<void>;
 
   // Library Mutations
   addBook: (book: Book, autoPlay?: boolean) => void;
@@ -187,13 +208,9 @@ interface EchoShelfContextValue {
   isPlaying: boolean;
   isLoadingChapter: boolean;
   playerError: string | null;
-  currentTime: number;
-  duration: number;
   sentences: string[];
-  currentSentenceIndex: number;
   availableVoices: TTSVoiceOption[];
   sleepTimer: SleepTimerMode;
-  sleepRemainingSec: number | null;
   abLoop: AbLoopState;
   isCurrentAudioCorsSafe: boolean;
 
@@ -317,6 +334,14 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [abLoop, setAbLoop] = useState<AbLoopState>({ a: null, b: null, active: false });
   const [isCurrentAudioCorsSafe, setIsCurrentAudioCorsSafe] = useState<boolean>(true);
   const [audioElVersion, setAudioElVersion] = useState<number>(0);
+  const [showFloatingMiniBar, setShowFloatingMiniBar] = useState<boolean>(false);
+
+  const currentTimeRef = useRef<number>(currentTime);
+  currentTimeRef.current = currentTime;
+  const durationRef = useRef<number>(duration);
+  durationRef.current = duration;
+  const currentSentenceIndexRef = useRef<number>(currentSentenceIndex);
+  currentSentenceIndexRef.current = currentSentenceIndex;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -398,6 +423,30 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const resolvedTheme: 'paper' | 'sepia' | 'vinyl' =
     settings.theme === 'system' ? (systemPrefersDark ? 'vinyl' : 'paper') : settings.theme;
+
+  const resolvedLocale: ResolvedLocale = useMemo(
+    () => resolveLocale(settings.locale),
+    [settings.locale]
+  );
+
+  const t = useCallback(
+    (key: I18nKey) => translate(resolvedLocale, key),
+    [resolvedLocale]
+  );
+
+  useEffect(() => {
+    document.documentElement.lang = resolvedLocale === 'en' ? 'en' : 'zh-CN';
+  }, [resolvedLocale]);
+
+  const toggleFloatingMiniBar = useCallback(async () => {
+    if (isTauriDesktop()) {
+      const next = !showFloatingMiniBar;
+      const opened = await toggleDesktopMiniBar(next);
+      setShowFloatingMiniBar(opened);
+    } else {
+      setShowFloatingMiniBar((prev) => !prev);
+    }
+  }, [showFloatingMiniBar]);
 
   // Apply theme, accent preset & optional custom accent hex to document
   useEffect(() => {
@@ -534,9 +583,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       pitch: cur.ttsPitch,
       volume: cur.volume,
       voiceURI:
-        cur.ttsConfig.primaryEngine === 'openai-compat'
-          ? cur.ttsConfig.compatDefaultVoice || undefined
-          : cur.ttsVoiceURI || undefined,
+        cur.ttsConfig.primaryEngine === 'desktop-neural'
+          ? cur.ttsConfig.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
+          : cur.ttsConfig.primaryEngine === 'openai-compat'
+            ? cur.ttsConfig.compatDefaultVoice || undefined
+            : cur.ttsVoiceURI || undefined,
       emotion: undefined as string | undefined,
       lang: book?.language || 'zh-CN',
       ttsConfig: cur.ttsConfig,
@@ -1619,6 +1670,79 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     []
   );
 
+  const batchAddBooksToCollection = useCallback(
+    (bookIds: string[], collectionName: string) => {
+      if (bookIds.length === 0 || !collectionName.trim()) return;
+      const idSet = new Set(bookIds);
+      setBooks((prev) =>
+        prev.map((b) => {
+          if (!idSet.has(b.id)) return b;
+          const cur = b.collections ?? [];
+          if (cur.includes(collectionName)) return b;
+          return { ...b, collections: [...cur, collectionName] };
+        })
+      );
+      showToast(`已将 ${bookIds.length} 本书加入书单「${collectionName}」`, 'success');
+    },
+    [showToast]
+  );
+
+  const batchSetFavorite = useCallback(
+    (bookIds: string[], favorite: boolean) => {
+      if (bookIds.length === 0) return;
+      const idSet = new Set(bookIds);
+      setBooks((prev) =>
+        prev.map((b) => (idSet.has(b.id) ? { ...b, isFavorite: favorite } : b))
+      );
+      showToast(
+        favorite ? `已收藏 ${bookIds.length} 本书` : `已取消 ${bookIds.length} 本书的收藏`,
+        'success'
+      );
+    },
+    [showToast]
+  );
+
+  const batchRemoveBooks = useCallback(
+    async (bookIds: string[]) => {
+      if (bookIds.length === 0) return;
+      const idSet = new Set(bookIds);
+      const targets = booksRef.current.filter((b) => idSet.has(b.id));
+      const remaining = booksRef.current.filter((b) => !idSet.has(b.id));
+      if (activeBookId && idSet.has(activeBookId)) {
+        stopAllEngines();
+        const nextBook = remaining[0] ?? null;
+        setActiveBookId(nextBook?.id ?? null);
+        if (nextBook) {
+          const nextIdx = Math.min(
+            nextBook.progress.chapterIndex,
+            Math.max(0, nextBook.chapters.length - 1)
+          );
+          setActiveChapterIndex(nextIdx);
+          void loadChapterResources(nextBook, nextIdx, nextBook.progress.mode, {
+            positionSec: nextBook.progress.positionSec,
+            sentenceIndex: nextBook.progress.sentenceIndex,
+            autoPlay: false,
+          });
+        } else {
+          setIsPlayerExpanded(false);
+          setSentences([]);
+          setCurrentSentenceIndex(0);
+          setCurrentTime(0);
+          setDuration(0);
+          if (audioRef.current) audioRef.current.src = '';
+        }
+      }
+      for (const t of targets) {
+        await cleanupBookMedia(t);
+      }
+      setBooks(remaining);
+      setNotes((prev) => prev.filter((n) => !idSet.has(n.bookId)));
+      setPlayQueue((prev) => prev.filter((q) => !idSet.has(q.bookId)));
+      showToast(`已批量移出 ${targets.length} 本书籍`, 'info');
+    },
+    [activeBookId, loadChapterResources, showToast, stopAllEngines]
+  );
+
   const addBook = useCallback(
     (book: Book, autoPlay = false) => {
       setBooks((prev) => [book, ...prev]);
@@ -2100,19 +2224,49 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [playBook]
   );
 
-  // Desktop System Tray + Global Media Hotkeys & Android Foreground Media Service wiring
+  // Desktop System Tray + Global Media Hotkeys + Floating Mini-Bar & Android Foreground Media Service wiring
   const nativeActionHandlersRef = useRef({
     togglePlay,
     prevChapter,
     nextChapter,
     pause,
+    skipBy,
   });
   nativeActionHandlersRef.current = {
     togglePlay,
     prevChapter,
     nextChapter,
     pause,
+    skipBy,
   };
+
+  const broadcastMiniBarState = useCallback(() => {
+    if (!isTauriDesktop()) return;
+    const book = activeBook;
+    const ch = activeChapter;
+    const curSent = sentences[currentSentenceIndexRef.current];
+    const subtitle =
+      curSent ||
+      (ch
+        ? `${ch.title} · ${formatTime(currentTimeRef.current)} / ${formatTime(durationRef.current)}`
+        : '准备就绪');
+    void emitMiniBarState({
+      title: book?.title || 'EchoShelf 回声书架',
+      chapterTitle: ch?.title || '等待播放',
+      subtitle,
+      isPlaying,
+      theme: resolvedTheme,
+      accentHex: settings.customAccentHex,
+      percent: book?.progress.percent ?? 0,
+    });
+  }, [activeBook, activeChapter, isPlaying, resolvedTheme, sentences, settings.customAccentHex]);
+
+  const broadcastMiniBarStateRef = useRef(broadcastMiniBarState);
+  broadcastMiniBarStateRef.current = broadcastMiniBarState;
+
+  useEffect(() => {
+    broadcastMiniBarState();
+  }, [broadcastMiniBarState, currentSentenceIndex]);
 
   useEffect(() => {
     const dispatch = (action: NativeTrayAction) => {
@@ -2120,19 +2274,27 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (action === 'toggle-play') h.togglePlay();
       else if (action === 'prev-chapter') h.prevChapter();
       else if (action === 'next-chapter') h.nextChapter();
+      else if (action === 'skip-back') h.skipBy(-settingsRef.current.skipBackSec);
+      else if (action === 'skip-forward') h.skipBy(settingsRef.current.skipForwardSec);
+      else if (action === 'show-main') void showDesktopMainWindow();
       else if (action === 'stop') h.pause();
     };
     let unlistenDesktop: (() => void) | null = null;
     let unlistenAndroid: (() => void) | null = null;
+    let unlistenMiniReq: (() => void) | null = null;
     void listenDesktopTrayActions(dispatch).then((fn) => {
       unlistenDesktop = fn;
     });
     void listenAndroidMediaActions(dispatch).then((fn) => {
       unlistenAndroid = fn;
     });
+    void listenMiniBarStateRequests(() => broadcastMiniBarStateRef.current()).then((fn) => {
+      unlistenMiniReq = fn;
+    });
     return () => {
       unlistenDesktop?.();
       unlistenAndroid?.();
+      unlistenMiniReq?.();
     };
   }, []);
 
@@ -2262,90 +2424,194 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     updateSettings,
   ]);
 
-  const value: EchoShelfContextValue = {
-    activeTab,
-    setActiveTab,
-    openImmersivePlayer,
-    closeImmersivePlayer,
-    isPlayerExpanded,
-    setIsPlayerExpanded,
-    resolvedTheme,
-    toasts,
-    showToast,
-    dismissToast,
-    books,
-    collections,
-    notes,
-    dailyStats,
-    history,
-    settings,
-    playQueue,
-    voicePresets,
-    updateSettings,
-    createCollection,
-    deleteCollection,
-    toggleBookCollection,
-    addBook,
-    restoreSeedBooks,
-    updateBookMeta,
-    updateBookChapters,
-    attachChapterAudioBlob,
-    removeBook,
-    toggleFavorite,
-    addNote,
-    deleteNote,
-    jumpToNote,
-    exportBackupPayload,
-    restoreBackupPayload,
-    enqueueBook,
-    playNextInQueue,
-    removeFromQueue,
-    moveQueueItem,
-    clearQueue,
-    playQueueItem,
-    cachingChapterKey,
-    cacheChapterAudio,
-    saveVoicePreset,
-    deleteVoicePreset,
-    applyVoicePreset,
-    bindVoicePresetToBook,
-    activeBook,
-    activeChapter,
-    activeChapterIndex,
-    mode,
-    canUseAudio,
-    canUseTts,
-    isPlaying,
-    isLoadingChapter,
-    playerError,
-    currentTime,
-    duration,
-    sentences,
-    currentSentenceIndex,
-    availableVoices,
-    sleepTimer,
-    sleepRemainingSec,
-    abLoop,
-    isCurrentAudioCorsSafe,
-    playBook,
-    togglePlay,
-    pause,
-    seekAudio,
-    skipBy,
-    jumpToSentence,
-    selectChapter,
-    nextChapter,
-    prevChapter,
-    switchMode,
-    setSleepTimer,
-    setLoopPointA,
-    setLoopPointB,
-    clearAbLoop,
-    openQuickNoteModal,
-    setOpenQuickNoteModal,
-  };
+  const progressValue: PlaybackProgressValue = useMemo(
+    () => ({
+      currentTime,
+      duration,
+      currentSentenceIndex,
+      sleepRemainingSec,
+    }),
+    [currentSentenceIndex, currentTime, duration, sleepRemainingSec]
+  );
 
-  return <EchoShelfContext.Provider value={value}>{children}</EchoShelfContext.Provider>;
+  const value: EchoShelfContextValue = useMemo(
+    () => ({
+      activeTab,
+      setActiveTab,
+      openImmersivePlayer,
+      closeImmersivePlayer,
+      isPlayerExpanded,
+      setIsPlayerExpanded,
+      resolvedTheme,
+      resolvedLocale,
+      t,
+      showFloatingMiniBar,
+      toggleFloatingMiniBar,
+      toasts,
+      showToast,
+      dismissToast,
+      books,
+      collections,
+      notes,
+      dailyStats,
+      history,
+      settings,
+      playQueue,
+      voicePresets,
+      updateSettings,
+      createCollection,
+      deleteCollection,
+      toggleBookCollection,
+      batchAddBooksToCollection,
+      batchSetFavorite,
+      batchRemoveBooks,
+      addBook,
+      restoreSeedBooks,
+      updateBookMeta,
+      updateBookChapters,
+      attachChapterAudioBlob,
+      removeBook,
+      toggleFavorite,
+      addNote,
+      deleteNote,
+      jumpToNote,
+      exportBackupPayload,
+      restoreBackupPayload,
+      enqueueBook,
+      playNextInQueue,
+      removeFromQueue,
+      moveQueueItem,
+      clearQueue,
+      playQueueItem,
+      cachingChapterKey,
+      cacheChapterAudio,
+      saveVoicePreset,
+      deleteVoicePreset,
+      applyVoicePreset,
+      bindVoicePresetToBook,
+      activeBook,
+      activeChapter,
+      activeChapterIndex,
+      mode,
+      canUseAudio,
+      canUseTts,
+      isPlaying,
+      isLoadingChapter,
+      playerError,
+      sentences,
+      availableVoices,
+      sleepTimer,
+      abLoop,
+      isCurrentAudioCorsSafe,
+      playBook,
+      togglePlay,
+      pause,
+      seekAudio,
+      skipBy,
+      jumpToSentence,
+      selectChapter,
+      nextChapter,
+      prevChapter,
+      switchMode,
+      setSleepTimer,
+      setLoopPointA,
+      setLoopPointB,
+      clearAbLoop,
+      openQuickNoteModal,
+      setOpenQuickNoteModal,
+    }),
+    [
+      abLoop,
+      activeBook,
+      activeChapter,
+      activeChapterIndex,
+      activeTab,
+      addBook,
+      addNote,
+      applyVoicePreset,
+      attachChapterAudioBlob,
+      availableVoices,
+      batchAddBooksToCollection,
+      batchRemoveBooks,
+      batchSetFavorite,
+      bindVoicePresetToBook,
+      books,
+      cacheChapterAudio,
+      cachingChapterKey,
+      canUseAudio,
+      canUseTts,
+      clearAbLoop,
+      clearQueue,
+      closeImmersivePlayer,
+      collections,
+      createCollection,
+      dailyStats,
+      deleteCollection,
+      deleteNote,
+      deleteVoicePreset,
+      dismissToast,
+      enqueueBook,
+      exportBackupPayload,
+      history,
+      isCurrentAudioCorsSafe,
+      isLoadingChapter,
+      isPlayerExpanded,
+      isPlaying,
+      jumpToNote,
+      jumpToSentence,
+      mode,
+      moveQueueItem,
+      nextChapter,
+      notes,
+      openImmersivePlayer,
+      openQuickNoteModal,
+      pause,
+      playBook,
+      playNextInQueue,
+      playQueue,
+      playQueueItem,
+      playerError,
+      prevChapter,
+      removeBook,
+      removeFromQueue,
+      resolvedLocale,
+      resolvedTheme,
+      restoreBackupPayload,
+      restoreSeedBooks,
+      saveVoicePreset,
+      seekAudio,
+      selectChapter,
+      sentences,
+      setActiveTab,
+      setLoopPointA,
+      setLoopPointB,
+      setSleepTimer,
+      settings,
+      showFloatingMiniBar,
+      showToast,
+      skipBy,
+      sleepTimer,
+      switchMode,
+      t,
+      toasts,
+      toggleBookCollection,
+      toggleFavorite,
+      toggleFloatingMiniBar,
+      togglePlay,
+      updateBookChapters,
+      updateBookMeta,
+      updateSettings,
+      voicePresets,
+    ]
+  );
+
+  return (
+    <EchoShelfContext.Provider value={value}>
+      <PlaybackProgressContext.Provider value={progressValue}>
+        {children}
+      </PlaybackProgressContext.Provider>
+    </EchoShelfContext.Provider>
+  );
 };
 
 export function useEchoShelf(): EchoShelfContextValue {

@@ -54,6 +54,11 @@ import { compareSemver } from './updater';
 import { parseM4bBuffer } from '../parsers/m4bParser';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { pickBestNaturalSystemVoice } from '../player/ttsEngine';
+import { EN_DICT, resolveLocale, translate, ZH_DICT } from '../i18n';
+import { mapAbsItemDetailToBook } from '../sources/audiobookshelfProvider';
+import { parseOpdsFeed } from '../sources/opdsProvider';
+import { CURATED_DESKTOP_NEURAL_VOICES } from '../tts/adapters';
+import { sortBooksList } from '../views/BookshelfView';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -550,5 +555,124 @@ describe('v2.1.0 M4B embedded chapters, Web Audio DSP, natural voice ranking & c
     });
     const parsed = parseLibraryBackup(JSON.stringify(backup));
     expect(parsed.collections).toEqual(['通勤必听', '悬疑推理']);
+  });
+});
+
+describe('v2.2.0 i18n, Audiobookshelf NAS, OPDS catalogs, desktop neural TTS & bookshelf sorting', () => {
+  it('maintains 100% key parity between Chinese and English dictionaries', () => {
+    const zhKeys = Object.keys(ZH_DICT).sort();
+    const enKeys = Object.keys(EN_DICT).sort();
+    expect(enKeys).toEqual(zhKeys);
+    for (const k of zhKeys) {
+      expect(EN_DICT[k as keyof typeof EN_DICT].trim().length).toBeGreaterThan(0);
+    }
+    expect(resolveLocale('en')).toBe('en');
+    expect(resolveLocale('zh')).toBe('zh');
+    expect(translate('en', 'nav.shelf')).toBe('Bookshelf');
+    expect(translate('zh', 'nav.shelf')).toBe('我的书架');
+  });
+
+  it('converts Audiobookshelf single-file M4B item with chapters & strips ABS token from backups', () => {
+    const book = mapAbsItemDetailToBook('http://192.168.1.5:13378/', 'abs-secret-token', {
+      id: 'li_123',
+      media: {
+        duration: 600,
+        coverPath: '/covers/li_123.jpg',
+        metadata: {
+          title: 'Dune',
+          authorName: 'Frank Herbert',
+          narratorName: 'Scott Brick',
+          genres: ['Sci-Fi'],
+        },
+        audioFiles: [{ ino: 'file_001', index: 1, duration: 600 }],
+        chapters: [
+          { start: 0, end: 250, title: 'Book I' },
+          { start: 250, end: 600, title: 'Book II' },
+        ],
+      },
+    });
+    expect(book.sourceKind).toBe('audiobookshelf');
+    expect(book.chapters).toHaveLength(2);
+    expect(book.chapters[0].startSec).toBe(0);
+    expect(book.chapters[0].endSec).toBe(250);
+    expect(book.chapters[1].startSec).toBe(250);
+    expect(book.chapters[0].audioUrl).toContain('/api/items/li_123/file/file_001?token=abs-secret-token');
+    expect(book.coverUrl).toContain('/api/items/li_123/cover?token=abs-secret-token');
+
+    const backup = createLibraryBackup({
+      books: [],
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        audiobookshelfConfig: {
+          serverUrl: 'http://192.168.1.5:13378',
+          apiToken: 'abs-secret-token',
+          libraryId: 'lib_1',
+        },
+      },
+    });
+    expect(backup.settings.audiobookshelfConfig.apiToken).toBe('');
+  });
+
+  it('parses both OPDS 1.2 Atom XML and OPDS 2.0 JSON catalogs accurately', () => {
+    const atomXml = `<?xml version="1.0" encoding="utf-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Standard Ebooks Test</title>
+        <entry>
+          <id>urn:book:1</id>
+          <title>Pride and Prejudice</title>
+          <author><name>Jane Austen</name></author>
+          <summary>A classic novel.</summary>
+          <link rel="http://opds-spec.org/image" href="/covers/pnp.jpg" type="image/jpeg" />
+          <link rel="http://opds-spec.org/acquisition" href="/downloads/pnp.epub" type="application/epub+zip" />
+        </entry>
+      </feed>`;
+    const feed1 = parseOpdsFeed(atomXml, 'https://example.org/opds/root.xml');
+    expect(feed1.title).toBe('Standard Ebooks Test');
+    expect(feed1.entries).toHaveLength(1);
+    expect(feed1.entries[0].title).toBe('Pride and Prejudice');
+    expect(feed1.entries[0].author).toBe('Jane Austen');
+    expect(feed1.entries[0].coverUrl).toBe('https://example.org/covers/pnp.jpg');
+    expect(feed1.entries[0].acquisitions[0]).toMatchObject({
+      href: 'https://example.org/downloads/pnp.epub',
+      label: 'EPUB',
+    });
+
+    const opds2 = JSON.stringify({
+      metadata: { title: 'OPDS 2.0 Library' },
+      navigation: [{ title: 'Fiction', href: '/opds/fiction.json' }],
+      publications: [
+        {
+          metadata: { title: 'The Time Machine', author: [{ name: 'H. G. Wells' }] },
+          links: [{ rel: 'http://opds-spec.org/acquisition', href: '/dl/tm.epub', type: 'application/epub+zip' }],
+        },
+      ],
+    });
+    const feed2 = parseOpdsFeed(opds2, 'https://nas.local/opds/index.json');
+    expect(feed2.title).toBe('OPDS 2.0 Library');
+    expect(feed2.entries).toHaveLength(2);
+    expect(feed2.entries[0].navigationHref).toBe('https://nas.local/opds/fiction.json');
+    expect(feed2.entries[1].acquisitions[0].label).toBe('EPUB');
+  });
+
+  it('registers desktop-neural TTS adapter with curated voices supporting audio export', () => {
+    expect(ALL_TTS_ADAPTERS['desktop-neural']).toBeDefined();
+    expect(ALL_TTS_ADAPTERS['desktop-neural'].supportsAudioExport).toBe(true);
+    expect(CURATED_DESKTOP_NEURAL_VOICES.some((v) => v.id === 'zh-CN-XiaoxiaoNeural')).toBe(true);
+    expect(CURATED_DESKTOP_NEURAL_VOICES.some((v) => v.lang === 'en-US')).toBe(true);
+  });
+
+  it('sorts bookshelf lists accurately by duration, progress, added date and title', () => {
+    const sample = SEED_PUBLIC_DOMAIN_BOOKS.map((b, i) => ({
+      ...b,
+      addedAt: 1000 + i * 100,
+      totalDurationSec: (i + 1) * 500,
+      progress: { ...b.progress, percent: (3 - i) * 20 },
+    }));
+    expect(sortBooksList(sample, 'duration')[0].totalDurationSec).toBe(1500);
+    expect(sortBooksList(sample, 'progress')[0].progress.percent).toBe(60);
+    expect(sortBooksList(sample, 'added')[0].addedAt).toBe(1200);
   });
 });

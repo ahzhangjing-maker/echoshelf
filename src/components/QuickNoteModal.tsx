@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookmarkPlus, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { formatTime } from '../utils/format';
 
 const QUICK_TAGS = ['金句', '灵感', '重点回听', '人物伏笔', '书评'];
@@ -12,11 +13,10 @@ export const QuickNoteModal: React.FC = () => {
     activeBook,
     activeChapter,
     mode,
-    currentTime,
     sentences,
-    currentSentenceIndex,
     addNote,
   } = useEchoShelf();
+  const { currentTime, currentSentenceIndex } = usePlaybackProgress();
 
   const [noteText, setNoteText] = useState('');
   const [selectedTag, setSelectedTag] = useState('金句');

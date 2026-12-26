@@ -17,6 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { isTauriDesktop } from '../utils/nativeFetch';
 import { chapterTextKey, saveChapterText } from '../storage/mediaDb';
 import {
   cleanChapterTextForSpeech,
@@ -179,8 +180,9 @@ export const StudioView: React.FC = () => {
 
   const runBatchSynthesis = async (targetIndices: number[]) => {
     if (!book || targetIndices.length === 0) return;
-    if (!settings.ttsConfig.compatBaseUrl.trim()) {
-      showToast('请先在 AI 音色工坊配置本地开源 Kokoro / Piper 或兼容语音服务地址', 'warning');
+    const canUseDesktopNeural = isTauriDesktop();
+    if (!canUseDesktopNeural && !settings.ttsConfig.compatBaseUrl.trim()) {
+      showToast('请先在 AI 音色工坊配置本地开源 Kokoro / Piper 接口，或在桌面端直接启用内置免费神经语音', 'warning');
       return;
     }
 

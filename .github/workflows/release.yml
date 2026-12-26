@@ -82,9 +82,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'offline-web'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -200,10 +200,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.target == 'macos' && matrix.id != 'macos'
         run: echo "Skipping ${{ matrix.id }} for macos-only run"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
         with:
           node-version: 24
@@ -327,9 +327,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'android'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -432,7 +432,7 @@ jobs:
     if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 

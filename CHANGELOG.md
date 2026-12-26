@@ -2,6 +2,30 @@
 
 All notable changes to **EchoShelf（回声书架）** are documented in this file.
 
+## [2.2.0] - 2026-12-26
+
+### Zero-Docker Free Desktop Neural Voices, NAS Libraries (Audiobookshelf & OPDS), Bilingual UI & Architecture Split
+
+#### Built-In Free Neural Voices & Always-On-Top Floating Mini-Bar (Desktop)
+- **Zero-Docker Built-In Desktop Neural TTS (`desktop-neural`)**: Integrated native Rust `msedge-tts` (`Sec-MS-GEC v2` + `rustls`) providing natural Chinese/English/Japanese neural voices (Xiaoxiao, Yunxi, Yunjian, Ava, Andrew, Nanami) out of the box with zero Docker or API keys — supporting live playback with sentence prefetching, Audiobook Studio MP3/M4B export, and Radio Drama audio export, with automatic fallback to system voices offline.
+- **Always-On-Top Floating Mini Subtitle Bar**: Added native borderless always-on-top `"mini-bar"` window on Desktop (`?mode=mini-bar` synced via Tauri events, toggleable from Player, MiniPlayer, or System Tray menu) plus a draggable in-page Floating Subtitle Bar on Web/PWA.
+
+#### NAS & Self-Hosted Book Libraries
+- **Audiobookshelf Client (`src/sources/audiobookshelfProvider.ts`)**: Connect to self-hosted Audiobookshelf servers via Server URL + API Token (stripped from backups), browse libraries, import multi-file or single-file M4B chapter-bounded audiobooks directly to Bookshelf, and sync progress back to ABS.
+- **OPDS 1.2 / 2.0 Catalog Browser (`src/sources/opdsProvider.ts`)**: Supports Atom XML 1.2 and OPDS 2.0 JSON (Calibre-Web, Kavita, Komga, Standard Ebooks, Project Gutenberg) with optional Basic Auth, hierarchical catalog browsing, and 1-click EPUB/PDF/TXT/MOBI/Audio import.
+
+#### Bilingual i18n, Library Management & Android Bluetooth Controls
+- **Chinese / English Bilingual Interface (`src/i18n/index.ts`)**: Auto-detects system language (`auto | zh | en`) with instant 1-click switching in sidebar, mobile header, and Preferences.
+- **Bookshelf Multi-Dimensional Sorting & Batch Management**: Sort books by Recently Played, Date Added, Title A-Z, Progress, or Duration; toggle Batch Select mode to bulk-assign collections, favorite, or remove books.
+- **Android Native `MediaSessionCompat`**: Upgraded `MediaPlaybackService` with `androidx.media` `MediaSessionCompat` and `MediaStyle` notifications for native Bluetooth earbuds, car steering-wheel, and Android lock-screen media controls.
+
+#### Architecture Performance & CI Modernization
+- **High-Frequency Progress Context Split (`PlaybackProgressContext`)**: Isolated `currentTime`, `duration`, `currentSentenceIndex`, and `sleepRemainingSec` from `EchoShelfContext` and memoized core context values so bookshelf, sidebar, and unrelated views never re-render during audio playback ticks.
+- **Vite Code-Splitting**: Split `react-vendor`, `lucide-icons`, and `epub-zip` chunks, reducing main app bundle from 491 kB to 266 kB (76 kB gzip).
+- **CI Modernization & Test Coverage**: Upgraded GitHub Actions to Node 24-native `actions/checkout@v5` and `actions/setup-node@v5`, and expanded automated Vitest suite to **33 unit tests**.
+
+---
+
 ## [2.1.0] - 2026-12-25
 
 ### Desktop Native Integration, Pro Audio DSP, M4B Embedded Chapters & Library Scale

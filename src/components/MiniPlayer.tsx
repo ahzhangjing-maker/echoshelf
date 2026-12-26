@@ -5,11 +5,13 @@ import {
   Maximize2,
   Moon,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
 
@@ -20,19 +22,18 @@ export const MiniPlayer: React.FC = () => {
     activeChapter,
     mode,
     isPlaying,
-    currentTime,
-    duration,
     sentences,
-    currentSentenceIndex,
     sleepTimer,
-    sleepRemainingSec,
     settings,
     playQueue,
+    t,
     togglePlay,
     skipBy,
     openImmersivePlayer,
+    toggleFloatingMiniBar,
     setOpenQuickNoteModal,
   } = useEchoShelf();
+  const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
 
   // Hide mini player when already inside the dedicated standalone immersive player page
   if (!activeBook || !activeChapter || activeTab === 'player') return null;
@@ -195,6 +196,17 @@ export const MiniPlayer: React.FC = () => {
             style={{ color: 'var(--text-secondary)' }}
           >
             <BookmarkPlus className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void toggleFloatingMiniBar()}
+            title={t('player.miniBar')}
+            aria-label={t('player.miniBar')}
+            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <PictureInPicture2 className="w-4 h-4" />
           </button>
 
           <button

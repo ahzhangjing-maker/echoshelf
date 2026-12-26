@@ -1,6 +1,13 @@
 import { isTauriDesktop } from './nativeFetch';
 
-export type NativeTrayAction = 'toggle-play' | 'prev-chapter' | 'next-chapter' | 'stop';
+export type NativeTrayAction =
+  | 'toggle-play'
+  | 'prev-chapter'
+  | 'next-chapter'
+  | 'skip-back'
+  | 'skip-forward'
+  | 'show-main'
+  | 'stop';
 
 export interface ScannedLocalFile {
   path: string;
@@ -8,6 +15,24 @@ export interface ScannedLocalFile {
   ext: string;
   sizeBytes: number;
   parentDir: string;
+}
+
+export interface NativeNeuralVoiceInfo {
+  name: string;
+  shortName: string;
+  locale: string;
+  gender: string;
+  friendlyName: string;
+}
+
+export interface MiniBarSyncState {
+  title: string;
+  chapterTitle: string;
+  subtitle: string;
+  isPlaying: boolean;
+  theme: 'paper' | 'sepia' | 'vinyl';
+  accentHex?: string;
+  percent: number;
 }
 
 export async function syncDesktopCloseToTray(enabled: boolean): Promise<void> {
@@ -24,6 +49,80 @@ export async function quitDesktopApp(): Promise<void> {
   if (!isTauriDesktop()) return;
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('quit_app');
+}
+
+export async function showDesktopMainWindow(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('show_main_window');
+  } catch {
+    // ignore
+  }
+}
+
+export async function toggleDesktopMiniBar(show: boolean): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('toggle_mini_bar', { show });
+  } catch {
+    return false;
+  }
+}
+
+export async function emitMiniBarState(state: MiniBarSyncState): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://mini-state', state);
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenMiniBarState(
+  handler: (state: MiniBarSyncState) => void
+): Promise<() => void> {
+  if (!isTauriDesktop()) return () => {};
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen<MiniBarSyncState>('echoshelf://mini-state', (ev) => {
+      if (ev.payload) handler(ev.payload);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+export async function emitDesktopTrayAction(action: NativeTrayAction): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://tray-action', action);
+  } catch {
+    // ignore
+  }
+}
+
+export async function requestMiniBarInitialState(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://mini-request-state', {});
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenMiniBarStateRequests(handler: () => void): Promise<() => void> {
+  if (!isTauriDesktop()) return () => {};
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen('echoshelf://mini-request-state', () => handler());
+  } catch {
+    return () => {};
+  }
 }
 
 export async function listenDesktopTrayActions(
@@ -74,4 +173,34 @@ export async function readDesktopFileBytes(
 export async function convertDesktopFileToSrc(filePath: string): Promise<string> {
   const { convertFileSrc } = await import('@tauri-apps/api/core');
   return convertFileSrc(filePath);
+}
+
+export async function fetchNativeNeuralVoices(): Promise<NativeNeuralVoiceInfo[]> {
+  if (!isTauriDesktop()) return [];
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<NativeNeuralVoiceInfo[]>('native_neural_tts_voices');
+}
+
+export async function synthesizeNativeNeuralTts(params: {
+  text: string;
+  voiceName: string;
+  rate?: number;
+  pitch?: number;
+}): Promise<Blob> {
+  if (!isTauriDesktop()) {
+    throw new Error('Built-in desktop neural TTS is only available in the desktop app.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  const b64 = await invoke<string>('native_neural_tts_synthesize', {
+    req: {
+      text: params.text,
+      voiceName: params.voiceName,
+      rate: params.rate ?? 1.0,
+      pitch: params.pitch ?? 1.0,
+    },
+  });
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/mpeg' });
 }

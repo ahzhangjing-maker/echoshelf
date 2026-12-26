@@ -22,6 +22,7 @@ import {
   Loader2,
   Moon,
   Pause,
+  PictureInPicture2,
   Play,
   Repeat,
   RotateCcw,
@@ -37,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
@@ -83,13 +85,9 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     isPlaying,
     isLoadingChapter,
     playerError,
-    currentTime,
-    duration,
     sentences,
-    currentSentenceIndex,
     availableVoices,
     sleepTimer,
-    sleepRemainingSec,
     abLoop,
     isCurrentAudioCorsSafe,
     settings,
@@ -98,6 +96,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     voicePresets,
     cachingChapterKey,
     cacheChapterAudio,
+    t,
+    toggleFloatingMiniBar,
     playBook,
     togglePlay,
     seekAudio,
@@ -122,6 +122,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     moveQueueItem,
     clearQueue,
   } = useEchoShelf();
+  const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
@@ -400,6 +401,17 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <span>{activeChapter.localFilePath ? '硬盘直读' : '本地离线'}</span>
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => void toggleFloatingMiniBar()}
+            title={t('player.miniBar')}
+            aria-label={t('player.miniBar')}
+            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+            <span>{t('player.miniBar')}</span>
+          </button>
           <button
             type="button"
             onClick={() => toggleFavorite(activeBook.id)}

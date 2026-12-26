@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Compass,
+  Globe,
   Keyboard,
   Monitor,
   Moon,
@@ -16,7 +17,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { quitDesktopApp } from '../utils/desktopBridge';
-import type { AccentPresetId, AppTheme, KeyboardShortcutMap } from '../types/book';
+import type { AccentPresetId, AppLocale, AppTheme, KeyboardShortcutMap } from '../types/book';
 
 interface PreferencesModalProps {
   open: boolean;
@@ -68,7 +69,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   onClose,
   onReplayOnboarding,
 }) => {
-  const { settings, updateSettings, showToast } = useEchoShelf();
+  const { settings, updateSettings, showToast, t } = useEchoShelf();
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
   const isDesktop = isTauriDesktop();
 
@@ -117,9 +118,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-serif-editorial text-xl font-bold">外观主题、播放与全局快捷键</h2>
+            <h2 className="font-serif-editorial text-xl font-bold">{t('prefs.title')}</h2>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              所有偏好均即时保存在本地设备中
+              {t('prefs.subtitle')}
             </p>
           </div>
           <button
@@ -132,6 +133,43 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Language Section */}
+        <section className="space-y-2.5">
+          <h3
+            className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>{t('prefs.language')}</span>
+          </h3>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'auto' as AppLocale, label: t('prefs.langAuto') },
+                { id: 'zh' as AppLocale, label: t('prefs.langZh') },
+                { id: 'en' as AppLocale, label: t('prefs.langEn') },
+              ] as const
+            ).map((opt) => {
+              const active = (settings.locale ?? 'auto') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateSettings({ locale: opt.id })}
+                  className="py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
+                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                    color: active ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Theme Section */}
         <section className="space-y-2.5">

@@ -73,6 +73,19 @@ export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
     builtIn: true,
   },
   {
+    id: 'preset-desktop-neural',
+    name: '桌面内置自然真人声 · 晓晓 Neural',
+    engineId: 'desktop-neural',
+    voiceId: 'zh-CN-XiaoxiaoNeural',
+    lang: 'zh-CN',
+    rate: 1.0,
+    pitch: 1.0,
+    volume: 0.95,
+    emotion: '自然高保真、零配置',
+    tags: ['桌面内置', '免费神经语音', '可导出MP3'],
+    builtIn: true,
+  },
+  {
     id: 'preset-local-kokoro',
     name: '本地开源 Kokoro / Piper',
     engineId: 'openai-compat',
@@ -88,6 +101,7 @@ export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
 ];
 
 export const DEFAULT_SETTINGS: PlayerSettings = {
+  locale: 'auto',
   theme: 'paper',
   accentPreset: 'terracotta',
   playbackRate: 1.0,
@@ -116,6 +130,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   ttsConfig: {
     primaryEngine: 'browser-web-speech',
     fallbackEngine: 'browser-web-speech',
+    desktopNeuralVoice: 'zh-CN-XiaoxiaoNeural',
     compatBaseUrl: 'http://localhost:8880/v1',
     compatApiKey: '',
     compatModel: 'kokoro',
@@ -135,6 +150,11 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     username: '',
     password: '',
     remotePath: '/echoshelf-sync.json',
+  },
+  audiobookshelfConfig: {
+    serverUrl: '',
+    apiToken: '',
+    libraryId: '',
   },
 };
 
@@ -318,6 +338,10 @@ export function createLibraryBackup(params: {
     ttsConfig: { ...params.settings.ttsConfig, compatApiKey: '' },
     aiConfig: { ...params.settings.aiConfig, apiKey: '' },
     webdavConfig: { ...params.settings.webdavConfig, password: '' },
+    audiobookshelfConfig: {
+      ...(params.settings.audiobookshelfConfig ?? DEFAULT_SETTINGS.audiobookshelfConfig),
+      apiToken: '',
+    },
   };
   return {
     app: 'EchoShelf',

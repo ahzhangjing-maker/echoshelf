@@ -11,6 +11,7 @@ import {
   Drama,
   FolderPlus,
   Github,
+  Globe,
   Loader2,
   Monitor,
   Moon,
@@ -31,7 +32,9 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
 import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
+import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
 import { ToastStack } from './components/ToastStack';
+import type { I18nKey } from './i18n';
 
 const ImmersivePlayerView = lazy(() =>
   import('./views/ImmersivePlayerView').then((m) => ({ default: m.ImmersivePlayerView }))
@@ -73,38 +76,38 @@ interface BeforeInstallPromptEvent extends Event {
 
 const CORE_NAV_ITEMS: {
   id: ActiveTab;
-  label: string;
-  shortLabel: string;
+  labelKey: I18nKey;
+  shortKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'shelf', label: '我的书架', shortLabel: '书架', icon: BookOpen },
-  { id: 'player', label: '沉浸播放', shortLabel: '播放', icon: Disc3 },
-  { id: 'discover', label: '公版书库', shortLabel: '公版', icon: Compass },
-  { id: 'import', label: '导入 / 书源', shortLabel: '导入', icon: FolderPlus },
-  { id: 'notes', label: '书签笔记', shortLabel: '笔记', icon: Bookmark },
-  { id: 'stats', label: '统计与同步', shortLabel: '统计', icon: BarChart3 },
+  { id: 'shelf', labelKey: 'nav.shelf', shortKey: 'nav.shelfShort', icon: BookOpen },
+  { id: 'player', labelKey: 'nav.player', shortKey: 'nav.playerShort', icon: Disc3 },
+  { id: 'discover', labelKey: 'nav.discover', shortKey: 'nav.discoverShort', icon: Compass },
+  { id: 'import', labelKey: 'nav.import', shortKey: 'nav.importShort', icon: FolderPlus },
+  { id: 'notes', labelKey: 'nav.notes', shortKey: 'nav.notesShort', icon: Bookmark },
+  { id: 'stats', labelKey: 'nav.stats', shortKey: 'nav.statsShort', icon: BarChart3 },
 ];
 
 const WORKBENCH_NAV_ITEMS: {
   id: ActiveTab;
-  label: string;
-  shortLabel: string;
+  labelKey: I18nKey;
+  shortKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'voices', label: 'AI 音色工坊', shortLabel: '音色', icon: AudioWaveform },
-  { id: 'studio', label: '有声书工坊', shortLabel: '工坊', icon: Wrench },
-  { id: 'drama', label: 'AI 广播剧', shortLabel: '广播剧', icon: Drama },
-  { id: 'companion', label: 'AI 智能伴读', shortLabel: '伴读', icon: Brain },
+  { id: 'voices', labelKey: 'nav.voices', shortKey: 'nav.voicesShort', icon: AudioWaveform },
+  { id: 'studio', labelKey: 'nav.studio', shortKey: 'nav.studioShort', icon: Wrench },
+  { id: 'drama', labelKey: 'nav.drama', shortKey: 'nav.dramaShort', icon: Drama },
+  { id: 'companion', labelKey: 'nav.companion', shortKey: 'nav.companionShort', icon: Brain },
 ];
 
 const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'player', 'companion', 'studio', 'stats'];
 const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'voices', 'drama', 'notes'];
 
-const THEMES: { id: AppTheme; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'system', label: '系统', icon: Monitor },
-  { id: 'paper', label: '纸墨', icon: Sun },
-  { id: 'sepia', label: '护眼', icon: ScrollText },
-  { id: 'vinyl', label: '夜读', icon: Moon },
+const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'system', labelKey: 'theme.system', icon: Monitor },
+  { id: 'paper', labelKey: 'theme.paper', icon: Sun },
+  { id: 'sepia', labelKey: 'theme.sepia', icon: ScrollText },
+  { id: 'vinyl', labelKey: 'theme.vinyl', icon: Moon },
 ];
 
 const AppShell: React.FC = () => {
@@ -113,6 +116,8 @@ const AppShell: React.FC = () => {
     setActiveTab,
     settings,
     updateSettings,
+    resolvedLocale,
+    t,
     notes,
     books,
     activeBook,
@@ -264,7 +269,7 @@ const AppShell: React.FC = () => {
       style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
     >
       <a href="#main-content" className="skip-to-content">
-        跳至主要内容
+        {t('skip.content')}
       </a>
 
       {/* Desktop Sidebar */}
@@ -285,7 +290,7 @@ const AppShell: React.FC = () => {
                 EchoShelf
               </h1>
               <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                回声书架 · AI 有声工作台
+                {t('app.subtitle')}
               </p>
             </div>
           </div>
@@ -317,7 +322,7 @@ const AppShell: React.FC = () => {
                 >
                   <span className="flex items-center gap-3">
                     <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <span>{t(item.labelKey)}</span>
                   </span>
                   {item.id === 'player' && isPlaying ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
@@ -342,7 +347,7 @@ const AppShell: React.FC = () => {
           {/* AI Workbench Group */}
           <div className="space-y-1 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              AI 声音工作台
+              {t('nav.workbench')}
             </div>
             <nav aria-label="AI 声音工作台" className="space-y-1">
               {WORKBENCH_NAV_ITEMS.map((item) => {
@@ -362,7 +367,7 @@ const AppShell: React.FC = () => {
                     }
                   >
                     <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <span>{t(item.labelKey)}</span>
                   </button>
                 );
               })}
@@ -380,14 +385,14 @@ const AppShell: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{installPrompt ? '安装应用 / 离线包' : '客户端与离线安装包'}</span>
+              <span>{installPrompt ? t('install.cta') : t('install.clients')}</span>
             </button>
           )}
 
           <div>
             <div className="flex items-center justify-between px-1 mb-1.5">
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                外观主题
+                {t('theme.heading')}
               </span>
               <button
                 type="button"
@@ -396,22 +401,23 @@ const AppShell: React.FC = () => {
                 style={{ color: 'var(--accent)' }}
               >
                 <SlidersHorizontal className="w-3 h-3" />
-                <span>配色 / 快捷键</span>
+                <span>{t('theme.prefs')}</span>
               </button>
             </div>
             <div
               className="grid grid-cols-4 gap-1 p-1 rounded-xl"
               style={{ backgroundColor: 'var(--bg-elevated)' }}
             >
-              {THEMES.map((t) => {
-                const Icon = t.icon;
-                const active = settings.theme === t.id;
+              {THEMES.map((th) => {
+                const Icon = th.icon;
+                const active = settings.theme === th.id;
+                const thLabel = t(th.labelKey);
                 return (
                   <button
-                    key={t.id}
+                    key={th.id}
                     type="button"
-                    onClick={() => updateSettings({ theme: t.id })}
-                    title={t.label}
+                    onClick={() => updateSettings({ theme: th.id })}
+                    title={thLabel}
                     className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-all"
                     style={
                       active
@@ -424,7 +430,7 @@ const AppShell: React.FC = () => {
                     }
                   >
                     <Icon className="w-3.5 h-3.5" />
-                    <span>{t.label}</span>
+                    <span>{thLabel}</span>
                   </button>
                 );
               })}
@@ -432,18 +438,32 @@ const AppShell: React.FC = () => {
           </div>
 
           <div
-            className="flex items-center justify-between px-2 text-[11px]"
+            className="flex items-center justify-between px-1.5 text-[11px] gap-1"
             style={{ color: 'var(--text-muted)' }}
           >
-            <a
-              href="https://github.com/ahzhangjing-maker/echoshelf"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
-            >
-              <Github className="w-3.5 h-3.5" />
-              <span>MIT</span>
-            </a>
+            <div className="flex items-center gap-2">
+              <a
+                href="https://github.com/ahzhangjing-maker/echoshelf"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors"
+              >
+                <Github className="w-3.5 h-3.5" />
+                <span>MIT</span>
+              </a>
+              <button
+                type="button"
+                onClick={() =>
+                  updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
+                }
+                title="Switch Language / 切换中英文"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Globe className="w-3 h-3" />
+                <span>{resolvedLocale === 'zh' ? 'EN' : '中文'}</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setShowUpdateModal(true)}
@@ -461,7 +481,9 @@ const AppShell: React.FC = () => {
             >
               <RefreshCw className="w-3 h-3" />
               <span>
-                {updateInfo?.hasUpdate ? `有新版 v${updateInfo.latestVersion}` : `v${APP_VERSION}`}
+                {updateInfo?.hasUpdate
+                  ? `${t('update.available')} v${updateInfo.latestVersion}`
+                  : `v${APP_VERSION}`}
               </span>
             </button>
           </div>
@@ -484,6 +506,15 @@ const AppShell: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
+            aria-label="切换语言"
+            className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+          >
+            {resolvedLocale === 'zh' ? 'EN' : '中'}
+          </button>
+          <button
+            type="button"
             onClick={() => setShowPreferencesModal(true)}
             aria-label="外观与快捷键设置"
             className="p-1.5 rounded-lg cursor-pointer"
@@ -503,7 +534,7 @@ const AppShell: React.FC = () => {
             }
           >
             <RefreshCw className="w-3 h-3" />
-            <span>{updateInfo?.hasUpdate ? '更新' : `v${APP_VERSION}`}</span>
+            <span>{updateInfo?.hasUpdate ? t('update.short') : `v${APP_VERSION}`}</span>
           </button>
           {!isRunningStandalone && (
             <button
@@ -513,13 +544,13 @@ const AppShell: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-3 h-3" />
-              <span>下载</span>
+              <span>{t('install.short')}</span>
             </button>
           )}
         </div>
       </header>
 
-      {/* Mobile Secondary Workbench Quick Strip (reaches Discover, Import, Voices, Drama, Notes in 1 tap) */}
+      {/* Mobile Secondary Workbench Quick Strip */}
       <div
         className="md:hidden flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b"
         style={{
@@ -544,7 +575,7 @@ const AppShell: React.FC = () => {
               }
             >
               <Icon className="w-3 h-3" />
-              <span>{item.label}</span>
+              <span>{t(item.labelKey)}</span>
             </button>
           );
         })}
@@ -563,7 +594,7 @@ const AppShell: React.FC = () => {
               <div className="py-20 flex flex-col items-center justify-center gap-3">
                 <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
                 <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  正在载入工作台模块...
+                  {t('loading.module')}
                 </span>
               </div>
             }
@@ -604,14 +635,15 @@ const AppShell: React.FC = () => {
               style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
             >
               <Icon className="w-4 h-4" />
-              <span>{item.shortLabel}</span>
+              <span>{t(item.shortKey)}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Persistent Mini Player & Overlays */}
+      {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
       <MiniPlayer />
+      <WebFloatingMiniBar />
       <FullPlayerModal />
       <QuickNoteModal />
       <PreferencesModal
@@ -643,6 +675,14 @@ const AppShell: React.FC = () => {
 };
 
 export function App() {
+  const isMiniBarMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'mini-bar';
+
+  if (isMiniBarMode) {
+    return <DesktopMiniBarWindowApp />;
+  }
+
   return (
     <EchoShelfProvider>
       <AppShell />

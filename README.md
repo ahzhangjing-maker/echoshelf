@@ -100,7 +100,7 @@ Open-source AI Audiobook Workspace.
 | **macOS** | `universal.dmg`（Apple Silicon + Intel 通用） | Chrome / Edge 或 Safari「添加到程序坞」 |
 | **Linux** | `.AppImage` / `.deb` | Chrome / Edge 一键安装 |
 | **Android** | `EchoShelf-v*-android.apk`（固定签名，支持应用内覆盖升级） | Chrome / Edge「安装应用」 |
-| **iOS / iPadOS** | —（推荐使用 PWA） | Safari「分享 → 添加到主屏幕」 |
+| **iOS / iPadOS** | `EchoShelf-v*-ios-unsigned.ipa`（AltStore / SideStore / TrollStore 侧载，支持原生后台听书） | Safari「分享 → 添加到主屏幕」（免侧载推荐） |
 | **离线网页包** | `EchoShelf-v*-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本） | — |
 
 全端内置**应用内检查更新**：桌面端支持验签下载一键重启更新；Android 原生端支持应用内进度条下载拉起升级；PWA 支持一键热刷新。开发者亦可使用仓库提供的 **[Homebrew Cask 与 WinGet 包管理器清单](./packaging/README.md)** 分发安装。

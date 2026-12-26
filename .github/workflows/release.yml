@@ -17,6 +17,7 @@ on:
         options:
           - all
           - android
+          - ios
           - desktop
           - macos
           - offline-web
@@ -64,6 +65,7 @@ jobs:
             - **macOS**：下载 `universal.dmg`（单包原生通吃 Apple Silicon M1~M4 与 Intel）
             - **Linux**：下载 `.deb`（Debian/Ubuntu）或 `.AppImage`（赋予执行权限即开即用）
             - **Android**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐，内置原生 TTS 引擎与暖纸墨开屏）
+            - **iOS（侧载版）**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-ios-unsigned.ipa`（通过 AltStore / SideStore / TrollStore 自签安装，支持原生后台听书与锁屏播控；普通用户亦推荐 Safari 打开 PWA 添加到主屏幕）
             - **纯离线网页版**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本，可部署至 NAS）
 
             ### 关于首次安装时系统的「未知开发者 / 存在风险」提示说明
@@ -427,9 +429,67 @@ jobs:
           tag_name: ${{ needs.prepare-release.outputs.tag_name }}
           files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-android.apk
 
+  build-ios:
+    needs: prepare-release
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'ios'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies & sync Capacitor iOS
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+
+      - name: Build Unsigned iOS Release IPA (AltStore / SideStore / TrollStore)
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare-release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+          APP_BUNDLE="ios/build/DerivedData/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_BUNDLE"
+          rm -rf ios/build/Payload
+          mkdir -p ios/build/Payload
+          cp -R "$APP_BUNDLE" ios/build/Payload/EchoShelf.app
+          IPA_FILE="EchoShelf-${TAG}-ios-unsigned.ipa"
+          (cd ios/build && zip -r "../../${IPA_FILE}" Payload)
+          ls -lh "${IPA_FILE}"
+
+      - name: Attest Build Provenance (iOS IPA)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-ios-unsigned.ipa
+
+      - name: Upload iOS Unsigned IPA to Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare-release.outputs.tag_name }}
+          files: EchoShelf-${{ needs.prepare-release.outputs.tag_name }}-ios-unsigned.ipa
+
   publish-metadata:
-    needs: [prepare-release, build-offline-web, build-desktop, build-android]
-    if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success')
+    needs: [prepare-release, build-offline-web, build-desktop, build-android, build-ios]
+    if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/setup-node@v5

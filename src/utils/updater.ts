@@ -6,7 +6,7 @@ export const GITHUB_REPO = 'ahzhangjing-maker/echoshelf';
 export const RELEASES_LATEST_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 
-export type ClientChannel = 'tauri-desktop' | 'capacitor-android' | 'web-pwa';
+export type ClientChannel = 'tauri-desktop' | 'capacitor-android' | 'capacitor-ios' | 'web-pwa';
 
 export interface UpdateProgress {
   percent: number; // 0..100 or -1 if indeterminate
@@ -46,6 +46,9 @@ export function detectClientChannel(): ClientChannel {
   }
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
     return 'capacitor-android';
+  }
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios') {
+    return 'capacitor-ios';
   }
   return 'web-pwa';
 }
@@ -92,6 +95,9 @@ function pickBestAssetForCurrentOs(assets: GitHubReleaseAsset[]): string | undef
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
   if (ua.includes('android')) {
     return assets.find((a) => a.name.endsWith('.apk'))?.browser_download_url;
+  }
+  if (ua.includes('iphone') || ua.includes('ipad')) {
+    return assets.find((a) => a.name.endsWith('.ipa'))?.browser_download_url;
   }
   if (ua.includes('win')) {
     return (
@@ -176,7 +182,13 @@ export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
   const pwaReady = channel === 'web-pwa' && Boolean(win?.__echoShelfPwaUpdateReady);
   const assets = rel.assets ?? [];
   const apkUrl = assets.find((a) => a.name.endsWith('.apk'))?.browser_download_url;
-  const bestAsset = channel === 'capacitor-android' ? apkUrl : pickBestAssetForCurrentOs(assets);
+  const ipaUrl = assets.find((a) => a.name.endsWith('.ipa'))?.browser_download_url;
+  const bestAsset =
+    channel === 'capacitor-android'
+      ? apkUrl
+      : channel === 'capacitor-ios'
+        ? ipaUrl
+        : pickBestAssetForCurrentOs(assets);
 
   return {
     channel,

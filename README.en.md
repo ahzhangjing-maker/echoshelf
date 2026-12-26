@@ -18,7 +18,7 @@ Open-source AI Audiobook Workspace.
 [![License: MIT](https://img.shields.io/badge/License-MIT-C45D35.svg)](./LICENSE)
 
 - **Live Web / PWA**: https://ahzhangjing-maker.github.io/echoshelf/
-- **Cross-Platform Installers (Windows / macOS / Linux / Android / Offline Web ZIP)**: https://github.com/ahzhangjing-maker/echoshelf/releases/latest
+- **Cross-Platform Installers (Windows / macOS / Linux / Android APK / iOS IPA / Offline Web ZIP)**: https://github.com/ahzhangjing-maker/echoshelf/releases/latest
 
 ---
 

@@ -76,7 +76,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       ? '桌面原生客户端（支持一键下载并自动重启更新）'
       : channel === 'capacitor-android'
         ? 'Android 原生客户端（支持软件内下载并拉起覆盖安装）'
-        : 'Web / PWA 客户端（支持一键刷新热升级）';
+        : channel === 'capacitor-ios'
+          ? 'iOS 原生客户端（下载新版 IPA 并通过 AltStore / SideStore / TrollStore 更新）'
+          : 'Web / PWA 客户端（支持一键刷新热升级）';
 
   const handleInstall = async () => {
     if (!info) return;

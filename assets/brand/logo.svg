@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="es-bg-a" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E89459"/>
+      <stop offset="48%" stop-color="#C45D35"/>
+      <stop offset="100%" stop-color="#A34128"/>
+    </linearGradient>
+  </defs>
+  <!-- Smooth squircle container -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#es-bg-a)"/>
+  <!-- Rising 5-bar acoustic soundwave aligned to open book crease -->
+  <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+  <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+  <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7"/>
+  <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+  <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+  <!-- Open geometric book pages with negative-space central spine -->
+  <path d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z" fill="#FFFCF7"/>
+  <path d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z" fill="#FFFCF7"/>
+</svg>

@@ -103,7 +103,7 @@ const LOCAL_PROBE_TARGETS: {
 ];
 
 const DEFAULT_AUDITION_TEXT =
-  '欢迎来到 EchoShelf 回声书架。窗外细雨微凉，翻开一页好书，让声音陪你慢慢沉入故事之中。';
+  '欢迎来到 EchoShelf · 回声。让每一本书，都被听见。窗外细雨微凉，翻开一页好书，让声音陪你慢慢沉入故事之中。';
 
 const EMOTION_CHIPS = [
   '温暖从容、富有叙事感',

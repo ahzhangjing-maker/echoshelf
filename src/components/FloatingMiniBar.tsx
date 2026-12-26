@@ -26,7 +26,7 @@ import { usePlaybackProgress } from '../context/PlaybackProgressContext';
  */
 export const DesktopMiniBarWindowApp: React.FC = () => {
   const [state, setState] = useState<MiniBarSyncState>({
-    title: 'EchoShelf 回声书架',
+    title: 'EchoShelf · 回声',
     chapterTitle: '准备就绪',
     subtitle: '点击播放开始听书',
     isPlaying: false,

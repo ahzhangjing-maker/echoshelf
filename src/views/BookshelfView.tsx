@@ -4,7 +4,6 @@ import {
   BookOpen,
   CheckSquare,
   FolderHeart,
-  Headphones,
   Heart,
   LayoutGrid,
   List,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover, getBookModeBadge } from '../components/BookCover';
+import { BrandLogo } from '../components/BrandLogo';
 import { EditBookModal } from '../components/EditBookModal';
 import type { Book, CopyrightStatus } from '../types/book';
 import { formatDurationHuman, formatRelativeTime } from '../utils/format';
@@ -148,7 +148,7 @@ export const BookshelfView: React.FC = () => {
       {activeBook && (
         <section
           aria-label="继续收听"
-          className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden"
+          className="rounded-2xl border px-4 py-2.5 sm:px-5 sm:py-3 relative overflow-hidden"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -198,7 +198,7 @@ export const BookshelfView: React.FC = () => {
                     />
                   </div>
                   <span
-                    className="text-[11px] font-medium shrink-0"
+                    className="text-[11px] font-medium font-tabular shrink-0"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     {activeBook.progress.percent}%
@@ -588,7 +588,9 @@ export const BookshelfView: React.FC = () => {
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <Headphones className="w-10 h-10 mx-auto opacity-30" />
+          <div className="flex justify-center opacity-50">
+            <BrandLogo size={46} variant="mono" decorative />
+          </div>
           <p className="font-medium">这里还没有匹配的书籍</p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             你可以导入本地 MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI 文件，或前往「公版书库」免费添加经典有声书。
@@ -632,7 +634,7 @@ export const BookshelfView: React.FC = () => {
             return (
               <article
                 key={book.id}
-                className="group rounded-2xl border p-3 flex flex-col transition-all hover:-translate-y-0.5 relative"
+                className="group book-card-hover rounded-2xl border p-3 flex flex-col relative"
                 style={{
                   backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
                   borderColor:

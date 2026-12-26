@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { BrandLogo } from './BrandLogo';
 
 export const ONBOARDING_STORAGE_KEY = 'echoshelf_onboarding_done_v2';
 
@@ -92,12 +93,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
         }}
       >
         <div className="flex items-center justify-between">
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
-            {current.badge}
-          </span>
+          <div className="flex items-center gap-2">
+            <BrandLogo size={24} decorative />
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              {current.badge}
+            </span>
+          </div>
           <button
             type="button"
             onClick={finishAndClose}
@@ -122,7 +126,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
               {current.title}
             </h2>
             <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-              EchoShelf 回声书架 · 30 秒核心亮点速览
+              EchoShelf · 回声 — 让每一本书，都被听见
             </p>
           </div>
         </div>

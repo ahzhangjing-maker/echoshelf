@@ -1,93 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="cardBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E87A48"/>
-      <stop offset="52%" stop-color="#C9522B"/>
-      <stop offset="100%" stop-color="#7D2917"/>
+    <linearGradient id="es-mask-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E89459"/>
+      <stop offset="48%" stop-color="#C45D35"/>
+      <stop offset="100%" stop-color="#A34128"/>
     </linearGradient>
-    <radialGradient id="topGlow" cx="50%" cy="18%" r="65%">
-      <stop offset="0%" stop-color="#FFD4A3" stop-opacity="0.38"/>
-      <stop offset="60%" stop-color="#E87A48" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="headphoneGrad" x1="256" y1="88" x2="256" y2="290" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFDF9"/>
-      <stop offset="100%" stop-color="#F1DFCF"/>
-    </linearGradient>
-    <linearGradient id="leftPage" x1="128" y1="220" x2="256" y2="390" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFDF9"/>
-      <stop offset="82%" stop-color="#F7EFE4"/>
-      <stop offset="100%" stop-color="#E6D5C3"/>
-    </linearGradient>
-    <linearGradient id="rightPage" x1="384" y1="220" x2="256" y2="390" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFDF9"/>
-      <stop offset="82%" stop-color="#F5EBDE"/>
-      <stop offset="100%" stop-color="#DECBB7"/>
-    </linearGradient>
-    <linearGradient id="waveGrad" x1="256" y1="145" x2="256" y2="215" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFE7C2"/>
-      <stop offset="100%" stop-color="#FFB97A"/>
-    </linearGradient>
-    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#4A1207" flood-opacity="0.34"/>
-    </filter>
-    <filter id="subtleShadow" x="-15%" y="-15%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#4A1207" flood-opacity="0.25"/>
-    </filter>
   </defs>
-
-  <!-- Full-bleed edge-to-edge background for iOS apple-touch-icon & PWA maskable -->
-  <rect x="0" y="0" width="512" height="512" fill="url(#cardBg)"/>
-  <rect x="0" y="0" width="512" height="512" fill="url(#topGlow)"/>
-
-  <circle cx="256" cy="240" r="168" stroke="#FFF4E6" stroke-opacity="0.07" stroke-width="2"/>
-  <circle cx="256" cy="240" r="124" stroke="#FFF4E6" stroke-opacity="0.09" stroke-width="2"/>
-
-  <!-- Slightly inset foreground so Android/iOS mask cropping never clips elements -->
-  <g transform="translate(256, 256) scale(0.88) translate(-256, -256)">
-    <g filter="url(#subtleShadow)">
-      <path
-        d="M 114 274 L 114 226 C 114 146 177 92 256 92 C 335 92 398 146 398 226 L 398 274"
-        stroke="url(#headphoneGrad)"
-        stroke-width="22"
-        stroke-linecap="round"
-      />
-      <rect x="92" y="236" width="38" height="92" rx="19" fill="url(#headphoneGrad)"/>
-      <rect x="116" y="250" width="14" height="64" rx="7" fill="#D98B66" fill-opacity="0.45"/>
-      <rect x="382" y="236" width="38" height="92" rx="19" fill="url(#headphoneGrad)"/>
-      <rect x="382" y="250" width="14" height="64" rx="7" fill="#D98B66" fill-opacity="0.45"/>
-    </g>
-
-    <g filter="url(#subtleShadow)">
-      <rect x="201" y="168" width="14" height="36" rx="7" fill="url(#waveGrad)" fill-opacity="0.88"/>
-      <rect x="225" y="150" width="14" height="60" rx="7" fill="url(#waveGrad)"/>
-      <rect x="249" y="140" width="14" height="72" rx="7" fill="#FFFDF9"/>
-      <rect x="273" y="150" width="14" height="60" rx="7" fill="url(#waveGrad)"/>
-      <rect x="297" y="168" width="14" height="36" rx="7" fill="url(#waveGrad)" fill-opacity="0.88"/>
-    </g>
-
-    <g filter="url(#softShadow)">
-      <path
-        d="M 134 252 C 134 242 142 234 152 234 L 242 246 C 251 247 256 252 256 258 C 256 252 261 247 270 246 L 360 234 C 370 234 378 242 378 252 L 378 378 C 378 389 369 397 358 396 L 266 385 C 260 384 256 388 256 392 C 256 388 252 384 246 385 L 154 396 C 143 397 134 389 134 378 Z"
-        fill="#6C1F11"
-        fill-opacity="0.48"
-        transform="translate(0, 10)"
-      />
-      <path
-        d="M 142 246 C 142 236 150 229 160 230 L 242 240 C 250 241 256 248 256 256 L 256 384 C 256 376 249 371 241 370 L 158 381 C 149 382 142 375 142 366 Z"
-        fill="url(#leftPage)"
-      />
-      <path
-        d="M 370 246 C 370 236 362 229 352 230 L 270 240 C 262 241 256 248 256 256 L 256 384 C 256 376 263 371 271 370 L 354 381 C 363 382 370 375 370 366 Z"
-        fill="url(#rightPage)"
-      />
-      <path d="M 170 272 L 228 279" stroke="#C9522B" stroke-opacity="0.32" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 170 298 L 228 304" stroke="#C9522B" stroke-opacity="0.22" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 170 324 L 212 329" stroke="#C9522B" stroke-opacity="0.16" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 342 272 L 284 279" stroke="#C9522B" stroke-opacity="0.32" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 342 298 L 284 304" stroke="#C9522B" stroke-opacity="0.22" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 342 324 L 300 329" stroke="#C9522B" stroke-opacity="0.16" stroke-width="7" stroke-linecap="round"/>
-      <line x1="256" y1="254" x2="256" y2="380" stroke="#B68B73" stroke-opacity="0.45" stroke-width="3"/>
-      <path d="M 244 374 L 268 374 L 268 424 L 256 413 L 244 424 Z" fill="#F6B86C"/>
-    </g>
+  <!-- Full-bleed background for PWA maskable & iOS Apple Touch Icon (no black corners) -->
+  <rect x="0" y="0" width="512" height="512" fill="url(#es-mask-bg)"/>
+  <!-- Centered within 80% safe zone -->
+  <g transform="translate(256 256) scale(0.84) translate(-256 -256)">
+    <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+    <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+    <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7"/>
+    <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+    <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+    <path d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z" fill="#FFFCF7"/>
+    <path d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z" fill="#FFFCF7"/>
   </g>
 </svg>

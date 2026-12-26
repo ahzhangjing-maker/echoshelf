@@ -117,7 +117,7 @@ fn toggle_mini_bar(show: bool, app: tauri::AppHandle) -> Result<bool, String> {
             "mini-bar",
             WebviewUrl::App("index.html?mode=mini-bar".into()),
         )
-        .title("EchoShelf Mini")
+        .title("EchoShelf · 回声 Mini")
         .inner_size(520.0, 96.0)
         .resizable(false)
         .decorations(false)
@@ -437,7 +437,7 @@ pub fn run() {
                 )?;
 
                 let mut tray_builder = TrayIconBuilder::with_id("echoshelf-tray")
-                    .tooltip("EchoShelf 回声书架")
+                    .tooltip("EchoShelf · 回声")
                     .menu(&menu)
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id.as_ref() {

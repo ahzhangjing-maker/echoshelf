@@ -1,19 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E87A48"/>
-      <stop offset="55%" stop-color="#C9522B"/>
-      <stop offset="100%" stop-color="#7D2917"/>
+    <linearGradient id="es-bg-a" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E89459"/>
+      <stop offset="48%" stop-color="#C45D35"/>
+      <stop offset="100%" stop-color="#A34128"/>
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
-  <path d="M 14 35 L 14 29 C 14 19 22 12 32 12 C 42 12 50 19 50 29 L 50 35" stroke="#FFFDF9" stroke-width="3.2" stroke-linecap="round"/>
-  <rect x="11" y="30" width="5.5" height="12" rx="2.75" fill="#FFFDF9"/>
-  <rect x="47.5" y="30" width="5.5" height="12" rx="2.75" fill="#FFFDF9"/>
-  <rect x="25.5" y="21" width="2.2" height="6" rx="1.1" fill="#FFD6A5"/>
-  <rect x="30.9" y="18.5" width="2.2" height="9" rx="1.1" fill="#FFFDF9"/>
-  <rect x="36.3" y="21" width="2.2" height="6" rx="1.1" fill="#FFD6A5"/>
-  <path d="M 18 32 C 18 30.8 19 30 20.2 30.1 L 30.2 31.3 C 31.2 31.4 32 32.3 32 33.3 L 32 49 C 32 48 31.2 47.4 30.2 47.3 L 20.2 48.6 C 19 48.7 18 47.8 18 46.6 Z" fill="#FFFDF9"/>
-  <path d="M 46 32 C 46 30.8 45 30 43.8 30.1 L 33.8 31.3 C 32.8 31.4 32 32.3 32 33.3 L 32 49 C 32 48 32.8 47.4 33.8 47.3 L 43.8 48.6 C 45 48.7 46 47.8 46 46.6 Z" fill="#F4E7D8"/>
-  <path d="M 30.4 47.6 L 33.6 47.6 L 33.6 54 L 32 52.5 L 30.4 54 Z" fill="#F6B86C"/>
+  <!-- Smooth squircle container -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#es-bg-a)"/>
+  <!-- Rising 5-bar acoustic soundwave aligned to open book crease -->
+  <rect x="171" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+  <rect x="208" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+  <rect x="245" y="102" width="22" height="114" rx="11" fill="#FFFCF7"/>
+  <rect x="282" y="128" width="22" height="72" rx="11" fill="#FFFCF7" opacity="0.96"/>
+  <rect x="319" y="150" width="22" height="36" rx="11" fill="#FFFCF7" opacity="0.92"/>
+  <!-- Open geometric book pages with negative-space central spine -->
+  <path d="M112 232 C112 224 118 218 126 217 C174 211 217 224 246 254 L246 396 C246 401 241 404 236 402 C205 385 168 377 125 381 C118 382 112 376 112 369 Z" fill="#FFFCF7"/>
+  <path d="M400 232 C400 224 394 218 386 217 C338 211 295 224 266 254 L266 396 C266 401 271 404 276 402 C307 385 344 377 387 381 C394 382 400 376 400 369 Z" fill="#FFFCF7"/>
 </svg>

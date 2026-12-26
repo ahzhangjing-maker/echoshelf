@@ -460,7 +460,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 className="w-14 h-14 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: activeBook.coverPalette[0] }}
               >
-                <div className="w-3.5 h-3.5 rounded-full bg-[#FAF8F4]" />
+                <div className="w-3.5 h-3.5 rounded-full bg-[#F7F3EB]" />
               </div>
             </div>
 

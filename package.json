@@ -1,8 +1,8 @@
 {
   "name": "echoshelf",
   "private": false,
-  "version": "2.2.0",
-  "description": "EchoShelf — An open-source, privacy-first, local-first AI audiobook & TTS reading workbench for Web, PWA, Desktop (Tauri) and Android (Capacitor).",
+  "version": "2.3.0",
+  "description": "EchoShelf · 回声 — Open-source AI Audiobook Workspace. Every book deserves a voice.",
   "type": "module",
   "license": "MIT",
   "keywords": [

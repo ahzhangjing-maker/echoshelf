@@ -134,8 +134,8 @@ export function naturalCompare(a: string, b: string): number {
 }
 
 const COVER_PALETTES: [string, string, string][] = [
-  ['#C85A32', '#8B3318', '#F6DFD4'],
-  ['#2C5E50', '#18382F', '#D4EAE2'],
+  ['#C45D35', '#A34128', '#F7E7DD'],
+  ['#345448', '#1F362E', '#DCE8E2'],
   ['#3B4F73', '#22314A', '#DCE6F7'],
   ['#7B4B6A', '#4D2B42', '#F3E1EC'],
   ['#9C6B30', '#634118', '#F7EAD5'],

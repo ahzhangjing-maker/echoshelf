@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -38,8 +39,11 @@ export class ErrorBoundary extends React.Component<
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <AlertTriangle className="w-10 h-10 mx-auto text-[var(--accent)]" />
-          <h2 className="font-serif-editorial text-lg font-bold">当前工作台视图遇到意外错误</h2>
+          <div className="flex items-center justify-center gap-2">
+            <BrandLogo size={34} decorative />
+            <AlertTriangle className="w-6 h-6 text-[var(--accent)]" />
+          </div>
+          <h2 className="font-serif-editorial text-lg font-bold">EchoShelf · 回声视图遇到意外异常</h2>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
             {this.state.message}（你的本地书籍、播放进度和笔记均已安全保留）
           </p>

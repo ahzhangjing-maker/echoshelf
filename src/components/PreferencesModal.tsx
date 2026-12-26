@@ -32,14 +32,14 @@ const THEME_OPTIONS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'system', label: '跟随系统', desc: '自动切换浅/深色', icon: Monitor },
-  { id: 'paper', label: '纸墨浅色', desc: '温和宣纸阅读感', icon: Sun },
-  { id: 'sepia', label: '护眼羊皮', desc: '低蓝光柔和暖黄', icon: ScrollText },
-  { id: 'vinyl', label: '夜读黑胶', desc: '深邃低眩光暗色', icon: Moon },
+  { id: 'paper', label: '纸墨浅色', desc: '温暖宣纸与暖橙调', icon: Sun },
+  { id: 'sepia', label: '护眼森绿', desc: '森林绿低蓝光舒缓', icon: ScrollText },
+  { id: 'vinyl', label: '夜读深夜', desc: '深夜黑低眩光沉浸', icon: Moon },
 ];
 
 const ACCENT_PRESETS: { id: AccentPresetId; label: string; color: string }[] = [
-  { id: 'terracotta', label: '暖陶橙（品牌）', color: '#C85A32' },
-  { id: 'forest', label: '松林绿', color: '#2D7A5C' },
+  { id: 'terracotta', label: '品牌暖橙（默认）', color: '#C45D35' },
+  { id: 'forest', label: '森林绿', color: '#345448' },
   { id: 'indigo', label: '靛青蓝', color: '#3B5BDB' },
   { id: 'plum', label: '暮梅紫', color: '#8B4367' },
   { id: 'amber', label: '琥珀金', color: '#B86B1A' },
@@ -259,7 +259,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <input
                 type="color"
-                value={settings.customAccentHex || '#C85A32'}
+                value={settings.customAccentHex || '#C45D35'}
                 onChange={(e) => updateSettings({ customAccentHex: e.target.value })}
                 className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0"
                 aria-label="自定义强调色"

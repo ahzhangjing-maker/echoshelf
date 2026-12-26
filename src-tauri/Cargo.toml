@@ -1,7 +1,7 @@
 [package]
 name = "echoshelf"
-version = "2.2.0"
-description = "EchoShelf — Open-source, local-first AI audiobook & TTS reading workbench"
+version = "2.3.0"
+description = "EchoShelf · 回声 — Open-source AI Audiobook Workspace"
 authors = ["EchoShelf Contributors"]
 license = "MIT"
 repository = "https://github.com/ahzhangjing-maker/echoshelf"

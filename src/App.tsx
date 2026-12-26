@@ -12,6 +12,7 @@ import {
   FolderPlus,
   Github,
   Globe,
+  Info,
   Loader2,
   Monitor,
   Moon,
@@ -30,6 +31,8 @@ import { FullPlayerModal } from './components/FullPlayerModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
+import { AboutModal } from './components/AboutModal';
+import { BrandLogo } from './components/BrandLogo';
 import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
 import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
@@ -130,6 +133,7 @@ const AppShell: React.FC = () => {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(() => {
     try {
@@ -214,6 +218,10 @@ const AppShell: React.FC = () => {
         setShowPreferencesModal(false);
         return true;
       }
+      if (showAboutModal) {
+        setShowAboutModal(false);
+        return true;
+      }
       if (showUpdateModal) {
         setShowUpdateModal(false);
         return true;
@@ -242,6 +250,7 @@ const AppShell: React.FC = () => {
     setActiveTab,
     setIsPlayerExpanded,
     setOpenQuickNoteModal,
+    showAboutModal,
     showInstallModal,
     showOnboardingModal,
     showPreferencesModal,
@@ -283,17 +292,22 @@ const AppShell: React.FC = () => {
       >
         <div className="space-y-5">
           {/* Brand Logo */}
-          <div className="flex items-center gap-3 px-2">
-            <img src="./favicon.svg" alt="EchoShelf" className="w-9 h-9 rounded-xl shadow-sm" />
-            <div>
-              <h1 className="font-serif-editorial font-bold text-lg leading-none tracking-tight">
+          <button
+            type="button"
+            onClick={() => setShowAboutModal(true)}
+            title="关于 EchoShelf 回声"
+            className="w-full flex items-center gap-3 px-2 py-1 rounded-xl text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+          >
+            <BrandLogo size={36} className="drop-shadow-xs" decorative />
+            <div className="min-w-0">
+              <h1 className="font-brand font-bold text-[17px] leading-none tracking-tight">
                 EchoShelf
               </h1>
-              <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
                 {t('app.subtitle')}
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Primary Navigation */}
           <nav aria-label="核心功能" className="space-y-1">
@@ -317,7 +331,7 @@ const AppShell: React.FC = () => {
                   style={
                     isActive
                       ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-                      : { color: 'var(--text-secondary)' }
+                      : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                   }
                 >
                   <span className="flex items-center gap-3">
@@ -438,37 +452,47 @@ const AppShell: React.FC = () => {
           </div>
 
           <div
-            className="flex items-center justify-between px-1.5 text-[11px] gap-1"
+            className="flex items-center justify-between px-1 text-[11px] gap-1 whitespace-nowrap"
             style={{ color: 'var(--text-muted)' }}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 shrink-0">
               <a
                 href="https://github.com/ahzhangjing-maker/echoshelf"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors"
+                title="GitHub 开源仓库 (MIT)"
+                className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
               >
                 <Github className="w-3.5 h-3.5" />
-                <span>MIT</span>
               </a>
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(true)}
+                title={t('nav.about')}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Info className="w-3 h-3 shrink-0" />
+                <span>{resolvedLocale === 'zh' ? '关于' : 'About'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() =>
                   updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
                 }
                 title="Switch Language / 切换中英文"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium whitespace-nowrap"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                <Globe className="w-3 h-3" />
-                <span>{resolvedLocale === 'zh' ? 'EN' : '中文'}</span>
+                <Globe className="w-3 h-3 shrink-0" />
+                <span>{resolvedLocale === 'zh' ? 'EN' : '中'}</span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => setShowUpdateModal(true)}
               title="检查软件更新"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] font-tabular shrink-0"
               style={
                 updateInfo?.hasUpdate
                   ? {
@@ -498,10 +522,20 @@ const AppShell: React.FC = () => {
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="flex items-center gap-2">
-          <img src="./favicon.svg" alt="EchoShelf" className="w-7 h-7 rounded-lg" />
-          <span className="font-serif-editorial font-bold text-base">EchoShelf</span>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowAboutModal(true)}
+          className="flex items-center gap-2 cursor-pointer"
+          aria-label="关于 EchoShelf 回声"
+        >
+          <BrandLogo size={28} decorative />
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-brand font-bold text-base tracking-tight">EchoShelf</span>
+            <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
+              回声
+            </span>
+          </div>
+        </button>
 
         <div className="flex items-center gap-1.5">
           <button
@@ -592,10 +626,13 @@ const AppShell: React.FC = () => {
           <Suspense
             fallback={
               <div className="py-20 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {t('loading.module')}
-                </span>
+                <BrandLogo size={42} className="opacity-90" decorative />
+                <div className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {t('loading.module')}
+                  </span>
+                </div>
               </div>
             }
           >
@@ -666,6 +703,12 @@ const AppShell: React.FC = () => {
         onClose={() => setShowUpdateModal(false)}
         initialInfo={updateInfo}
         onUpdateChecked={(next) => setUpdateInfo(next)}
+      />
+      <AboutModal
+        open={showAboutModal}
+        onClose={() => setShowAboutModal(false)}
+        onCheckUpdate={() => setShowUpdateModal(true)}
+        onReplayOnboarding={() => setShowOnboardingModal(true)}
       />
 
       {/* Lightweight Multi-Level Toast Stack */}

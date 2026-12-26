@@ -20,8 +20,8 @@ export interface DramaRoleCast {
 }
 
 const ROLE_COLORS = [
-  '#C85A32',
-  '#2D7A5C',
+  '#C45D35',
+  '#345448',
   '#3B5BDB',
   '#8B4367',
   '#B86B1A',

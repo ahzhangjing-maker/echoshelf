@@ -1,81 +1,112 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   EchoShelf · 回声 — Official Brand Visual Identity & Theme Design Tokens
+   Source of truth synced with assets/themes/tokens.json
+   ========================================================================== */
+:root {
+  /* Core Brand Palette */
+  --brand-orange: #C45D35;
+  --brand-terracotta-deep: #A34128;
+  --brand-apricot: #E89459;
+  --brand-paper: #F7F3EB;
+  --brand-ivory: #FFFCF7;
+  --brand-ink: #252321;
+  --brand-warm-gray: #827D75;
+  --brand-forest: #345448;
+  --brand-night: #17191D;
+  --brand-night-card: #23262B;
+
+  /* Unified Radius & Motion Tokens */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Theme 1: Paper / 纸墨浅色 (Default) */
 :root,
 [data-theme="paper"] {
-  --bg-app: #FAF8F4;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #F3EFE7;
-  --bg-subtle: #EAE4D8;
-  --border-subtle: rgba(31, 29, 26, 0.09);
-  --border-strong: rgba(31, 29, 26, 0.16);
-  --text-primary: #1F1D1A;
-  --text-secondary: #5E584F;
-  --text-muted: #8C857B;
-  --accent: #C85A32;
-  --accent-hover: #B14B26;
-  --accent-soft: rgba(200, 90, 50, 0.12);
-  --accent-ring: rgba(200, 90, 50, 0.28);
-  --success: #2F7D57;
+  --bg-app: #F7F3EB;
+  --bg-surface: #FFFCF7;
+  --bg-elevated: #EFE9DD;
+  --bg-subtle: #E5DDD0;
+  --border-subtle: rgba(37, 35, 33, 0.085);
+  --border-strong: rgba(37, 35, 33, 0.16);
+  --text-primary: #252321;
+  --text-secondary: #5B564F;
+  --text-muted: #827D75;
+  --accent: #C45D35;
+  --accent-hover: #A34128;
+  --accent-light: #E89459;
+  --accent-soft: rgba(196, 93, 53, 0.11);
+  --accent-ring: rgba(196, 93, 53, 0.28);
+  --success: #345448;
   --warning: #B8741E;
-  --danger: #C93B3B;
-  --shadow-card: 0 2px 10px rgba(31, 29, 26, 0.05), 0 1px 2px rgba(31, 29, 26, 0.04);
-  --shadow-float: 0 14px 36px rgba(31, 29, 26, 0.12), 0 2px 8px rgba(31, 29, 26, 0.06);
+  --danger: #C53D3D;
+  --shadow-card: 0 2px 10px rgba(37, 35, 33, 0.045), 0 1px 2px rgba(37, 35, 33, 0.035);
+  --shadow-float: 0 16px 38px rgba(37, 35, 33, 0.12), 0 2px 8px rgba(37, 35, 33, 0.05);
 }
 
+/* Theme 2: Eye-Care / 护眼森林绿 (#345448) */
 [data-theme="sepia"] {
-  --bg-app: #F3ECD8;
-  --bg-surface: #FBF6E8;
-  --bg-elevated: #EAE0C6;
-  --bg-subtle: #DFD3B4;
-  --border-subtle: rgba(66, 48, 28, 0.12);
-  --border-strong: rgba(66, 48, 28, 0.22);
-  --text-primary: #342617;
-  --text-secondary: #68533B;
-  --text-muted: #8D785E;
-  --accent: #A84A24;
-  --accent-hover: #8D3C1C;
-  --accent-soft: rgba(168, 74, 36, 0.14);
-  --accent-ring: rgba(168, 74, 36, 0.3);
-  --success: #3A7A4E;
+  --bg-app: #EEF2EC;
+  --bg-surface: #F9FBF7;
+  --bg-elevated: #E3EAE0;
+  --bg-subtle: #D5E0D2;
+  --border-subtle: rgba(52, 84, 72, 0.12);
+  --border-strong: rgba(52, 84, 72, 0.22);
+  --text-primary: #1F2B26;
+  --text-secondary: #465A51;
+  --text-muted: #6C7D75;
+  --accent: #345448;
+  --accent-hover: #264036;
+  --accent-light: #4B7565;
+  --accent-soft: rgba(52, 84, 72, 0.12);
+  --accent-ring: rgba(52, 84, 72, 0.3);
+  --success: #2F6E54;
   --warning: #A66517;
   --danger: #B83535;
-  --shadow-card: 0 2px 10px rgba(52, 38, 23, 0.07);
-  --shadow-float: 0 14px 36px rgba(52, 38, 23, 0.16);
+  --shadow-card: 0 2px 10px rgba(31, 43, 38, 0.06);
+  --shadow-float: 0 16px 38px rgba(31, 43, 38, 0.14);
 }
 
+/* Theme 3: Night / 夜读深夜黑 (#17191D / #23262B) */
 [data-theme="vinyl"] {
-  --bg-app: #141311;
-  --bg-surface: #1D1B18;
-  --bg-elevated: #26231F;
-  --bg-subtle: #312D28;
-  --border-subtle: rgba(250, 245, 235, 0.09);
-  --border-strong: rgba(250, 245, 235, 0.18);
-  --text-primary: #F5F1E8;
-  --text-secondary: #B7AFA2;
-  --text-muted: #827A6E;
-  --accent: #E27A53;
-  --accent-hover: #ED8B66;
-  --accent-soft: rgba(226, 122, 83, 0.18);
-  --accent-ring: rgba(226, 122, 83, 0.34);
+  --bg-app: #17191D;
+  --bg-surface: #23262B;
+  --bg-elevated: #2C3037;
+  --bg-subtle: #383D46;
+  --border-subtle: rgba(247, 243, 235, 0.085);
+  --border-strong: rgba(247, 243, 235, 0.17);
+  --text-primary: #F7F3EB;
+  --text-secondary: #C5C0B7;
+  --text-muted: #8E8980;
+  --accent: #E89459;
+  --accent-hover: #F0A672;
+  --accent-light: #F3B88B;
+  --accent-soft: rgba(232, 148, 89, 0.16);
+  --accent-ring: rgba(232, 148, 89, 0.34);
   --success: #52B788;
   --warning: #E09F3E;
   --danger: #E06363;
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32);
-  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.56);
 }
 
-/* Custom Accent Presets (preserving warm terracotta as default) */
+/* Custom Accent Presets (preserving Brand Warm Orange #C45D35 as default) */
 [data-accent="forest"] {
-  --accent: #2D7A5C;
-  --accent-hover: #236249;
-  --accent-soft: rgba(45, 122, 92, 0.13);
-  --accent-ring: rgba(45, 122, 92, 0.3);
+  --accent: #345448;
+  --accent-hover: #264036;
+  --accent-soft: rgba(52, 84, 72, 0.13);
+  --accent-ring: rgba(52, 84, 72, 0.3);
 }
 [data-theme="vinyl"][data-accent="forest"] {
-  --accent: #52B788;
-  --accent-hover: #67C599;
-  --accent-soft: rgba(82, 183, 136, 0.18);
-  --accent-ring: rgba(82, 183, 136, 0.35);
+  --accent: #5FA88A;
+  --accent-hover: #74BC9E;
+  --accent-soft: rgba(95, 168, 138, 0.18);
+  --accent-ring: rgba(95, 168, 138, 0.35);
 }
 
 [data-accent="indigo"] {
@@ -117,6 +148,12 @@
   --accent-ring: rgba(230, 162, 60, 0.35);
 }
 
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -129,16 +166,37 @@ body,
   padding: 0;
   background-color: var(--bg-app);
   color: var(--text-primary);
+  /* Offline-first modern typography: Inter + Source Han Sans / System CJK */
   font-family:
+    "Inter", "Source Han Sans SC", "Noto Sans CJK SC",
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.2s var(--ease-standard), color 0.2s var(--ease-standard);
 }
 
+/* English brand wordmark & numerical metrics */
+.font-brand {
+  font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
+    "PingFang SC", "Source Han Sans SC", sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Editorial book titles & long-form reading serif */
 .font-serif-editorial {
   font-family:
-    "New York", "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+    "Source Han Serif SC", "Noto Serif CJK SC", "New York", "Songti SC",
+    Georgia, "Times New Roman", serif;
+}
+
+/* Tabular figures for timers, progress percentages, and statistics */
+.font-tabular {
+  font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fluid DPI-friendly bookshelf grid */
@@ -150,16 +208,30 @@ body,
 
 @media (min-width: 640px) {
   .shelf-grid {
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
     gap: 1.1rem;
   }
 }
 
 @media (min-width: 1280px) {
   .shelf-grid {
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
     gap: 1.25rem;
   }
+}
+
+/* Subtle tactile card hover without distracting motion */
+.book-card-hover {
+  transition:
+    transform 0.18s var(--ease-standard),
+    box-shadow 0.18s var(--ease-standard),
+    border-color 0.18s var(--ease-standard);
+}
+
+.book-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-float);
 }
 
 /* Accessibility: Skip to main content & clear keyboard focus ring */
@@ -171,7 +243,7 @@ body,
   padding: 0.5rem 1rem;
   border-radius: 0.75rem;
   background: var(--accent);
-  color: #fff;
+  color: #FFFCF7;
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
@@ -235,7 +307,7 @@ input[type="range"].echo-slider::-webkit-slider-thumb {
 }
 
 input[type="range"].echo-slider:hover::-webkit-slider-thumb {
-  transform: scale(1.18);
+  transform: scale(1.16);
 }
 
 @keyframes vinyl-spin {
@@ -294,8 +366,10 @@ input[type="range"].echo-slider:hover::-webkit-slider-thumb {
   .animate-eq-1,
   .animate-eq-2,
   .animate-eq-3,
-  .animate-toast-in {
+  .animate-toast-in,
+  .book-card-hover {
     animation: none !important;
+    transition: none !important;
   }
 }
 

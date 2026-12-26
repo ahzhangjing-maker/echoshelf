@@ -20,12 +20,12 @@ export default defineConfig({
       ],
       manifest: {
         id: './',
-        name: 'EchoShelf 回声书架 — 开源 AI 有声阅读工作台',
+        name: 'EchoShelf · 回声',
         short_name: 'EchoShelf',
         description:
-          '开源、本地优先的 AI 有声阅读工作台：支持多格式电子书（TXT/EPUB/PDF/DOCX/MOBI）与本地音频、统一 AI 音色工坊、广播剧演播、有声书打包、AI 智能伴读与可选 WebDAV 同步。',
-        theme_color: '#C85A32',
-        background_color: '#FAF8F4',
+          '开源 AI 有声阅读工作台 · 让每一本书，都被听见。Every book deserves a voice.',
+        theme_color: '#C45D35',
+        background_color: '#F7F3EB',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: './',

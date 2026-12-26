@@ -3,22 +3,52 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#C85A32" />
+    <meta name="theme-color" content="#C45D35" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="EchoShelf" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta
       name="description"
-      content="EchoShelf 回声书架 — 开源、隐私优先的现代有声书与文本朗读（TTS）Web/PWA 客户端"
+      content="EchoShelf · 回声 — 开源 AI 有声阅读工作台。让每一本书，都被听见。Every book deserves a voice."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
-    <title>EchoShelf 回声书架 · 开源听书客户端</title>
+    <title>EchoShelf · 回声</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('echoshelf_settings_v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var th = parsed && parsed.theme ? parsed.theme : 'paper';
+          if (th === 'system') {
+            th = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'vinyl' : 'paper';
+          }
+          if (th === 'paper' || th === 'sepia' || th === 'vinyl') {
+            document.documentElement.setAttribute('data-theme', th);
+            document.documentElement.style.colorScheme = th === 'vinyl' ? 'dark' : 'light';
+          }
+          if (parsed && parsed.accentPreset) {
+            document.documentElement.setAttribute('data-accent', parsed.accentPreset);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Clean initial launch splash before React mounts -->
+      <div
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#F7F3EB;color:#252321;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','PingFang SC',sans-serif;"
+      >
+        <img src="./favicon.svg" alt="EchoShelf · 回声" width="60" height="60" style="border-radius:14px;" />
+        <div style="font-weight:700;font-size:18px;letter-spacing:-0.02em;">
+          EchoShelf <span style="color:#C45D35;">· 回声</span>
+        </div>
+        <div style="font-size:12px;color:#827D75;">让每一本书，都被听见。</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

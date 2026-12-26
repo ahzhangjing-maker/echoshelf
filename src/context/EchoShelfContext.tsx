@@ -449,10 +449,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [showFloatingMiniBar]);
 
   // Apply theme, accent preset & optional custom accent hex to document
+  // Temporarily disables transitions during theme flips to prevent WebKit/WKWebView CSS-var desync
   useEffect(() => {
     const root = document.documentElement;
+    const prevTheme = root.getAttribute('data-theme');
+    const themeChanged = prevTheme !== resolvedTheme;
+    if (themeChanged) {
+      root.classList.add('theme-switching');
+    }
+
     root.setAttribute('data-theme', resolvedTheme);
     root.setAttribute('data-accent', settings.accentPreset || 'terracotta');
+    root.style.colorScheme = resolvedTheme === 'vinyl' ? 'dark' : 'light';
 
     const rgb = settings.customAccentHex ? hexToRgb(settings.customAccentHex) : null;
     if (rgb && settings.customAccentHex) {
@@ -473,8 +481,16 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        resolvedTheme === 'vinyl' ? '#141311' : resolvedTheme === 'sepia' ? '#F3ECD8' : '#C85A32'
+        resolvedTheme === 'vinyl' ? '#17191D' : resolvedTheme === 'sepia' ? '#345448' : '#C45D35'
       );
+    }
+
+    if (themeChanged) {
+      void root.offsetHeight;
+      const raf = window.requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
   }, [resolvedTheme, settings.accentPreset, settings.customAccentHex]);
 
@@ -2251,7 +2267,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ? `${ch.title} · ${formatTime(currentTimeRef.current)} / ${formatTime(durationRef.current)}`
         : '准备就绪');
     void emitMiniBarState({
-      title: book?.title || 'EchoShelf 回声书架',
+      title: book?.title || 'EchoShelf · 回声',
       chapterTitle: ch?.title || '等待播放',
       subtitle,
       isPlaying,

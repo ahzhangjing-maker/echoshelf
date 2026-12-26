@@ -4,7 +4,9 @@ export type ResolvedLocale = 'zh' | 'en';
 
 export const ZH_DICT = {
   // Brand & Navigation
-  'app.subtitle': '回声书架 · AI 有声工作台',
+  'app.subtitle': '回声 · AI有声阅读',
+  'nav.about': '关于回声',
+  'brand.tagline': '让每一本书，都被听见。',
   'nav.shelf': '我的书架',
   'nav.shelfShort': '书架',
   'nav.player': '沉浸播放',
@@ -116,7 +118,9 @@ export type I18nKey = keyof typeof ZH_DICT;
 
 export const EN_DICT: Record<I18nKey, string> = {
   // Brand & Navigation
-  'app.subtitle': 'AI Audiobook Workbench',
+  'app.subtitle': 'AI Audiobook Workspace',
+  'nav.about': 'About',
+  'brand.tagline': 'Every book deserves a voice.',
   'nav.shelf': 'Bookshelf',
   'nav.shelfShort': 'Shelf',
   'nav.player': 'Player',
@@ -144,8 +148,8 @@ export const EN_DICT: Record<I18nKey, string> = {
   'theme.prefs': 'Theme / Keys',
   'theme.system': 'Auto',
   'theme.paper': 'Paper',
-  'theme.sepia': 'Sepia',
-  'theme.vinyl': 'Vinyl',
+  'theme.sepia': 'Forest',
+  'theme.vinyl': 'Night',
   'install.cta': 'Install App / Offline',
   'install.clients': 'Desktop & Mobile Apps',
   'install.short': 'Apps',

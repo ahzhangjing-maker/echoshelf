@@ -245,7 +245,7 @@ export const DramaView: React.FC = () => {
       showToast(`角色「${name}」已存在`, 'warning');
       return;
     }
-    const palette = ['#C85A32', '#2D7A5C', '#3B5BDB', '#8B4367', '#B86B1A', '#0E7490'];
+    const palette = ['#C45D35', '#345448', '#3B5BDB', '#8B4367', '#B86B1A', '#0E7490'];
     setRoles((prev) => [
       ...prev,
       {

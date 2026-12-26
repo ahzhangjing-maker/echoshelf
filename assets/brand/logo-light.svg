@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- Light background standalone brand symbol (Terracotta on Paper) -->
+  <rect x="171" y="136" width="22" height="36" rx="11" fill="#E89459"/>
+  <rect x="208" y="114" width="22" height="72" rx="11" fill="#C45D35"/>
+  <rect x="245" y="88" width="22" height="114" rx="11" fill="#A34128"/>
+  <rect x="282" y="114" width="22" height="72" rx="11" fill="#C45D35"/>
+  <rect x="319" y="136" width="22" height="36" rx="11" fill="#E89459"/>
+  <path d="M104 222 C104 214 110 208 118 207 C168 201 214 214 246 246 L246 398 C246 403 241 406 236 404 C203 386 164 378 118 382 C110 383 104 377 104 369 Z" fill="#C45D35"/>
+  <path d="M408 222 C408 214 402 208 394 207 C344 201 298 214 266 246 L266 398 C266 403 271 406 276 404 C309 386 348 378 394 382 C402 383 408 377 408 369 Z" fill="#C45D35"/>
+</svg>

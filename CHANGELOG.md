@@ -1,6 +1,30 @@
 # Changelog
 
-All notable changes to **EchoShelf（回声书架）** are documented in this file.
+All notable changes to **EchoShelf · 回声** are documented in this file.
+
+## [2.3.0] - 2026-12-26
+
+### Complete Brand Visual Identity & Logo Redesign (`EchoShelf · 回声`)
+
+#### Original Vector Brand Logo & Multi-Platform Icon Suite
+- **New Geometric Book + Acoustic Wave Brand Mark (Concept A)**: Replaced the legacy headphone/book icon with an original, scalable geometric vector symbol combining an open book with a 5-bar rising soundwave aligned to a negative-space center spine (evaluated across three original concepts in `assets/brand/concepts/concept-{a,b,c}.svg`).
+- **Complete Vector Brand Assets (`assets/brand/`)**: Added `logo.svg`, `logo-flat.svg`, pixel-tuned `logo-16px.svg` (3-bar crisp tiny variant for 16/24px), `logo-light.svg`, `logo-dark.svg`, `logo-mono.svg`, `wordmark.svg`, `brand-horizontal.svg`, and `brand-vertical.svg`.
+- **True Multi-Resolution Transparent Icons (`assets/icons/`, `src-tauri/icons/`, `public/icons/`, `android/app/src/main/res/`)**:
+  - Generated all 10 transparent RGBA PNG sizes (`16×16` to `1024×1024`) with verified `RGBA=(0,0,0,0)` outer corners (eliminating white-box edges on Windows desktop shortcuts).
+  - Built genuine 7-layer Microsoft-spec Windows `icon.ico` (32-bit BGRA DIB + 1-bit transparency AND-mask for `16–64px` plus HiDPI PNG for `128/256px`).
+  - Built native macOS `icon.icns` via Apple `iconutil` and refreshed all Windows Store tiles, Linux PNG/SVG icons, PWA maskable/Apple Touch icons, and Android adaptive mipmaps (`mdpi`–`xxxhdpi`).
+
+#### Unified Design Token System, Themes & Global Brand Replacement
+- **Exact 10-Color Design Token System (`assets/themes/tokens.json` & `src/index.css`)**: Standardized Brand Warm Orange (`#C45D35`), Deep Terracotta (`#A34128`), Warm Apricot (`#E89459`), Paper White (`#F7F3EB`), Pure Warm White (`#FFFCF7`), Ink Black (`#252321`), Warm Gray (`#827D75`), Forest Green (`#345448` Eye-Care theme), Midnight Black (`#17191D`), and Midnight Card (`#23262B`).
+- **WebKit / macOS Tauri Theme Transition Fix**: Added pre-paint synchronous theme loader in `index.html` and `.theme-switching` reflow guard in `EchoShelfContext.tsx`, eliminating WebKit/WKWebView CSS-variable repaint desync when switching between Paper, Forest Eye-Care, and Midnight Night themes.
+- **Unified Brand Naming & New About Modal**: Standardized brand display across all 20 touchpoints (`EchoShelf`, `EchoShelf · 回声`, `回声 · AI有声阅读`, `让每一本书，都被听见。 / Every book deserves a voice.`), introduced inline crisp `<BrandLogo />` and dedicated `AboutModal` (`EchoShelf 回声`), while strictly preserving `io.github.ahzhangjing.echoshelf`, IndexedDB, `localStorage`, and updater keys for zero-data-loss upgrades.
+- **Offline-First Typography & UI Polish**: Adopted `Inter` + `Source Han Sans / Serif` native system font stacks with `tabular-nums` numeric alignment, tighter Continue Listening strip, crisp sidebar footer layout, and refined card hover elevation.
+
+#### Brand Guidelines & GitHub Showcase Refresh
+- Added comprehensive [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) (mirrored in `docs/branding/BRAND_GUIDELINES.md`) documenting brand voice, logo clearance/minimum sizes, color WCAG matrix, typography, honest brand name conflict audit, and safe Windows icon cache refresh steps.
+- Generated full GitHub visual marketing suite in `assets/marketing/`: `readme-banner.png`, `logo-concepts-comparison.png`, `logo-showcase.png`, `features-overview.png`, refreshed 2× Retina UI screenshots across all 3 themes, and updated `1280×640` Social Preview (`social-preview-1280x640.png`).
+
+---
 
 ## [2.2.0] - 2026-12-26
 

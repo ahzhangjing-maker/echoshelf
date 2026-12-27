@@ -19,6 +19,7 @@ import {
   migrateSettingsV1ToV2,
   runStorageMigrations,
 } from './migrations';
+import { sanitizeBookForExport } from '../sources/audiobookshelfProvider';
 
 const KEY_BOOKS = 'echoshelf_books_v1';
 const KEY_NOTES = 'echoshelf_notes_v1';
@@ -194,11 +195,46 @@ function safeRead<T>(key: string, fallback: T): T {
   }
 }
 
-function safeWrite<T>(key: string, value: T): void {
+export interface StorageWriteResult {
+  ok: boolean;
+  quotaExceeded?: boolean;
+  error?: unknown;
+}
+
+type StorageWriteListener = (result: StorageWriteResult) => void;
+let storageWriteListener: StorageWriteListener | null = null;
+
+/**
+ * Subscribe to failed localStorage writes so the UI can surface a persistent
+ * "storage full / data not saved" banner instead of silently losing data.
+ */
+export function onStorageWriteError(listener: StorageWriteListener): () => void {
+  storageWriteListener = listener;
+  return () => {
+    if (storageWriteListener === listener) storageWriteListener = null;
+  };
+}
+
+function isQuotaExceeded(err: unknown): boolean {
+  if (err instanceof DOMException) {
+    return err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED' || err.code === 22;
+  }
+  return err instanceof Error && /quota/i.test(err.message);
+}
+
+function safeWrite<T>(key: string, value: T): StorageWriteResult {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return { ok: true };
   } catch (err) {
+    const result: StorageWriteResult = {
+      ok: false,
+      quotaExceeded: isQuotaExceeded(err),
+      error: err,
+    };
     console.warn(`[EchoShelf] Failed to persist ${key}:`, err);
+    storageWriteListener?.(result);
+    return result;
   }
 }
 
@@ -348,11 +384,14 @@ export function createLibraryBackup(params: {
       apiToken: '',
     },
   };
+  // Sanitize credential-bearing URLs baked into books (e.g. Audiobookshelf ?token=...) so a
+  // shareable/exported/WebDAV snapshot never carries a live remote API token.
+  const sanitizedBooks = params.books.map((b) => sanitizeBookForExport(b));
   return {
     app: 'EchoShelf',
     schemaVersion: 2,
     exportedAt: new Date().toISOString(),
-    books: params.books,
+    books: sanitizedBooks,
     notes: params.notes,
     dailyStats: params.dailyStats,
     history: params.history,

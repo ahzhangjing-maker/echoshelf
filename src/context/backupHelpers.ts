@@ -1,5 +1,6 @@
 import type {
   Book,
+  BookChapter,
   BookmarkNote,
   DailyListeningStat,
   ListeningHistoryEntry,
@@ -7,6 +8,7 @@ import type {
   VoicePreset,
   WebDAVConfig,
 } from '../types/book';
+import type { EchoShelfBackupPayload } from '../storage/libraryStore';
 
 /**
  * Pure backup merge, credential preservation, and WebDAV auto-sync scheduling helpers.
@@ -115,4 +117,97 @@ export function shouldTriggerAutoWebDavSync(
   const intervalMs = intervalMin * 60 * 1000;
   const last = config.lastSyncedAt ?? 0;
   return nowMs - last >= intervalMs;
+}
+
+/**
+ * Merge a remote (incoming) WebDAV backup into the local snapshot WITHOUT clobbering
+ * locally-managed media pointers. A whole-book replacement (as done by
+ * `mergeBooksByRecency`) would drop `localBlobKey` / `cachedAudioKey` / `localFilePath`
+ * that only exist on this device, silently orphaning local audio caches and NAS zero-copy
+ * references. We therefore:
+ *  - keep the local book when it has local media the remote lacks,
+ *  - otherwise take the book with the newer `lastPlayedAt`,
+ *  - and always union per-chapter media pointers so neither side loses its cache.
+ */
+function preserveLocalMediaBook(current: Book, incoming: Book): Book {
+  const hasLocalMediaBook = (b: Book): boolean =>
+    b.chapters.some(
+      (ch) => ch.localBlobKey || ch.cachedAudioKey || ch.localFilePath
+    );
+
+  const localMedia = hasLocalMediaBook(current);
+  const remoteMedia = hasLocalMediaBook(incoming);
+
+  const winner: Book =
+    localMedia && !remoteMedia
+      ? current
+      : (incoming.lastPlayedAt ?? 0) >= (current.lastPlayedAt ?? 0)
+        ? incoming
+        : current;
+
+  if (winner === current && !remoteMedia) return current;
+
+  // Union media pointers per chapter id across BOTH books so neither side's local
+  // cache / zero-copy reference is lost.
+  const pointerById = new Map<string, BookChapter>();
+  for (const b of [current, incoming]) {
+    for (const ch of b.chapters) {
+      const prev = pointerById.get(ch.id);
+      if (!prev) {
+        pointerById.set(ch.id, ch);
+      } else if (
+        !prev.localBlobKey && ch.localBlobKey ||
+        !prev.cachedAudioKey && ch.cachedAudioKey ||
+        !prev.localFilePath && ch.localFilePath
+      ) {
+        pointerById.set(ch.id, {
+          ...prev,
+          localBlobKey: prev.localBlobKey || ch.localBlobKey,
+          cachedAudioKey: prev.cachedAudioKey || ch.cachedAudioKey,
+          localFilePath: prev.localFilePath || ch.localFilePath,
+        });
+      }
+    }
+  }
+  const chapters = winner.chapters.map((ch) => pointerById.get(ch.id) ?? ch);
+
+  return {
+    ...winner,
+    coverUrl: winner.coverUrl || current.coverUrl || incoming.coverUrl,
+    chapters,
+  };
+}
+
+/**
+ * Field-level merge of a remote backup into local state, protecting this device's
+ * local media pointers and never allowing the remote to wipe newer local progress.
+ * Used by the pull-merge step of the conditional WebDAV sync protocol.
+ */
+export function mergeWebDavBackups(
+  local: EchoShelfBackupPayload,
+  remote: EchoShelfBackupPayload
+): EchoShelfBackupPayload {
+  const remoteById = new Map(remote.books.map((b) => [b.id, b]));
+  const localBooks = local.books.map((b) => {
+    const r = remoteById.get(b.id);
+    return r ? preserveLocalMediaBook(b, r) : b;
+  });
+  const localIds = new Set(local.books.map((b) => b.id));
+  const mergedBooks = [
+    ...localBooks,
+    ...remote.books.filter((b) => !localIds.has(b.id)),
+  ];
+
+  return {
+    ...local,
+    books: mergedBooks,
+    notes: mergeNotesUnique(local.notes, remote.notes),
+    dailyStats: mergeDailyStatsMax(local.dailyStats, remote.dailyStats),
+    history: mergeHistoryUnique(local.history, remote.history),
+    playQueue: local.playQueue ?? [],
+    voicePresets: mergeVoicePresetsUnique(local.voicePresets ?? [], remote.voicePresets ?? []),
+    collections: Array.from(
+      new Set([...(local.collections ?? []), ...(remote.collections ?? [])])
+    ),
+  };
 }

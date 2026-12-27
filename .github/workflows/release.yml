@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach installers to (e.g. v1.3.0)'
+        description: 'Release tag to build and attach installers to (e.g. v2.5.0)'
         required: true
-        default: 'v1.3.0'
+        default: 'v2.5.0'
       target:
         description: 'Target platforms to build'
         type: choice
@@ -33,6 +33,8 @@ jobs:
     outputs:
       tag_name: ${{ steps.meta.outputs.tag_name }}
     steps:
+      - uses: actions/checkout@v5
+
       - name: Determine Release Tag
         id: meta
         shell: bash
@@ -44,40 +46,18 @@ jobs:
           fi
           echo "tag_name=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate Version-Specific Release Notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag_name }}
+          REPO: ${{ github.repository }}
+        run: node scripts/generate-release-notes.mjs "$TAG" release-body.md
+
       - name: Ensure GitHub Release Exists
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
           name: "EchoShelf ${{ steps.meta.outputs.tag_name }} — 全平台客户端与离线安装包"
-          generate_release_notes: true
-          body: |
-            ## EchoShelf ${{ steps.meta.outputs.tag_name }} 全平台安装与软件内直接更新
-
-            > **零风险提示推荐（免安装，支持全平台离线使用与自动更新）**：直接通过浏览器打开 **[EchoShelf 在线 PWA](https://ahzhangjing-maker.github.io/echoshelf/)** 添加到桌面或手机主屏幕，全端 **0 拦截警告**。
-
-            ### 全端应用内直接更新
-            - **Windows / macOS / Linux**：在软件左下角点击版本号即可检测更新，**软件内自动下载、验签并一键重启升级**！
-            - **Android**：软件顶栏点击版本号即可在**应用内下载新版 APK 并自动唤起覆盖安装**（已启用固定长期签名，跨版本无缝升级不丢数据）！
-            - **Web / PWA**：自动检测新版本并支持一键热刷新升级。
-
-            ### 离线安装包说明
-            - **Windows**：下载下方 `.exe`（推荐）或 `.msi` 双击安装
-            - **macOS**：下载 `universal.dmg`（单包原生通吃 Apple Silicon M1~M4 与 Intel）
-            - **Linux**：下载 `.deb`（Debian/Ubuntu）或 `.AppImage`（赋予执行权限即开即用）
-            - **Android**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-android.apk` 直接安装（已签名对齐，内置原生 TTS 引擎与暖纸墨开屏）
-            - **iOS（侧载版）**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-ios-unsigned.ipa`（通过 AltStore / SideStore / TrollStore 自签安装，支持原生后台听书与锁屏播控；普通用户亦推荐 Safari 打开 PWA 添加到主屏幕）
-            - **纯离线网页版**：下载 `EchoShelf-${{ steps.meta.outputs.tag_name }}-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本，可部署至 NAS）
-
-            ### 关于首次安装时系统的「未知开发者 / 存在风险」提示说明
-            所有安装包均由 **GitHub Actions 云端从公开源码直接编译生成**，并提供 `SHA256SUMS.txt` 与 GitHub 官方构建溯源证明（Build Provenance）可供核验：
-            - **Windows**：浏览器选「保留」→ SmartScreen 弹窗点「**更多信息**」→「**仍要运行**」
-            - **macOS**：拖入 Applications 后，**右键**点应用选「打开」；如提示已损坏，终端运行 `xattr -cr /Applications/EchoShelf.app`
-            - **Android**：点击「仍然下载」并允许浏览器安装未知来源应用
-
-            ---
-
-            ### Code Signing Policy
-            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See our [Code Signing Policy](https://github.com/ahzhangjing-maker/echoshelf/blob/main/CODE_SIGNING_POLICY.md) and [Privacy Policy](https://github.com/ahzhangjing-maker/echoshelf/blob/main/PRIVACY.md).
+          body_path: release-body.md
 
   build-offline-web:
     needs: prepare-release
@@ -387,22 +367,8 @@ jobs:
             KS_FILE="release.p12"
             KS_TYPE="PKCS12"
           else
-            echo "No persistent keystore configured; generating community build keystore"
-            KEY_ALIAS="echoshelf"
-            STORE_PASS="echoshelf-open"
-            KEY_PASS="echoshelf-open"
-            KS_FILE="release.p12"
-            KS_TYPE="PKCS12"
-            keytool -genkeypair -v \
-              -storetype PKCS12 \
-              -keystore "$KS_FILE" \
-              -alias "$KEY_ALIAS" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "$STORE_PASS" \
-              -keypass "$KEY_PASS" \
-              -dname "CN=EchoShelf Open Source, OU=Community, O=EchoShelf, L=Internet, S=Open, C=CN"
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not configured. Refusing to publish an APK signed with a rotating keystore, which would break in-app upgrades for existing users." >&2
+            exit 1
           fi
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
@@ -555,9 +521,9 @@ jobs:
           NODE
 
           # 2. Generate SHA256SUMS.txt for all downloadable installer packages
-          INSTALLERS=$(ls -1 | grep -Ev '\.(sig|json|txt)$' || true)
-          if [ -n "$INSTALLERS" ]; then
-            sha256sum $INSTALLERS | sort -k2 > SHA256SUMS.txt
+          find . -maxdepth 1 -type f ! -name '*.sig' ! -name '*.json' ! -name '*.txt' -printf '%f\n' | sort > /tmp/installers.txt
+          if [ -s /tmp/installers.txt ]; then
+            while IFS= read -r f; do sha256sum "$f"; done < /tmp/installers.txt | sort -k2 > SHA256SUMS.txt
             cat SHA256SUMS.txt
             gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
           fi
@@ -565,3 +531,15 @@ jobs:
           if [ -f latest.json ]; then
             gh release upload "$TAG" latest.json --repo "$REPO" --clobber
           fi
+
+      - uses: actions/checkout@v5
+
+      - name: Restore Version-Specific Release Notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare-release.outputs.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          node scripts/generate-release-notes.mjs "$TAG" release-body.md
+          gh release edit "$TAG" --repo "$REPO" --notes-file release-body.md

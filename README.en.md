@@ -23,6 +23,8 @@ Open-source AI Audiobook Workspace.
 - **macOS Homebrew**: `brew install --cask ahzhangjing-maker/tap/echoshelf`
 - **iOS AltStore / SideStore Source**: `https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`
 
+> **Installer signing notice**: Official Windows installers are currently **unsigned open-source builds** compiled by GitHub Actions from public source (the SignPath Foundation free signing application is pending approval). Windows SmartScreen may show an "Unknown publisher" warning — choose **More info → Run anyway**. On macOS, if Gatekeeper reports the app is damaged, run `xattr -cr /Applications/EchoShelf.app`. Every release includes `SHA256SUMS.txt` and GitHub Build Provenance attestations; see [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md). The [Live Web / PWA](https://ahzhangjing-maker.github.io/echoshelf/) requires no installer and shows no OS warning.
+
 ---
 
 ## Core Capabilities
@@ -33,7 +35,7 @@ Open-source AI Audiobook Workspace.
 
 ---
 
-## Screenshots (v2.4 Flagship Visual Identity & Workspace)
+## Screenshots (Brand Visual Identity & Workspace)
 
 | Paper Light Theme & Fluid Bookshelf | Midnight Night Theme (`#17191D` / `#23262B`) |
 | :---: | :---: |
@@ -98,8 +100,8 @@ ollama pull qwen2.5:7b
 
 ## Code Signing & Policies
 
-- Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-- See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md), [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md), [PRIVACY.md](./PRIVACY.md), [SECURITY.md](./SECURITY.md), and [CONTRIBUTING.md](./CONTRIBUTING.md).
+- Applied to the [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/) free open-source signing program; approval is pending, so current Windows installers are unsigned open-source builds. See [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md).
+- See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md), [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md), [PRIVACY.md](./PRIVACY.md), [SECURITY.md](./SECURITY.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), and [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## License
 

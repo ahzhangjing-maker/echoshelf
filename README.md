@@ -34,7 +34,7 @@ Open-source AI Audiobook Workspace.
 
 ---
 
-## 界面实拍（v2.4 全新品牌视觉与旗舰工作台）
+## 界面实拍（品牌视觉与旗舰工作台）
 
 | 纸墨浅色 · 温暖宣纸与暖橙品牌视觉 | 深夜黑夜读 · 低眩光沉浸书架 |
 | :---: | :---: |
@@ -108,6 +108,8 @@ Open-source AI Audiobook Workspace.
 
 全端内置**应用内检查更新**：桌面端支持验签下载一键重启更新；Android 原生端支持应用内进度条下载拉起升级；PWA 支持一键热刷新。开发者亦可使用仓库提供的 **[Homebrew Cask 与 WinGet 包管理器清单](./packaging/README.md)** 分发安装。
 
+> **安装安全提示**：当前官方 Windows 安装包为 GitHub Actions 从公开源码构建的**未签名开源构建**（SignPath Foundation 免费签名申请尚未获批），首次安装可能触发 SmartScreen「未知发布者」提示，请选择「更多信息 → 仍要运行」；macOS 如提示「已损坏」，可在终端执行 `xattr -cr /Applications/EchoShelf.app`。所有安装包均随 Release 提供 `SHA256SUMS.txt` 与 GitHub Build Provenance 构建溯源证明，核验方式见 [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)。免安装的 [在线 PWA](https://ahzhangjing-maker.github.io/echoshelf/) 无系统拦截提示。
+
 ---
 
 ## 快速开发与构建
@@ -155,8 +157,8 @@ ollama pull qwen2.5:7b
 - 品牌视觉规范：[BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) · [docs/branding/BRAND_GUIDELINES.md](./docs/branding/BRAND_GUIDELINES.md)
 - 系统架构与扩展指南：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [docs/SOURCE_PROVIDER_GUIDE.md](./docs/SOURCE_PROVIDER_GUIDE.md)
 - 更新日志：[CHANGELOG.md](./CHANGELOG.md) · 参与贡献：[CONTRIBUTING.md](./CONTRIBUTING.md)
-- 隐私与安全：[PRIVACY.md](./PRIVACY.md) · [SECURITY.md](./SECURITY.md) · [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)
-- Code Signing Policy: Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+- 隐私与安全：[PRIVACY.md](./PRIVACY.md) · [SECURITY.md](./SECURITY.md) · [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md) · [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
+- Code Signing Status: Applied to the [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/) free open-source signing program; approval is pending, so current Windows installers are unsigned open-source builds. See [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md).
 
 ## 开源协议
 

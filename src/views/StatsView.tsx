@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
-import { parseLibraryBackup } from '../storage/libraryStore';
+import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
 import {
   CURRENT_SCHEMA_VERSION,
   getV1MigrationSnapshot,
@@ -51,6 +51,7 @@ export const StatsView: React.FC = () => {
     settings,
     updateSettings,
     playBook,
+    pause,
     exportBackupPayload,
     restoreBackupPayload,
     resolvedLocale,
@@ -133,10 +134,14 @@ export const StatsView: React.FC = () => {
   const handleRollbackToV1 = () => {
     const ok = rollbackStorageToV1();
     if (ok) {
-      showToast('已回滚至 v1 迁移前快照，即将刷新应用生效...', 'info');
+      // Freeze localStorage writes + pause playback so nothing overwrites the restored snapshot
+      // during the reload window.
+      disableStoragePersistence();
+      pause();
+      showToast('已恢复迁移前的数据快照（当前数据已自动备份），即将刷新应用生效...', 'info');
       window.setTimeout(() => window.location.reload(), 900);
     } else {
-      showToast('未找到可用的 v1 迁移快照', 'warning');
+      showToast('回滚失败：未找到可用快照，或无法备份当前数据', 'warning');
     }
   };
 

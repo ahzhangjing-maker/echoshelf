@@ -258,9 +258,10 @@ describe('v2 schema migration, rollback & ebook parsers', () => {
       expect(upgradedSettings.theme).toBe('sepia');
       expect(upgradedSettings.shortcuts.togglePlay).toBe('Space');
 
-      // Rollback back to v1
+      // Rollback restores pre-migration snapshot data; schema stays CURRENT so the restored
+      // data is not immediately re-migrated on boot.
       expect(rollbackStorageToV1()).toBe(true);
-      expect(mockStorage.getItem(KEY_SCHEMA_VERSION)).toBe('1');
+      expect(mockStorage.getItem(KEY_SCHEMA_VERSION)).toBe(String(CURRENT_SCHEMA_VERSION));
       expect(mockStorage.getItem('echoshelf_settings_v1')).toBe(rawV1Settings);
     } finally {
       Object.defineProperty(globalThis, 'localStorage', {

@@ -24,6 +24,8 @@ import type {
 } from '../types/book';
 import {
   cleanupBookMedia,
+  cleanupChapterMediaDiff,
+  cleanupOrphanedMedia,
   createLibraryBackup,
   type EchoShelfBackupPayload,
   loadActiveBookId,
@@ -48,6 +50,7 @@ import {
 import {
   cachedAudioKey,
   chapterTextKey,
+  deleteAudioBlob,
   getAudioBlob,
   getChapterText,
   saveAudioBlob,
@@ -1788,7 +1791,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
       for (const t of targets) {
-        await cleanupBookMedia(t);
+        await cleanupBookMedia(t, remaining);
       }
       setBooks(remaining);
       setNotes((prev) => prev.filter((n) => !idSet.has(n.bookId)));
@@ -1864,19 +1867,32 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updater: (chapters: BookChapter[]) => BookChapter[],
       extra?: Partial<Pick<Book, 'totalDurationSec' | 'sourceKind'>>
     ) => {
-      let clampedActiveIdx: number | null = null;
+      const prevBook = booksRef.current.find((b) => b.id === bookId);
+      const nextBook = prevBook ? applyBookChapterEdits(prevBook, updater, extra) : null;
+
       setBooks((prev) =>
         prev.map((book) => {
           if (book.id !== bookId) return book;
-          const updated = applyBookChapterEdits(book, updater, extra);
-          if (book.id === activeBookId) {
-            clampedActiveIdx = Math.min(activeChapterIndex, Math.max(0, updated.chapters.length - 1));
-          }
-          return updated;
+          if (nextBook && book === prevBook) return nextBook;
+          return applyBookChapterEdits(book, updater, extra);
         })
       );
-      if (clampedActiveIdx !== null && clampedActiveIdx !== activeChapterIndex) {
-        setActiveChapterIndex(clampedActiveIdx);
+
+      if (nextBook && prevBook) {
+        if (activeBookId === bookId) {
+          const clampedIdx = Math.min(
+            activeChapterIndex,
+            Math.max(0, nextBook.chapters.length - 1)
+          );
+          if (clampedIdx !== activeChapterIndex) {
+            setActiveChapterIndex(clampedIdx);
+          }
+        }
+        // Remove IDB media orphaned by chapter deletion / merge / reorder / text-in-DB -> inline.
+        const otherBooks = booksRef.current.filter((b) => b.id !== bookId);
+        void cleanupChapterMediaDiff(bookId, prevBook.chapters, nextBook.chapters, otherBooks).catch(
+          () => {}
+        );
       }
     },
     [activeBookId, activeChapterIndex]
@@ -1887,11 +1903,24 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const targetBook = booksRef.current.find((b) => b.id === bookId);
       const targetChapter = targetBook?.chapters[chapterIndex];
       if (!targetBook || !targetChapter) return;
-      const key = cachedAudioKey(bookId, targetChapter.id);
+      // Key the write by stable chapter id so concurrent edits that shift indexes cannot
+      // attach the blob to the wrong chapter.
+      const chapterId = targetChapter.id;
+      const key = cachedAudioKey(bookId, chapterId);
       await saveAudioBlob(key, blob);
+
+      const stillExists = booksRef.current.some(
+        (b) => b.id === bookId && b.chapters.some((ch) => ch.id === chapterId)
+      );
+      if (!stillExists) {
+        // Chapter was deleted while the blob was being saved; don't leave an orphan behind.
+        await deleteAudioBlob(key).catch(() => {});
+        return;
+      }
+
       updateBookChapters(bookId, (chapters) =>
-        chapters.map((ch, idx) =>
-          idx === chapterIndex
+        chapters.map((ch) =>
+          ch.id === chapterId
             ? {
                 ...ch,
                 cachedAudioKey: key,
@@ -2104,6 +2133,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setCollections(payload.collections);
         }
         setActiveBookId(payload.books[0]?.id ?? null);
+        // Old library media that the restored snapshot no longer references must not linger in IDB.
+        void cleanupOrphanedMedia(payload.books).catch(() => {});
         showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
         return;
       }
@@ -2214,7 +2245,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (audioRef.current) audioRef.current.src = '';
         }
       }
-      await cleanupBookMedia(target);
+      await cleanupBookMedia(target, remaining);
       setBooks(remaining);
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
       setPlayQueue((prev) => prev.filter((q) => q.bookId !== bookId));

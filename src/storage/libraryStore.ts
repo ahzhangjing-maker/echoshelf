@@ -1,5 +1,6 @@
 import type {
   Book,
+  BookChapter,
   BookmarkNote,
   DailyListeningStat,
   ListeningHistoryEntry,
@@ -12,23 +13,24 @@ import {
   deleteAudioBlob,
   deleteChapterText,
   chapterTextKey,
+  listAudioBlobKeys,
+  listChapterTextKeys,
 } from './mediaDb';
 import {
   inferCopyrightStatus,
   migrateBooksV1ToV2,
   migrateSettingsV1ToV2,
   runStorageMigrations,
+  KEY_BOOKS,
+  KEY_NOTES,
+  KEY_STATS,
+  KEY_HISTORY,
+  KEY_SETTINGS,
+  KEY_ACTIVE_BOOK,
+  KEY_PLAY_QUEUE,
+  KEY_VOICE_PRESETS,
+  KEY_COLLECTIONS,
 } from './migrations';
-
-const KEY_BOOKS = 'echoshelf_books_v1';
-const KEY_NOTES = 'echoshelf_notes_v1';
-const KEY_STATS = 'echoshelf_daily_stats_v1';
-const KEY_HISTORY = 'echoshelf_history_v1';
-const KEY_SETTINGS = 'echoshelf_settings_v1';
-const KEY_ACTIVE_BOOK = 'echoshelf_active_book_v1';
-const KEY_PLAY_QUEUE = 'echoshelf_play_queue_v2';
-const KEY_VOICE_PRESETS = 'echoshelf_voice_presets_v2';
-const KEY_COLLECTIONS = 'echoshelf_collections_v2';
 
 export const DEFAULT_COLLECTIONS: string[] = ['通勤必听', '睡前经典', '精读收藏'];
 
@@ -184,6 +186,20 @@ export function ensureMigrated(): void {
   runStorageMigrations(DEFAULT_SETTINGS);
 }
 
+let persistenceDisabled = false;
+
+/**
+ * Suspends all localStorage writes. Used right after replacing storage content via rollback
+ * so React persistence effects cannot write the in-memory (old) state back before reload.
+ */
+export function disableStoragePersistence(): void {
+  persistenceDisabled = true;
+}
+
+export function isStoragePersistenceDisabled(): boolean {
+  return persistenceDisabled;
+}
+
 function safeRead<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -195,6 +211,7 @@ function safeRead<T>(key: string, fallback: T): T {
 }
 
 function safeWrite<T>(key: string, value: T): void {
+  if (persistenceDisabled) return;
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
@@ -226,17 +243,119 @@ export function saveBooks(books: Book[]): void {
   safeWrite(KEY_BOOKS, lightweight);
 }
 
-export async function cleanupBookMedia(book: Book): Promise<void> {
-  for (const ch of book.chapters) {
-    if (ch.localBlobKey) {
-      await deleteAudioBlob(ch.localBlobKey).catch(() => {});
+export interface ReferencedMediaKeys {
+  audioKeys: Set<string>;
+  textKeys: Set<string>;
+}
+
+/** Collect every IndexedDB key currently referenced by the given books. */
+export function collectReferencedMediaKeys(
+  books: Array<Pick<Book, 'id' | 'chapters'>>
+): ReferencedMediaKeys {
+  const audioKeys = new Set<string>();
+  const textKeys = new Set<string>();
+  for (const book of books) {
+    for (const ch of book.chapters) {
+      if (ch.localBlobKey) audioKeys.add(ch.localBlobKey);
+      if (ch.cachedAudioKey) audioKeys.add(ch.cachedAudioKey);
+      if (ch.hasStoredText) textKeys.add(chapterTextKey(book.id, ch.id));
     }
-    if (ch.cachedAudioKey) {
-      await deleteAudioBlob(ch.cachedAudioKey).catch(() => {});
+  }
+  return { audioKeys, textKeys };
+}
+
+/**
+ * Delete an entire book's IndexedDB media while protecting keys still referenced by
+ * surviving books (e.g. a single M4B blob shared across chapters / books).
+ */
+export async function cleanupBookMedia(book: Book, survivingBooks: Book[] = []): Promise<void> {
+  const own = collectReferencedMediaKeys([book]);
+  const keep = collectReferencedMediaKeys(survivingBooks);
+
+  for (const key of own.audioKeys) {
+    if (keep.audioKeys.has(key)) continue;
+    await deleteAudioBlob(key).catch(() => {});
+  }
+  for (const key of own.textKeys) {
+    if (keep.textKeys.has(key)) continue;
+    await deleteChapterText(key).catch(() => {});
+  }
+}
+
+export interface OrphanCleanupResult {
+  removedAudio: number;
+  removedText: number;
+}
+
+/**
+ * Reconcile IndexedDB against the current library: delete every audio/text record that is no
+ * longer referenced by any book. Reference-counted via set membership so shared keys survive.
+ */
+export async function cleanupOrphanedMedia(books: Book[]): Promise<OrphanCleanupResult> {
+  const referenced = collectReferencedMediaKeys(books);
+  const [audioKeys, textKeys] = await Promise.all([listAudioBlobKeys(), listChapterTextKeys()]);
+
+  let removedAudio = 0;
+  for (const key of audioKeys) {
+    if (referenced.audioKeys.has(key)) continue;
+    await deleteAudioBlob(key).catch(() => {});
+    removedAudio++;
+  }
+
+  let removedText = 0;
+  for (const key of textKeys) {
+    if (referenced.textKeys.has(key)) continue;
+    await deleteChapterText(key).catch(() => {});
+    removedText++;
+  }
+
+  return { removedAudio, removedText };
+}
+
+/**
+ * Clean up IndexedDB records made obsolete by a chapter edit (delete / merge / reorder /
+ * stored-text -> inline-text): compares previous vs next chapters by stable `chapter.id` and
+ * deletes media that is no longer referenced. Protects keys still referenced by `otherBooks`.
+ */
+export async function cleanupChapterMediaDiff(
+  bookId: string,
+  previousChapters: BookChapter[],
+  nextChapters: BookChapter[],
+  otherBooks: Book[] = []
+): Promise<void> {
+  const nextById = new Map(nextChapters.map((ch) => [ch.id, ch]));
+  const nextRefs = collectReferencedMediaKeys([{ id: bookId, chapters: nextChapters }]);
+  const protectedRefs = collectReferencedMediaKeys(otherBooks);
+
+  const audioToDelete = new Set<string>();
+  const textToDelete = new Set<string>();
+
+  for (const prev of previousChapters) {
+    const next = nextById.get(prev.id);
+    if (next) {
+      if (prev.localBlobKey && prev.localBlobKey !== next.localBlobKey) {
+        audioToDelete.add(prev.localBlobKey);
+      }
+      if (prev.cachedAudioKey && prev.cachedAudioKey !== next.cachedAudioKey) {
+        audioToDelete.add(prev.cachedAudioKey);
+      }
+      if (prev.hasStoredText && !next.hasStoredText) {
+        textToDelete.add(chapterTextKey(bookId, prev.id));
+      }
+    } else {
+      if (prev.localBlobKey) audioToDelete.add(prev.localBlobKey);
+      if (prev.cachedAudioKey) audioToDelete.add(prev.cachedAudioKey);
+      if (prev.hasStoredText) textToDelete.add(chapterTextKey(bookId, prev.id));
     }
-    if (ch.hasStoredText) {
-      await deleteChapterText(chapterTextKey(book.id, ch.id)).catch(() => {});
-    }
+  }
+
+  for (const key of audioToDelete) {
+    if (nextRefs.audioKeys.has(key) || protectedRefs.audioKeys.has(key)) continue;
+    await deleteAudioBlob(key).catch(() => {});
+  }
+  for (const key of textToDelete) {
+    if (nextRefs.textKeys.has(key) || protectedRefs.textKeys.has(key)) continue;
+    await deleteChapterText(key).catch(() => {});
   }
 }
 
@@ -319,6 +438,7 @@ export function loadActiveBookId(): string | null {
 }
 
 export function saveActiveBookId(bookId: string | null): void {
+  if (persistenceDisabled) return;
   try {
     if (bookId) localStorage.setItem(KEY_ACTIVE_BOOK, bookId);
     else localStorage.removeItem(KEY_ACTIVE_BOOK);

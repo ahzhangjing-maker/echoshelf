@@ -3,43 +3,125 @@ import { estimateTextDurationSec } from '../utils/format';
 
 /**
  * Pure book & chapter mutation helpers extracted from EchoShelfContext.
- * Guarantees chapter index continuity and safe progress clamping on chapter deletion/merge/reorder.
+ * Stable `chapter.id` is used to remap progress / completed markers across
+ * chapter deletion, merge and reorder.
  */
+
+/**
+ * Map an old chapter index to its new index after an edit.
+ * - If the chapter at `oldIndex` still exists (matched by id) -> its new index.
+ * - If it was deleted/merged -> nearest surviving chapter by original position
+ *   (prefer the closest chapter before it, otherwise the first survivor).
+ */
+export function mapChapterIndexAfterEdit(
+  oldChapters: BookChapter[],
+  newChapters: BookChapter[],
+  oldIndex: number
+): number {
+  if (newChapters.length === 0) return 0;
+  const oldId = oldChapters[oldIndex]?.id;
+  if (oldId !== undefined) {
+    const byId = newChapters.findIndex((ch) => ch.id === oldId);
+    if (byId >= 0) return byId;
+  }
+
+  const newIndexById = new Map(newChapters.map((ch, i) => [ch.id, i]));
+  let bestNew = -1;
+  let bestOld = -1;
+  for (let i = 0; i < oldChapters.length; i++) {
+    const ni = newIndexById.get(oldChapters[i].id);
+    if (ni === undefined) continue;
+    if (i <= oldIndex && i > bestOld) {
+      bestOld = i;
+      bestNew = ni;
+    }
+  }
+  if (bestNew >= 0) return bestNew;
+
+  const firstSurviving = newChapters.findIndex((ch) =>
+    oldChapters.some((oldCh) => oldCh.id === ch.id)
+  );
+  return firstSurviving >= 0 ? firstSurviving : 0;
+}
+
+/** True when the playable content of a chapter changed (text/audio/bounds/duration). */
+export function chapterPlaybackContentChanged(
+  prev: BookChapter | undefined,
+  next: BookChapter | undefined
+): boolean {
+  if (!prev || !next) return prev !== next;
+  if (prev.id !== next.id) return true;
+  return (
+    prev.audioUrl !== next.audioUrl ||
+    prev.localBlobKey !== next.localBlobKey ||
+    prev.cachedAudioKey !== next.cachedAudioKey ||
+    prev.localFilePath !== next.localFilePath ||
+    prev.textContent !== next.textContent ||
+    Boolean(prev.hasStoredText) !== Boolean(next.hasStoredText) ||
+    prev.startSec !== next.startSec ||
+    prev.endSec !== next.endSec ||
+    prev.durationSec !== next.durationSec
+  );
+}
+
 export function applyBookChapterEdits(
   book: Book,
   updater: (chapters: BookChapter[]) => BookChapter[],
   extra?: Partial<Pick<Book, 'totalDurationSec' | 'sourceKind'>>
 ): Book {
-  const rawNext = updater(book.chapters);
+  const oldChapters = book.chapters;
+  const rawNext = updater(oldChapters);
   // Never allow reducing a book to 0 chapters
-  const safeChapters = rawNext.length > 0 ? rawNext : book.chapters;
+  const safeChapters = rawNext.length > 0 ? rawNext : oldChapters;
   const reindexed = safeChapters.map((ch, idx) => ({ ...ch, index: idx }));
+
+  const newIndexById = new Map(reindexed.map((ch, i) => [ch.id, i]));
+  const oldActiveId = oldChapters[book.progress.chapterIndex]?.id;
+  const activeSurvived =
+    oldActiveId !== undefined && newIndexById.has(oldActiveId);
+  const nextChapterIndex = activeSurvived
+    ? (newIndexById.get(oldActiveId as string) as number)
+    : mapChapterIndexAfterEdit(oldChapters, reindexed, book.progress.chapterIndex);
+
+  // Remap completed markers by stable chapter id (not by clamping old indexes).
+  const completed = new Set<number>();
+  for (const oldIdx of book.progress.completedChapters) {
+    const ch = oldChapters[oldIdx];
+    if (!ch) continue;
+    const ni = newIndexById.get(ch.id);
+    if (ni !== undefined) completed.add(ni);
+  }
+  const completedChapters = Array.from(completed).sort((a, b) => a - b);
+
+  const count = reindexed.length;
+  const completedPct = count > 0 ? Math.round((completedChapters.length / count) * 100) : 0;
+  let nextPercent: number;
+  if (count > 0 && completedChapters.length >= count) {
+    nextPercent = 100;
+  } else if (completedChapters.length === 0 && book.progress.percent > 0) {
+    nextPercent = Math.min(Math.max(book.progress.percent, completedPct), 99);
+  } else {
+    nextPercent = completedPct;
+  }
+
   const totalDurationSec =
     extra?.totalDurationSec ??
     reindexed.reduce((sum, ch) => sum + (ch.durationSec ?? 0), 0);
-
-  const clampedChapterIndex = Math.min(
-    Math.max(0, book.progress.chapterIndex),
-    reindexed.length - 1
-  );
-  const validCompleted = book.progress.completedChapters.filter(
-    (idx) => idx >= 0 && idx < reindexed.length
-  );
-  const nextPercent =
-    reindexed.length > 0
-      ? Math.min(100, Math.round((validCompleted.length / reindexed.length) * 100))
-      : 0;
 
   return {
     ...book,
     ...extra,
     chapters: reindexed,
     totalDurationSec,
+    updatedAt: Date.now(),
     progress: {
       ...book.progress,
-      chapterIndex: clampedChapterIndex,
-      completedChapters: validCompleted,
-      percent: Math.max(book.progress.percent > 0 && validCompleted.length === 0 ? Math.min(book.progress.percent, 99) : nextPercent, nextPercent),
+      chapterIndex: count > 0 ? Math.min(Math.max(0, nextChapterIndex), count - 1) : 0,
+      // Position/sentence belong to the old active chapter; reset if it disappeared.
+      positionSec: activeSurvived ? book.progress.positionSec : 0,
+      sentenceIndex: activeSurvived ? book.progress.sentenceIndex : 0,
+      completedChapters,
+      percent: nextPercent,
     },
   };
 }

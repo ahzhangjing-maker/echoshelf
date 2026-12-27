@@ -196,3 +196,29 @@ export function buildListeningHeatmap(
     peakDay,
   };
 }
+
+/**
+ * Compute overall book completion percentage from chapter position + completed chapters.
+ * All chapters completed always yields 100% (prevents the last finished chapter resetting to 0%).
+ */
+export function computeBookPercent(
+  book: Book,
+  chapterIndex: number,
+  mode: PlaybackMode,
+  positionSec: number,
+  durationSec: number,
+  sentenceIndex: number,
+  totalSentences: number,
+  completedCount: number = book.progress.completedChapters.length
+): number {
+  const count = book.chapters.length;
+  if (count === 0) return 0;
+  if (completedCount >= count) return 100;
+  let chRatio = 0;
+  if (mode === 'audio' && durationSec > 0) {
+    chRatio = Math.min(1, Math.max(0, positionSec / durationSec));
+  } else if (mode === 'tts' && totalSentences > 0) {
+    chRatio = Math.min(1, Math.max(0, (sentenceIndex + 1) / totalSentences));
+  }
+  return Math.min(100, Math.round(((chapterIndex + chRatio) / count) * 100));
+}

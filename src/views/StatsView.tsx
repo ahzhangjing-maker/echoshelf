@@ -62,6 +62,7 @@ export const StatsView: React.FC = () => {
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
   const [showPasteRestore, setShowPasteRestore] = useState(false);
   const [pastedBackupJson, setPastedBackupJson] = useState('');
+  const [includeStoredText, setIncludeStoredText] = useState(false);
 
   // Storage & Migration state
   const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
@@ -99,7 +100,7 @@ export const StatsView: React.FC = () => {
   const handlePushWebDav = async () => {
     setIsSyncingDav(true);
     try {
-      const payload = exportBackupPayload();
+      const payload = await exportBackupPayload();
       await uploadBackupToWebDav(settings.webdavConfig, payload);
       updateWebdav({ lastSyncedAt: Date.now() });
       const msg = `已上传脱敏同步快照至 WebDAV（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`;
@@ -141,7 +142,7 @@ export const StatsView: React.FC = () => {
   };
 
   const handleExportBackup = async () => {
-    const payload = exportBackupPayload();
+    const payload = await exportBackupPayload({ includeStoredText });
     const json = JSON.stringify(payload, null, 2);
     const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
     const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
@@ -155,7 +156,7 @@ export const StatsView: React.FC = () => {
   };
 
   const handleCopyBackup = async () => {
-    const payload = exportBackupPayload();
+    const payload = await exportBackupPayload({ includeStoredText });
     const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
     showToast(
       ok
@@ -503,6 +504,20 @@ export const StatsView: React.FC = () => {
             <Copy className="w-4 h-4" />
             <span>复制 JSON</span>
           </button>
+
+          <label
+            className="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none"
+            style={{ color: 'var(--text-secondary)' }}
+            title="勾选后会把保存在 IndexedDB 中的大章节正文一并写入备份 JSON，换设备恢复更完整"
+          >
+            <input
+              type="checkbox"
+              checked={includeStoredText}
+              onChange={(e) => setIncludeStoredText(e.target.checked)}
+              className="accent-[var(--accent)]"
+            />
+            <span>内嵌 IndexedDB 章节正文</span>
+          </label>
 
           <div
             className="inline-flex items-center rounded-xl border p-0.5 text-xs"

@@ -93,6 +93,8 @@ export interface Book {
   isFavorite: boolean;
   addedAt: number;
   lastPlayedAt?: number;
+  /** Last metadata/content edit timestamp (used to pick newer metadata when merging backups) */
+  updatedAt?: number;
   /** Bound voice preset ID from AI Voice Workshop */
   boundVoicePresetId?: string;
   /** Per-book skip intro duration in seconds (applied to audio chapters) */

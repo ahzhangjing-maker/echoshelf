@@ -1,14 +1,11 @@
 cask "echoshelf" do
   version "2.5.0"
-  # Replace :no_check with the exact SHA-256 of EchoShelf_#{version}_universal.dmg
-  # from https://github.com/ahzhangjing-maker/echoshelf/releases/download/v#{version}/SHA256SUMS.txt
-  # before submitting to homebrew-cask or a public Homebrew tap.
-  sha256 :no_check
+  sha256 "883fa5216080280513312e9314e7ebb53eaddaf9bf81bf8500c010c501ddf4ff"
 
   url "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v#{version}/EchoShelf_#{version}_universal.dmg"
   name "EchoShelf"
   desc "Open-source local-first AI Audiobook Workspace"
-  homepage "https://github.com/ahzhangjing-maker/echoshelf"
+  homepage "https://ahzhangjing-maker.github.io/echoshelf/home/"
 
   livecheck do
     url :url

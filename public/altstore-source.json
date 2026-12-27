@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "2.5.0",
+          "date": "2026-12-27T00:18:00Z",
+          "localizedDescription": "Native iOS AVSpeechSynthesizer lock-screen TTS plugin, 52-week listening activity heatmap, custom chapter editor (rename/reorder/merge/delete), background WebDAV auto-sync, and modular context architecture.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.5.0/EchoShelf-v2.5.0-ios-unsigned.ipa",
+          "size": 2712818,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.4.0",
           "date": "2026-12-26T16:46:00Z",
           "localizedDescription": "Initial native iOS release with AVAudioSession background playback, Files app integration, local network NAS support (Audiobookshelf/OPDS/WebDAV), Web-to-Audiobook, TTS pronunciation dictionary, quote card PNG export, and full English/Chinese UI.",
@@ -45,7 +53,7 @@
   ],
   "news": [
     {
-      "title": "EchoShelf v2.5.0 Coming with Native iOS AVSpeech & 52-Week Heatmap",
+      "title": "EchoShelf v2.5.0 Now Available with Native iOS AVSpeech & 52-Week Heatmap",
       "identifier": "echoshelf-v250-launch",
       "caption": "Native iOS AVSpeechSynthesizer lock-screen reading, 52-week listening heatmap, chapter editor, and background WebDAV auto-sync.",
       "date": "2026-12-26T23:55:00Z",

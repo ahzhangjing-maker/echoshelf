@@ -561,7 +561,8 @@ describe('v2.1.0 M4B embedded chapters, Web Audio DSP, natural voice ranking & c
     expect(AudiobookAudioProcessor.isCorsSafeSource('blob:http://localhost/abc')).toBe(true);
     expect(AudiobookAudioProcessor.isCorsSafeSource('asset://localhost/book.m4b')).toBe(true);
     expect(AudiobookAudioProcessor.isCorsSafeSource('http://asset.localhost/book.mp3')).toBe(true);
-    expect(AudiobookAudioProcessor.isCorsSafeSource('http://127.0.0.1:8880/audio.mp3')).toBe(true);
+    // Loopback on a different port is cross-origin for Web Audio unless CORS-anonymous is used.
+    expect(AudiobookAudioProcessor.isCorsSafeSource('http://127.0.0.1:8880/audio.mp3')).toBe(false);
     expect(AudiobookAudioProcessor.isCorsSafeSource('https://archive.org/download/test.mp3')).toBe(false);
     expect(AudiobookAudioProcessor.isCorsSafeSource('')).toBe(false);
   });

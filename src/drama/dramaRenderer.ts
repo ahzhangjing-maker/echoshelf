@@ -124,6 +124,10 @@ export async function renderAndExportDramaAudio(params: {
     signal,
   } = params;
 
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw new DOMException('已取消广播剧导出', 'AbortError');
+  };
+
   const canUseDesktopNeural = isTauriDesktop();
   if (!canUseDesktopNeural && !ttsConfig.compatBaseUrl.trim()) {
     throw new Error('请先在 AI 音色工坊配置本地 Kokoro-FastAPI / Piper 接口，或在桌面客户端启用内置免费神经语音。');
@@ -136,11 +140,12 @@ export async function renderAndExportDramaAudio(params: {
   const mp3Blobs: Blob[] = [];
 
   for (let i = 0; i < lines.length; i++) {
+    throwIfAborted();
     params.onProgress?.(i, lines.length);
     const line = lines[i];
     const cast = roleMap.get(line.role);
     const spokenLine = applyPronunciationRules(line.text, pronunciationRules ?? [], book.id);
-    const blob = await synthesizeAudioWithRetry(
+    const { blob } = await synthesizeAudioWithRetry(
       spokenLine,
       {
         voiceId:
@@ -150,6 +155,7 @@ export async function renderAndExportDramaAudio(params: {
             : ttsConfig.compatDefaultVoice || 'zf_xiaobei'),
         lang: book.language || 'zh-CN',
         rate: cast?.rate ?? 1.0,
+        pitch: cast?.pitch ?? 1.0,
         emotion: line.emotion || cast?.emotion,
         format: 'mp3',
       },
@@ -159,6 +165,7 @@ export async function renderAndExportDramaAudio(params: {
     mp3Blobs.push(blob);
   }
   params.onProgress?.(lines.length, lines.length);
+  throwIfAborted();
 
   const baseName = `${sanitizeFilename(book.title)}-${sanitizeFilename(chapterTitle)}-广播剧`;
 
@@ -190,26 +197,30 @@ export async function renderAndExportDramaAudio(params: {
     return { filename: `${baseName}.mp3`, sizeBytes: outBlob.size, format: 'mp3' };
   }
 
-  // Path 2: Mix multi-role voices + procedural ambient soundscape via OfflineAudioContext -> WAV
+  // Path 2: Mix multi-role voices + procedural ambient soundscape via OfflineAudioContext -> WAV.
+  // Two sequential passes release decoded buffers between lines so peak memory stays bounded.
   const AudioCtx =
     window.AudioContext ||
     (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  const decodeCtx = new AudioCtx();
-  const decodedBuffers: AudioBuffer[] = [];
   const gapSec = 0.25;
   let totalSec = 0.5;
 
-  try {
-    for (const b of mp3Blobs) {
-      const ab = await b.arrayBuffer();
-      const decoded = await decodeCtx.decodeAudioData(ab.slice(0));
-      decodedBuffers.push(decoded);
-      totalSec += decoded.duration + gapSec;
+  // Pass 1: measure durations only (decoded buffers are dropped each iteration).
+  {
+    const probeCtx = new AudioCtx();
+    try {
+      for (const b of mp3Blobs) {
+        throwIfAborted();
+        const ab = await b.arrayBuffer();
+        const decoded = await probeCtx.decodeAudioData(ab.slice(0));
+        totalSec += decoded.duration + gapSec;
+      }
+    } finally {
+      await probeCtx.close().catch(() => {});
     }
-  } finally {
-    await decodeCtx.close().catch(() => {});
   }
 
+  throwIfAborted();
   const targetRate = 24000;
   const totalSamples = Math.ceil(totalSec * targetRate);
   const offline = new OfflineAudioContext(1, totalSamples, targetRate);
@@ -224,17 +235,29 @@ export async function renderAndExportDramaAudio(params: {
   ambientSrc.connect(offline.destination);
   ambientSrc.start(0);
 
-  // Schedule each voice line sequentially
+  // Pass 2: decode one line at a time and schedule it immediately.
   let cursor = 0.2;
-  for (const buf of decodedBuffers) {
-    const src = offline.createBufferSource();
-    src.buffer = buf;
-    src.connect(offline.destination);
-    src.start(cursor);
-    cursor += buf.duration + gapSec;
+  {
+    const schedCtx = new AudioCtx();
+    try {
+      for (const b of mp3Blobs) {
+        throwIfAborted();
+        const ab = await b.arrayBuffer();
+        const buf = await schedCtx.decodeAudioData(ab.slice(0));
+        const src = offline.createBufferSource();
+        src.buffer = buf;
+        src.connect(offline.destination);
+        src.start(cursor);
+        cursor += buf.duration + gapSec;
+      }
+    } finally {
+      await schedCtx.close().catch(() => {});
+    }
   }
+  throwIfAborted();
 
   const rendered = await offline.startRendering();
+  throwIfAborted();
   const wavBlob = encodeAudioBufferToWav(rendered);
   triggerDownload(wavBlob, `${baseName}.wav`);
   return { filename: `${baseName}.wav`, sizeBytes: wavBlob.size, format: 'wav' };

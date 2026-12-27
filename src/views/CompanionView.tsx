@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
@@ -65,6 +65,9 @@ export const CompanionView: React.FC = () => {
   const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
 
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const llmAbortRef = useRef<AbortController | null>(null);
+  const llmRequestGenRef = useRef(0);
+  const latestBookIdRef = useRef<string | null>(null);
   const [aiChapterSummary, setAiChapterSummary] = useState<string | null>(null);
   const [aiBookSummary, setAiBookSummary] = useState<string | null>(null);
   const [aiCharactersAnalysis, setAiCharactersAnalysis] = useState<string | null>(null);
@@ -81,6 +84,7 @@ export const CompanionView: React.FC = () => {
     () => books.find((b) => b.id === selectedBookId) ?? books[0] ?? null,
     [books, selectedBookId]
   );
+  latestBookIdRef.current = book?.id ?? null;
 
   const bookNotes = useMemo(
     () => notes.filter((n) => n.bookId === book?.id),
@@ -88,6 +92,10 @@ export const CompanionView: React.FC = () => {
   );
 
   useEffect(() => {
+    // Switching books cancels any in-flight LLM request so stale answers cannot leak across books.
+    llmRequestGenRef.current += 1;
+    llmAbortRef.current?.abort();
+    llmAbortRef.current = null;
     setChapterIdx(0);
     setAiChapterSummary(null);
     setAiBookSummary(null);
@@ -98,6 +106,14 @@ export const CompanionView: React.FC = () => {
     setQaAiAnswer(null);
     setSelectedCharacterName(null);
   }, [book?.id]);
+
+  useEffect(() => {
+    return () => {
+      llmRequestGenRef.current += 1;
+      llmAbortRef.current?.abort();
+      llmAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     setAiChapterSummary(null);
@@ -197,17 +213,36 @@ export const CompanionView: React.FC = () => {
       setShowModelConfig(true);
       return;
     }
+    // Cancel any previous in-flight request and tag this one with a generation + book id.
+    llmAbortRef.current?.abort();
+    const controller = new AbortController();
+    llmAbortRef.current = controller;
+    const gen = ++llmRequestGenRef.current;
+    const bookIdAtStart = book?.id ?? null;
+
     setIsGeneratingAi(true);
     try {
-      const answer = await chatComplete(settings.aiConfig, [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ]);
+      const answer = await chatComplete(
+        settings.aiConfig,
+        [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        controller.signal
+      );
+      // Drop stale responses from an aborted request or a book that has since changed.
+      if (gen !== llmRequestGenRef.current) return;
+      if ((latestBookIdRef.current ?? null) !== bookIdAtStart) return;
       onDone(answer);
     } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
       showToast(err instanceof Error ? err.message : '大模型生成失败', 'error');
     } finally {
-      setIsGeneratingAi(false);
+      if (gen === llmRequestGenRef.current) {
+        setIsGeneratingAi(false);
+        if (llmAbortRef.current === controller) llmAbortRef.current = null;
+      }
     }
   };
 

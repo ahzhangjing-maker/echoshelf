@@ -380,6 +380,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   abLoopRef.current = abLoop;
   const sleepTimerRef = useRef<SleepTimerMode>(sleepTimer);
   sleepTimerRef.current = sleepTimer;
+  const sleepFadeActiveRef = useRef(false);
   const settingsRef = useRef<PlayerSettings>(settings);
   settingsRef.current = settings;
   const booksRef = useRef<Book[]>(books);
@@ -631,34 +632,51 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
-  // Sync audio playback parameters & Web Audio DSP when settings change
+  // Sync audio playback parameters & Web Audio DSP when audio settings change.
+  // Kept separate from the TTS param effect below so toggling DSP options never restarts TTS.
   useEffect(() => {
     const audio = audioRef.current;
+    const base = settings.volume;
+    const st = sleepTimerRef.current;
+    let effVolume = base;
+    let fading = false;
+    if (st.type === 'minutes') {
+      const rem = Math.max(0, Math.ceil((st.endsAt - Date.now()) / 1000));
+      effVolume = computeSleepFadeVolume({
+        baseVolume: base,
+        remainingSec: rem,
+        fadeOutSec: settings.sleepFadeOutSec ?? 15,
+      });
+      fading = rem > 0 && rem <= (settings.sleepFadeOutSec ?? 15);
+    }
     if (audio) {
       audio.defaultPlaybackRate = settings.playbackRate;
       audio.playbackRate = settings.playbackRate;
-      audio.volume = settings.volume;
+      audio.volume = Math.max(0, Math.min(1, effVolume));
     }
     audioProcessorRef.current.applyConfig({
       voiceBoost: settings.voiceBoost,
       trimSilence: settings.trimSilence,
       baseRate: settings.playbackRate,
-    });
-    ttsEngineRef.current.updateParams({
-      rate: settings.ttsRate,
-      pitch: settings.ttsPitch,
-      volume: settings.volume,
-      voiceURI: settings.ttsVoiceURI || undefined,
+      volumeScale: base,
+      fading,
     });
   }, [
     settings.playbackRate,
     settings.volume,
     settings.voiceBoost,
     settings.trimSilence,
-    settings.ttsRate,
-    settings.ttsPitch,
-    settings.ttsVoiceURI,
+    settings.sleepFadeOutSec,
   ]);
+
+  // Sync TTS params (rate/pitch/voice only). Volume fade is handled via setRuntimeVolume.
+  useEffect(() => {
+    ttsEngineRef.current.updateParams({
+      rate: settings.ttsRate,
+      pitch: settings.ttsPitch,
+      voiceURI: settings.ttsVoiceURI || undefined,
+    });
+  }, [settings.ttsRate, settings.ttsPitch, settings.ttsVoiceURI]);
 
   // Sync Desktop Close-to-Tray preference to Rust Tauri backend
   useEffect(() => {
@@ -1282,30 +1300,59 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [isPlaying, recordListeningDelta]);
 
   // Sleep timer countdown ticker with smooth volume fade-out during final N seconds
+  // (applies to BOTH audio element output and TTS via TTSEngine.setRuntimeVolume).
   useEffect(() => {
-    if (sleepTimer.type !== 'minutes') {
-      setSleepRemainingSec(null);
+    const resetFade = () => {
+      sleepFadeActiveRef.current = false;
+      ttsEngineRef.current.setRuntimeVolume(1);
       if (audioRef.current) {
         audioRef.current.volume = settingsRef.current.volume;
       }
+      audioProcessorRef.current.applyConfig({
+        voiceBoost: settingsRef.current.voiceBoost,
+        trimSilence: settingsRef.current.trimSilence,
+        baseRate: settingsRef.current.playbackRate,
+        volumeScale: settingsRef.current.volume,
+        fading: false,
+      });
+    };
+
+    if (sleepTimer.type !== 'minutes') {
+      setSleepRemainingSec(null);
+      resetFade();
       return;
     }
     const tick = () => {
       const rem = Math.max(0, Math.ceil((sleepTimer.endsAt - Date.now()) / 1000));
       setSleepRemainingSec(rem);
+      const base = settingsRef.current.volume;
+      const fadeOutSec = settingsRef.current.sleepFadeOutSec ?? 15;
+      const eff =
+        rem > 0
+          ? computeSleepFadeVolume({ baseVolume: base, remainingSec: rem, fadeOutSec })
+          : 0;
       const audio = audioRef.current;
-      if (audio && rem > 0) {
-        audio.volume = computeSleepFadeVolume({
-          baseVolume: settingsRef.current.volume,
-          remainingSec: rem,
-          fadeOutSec: settingsRef.current.sleepFadeOutSec ?? 15,
+      if (audio) {
+        audio.volume = Math.max(0, Math.min(1, eff));
+      }
+      const fadeScale = base > 0 ? Math.max(0, Math.min(1, eff / base)) : 1;
+      ttsEngineRef.current.setRuntimeVolume(fadeScale);
+
+      const shouldFade = rem > 0 && rem <= fadeOutSec;
+      if (sleepFadeActiveRef.current !== shouldFade) {
+        sleepFadeActiveRef.current = shouldFade;
+        audioProcessorRef.current.applyConfig({
+          voiceBoost: settingsRef.current.voiceBoost,
+          trimSilence: settingsRef.current.trimSilence,
+          baseRate: settingsRef.current.playbackRate,
+          volumeScale: base,
+          fading: shouldFade,
         });
       }
+
       if (rem <= 0) {
         stopAllEngines();
-        if (audioRef.current) {
-          audioRef.current.volume = settingsRef.current.volume;
-        }
+        resetFade();
         setSleepTimerState({ type: 'off' });
         setSleepRemainingSec(null);
         showToast('睡眠定时已到，已平滑淡出并暂停播放，晚安', 'info');
@@ -1315,9 +1362,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const id = window.setInterval(tick, 500);
     return () => {
       window.clearInterval(id);
-      if (audioRef.current) {
-        audioRef.current.volume = settingsRef.current.volume;
-      }
+      resetFade();
     };
   }, [sleepTimer, showToast, stopAllEngines]);
 
@@ -2048,6 +2093,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             preset.engineId === 'openai-compat' && preset.voiceId
               ? preset.voiceId
               : settingsRef.current.ttsConfig.compatDefaultVoice,
+          desktopNeuralVoice:
+            preset.engineId === 'desktop-neural' && preset.voiceId
+              ? preset.voiceId
+              : settingsRef.current.ttsConfig.desktopNeuralVoice,
         },
       });
       showToast(`已启用音色预设「${preset.name}」`, 'success');

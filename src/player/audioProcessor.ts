@@ -9,6 +9,50 @@ export interface AudioDspConfig {
   voiceBoost: boolean;
   trimSilence: boolean;
   baseRate: number;
+  /** Current effective output volume (0..1) used to normalise silence detection */
+  volumeScale?: number;
+  /** True during sleep fade-out: trimSilence acceleration is suspended */
+  fading?: boolean;
+}
+
+/**
+ * A source is Web Audio safe when it is same-origin or an opaque blob/data URL.
+ * Cross-origin HTTP(S) (including a different localhost port) is NOT safe unless served with
+ * CORS + crossOrigin="anonymous"; routing it through Web Audio would silently output silence.
+ */
+export function isCorsSafeAudioSource(src: string, pageOrigin?: string): boolean {
+  if (!src) return false;
+  if (
+    src.startsWith('blob:') ||
+    src.startsWith('data:') ||
+    src.startsWith('asset:') ||
+    src.startsWith('http://asset.localhost') ||
+    src.startsWith('https://asset.localhost')
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(src);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return Boolean(pageOrigin) && parsed.origin === pageOrigin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Decide whether a sampled RMS frame should be treated as silence for trimSilence.
+ * Normalises RMS by output volume so quiet playback / fade-out is not misclassified as silence
+ * (which previously accelerated narration to 2.1x when volume was low).
+ */
+export function isTrimSilenceCandidate(
+  rms: number,
+  volumeScale = 1,
+  fading = false
+): boolean {
+  if (fading) return false;
+  const scale = Math.max(0.02, Math.min(1, volumeScale));
+  return rms / scale < 0.012;
 }
 
 export class AudiobookAudioProcessor {
@@ -35,15 +79,9 @@ export class AudiobookAudioProcessor {
    * Check whether it's safe to route an audio src through Web Audio without triggering CORS zero-audio muting.
    */
   static isCorsSafeSource(src: string): boolean {
-    if (!src) return false;
-    return (
-      src.startsWith('blob:') ||
-      src.startsWith('data:') ||
-      src.startsWith('asset:') ||
-      src.startsWith('http://asset.localhost') ||
-      src.startsWith('https://asset.localhost') ||
-      src.startsWith('http://127.0.0.1') ||
-      src.startsWith('http://localhost')
+    return isCorsSafeAudioSource(
+      src,
+      typeof window !== 'undefined' && window.location ? window.location.origin : undefined
     );
   }
 
@@ -119,7 +157,9 @@ export class AudiobookAudioProcessor {
       this.ensureGraph();
     }
 
-    if (this.ctx && this.ctx.state === 'suspended' && (next.voiceBoost || next.trimSilence)) {
+    // Always resume a suspended context (even when DSP toggles are being turned off), otherwise the
+    // graph stays suspended and the audio output goes permanently silent.
+    if (this.ctx && this.attached && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
 
@@ -160,8 +200,14 @@ export class AudiobookAudioProcessor {
       }
       const rms = Math.sqrt(sumSq / this.timeData.length);
 
-      // Threshold ~ -38 dBFS
-      if (rms < 0.012) {
+      // Threshold ~ -38 dBFS (normalised by current volume; never accelerate during sleep fade-out)
+      if (
+        isTrimSilenceCandidate(
+          rms,
+          this.config.volumeScale ?? 1,
+          Boolean(this.config.fading)
+        )
+      ) {
         this.silentFrames++;
         // ~480ms continuous silence (6 * 80ms) -> smoothly accelerate through pause
         if (this.silentFrames >= 6 && !this.isSkippingSilence) {

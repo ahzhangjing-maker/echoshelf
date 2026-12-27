@@ -76,8 +76,13 @@ export const StudioView: React.FC = () => {
   const [isApplyingClean, setIsApplyingClean] = useState(false);
 
   // Batch Synthesis job runner state
-  const [synthVoiceId, setSynthVoiceId] = useState(
-    settings.ttsConfig.compatDefaultVoice || 'zf_xiaobei'
+  const resolveDefaultSynthVoice = (cfg: typeof settings.ttsConfig) =>
+    cfg.primaryEngine === 'desktop-neural'
+      ? cfg.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
+      : cfg.compatDefaultVoice || 'zf_xiaobei';
+
+  const [synthVoiceId, setSynthVoiceId] = useState(() =>
+    resolveDefaultSynthVoice(settings.ttsConfig)
   );
   const [synthRate, setSynthRate] = useState(settings.ttsRate);
   const [synthEmotion, setSynthEmotion] = useState('');
@@ -85,7 +90,14 @@ export const StudioView: React.FC = () => {
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const pauseFlagRef = useRef(false);
+  const stopRequestedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Keep the default synthesis voice aligned with the active TTS engine.
+  useEffect(() => {
+    setSynthVoiceId(resolveDefaultSynthVoice(settings.ttsConfig));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.ttsConfig.primaryEngine]);
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
@@ -188,13 +200,24 @@ export const StudioView: React.FC = () => {
       return;
     }
 
+    // Skip chapters that already have synthesized/cached audio (resume + retry-failed friendly).
+    const pendingIndices = targetIndices.filter((idx) => {
+      const c = book.chapters[idx];
+      return Boolean(c) && !c.cachedAudioKey;
+    });
+    if (pendingIndices.length === 0) {
+      showToast('所选章节均已有合成缓存音频，无需重复合成（如需重做请先清除这些章节的缓存音频）', 'info');
+      return;
+    }
+
     setIsBatchRunning(true);
     setIsPaused(false);
     pauseFlagRef.current = false;
+    stopRequestedRef.current = false;
 
     setJobMap((prev) => {
       const next = { ...prev };
-      for (const idx of targetIndices) {
+      for (const idx of pendingIndices) {
         next[idx] = { status: 'queued', chunkDone: 0, chunkTotal: 1 };
       }
       return next;
@@ -203,11 +226,13 @@ export const StudioView: React.FC = () => {
     let successCount = 0;
     let failCount = 0;
 
-    for (const idx of targetIndices) {
-      // Wait cleanly while user paused
-      while (pauseFlagRef.current) {
+    for (const idx of pendingIndices) {
+      if (stopRequestedRef.current) break;
+      // Wait cleanly while user paused (stop request breaks out of the pause loop).
+      while (pauseFlagRef.current && !stopRequestedRef.current) {
         await new Promise((r) => setTimeout(r, 250));
       }
+      if (stopRequestedRef.current) break;
       const ch = book.chapters[idx];
       if (!ch) continue;
 
@@ -274,10 +299,11 @@ export const StudioView: React.FC = () => {
     setIsBatchRunning(false);
     setIsPaused(false);
     pauseFlagRef.current = false;
+    stopRequestedRef.current = false;
 
     if (successCount > 0) {
       showToast(
-        `批量合成完成：成功 ${successCount} 章${failCount > 0 ? `，失败 ${failCount} 章（可单独重试）` : ''}，已写入本地音频缓存！`,
+        `批量合成完成：成功 ${successCount} 章${failCount > 0 ? `，失败 ${failCount} 章（再次点击「批量合成」可仅重试失败章节，已缓存章节会自动跳过）` : '，已写入本地音频缓存！'}`,
         failCount > 0 ? 'warning' : 'success'
       );
     } else if (failCount > 0) {
@@ -293,6 +319,7 @@ export const StudioView: React.FC = () => {
   };
 
   const handleStopBatch = () => {
+    stopRequestedRef.current = true;
     pauseFlagRef.current = false;
     setIsPaused(false);
     abortRef.current?.abort();

@@ -6,11 +6,8 @@ import {
   getChapterText,
 } from '../storage/mediaDb';
 import { synthesizeAudioWithRetry } from '../tts/manager';
-import {
-  resolveCoverImageBytes,
-  stripId3v2Header,
-  writeId3v2Tag,
-} from './id3Writer';
+import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
+import { prepareMp3Stream } from './mp3Utils';
 
 export function sanitizeFilename(name: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'audiobook';
@@ -115,7 +112,7 @@ export async function synthesizeChapterToMp3Blob(params: {
       params.signal
     );
     const bytes = new Uint8Array(await chunkBlob.arrayBuffer());
-    parts.push(stripId3v2Header(bytes));
+    parts.push(prepareMp3Stream(bytes));
   }
   params.onChunkProgress?.(chunks.length, chunks.length);
 
@@ -237,6 +234,20 @@ export function buildFfmetadataText(
 }
 
 /**
+ * Validate a chapter's audio is really MP3 (not M4A/M4B/WAV/OGG/FLAC) and return a
+ * concatenation-safe stream; throws a chapter-labelled error instead of producing corrupt output.
+ */
+function prepareChapterMp3(bytes: Uint8Array, chapter: BookChapter, chapterIndex: number): Uint8Array {
+  try {
+    return prepareMp3Stream(bytes);
+  } catch (err) {
+    const label = chapter.title || `第 ${chapterIndex + 1} 章`;
+    const reason = err instanceof Error ? err.message : '音频格式不受支持';
+    throw new Error(`《${label}》：${reason}`);
+  }
+}
+
+/**
  * Export selected audio chapters merged into a single ID3v2.3 tagged MP3 with cover art.
  */
 export async function exportMergedBookMp3(
@@ -251,7 +262,7 @@ export async function exportMergedBookMp3(
     if (!ch) continue;
     const bytes = await resolveChapterAudioBytes(ch);
     if (!bytes || bytes.length === 0) continue;
-    rawParts.push(stripId3v2Header(bytes));
+    rawParts.push(prepareChapterMp3(bytes, ch, idx));
     exportedChapters++;
   }
 
@@ -310,7 +321,7 @@ export async function exportM4bChapterPackage(
     const bytes = await resolveChapterAudioBytes(ch);
     if (!bytes || bytes.length === 0) continue;
 
-    const tagged = writeId3v2Tag(bytes, {
+    const tagged = writeId3v2Tag(prepareChapterMp3(bytes, ch, idx), {
       title: ch.title,
       artist: book.author,
       album: book.title,

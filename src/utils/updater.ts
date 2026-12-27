@@ -24,6 +24,8 @@ export interface AvailableUpdateInfo {
   notes: string;
   publishedAt?: string;
   directDownloadUrl?: string;
+  /** Optional SHA-256 (lowercase hex) of the Android APK from the GitHub release asset digest */
+  directDownloadSha256?: string;
   /** True when native in-app download + install/relaunch is supported directly */
   canAutoInstall: boolean;
   /** Internal handle for Tauri native updater object */
@@ -31,7 +33,11 @@ export interface AvailableUpdateInfo {
 }
 
 interface AndroidAppUpdaterPlugin {
-  downloadAndInstall(options: { url: string; version: string }): Promise<{ startedInstall: boolean }>;
+  downloadAndInstall(options: {
+    url: string;
+    version: string;
+    sha256?: string;
+  }): Promise<{ startedInstall: boolean }>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: { percent: number; downloadedBytes: number; totalBytes: number }) => void
@@ -81,6 +87,15 @@ interface GitHubReleaseAsset {
   name: string;
   browser_download_url: string;
   size: number;
+  /** GitHub release asset digest, e.g. "sha256:<64 hex>" */
+  digest?: string;
+}
+
+/** Extract a lowercase SHA-256 hex digest from a GitHub asset `digest` field. */
+export function parseSha256Digest(digest: string | undefined): string | undefined {
+  if (!digest) return undefined;
+  const match = /^sha256:([a-f0-9]{64})$/i.exec(digest.trim());
+  return match ? match[1].toLowerCase() : undefined;
 }
 
 interface GitHubReleaseResponse {
@@ -181,7 +196,9 @@ export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
   const semverNewer = compareSemver(latestVersion, APP_VERSION) > 0;
   const pwaReady = channel === 'web-pwa' && Boolean(win?.__echoShelfPwaUpdateReady);
   const assets = rel.assets ?? [];
-  const apkUrl = assets.find((a) => a.name.endsWith('.apk'))?.browser_download_url;
+  const apkAsset = assets.find((a) => a.name.endsWith('.apk'));
+  const apkUrl = apkAsset?.browser_download_url;
+  const apkSha256 = parseSha256Digest(apkAsset?.digest);
   const ipaUrl = assets.find((a) => a.name.endsWith('.ipa'))?.browser_download_url;
   const bestAsset =
     channel === 'capacitor-android'
@@ -199,6 +216,7 @@ export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
     notes: rel.body || '',
     publishedAt: rel.published_at,
     directDownloadUrl: bestAsset,
+    directDownloadSha256: apkSha256,
     canAutoInstall:
       (channel === 'capacitor-android' && Boolean(apkUrl)) ||
       channel === 'web-pwa',
@@ -259,6 +277,7 @@ export async function installAppUpdate(
       await AndroidAppUpdater.downloadAndInstall({
         url: info.directDownloadUrl,
         version: info.latestVersion,
+        sha256: info.directDownloadSha256,
       });
       onProgress({ percent: 100, downloadedBytes: 0, totalBytes: 0, stage: 'installing' });
     } finally {

@@ -1,12 +1,22 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Emitter, Manager, State, WindowEvent};
 
 struct CloseToTrayState(AtomicBool);
+
+/// Directories explicitly chosen by the user through the native folder picker.
+/// Native scan / file-read commands refuse any path outside these canonical roots.
+struct AuthorizedDirs(Mutex<Vec<PathBuf>>);
+
+/// Hard cap for `native_http_request` response bodies before base64 IPC encoding.
+const MAX_NATIVE_HTTP_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+/// Hard cap for `read_local_file_bytes` (base64-encoded over IPC into the WebView).
+const MAX_LOCAL_FILE_READ_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,6 +231,11 @@ async fn native_neural_tts_synthesize(req: NativeNeuralTtsRequest) -> Result<Str
 /// CORS-free native HTTP client for Desktop (enables Audiobookshelf, OPDS, WebDAV, Ollama, TTS & RSS seamlessly).
 #[tauri::command]
 async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
+    let lower_url = req.url.to_ascii_lowercase();
+    if !lower_url.starts_with("http://") && !lower_url.starts_with("https://") {
+        return Err("仅支持 http/https 网络请求".to_string());
+    }
+
     let timeout = Duration::from_millis(req.timeout_ms.unwrap_or(25_000).clamp(1_000, 180_000));
     let client = reqwest::Client::builder()
         .timeout(timeout)
@@ -248,7 +263,7 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
         builder = builder.body(txt);
     }
 
-    let resp = builder
+    let mut resp = builder
         .send()
         .await
         .map_err(|e| format!("Network request failed: {e}"))?;
@@ -262,10 +277,27 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
         .unwrap_or("")
         .to_string();
 
-    let bytes = resp
-        .bytes()
+    if let Some(declared_len) = resp.content_length() {
+        if declared_len > MAX_NATIVE_HTTP_RESPONSE_BYTES as u64 {
+            return Err(format!(
+                "响应体过大（{declared_len} 字节），超过上限 {MAX_NATIVE_HTTP_RESPONSE_BYTES} 字节"
+            ));
+        }
+    }
+
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("Failed reading response body: {e}"))?;
+        .map_err(|e| format!("Failed reading response body: {e}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_NATIVE_HTTP_RESPONSE_BYTES {
+            return Err(format!(
+                "响应体超过上限 {MAX_NATIVE_HTTP_RESPONSE_BYTES} 字节，已中止读取"
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
 
     let body_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
@@ -277,13 +309,73 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
     })
 }
 
+fn canonical_dir(path: &Path) -> Result<PathBuf, String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| format!("所选路径不存在或无法访问: {e}"))?;
+    if !canonical.is_dir() {
+        return Err("所选路径不是文件夹".to_string());
+    }
+    Ok(canonical)
+}
+
+fn ensure_within_authorized_dirs(state: &AuthorizedDirs, target: &Path) -> Result<(), String> {
+    let dirs = state
+        .0
+        .lock()
+        .map_err(|_| "授权目录状态不可用".to_string())?;
+    if dirs.iter().any(|root| target.starts_with(root)) {
+        Ok(())
+    } else {
+        Err("该路径不在已授权的本地文件夹范围内，已拒绝访问。请通过应用内的文件夹选择器重新选择。".to_string())
+    }
+}
+
+/// Open the native folder picker and remember the chosen folder as an authorized root
+/// for `scan_local_folder` / `read_local_file_bytes`.
+#[tauri::command]
+async fn pick_and_authorize_folder(
+    app: tauri::AppHandle,
+    state: State<'_, AuthorizedDirs>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("选择本地有声书 / 电子书文件夹（零拷贝扫描）")
+        .blocking_pick_folder();
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let raw = file_path
+        .into_path()
+        .map_err(|e| format!("无效的文件夹路径: {e}"))?;
+    let canonical = canonical_dir(&raw)?;
+
+    let mut dirs = state
+        .0
+        .lock()
+        .map_err(|_| "授权目录状态不可用".to_string())?;
+    if !dirs.iter().any(|existing| existing == &canonical) {
+        dirs.push(canonical.clone());
+    }
+    drop(dirs);
+
+    Ok(Some(canonical.to_string_lossy().to_string()))
+}
+
 /// Zero-copy local folder scanner for Desktop audiobook & ebook libraries.
 #[tauri::command]
-fn scan_local_folder(dir_path: String) -> Result<Vec<ScannedLocalFile>, String> {
-    let root = Path::new(&dir_path);
-    if !root.exists() || !root.is_dir() {
-        return Err("所选路径不存在或不是文件夹".to_string());
-    }
+fn scan_local_folder(
+    dir_path: String,
+    state: State<'_, AuthorizedDirs>,
+) -> Result<Vec<ScannedLocalFile>, String> {
+    let root = canonical_dir(Path::new(&dir_path))
+        .map_err(|_| "所选路径不存在或不是文件夹".to_string())?;
+    ensure_within_authorized_dirs(&state, &root)?;
 
     let supported = [
         "mp3", "m4b", "m4a", "wav", "ogg", "flac", "aac", "opus", "txt", "epub", "pdf", "docx",
@@ -291,7 +383,7 @@ fn scan_local_folder(dir_path: String) -> Result<Vec<ScannedLocalFile>, String> 
     ];
 
     let mut results = Vec::new();
-    for entry in walkdir::WalkDir::new(root)
+    for entry in walkdir::WalkDir::new(&root)
         .max_depth(3)
         .follow_links(false)
         .into_iter()
@@ -337,13 +429,28 @@ fn scan_local_folder(dir_path: String) -> Result<Vec<ScannedLocalFile>, String> 
 }
 
 /// Read a local file into base64 for parsing ebooks (TXT/EPUB/PDF/DOCX/MOBI) or M4B headers.
+/// Only files inside the user-authorized folders can be read; the size is hard-capped.
 #[tauri::command]
-fn read_local_file_bytes(file_path: String, max_bytes: Option<usize>) -> Result<String, String> {
+fn read_local_file_bytes(
+    file_path: String,
+    max_bytes: Option<usize>,
+    state: State<'_, AuthorizedDirs>,
+) -> Result<String, String> {
     use std::fs::File;
     use std::io::Read;
 
-    let mut file = File::open(&file_path).map_err(|e| format!("无法读取本地文件: {e}"))?;
-    let cap = max_bytes.unwrap_or(150 * 1024 * 1024).min(200 * 1024 * 1024);
+    let canonical = Path::new(&file_path)
+        .canonicalize()
+        .map_err(|e| format!("无法读取本地文件: {e}"))?;
+    if !canonical.is_file() {
+        return Err("目标路径不是可读取的文件".to_string());
+    }
+    ensure_within_authorized_dirs(&state, &canonical)?;
+
+    let mut file = File::open(&canonical).map_err(|e| format!("无法读取本地文件: {e}"))?;
+    let cap = max_bytes
+        .unwrap_or(MAX_LOCAL_FILE_READ_BYTES)
+        .min(MAX_LOCAL_FILE_READ_BYTES);
     let mut buf = Vec::new();
     file.by_ref()
         .take(cap as u64)
@@ -378,6 +485,7 @@ pub fn run() {
 
     builder = builder
         .manage(CloseToTrayState(AtomicBool::new(true)))
+        .manage(AuthorizedDirs(Mutex::new(Vec::new())))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init());
@@ -391,6 +499,7 @@ pub fn run() {
             native_neural_tts_voices,
             native_neural_tts_synthesize,
             native_http_request,
+            pick_and_authorize_folder,
             scan_local_folder,
             read_local_file_bytes,
         ])

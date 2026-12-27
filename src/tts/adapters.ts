@@ -276,8 +276,8 @@ export const browserWebSpeechAdapter: TTSEngineAdapter = {
 
 export const androidNativeTtsAdapter: TTSEngineAdapter = {
   id: 'android-native',
-  name: 'Android 原生系统语音 (TextToSpeech)',
-  description: '在 Android 客户端内直接调用系统底层语音合成引擎，锁屏和离线环境均可稳定朗读。',
+  name: '移动端原生系统语音 (Android / iOS)',
+  description: '在 Android / iOS 原生客户端内直接调用底层语音引擎（TextToSpeech / AVSpeechSynthesizer），锁屏和离线环境均可稳定朗读。',
   isLocal: true,
   supportsAudioExport: false,
   supportsEmotion: false,
@@ -292,7 +292,7 @@ export const androidNativeTtsAdapter: TTSEngineAdapter = {
         voiceCount: 0,
         supportsAudioExport: false,
         supportsEmotion: false,
-        message: '仅在 Android 原生 App 内可用。',
+        message: '仅在 Android / iOS 原生 App 内可用。',
       };
     }
     const start = performance.now();
@@ -308,7 +308,7 @@ export const androidNativeTtsAdapter: TTSEngineAdapter = {
         voiceCount: voices.length,
         supportsAudioExport: false,
         supportsEmotion: false,
-        message: `Android 原生语音就绪（${voices.length} 个音色）。`,
+        message: `移动端原生语音就绪（${voices.length} 个音色）。`,
       };
     } catch {
       return {
@@ -319,7 +319,7 @@ export const androidNativeTtsAdapter: TTSEngineAdapter = {
         voiceCount: 0,
         supportsAudioExport: false,
         supportsEmotion: false,
-        message: 'Android 原生语音初始化失败，请检查系统文字转语音设置。',
+        message: '移动端原生语音初始化失败，请检查系统文字转语音设置。',
       };
     }
   },

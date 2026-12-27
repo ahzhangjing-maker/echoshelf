@@ -2,7 +2,7 @@
 # Populate InstallerSha256 from SHA256SUMS.txt of Release v2.4.0 before submitting to microsoft/winget-pkgs.
 
 PackageIdentifier: EchoShelf.EchoShelf
-PackageVersion: 2.4.0
+PackageVersion: 2.5.0
 PackageLocale: en-US
 Publisher: EchoShelf Contributors
 PublisherUrl: https://github.com/ahzhangjing-maker/echoshelf
@@ -27,7 +27,7 @@ Tags:
   - podcast
   - open-source
   - local-first
-ReleaseNotesUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/tag/v2.4.0
+ReleaseNotesUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/tag/v2.5.0
 InstallerType: nullsoft
 Scope: user
 InstallModes:
@@ -36,7 +36,7 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.4.0/EchoShelf_2.4.0_x64-setup.exe
+    InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.5.0/EchoShelf_2.5.0_x64-setup.exe
     InstallerSha256: REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS_TXT
 ManifestType: singleton
 ManifestVersion: 1.6.0

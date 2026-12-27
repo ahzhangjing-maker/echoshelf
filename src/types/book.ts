@@ -211,6 +211,10 @@ export interface WebDAVConfig {
   password: string;
   remotePath: string;
   lastSyncedAt?: number;
+  /** Opt-in silent background WebDAV sync while app is open */
+  autoSyncEnabled?: boolean;
+  /** Minimum interval in minutes between background auto-sync pushes (default 30) */
+  autoSyncIntervalMin?: number;
 }
 
 export interface KeyboardShortcutMap {

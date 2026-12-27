@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { FolderHeart, ImagePlus, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
+import { FolderHeart, ImagePlus, ListOrdered, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
 import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
+import { ChapterEditorModal } from './ChapterEditorModal';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
 
@@ -41,6 +42,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
   const [isSearchingCovers, setIsSearchingCovers] = useState(false);
   const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
+  const [showChapterEditor, setShowChapterEditor] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!book) return null;
@@ -498,25 +500,46 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-sm font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            onClick={() => setShowChapterEditor(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--accent)',
+            }}
           >
-            {isEn ? 'Cancel' : '取消'}
+            <ListOrdered className="w-4 h-4" />
+            <span>
+              {isEn
+                ? `Manage Chapters (${book.chapters.length})`
+                : `编辑章节目录（${book.chapters.length} 章）`}
+            </span>
           </button>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            <Save className="w-4 h-4" />
-            <span>{isEn ? 'Save Changes' : '保存修改'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-sm font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              {isEn ? 'Cancel' : '取消'}
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Save className="w-4 h-4" />
+              <span>{isEn ? 'Save Changes' : '保存修改'}</span>
+            </button>
+          </div>
         </div>
       </form>
+      {showChapterEditor && (
+        <ChapterEditorModal book={book} onClose={() => setShowChapterEditor(false)} />
+      )}
     </div>
   );
 };

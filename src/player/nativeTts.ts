@@ -35,8 +35,15 @@ interface NativeTtsPluginInterface {
 
 const NativeTts = registerPlugin<NativeTtsPluginInterface>('NativeTts');
 
+export function isMobileNativeTtsAvailable(): boolean {
+  if (!Capacitor.isNativePlatform()) return false;
+  const platform = Capacitor.getPlatform();
+  return platform === 'android' || platform === 'ios';
+}
+
+/** Backward-compatible alias covering both Android TextToSpeech and iOS AVSpeechSynthesizer */
 export function isAndroidNativeTtsAvailable(): boolean {
-  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  return isMobileNativeTtsAvailable();
 }
 
 export { NativeTts };

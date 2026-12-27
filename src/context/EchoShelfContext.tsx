@@ -61,6 +61,18 @@ import {
 } from '../utils/audioPlaybackHelpers';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
+import { applyBookChapterEdits } from './bookStateHelpers';
+import {
+  mergeBooksByRecency,
+  mergeDailyStatsMax,
+  mergeHistoryUnique,
+  mergeNotesUnique,
+  mergeVoicePresetsUnique,
+  preserveLocalSecretsOnReplace,
+  shouldTriggerAutoWebDavSync,
+} from './backupHelpers';
+import { accumulateDailyStat, appendListeningHistory } from './playbackStatsHelpers';
+import { uploadBackupToWebDav } from '../sync/webdavSync';
 import {
   convertDesktopFileToSrc,
   emitMiniBarState,
@@ -657,27 +669,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (deltaSec: number, completedChapter = false) => {
       if (deltaSec <= 0 && !completedChapter) return;
       const today = getTodayDateKey();
-      setDailyStats((prev) => {
-        const idx = prev.findIndex((s) => s.date === today);
-        if (idx === -1) {
-          return [
-            ...prev,
-            {
-              date: today,
-              seconds: deltaSec,
-              sessions: 1,
-              chaptersCompleted: completedChapter ? 1 : 0,
-            },
-          ];
-        }
-        const copy = [...prev];
-        copy[idx] = {
-          ...copy[idx],
-          seconds: copy[idx].seconds + deltaSec,
-          chaptersCompleted: copy[idx].chaptersCompleted + (completedChapter ? 1 : 0),
-        };
-        return copy;
-      });
+      setDailyStats((prev) => accumulateDailyStat(prev, today, deltaSec, completedChapter));
     },
     []
   );
@@ -727,30 +719,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const pushHistoryEntry = useCallback(
     (book: Book, chIndex: number, playMode: PlaybackMode) => {
-      const ch = book.chapters[chIndex];
-      if (!ch) return;
-      setHistory((prev) => {
-        const recent = prev[0];
-        if (
-          recent &&
-          recent.bookId === book.id &&
-          recent.chapterIndex === chIndex &&
-          Date.now() - recent.playedAt < 5 * 60 * 1000
-        ) {
-          return prev;
-        }
-        const entry: ListeningHistoryEntry = {
-          id: generateId('hist'),
-          bookId: book.id,
-          bookTitle: book.title,
-          chapterIndex: chIndex,
-          chapterTitle: ch.title,
-          mode: playMode,
-          playedAt: Date.now(),
-          durationSec: ch.durationSec ?? 0,
-        };
-        return [entry, ...prev].slice(0, 80);
-      });
+      setHistory((prev) => appendListeningHistory(prev, book, chIndex, playMode));
     },
     []
   );
@@ -1895,23 +1864,22 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updater: (chapters: BookChapter[]) => BookChapter[],
       extra?: Partial<Pick<Book, 'totalDurationSec' | 'sourceKind'>>
     ) => {
+      let clampedActiveIdx: number | null = null;
       setBooks((prev) =>
         prev.map((book) => {
           if (book.id !== bookId) return book;
-          const nextChapters = updater(book.chapters);
-          const totalDurationSec =
-            extra?.totalDurationSec ??
-            nextChapters.reduce((sum, ch) => sum + (ch.durationSec ?? 0), 0);
-          return {
-            ...book,
-            ...extra,
-            chapters: nextChapters,
-            totalDurationSec,
-          };
+          const updated = applyBookChapterEdits(book, updater, extra);
+          if (book.id === activeBookId) {
+            clampedActiveIdx = Math.min(activeChapterIndex, Math.max(0, updated.chapters.length - 1));
+          }
+          return updated;
         })
       );
+      if (clampedActiveIdx !== null && clampedActiveIdx !== activeChapterIndex) {
+        setActiveChapterIndex(clampedActiveIdx);
+      }
     },
-    []
+    [activeBookId, activeChapterIndex]
   );
 
   const attachChapterAudioBlob = useCallback(
@@ -2127,7 +2095,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setNotes(payload.notes);
         setDailyStats(payload.dailyStats);
         setHistory(payload.history);
-        setSettings(payload.settings);
+        setSettings((prev) => preserveLocalSecretsOnReplace(prev, payload.settings));
         if (payload.playQueue) setPlayQueue(payload.playQueue);
         if (payload.voicePresets && payload.voicePresets.length > 0) {
           setVoicePresets(payload.voicePresets);
@@ -2140,51 +2108,12 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      setBooks((prev) => {
-        const map = new Map(prev.map((b) => [b.id, b]));
-        for (const b of payload.books) {
-          const existing = map.get(b.id);
-          if (!existing || (b.lastPlayedAt ?? 0) > (existing.lastPlayedAt ?? 0)) {
-            map.set(b.id, b);
-          }
-        }
-        return Array.from(map.values());
-      });
-      setNotes((prev) => {
-        const seen = new Set(prev.map((n) => n.id));
-        const merged = [...prev];
-        for (const n of payload.notes) {
-          if (!seen.has(n.id)) merged.push(n);
-        }
-        return merged.sort((a, b) => b.createdAt - a.createdAt);
-      });
-      setDailyStats((prev) => {
-        const map = new Map(prev.map((s) => [s.date, { ...s }]));
-        for (const s of payload.dailyStats) {
-          const cur = map.get(s.date);
-          if (!cur) {
-            map.set(s.date, { ...s });
-          } else {
-            cur.seconds = Math.max(cur.seconds, s.seconds);
-            cur.sessions = Math.max(cur.sessions, s.sessions);
-            cur.chaptersCompleted = Math.max(cur.chaptersCompleted, s.chaptersCompleted);
-          }
-        }
-        return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
-      });
-      setHistory((prev) => {
-        const seen = new Set(prev.map((h) => h.id));
-        const merged = [...prev];
-        for (const h of payload.history) {
-          if (!seen.has(h.id)) merged.push(h);
-        }
-        return merged.sort((a, b) => b.playedAt - a.playedAt).slice(0, 80);
-      });
+      setBooks((prev) => mergeBooksByRecency(prev, payload.books));
+      setNotes((prev) => mergeNotesUnique(prev, payload.notes));
+      setDailyStats((prev) => mergeDailyStatsMax(prev, payload.dailyStats));
+      setHistory((prev) => mergeHistoryUnique(prev, payload.history));
       if (payload.voicePresets && payload.voicePresets.length > 0) {
-        setVoicePresets((prev) => {
-          const seen = new Set(prev.map((p) => p.id));
-          return [...prev, ...payload.voicePresets!.filter((p) => !seen.has(p.id))];
-        });
+        setVoicePresets((prev) => mergeVoicePresetsUnique(prev, payload.voicePresets!));
       }
       if (payload.collections && payload.collections.length > 0) {
         setCollections((prev) => Array.from(new Set([...prev, ...payload.collections!])));
@@ -2193,6 +2122,54 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     [showToast, stopAllEngines]
   );
+
+  // Opt-in silent background WebDAV auto-sync scheduler (debounced, never interrupts playback)
+  const autoWebDavBusyRef = useRef(false);
+  useEffect(() => {
+    const dav = settings.webdavConfig;
+    if (!dav?.enabled || !dav.autoSyncEnabled || !dav.endpointUrl.trim()) return;
+
+    const runSilentPush = async () => {
+      if (autoWebDavBusyRef.current) return;
+      if (!shouldTriggerAutoWebDavSync(settingsRef.current.webdavConfig, Date.now())) return;
+      autoWebDavBusyRef.current = true;
+      try {
+        const payload = exportBackupPayload();
+        await uploadBackupToWebDav(settingsRef.current.webdavConfig, payload);
+        setSettings((prev) => ({
+          ...prev,
+          webdavConfig: {
+            ...prev.webdavConfig,
+            lastSyncedAt: Date.now(),
+          },
+        }));
+      } catch {
+        // Silent background retry next interval; never disturb active listening
+      } finally {
+        autoWebDavBusyRef.current = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void runSilentPush();
+    }, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void runSilentPush();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    exportBackupPayload,
+    settings.webdavConfig.autoSyncEnabled,
+    settings.webdavConfig.autoSyncIntervalMin,
+    settings.webdavConfig.enabled,
+    settings.webdavConfig.endpointUrl,
+  ]);
 
   const restoreSeedBooks = useCallback(() => {
     setBooks((prev) => {

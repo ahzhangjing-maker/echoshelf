@@ -17,8 +17,11 @@ Open-source AI Audiobook Workspace.
 [![CI](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C45D35.svg)](./LICENSE)
 
+- **Official Product Landing Page**: https://ahzhangjing-maker.github.io/echoshelf/home/
 - **Live Web / PWA**: https://ahzhangjing-maker.github.io/echoshelf/
 - **Cross-Platform Installers (Windows / macOS / Linux / Android APK / iOS IPA / Offline Web ZIP)**: https://github.com/ahzhangjing-maker/echoshelf/releases/latest
+- **macOS Homebrew**: `brew install --cask ahzhangjing-maker/tap/echoshelf`
+- **iOS AltStore / SideStore Source**: `https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`
 
 ---
 
@@ -63,7 +66,7 @@ Open-source AI Audiobook Workspace.
 - **Multi-Format, Web Articles & Bilingual Public-Domain Catalog**: Local `MP3`, `M4B` (native embedded chapters & cover), `M4A`, `WAV`, `OGG`, `FLAC`, `TXT`, `EPUB 2/3`, `DOCX`, text-layer `PDF`, DRM-free `MOBI`, **Web Article URL & Markdown Quick-Listen**, **Audiobookshelf**, **OPDS 1.2/2.0**, **RSS 2.0**, plus both **LibriVox** and curated **Chinese Public-Domain Classics**.
 - **AI Voice Workshop, Pronunciation Lexicon & Audiobook Studio**: Zero-Docker built-in desktop neural voices, global + per-book **TTS Pronunciation & Polyphone Dictionary** (literal + regex, original transcript untouched), local Kokoro/Piper/Edge-TTS proxy & OpenAI-compatible adapters, text cleaning pipeline, resumable batch synthesis, **ID3v2.3** MP3 export, and **M4B** chapter bundle export.
 - **AI Radio Drama & Grounded Offline Companion**: Automatic bilingual character/dialogue casting with manual edits and mixed MP3/WAV export; 100% offline chapter summaries, interactive SVG character graphs, verbatim-cited Q&A, plus optional local Ollama / LM Studio integration.
-- **Backup, Optional WebDAV Sync & Package Managers**: Schema v2 JSON export/restore, opt-in WebDAV sync, plus ready-to-use **[Homebrew Cask & WinGet manifests](./packaging/README.md)**.
+- **Backup, Background WebDAV Auto-Sync, 52-Week Heatmap & Package Managers**: Schema v2 JSON export/restore, opt-in background WebDAV auto-sync (preserving local secrets), 52-week listening heatmap calendar, custom book chapter editor, live **Homebrew Tap** (`brew install --cask ahzhangjing-maker/tap/echoshelf`), **AltStore/SideStore source**, and **[WinGet manifest](./packaging/README.md)**.
 
 ---
 

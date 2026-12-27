@@ -1,0 +1,58 @@
+{
+  "name": "EchoShelf · 回声",
+  "identifier": "io.github.ahzhangjing.echoshelf.source",
+  "subtitle": "Open-source, local-first AI Audiobook Workspace",
+  "description": "Official AltStore & SideStore source for EchoShelf · 回声 — Every book deserves a voice. Supports local MP3/M4B/EPUB/PDF/DOCX/MOBI, Web-to-Audiobook, Audiobookshelf/OPDS, native background audio & AVSpeechSynthesizer.",
+  "iconURL": "https://ahzhangjing-maker.github.io/echoshelf/icons/icon-512.png",
+  "headerURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+  "website": "https://ahzhangjing-maker.github.io/echoshelf/home/",
+  "tintColor": "#C45D35",
+  "featuredApps": [
+    "io.github.ahzhangjing.echoshelf"
+  ],
+  "apps": [
+    {
+      "name": "EchoShelf",
+      "bundleIdentifier": "io.github.ahzhangjing.echoshelf",
+      "developerName": "EchoShelf Contributors",
+      "subtitle": "Open-source AI Audiobook Workspace",
+      "localizedDescription": "EchoShelf · 回声 is an open-source, local-first AI audiobook reader & production studio. Import MP3/M4B (native embedded chapters), EPUB, PDF, DOCX, TXT, MOBI, or paste any web article URL. Connect to Audiobookshelf & OPDS catalogs, enjoy native iOS background audio & AVSpeechSynthesizer offline reading, custom pronunciation dictionary, 52-week listening heatmap, and zero telemetry.",
+      "iconURL": "https://ahzhangjing-maker.github.io/echoshelf/icons/icon-512.png",
+      "tintColor": "#C45D35",
+      "category": "entertainment",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-light.png",
+        "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-player.png",
+        "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-dark.png"
+      ],
+      "versions": [
+        {
+          "version": "2.4.0",
+          "date": "2026-12-26T16:46:00Z",
+          "localizedDescription": "Initial native iOS release with AVAudioSession background playback, Files app integration, local network NAS support (Audiobookshelf/OPDS/WebDAV), Web-to-Audiobook, TTS pronunciation dictionary, quote card PNG export, and full English/Chinese UI.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.4.0/EchoShelf-v2.4.0-ios-unsigned.ipa",
+          "size": 2683676,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Connect to your self-hosted Audiobookshelf, OPDS, WebDAV, Ollama, or local TTS servers on your local network."
+        }
+      }
+    }
+  ],
+  "news": [
+    {
+      "title": "EchoShelf v2.5.0 Coming with Native iOS AVSpeech & 52-Week Heatmap",
+      "identifier": "echoshelf-v250-launch",
+      "caption": "Native iOS AVSpeechSynthesizer lock-screen reading, 52-week listening heatmap, chapter editor, and background WebDAV auto-sync.",
+      "date": "2026-12-26T23:55:00Z",
+      "tintColor": "#C45D35",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    }
+  ]
+}

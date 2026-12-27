@@ -76,6 +76,23 @@ import {
   computeSmartRewindTarget,
 } from './audioPlaybackHelpers';
 import { ZhPublicDomainProvider } from '../sources/zhPublicDomainProvider';
+import {
+  applyBookChapterEdits,
+  deleteBookChapter,
+  mergeBookChapterWithNext,
+  moveBookChapter,
+  renameBookChapter,
+} from '../context/bookStateHelpers';
+import {
+  mergeBooksByRecency,
+  mergeDailyStatsMax,
+  preserveLocalSecretsOnReplace,
+  shouldTriggerAutoWebDavSync,
+} from '../context/backupHelpers';
+import {
+  accumulateDailyStat,
+  buildListeningHeatmap,
+} from '../context/playbackStatsHelpers';
 
 describe('format utilities', () => {
   it('formats audio timestamps accurately', () => {
@@ -866,5 +883,115 @@ describe('v2.4.0 flagship features: pronunciation lexicon, web-to-audiobook, lis
     expect(formatDurationHuman(120, 'en')).toBe('2 min');
     expect(formatRelativeTime(undefined, 'en')).toBe('Not played yet');
     expect(formatRelativeTime(Date.now() - 10_000, 'en')).toBe('Just now');
+  });
+});
+
+describe('v2.5.0 modular state helpers, chapter editor, WebDAV auto-sync & 52-week heatmap', () => {
+  it('renames, reorders, merges, and deletes chapters while clamping progress safely', () => {
+    const sample = {
+      ...SEED_PUBLIC_DOMAIN_BOOKS[0],
+      progress: {
+        ...SEED_PUBLIC_DOMAIN_BOOKS[0].progress,
+        chapterIndex: 2,
+        completedChapters: [0, 1, 2],
+      },
+    };
+    expect(sample.chapters.length).toBeGreaterThanOrEqual(3);
+
+    const renamed = renameBookChapter(sample.chapters, 0, '自定义序章');
+    expect(renamed[0].title).toBe('自定义序章');
+
+    const moved = moveBookChapter(renamed, 0, 'down');
+    expect(moved[1].title).toBe('自定义序章');
+    expect(moved[0].index).toBe(0);
+    expect(moved[1].index).toBe(1);
+
+    const merged = mergeBookChapterWithNext(sample.chapters, 0, 'zh-CN');
+    expect(merged.length).toBe(sample.chapters.length - 1);
+    expect(merged[0].textContent).toContain(sample.chapters[1].textContent?.slice(0, 12) ?? '');
+
+    const edited = applyBookChapterEdits(sample, (chs) => deleteBookChapter(chs, 2));
+    expect(edited.chapters.length).toBe(sample.chapters.length - 1);
+    // Clamped safely from out-of-bounds index 2 -> 1
+    expect(edited.progress.chapterIndex).toBe(1);
+    expect(edited.progress.completedChapters).toEqual([0, 1]);
+
+    // Guard prevents deleting the last remaining chapter
+    const single = [sample.chapters[0]];
+    expect(deleteBookChapter(single, 0)).toHaveLength(1);
+  });
+
+  it('preserves local credentials on sanitized backup replace and schedules background WebDAV auto-sync', () => {
+    const currentSettings = {
+      ...DEFAULT_SETTINGS,
+      ttsConfig: { ...DEFAULT_SETTINGS.ttsConfig, compatApiKey: 'local-tts-key' },
+      aiConfig: { ...DEFAULT_SETTINGS.aiConfig, apiKey: 'local-ai-key' },
+      webdavConfig: {
+        ...DEFAULT_SETTINGS.webdavConfig,
+        enabled: true,
+        endpointUrl: 'https://dav.jianguoyun.com/dav/',
+        password: 'local-dav-password',
+        autoSyncEnabled: true,
+        autoSyncIntervalMin: 30,
+        lastSyncedAt: 1_000_000,
+      },
+      audiobookshelfConfig: {
+        ...DEFAULT_SETTINGS.audiobookshelfConfig,
+        apiToken: 'local-abs-token',
+      },
+    };
+    const sanitizedIncoming = {
+      ...DEFAULT_SETTINGS,
+      theme: 'vinyl' as const,
+      ttsConfig: { ...DEFAULT_SETTINGS.ttsConfig, compatApiKey: '' },
+      aiConfig: { ...DEFAULT_SETTINGS.aiConfig, apiKey: '' },
+      webdavConfig: { ...DEFAULT_SETTINGS.webdavConfig, password: '' },
+      audiobookshelfConfig: { ...DEFAULT_SETTINGS.audiobookshelfConfig, apiToken: '' },
+    };
+
+    const restored = preserveLocalSecretsOnReplace(currentSettings, sanitizedIncoming);
+    expect(restored.theme).toBe('vinyl');
+    expect(restored.ttsConfig.compatApiKey).toBe('local-tts-key');
+    expect(restored.aiConfig.apiKey).toBe('local-ai-key');
+    expect(restored.webdavConfig.password).toBe('local-dav-password');
+    expect(restored.audiobookshelfConfig.apiToken).toBe('local-abs-token');
+
+    // Auto-sync trigger logic
+    expect(shouldTriggerAutoWebDavSync(currentSettings.webdavConfig, 1_000_000 + 10 * 60_000)).toBe(false);
+    expect(shouldTriggerAutoWebDavSync(currentSettings.webdavConfig, 1_000_000 + 35 * 60_000)).toBe(true);
+    expect(
+      shouldTriggerAutoWebDavSync({ ...currentSettings.webdavConfig, autoSyncEnabled: false }, 9_999_999)
+    ).toBe(false);
+
+    // Recency merge & daily stats max merge
+    const newer = { ...SEED_PUBLIC_DOMAIN_BOOKS[0], lastPlayedAt: 2000, title: 'Updated' };
+    const older = { ...SEED_PUBLIC_DOMAIN_BOOKS[0], lastPlayedAt: 1000, title: 'Older' };
+    expect(mergeBooksByRecency([older], [newer])[0].title).toBe('Updated');
+    expect(
+      mergeDailyStatsMax(
+        [{ date: '2026-12-25', seconds: 300, sessions: 1, chaptersCompleted: 1 }],
+        [{ date: '2026-12-25', seconds: 900, sessions: 2, chaptersCompleted: 2 }]
+      )[0].seconds
+    ).toBe(900);
+  });
+
+  it('builds a 52-week listening heatmap with streaks, active days, intensity levels and peak day', () => {
+    const anchor = new Date(2026, 11, 26); // 2026-12-26
+    let stats = accumulateDailyStat([], '2026-12-24', 600, false); // 10 min -> level 1
+    stats = accumulateDailyStat(stats, '2026-12-25', 2400, true); // 40 min -> level 2
+    stats = accumulateDailyStat(stats, '2026-12-26', 6000, true); // 100 min -> level 4
+
+    const hm = buildListeningHeatmap(stats, 52, anchor);
+    expect(hm.weeks).toHaveLength(52);
+    expect(hm.activeDays).toBe(3);
+    expect(hm.longestStreak).toBe(3);
+    expect(hm.currentStreak).toBe(3);
+    expect(hm.totalMinutes).toBe(150);
+    expect(hm.peakDay).toEqual({ date: '2026-12-26', minutes: 100 });
+
+    const flat = hm.weeks.flat();
+    expect(flat.find((c) => c.date === '2026-12-24')?.level).toBe(1);
+    expect(flat.find((c) => c.date === '2026-12-25')?.level).toBe(2);
+    expect(flat.find((c) => c.date === '2026-12-26')?.level).toBe(4);
   });
 });

@@ -2,6 +2,26 @@
 
 All notable changes to **EchoShelf · 回声** are documented in this file.
 
+## [2.5.0] - 2026-12-26
+
+### Native iOS AVSpeechSynthesizer, 52-Week Listening Heatmap, Chapter Editor, Background WebDAV Auto-Sync, Official Landing Page, Homebrew Tap & AltStore Source
+
+#### New `v2.5.0` Product Capabilities
+- **52-Week Listening Activity Heatmap (`src/components/ListeningHeatmap.tsx`, `src/context/playbackStatsHelpers.ts`)**: Added a GitHub-style warm terracotta 52-week listening heatmap calendar in `StatsView` showing annual active days, longest streak, peak listening day, and hoverable daily detail tooltips in both Chinese and English.
+- **Background Automatic WebDAV Sync (`src/context/backupHelpers.ts`, `EchoShelfContext.tsx`, `StatsView.tsx`)**: Added opt-in silent background WebDAV auto-sync with configurable interval (`15m / 30m / 60m / 3h`) and page-hide sync trigger, plus local credential preservation (`preserveLocalSecretsOnReplace`) so pulling a sanitized backup never wipes local WebDAV passwords or API keys.
+- **Custom Book Chapter Editor (`src/components/ChapterEditorModal.tsx`, `src/context/bookStateHelpers.ts`)**: Rename chapters inline, reorder chapters up/down, merge adjacent chapters (joining text & hydrating IndexedDB seamlessly), delete unwanted frontmatter/ad pages, and edit chapter prose directly—with automatic progress clamping so active playback never goes out of bounds.
+- **Native iOS `AVSpeechSynthesizer` Plugin (`ios/App/App/CapacitorView.swift`, `src/player/nativeTts.ts`)**: Added a native Swift Capacitor plugin (`NativeTts`) backed by Apple `AVSpeechSynthesizer` + `AVAudioSession` (`.playback` + `.spokenAudio`), enabling lock-screen/background offline speech reading and Apple Enhanced/Premium voices on iOS alongside Android.
+
+#### Official Bilingual Landing Page & Distribution Ecosystem
+- **Official Bilingual Product Landing Page (`public/home/index.html`)**: Published a fast, zero-dependency, dark/light & Chinese/English switchable product showcase at `https://ahzhangjing-maker.github.io/echoshelf/home/` with smart OS download detection, interactive 5-view screenshot switcher, Homebrew copy bar, and AltStore/SideStore 1-click subscribe links.
+- **Live macOS Homebrew Tap (`ahzhangjing-maker/homebrew-tap`)**: Install & upgrade on Apple Silicon and Intel Macs with `brew install --cask ahzhangjing-maker/tap/echoshelf`.
+- **AltStore / SideStore Live Source (`public/altstore-source.json`)**: Official AltStore 2.0 / SideStore JSON source hosted at `https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json` for 1-click iOS subscription and seamless updates.
+
+#### Core Architecture Refactoring
+- Extracted pure, unit-tested business engines out of `EchoShelfContext.tsx` into `src/context/bookStateHelpers.ts`, `src/context/backupHelpers.ts`, and `src/context/playbackStatsHelpers.ts`, fixing edge-case chapter index clamping and sanitized replace credential preservation.
+
+---
+
 ## [2.4.0] - 2026-12-26
 
 ### Flagship Reading Ergonomics, Web-to-Audiobook, Pronunciation Lexicon, Quote Cards & Full Bilingual Polish

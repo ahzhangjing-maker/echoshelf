@@ -21,6 +21,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { parseLibraryBackup } from '../storage/libraryStore';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -398,6 +399,9 @@ export const StatsView: React.FC = () => {
         </div>
       </section>
 
+      {/* 52-Week Listening Heatmap Calendar */}
+      <ListeningHeatmap dailyStats={dailyStats} locale={resolvedLocale} />
+
       {/* Recent Listening History */}
       <section
         className="rounded-3xl border p-5 sm:p-6 space-y-4"
@@ -707,6 +711,51 @@ export const StatsView: React.FC = () => {
                   }}
                 />
               </div>
+            </div>
+
+            {/* Opt-in Background Auto-Sync Controls */}
+            <div
+              className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+            >
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.webdavConfig.autoSyncEnabled)}
+                  onChange={(e) => updateWebdav({ autoSyncEnabled: e.target.checked })}
+                  className="mt-0.5 accent-[var(--accent)] cursor-pointer"
+                />
+                <span>
+                  <strong className="block font-semibold">
+                    {isEn ? 'Silent Background Auto-Sync' : '开启后台定时静默自动同步'}
+                  </strong>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {isEn
+                      ? 'Automatically pushes sanitized progress & notes at your chosen interval and when switching away.'
+                      : '按设定周期及切出应用时自动上传脱敏书目进度与笔记，绝不打断正在播放的音频。'}
+                  </span>
+                </span>
+              </label>
+
+              {settings.webdavConfig.autoSyncEnabled && (
+                <div className="inline-flex items-center gap-1 shrink-0">
+                  {[15, 30, 60, 180].map((min) => (
+                    <button
+                      key={min}
+                      type="button"
+                      onClick={() => updateWebdav({ autoSyncIntervalMin: min })}
+                      className="px-2 py-1 rounded-lg text-[11px] font-medium font-tabular cursor-pointer"
+                      style={
+                        (settings.webdavConfig.autoSyncIntervalMin ?? 30) === min
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {min >= 60 ? `${min / 60}h` : `${min}m`}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

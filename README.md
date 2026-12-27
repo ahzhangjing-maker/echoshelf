@@ -18,8 +18,11 @@ Open-source AI Audiobook Workspace.
 [![Release Build](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/release.yml/badge.svg)](https://github.com/ahzhangjing-maker/echoshelf/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C45D35.svg)](./LICENSE)
 
+- **官方产品首页（中英双语）**：https://ahzhangjing-maker.github.io/echoshelf/home/
 - **在线体验（免安装 PWA）**：https://ahzhangjing-maker.github.io/echoshelf/
-- **全平台安装包（Windows / macOS / Linux / Android / 离线网页包）**：https://github.com/ahzhangjing-maker/echoshelf/releases/latest
+- **全平台安装包（Win / macOS / Linux / Android / iOS IPA / 离线网页包）**：https://github.com/ahzhangjing-maker/echoshelf/releases/latest
+- **macOS Homebrew 一键安装**：`brew install --cask ahzhangjing-maker/tap/echoshelf`
+- **iOS AltStore / SideStore 一键订阅源**：`https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`
 
 ---
 
@@ -97,10 +100,10 @@ Open-source AI Audiobook Workspace.
 | 平台 | 离线安装包（[GitHub Releases](https://github.com/ahzhangjing-maker/echoshelf/releases/latest)） | 免下载网页安装（PWA） |
 | :--- | :--- | :--- |
 | **Windows** | `.exe`（推荐）/ `.msi`（Tauri v2 原生） | Chrome / Edge 地址栏一键安装 |
-| **macOS** | `universal.dmg`（Apple Silicon + Intel 通用） | Chrome / Edge 或 Safari「添加到程序坞」 |
+| **macOS** | `universal.dmg`（Apple Silicon + Intel 通用）或 `brew install --cask ahzhangjing-maker/tap/echoshelf` | Chrome / Edge 或 Safari「添加到程序坞」 |
 | **Linux** | `.AppImage` / `.deb` | Chrome / Edge 一键安装 |
 | **Android** | `EchoShelf-v*-android.apk`（固定签名，支持应用内覆盖升级） | Chrome / Edge「安装应用」 |
-| **iOS / iPadOS** | `EchoShelf-v*-ios-unsigned.ipa`（AltStore / SideStore / TrollStore 侧载，支持原生后台听书） | Safari「分享 → 添加到主屏幕」（免侧载推荐） |
+| **iOS / iPadOS** | `EchoShelf-v*-ios-unsigned.ipa` 或订阅 [AltStore / SideStore 源](https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json)（原生后台听书 & `AVSpeechSynthesizer`） | Safari「分享 → 添加到主屏幕」（免侧载推荐） |
 | **离线网页包** | `EchoShelf-v*-offline-web.zip`（含 Win/Mac/Linux 一键本地启动脚本） | — |
 
 全端内置**应用内检查更新**：桌面端支持验签下载一键重启更新；Android 原生端支持应用内进度条下载拉起升级；PWA 支持一键热刷新。开发者亦可使用仓库提供的 **[Homebrew Cask 与 WinGet 包管理器清单](./packaging/README.md)** 分发安装。

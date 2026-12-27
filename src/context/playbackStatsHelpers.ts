@@ -1,0 +1,198 @@
+import type { Book, DailyListeningStat, ListeningHistoryEntry, PlaybackMode } from '../types/book';
+import { generateId, getTodayDateKey } from '../utils/format';
+
+export interface HeatmapCell {
+  date: string; // YYYY-MM-DD
+  seconds: number;
+  minutes: number;
+  sessions: number;
+  chaptersCompleted: number;
+  level: 0 | 1 | 2 | 3 | 4;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+export interface ListeningHeatmapData {
+  weeks: HeatmapCell[][]; // columns (Sun..Sat)
+  monthMarkers: { weekIndex: number; labelZh: string; labelEn: string }[];
+  activeDays: number;
+  totalMinutes: number;
+  longestStreak: number;
+  currentStreak: number;
+  peakDay: { date: string; minutes: number } | null;
+}
+
+export function accumulateDailyStat(
+  prev: DailyListeningStat[],
+  todayKey: string,
+  deltaSec: number,
+  completedChapter = false
+): DailyListeningStat[] {
+  if (deltaSec <= 0 && !completedChapter) return prev;
+  const idx = prev.findIndex((s) => s.date === todayKey);
+  if (idx === -1) {
+    return [
+      ...prev,
+      {
+        date: todayKey,
+        seconds: deltaSec,
+        sessions: 1,
+        chaptersCompleted: completedChapter ? 1 : 0,
+      },
+    ];
+  }
+  const copy = [...prev];
+  copy[idx] = {
+    ...copy[idx],
+    seconds: copy[idx].seconds + deltaSec,
+    chaptersCompleted: copy[idx].chaptersCompleted + (completedChapter ? 1 : 0),
+  };
+  return copy;
+}
+
+export function appendListeningHistory(
+  prev: ListeningHistoryEntry[],
+  book: Book,
+  chIndex: number,
+  playMode: PlaybackMode,
+  nowMs = Date.now()
+): ListeningHistoryEntry[] {
+  const ch = book.chapters[chIndex];
+  if (!ch) return prev;
+  const recent = prev[0];
+  if (
+    recent &&
+    recent.bookId === book.id &&
+    recent.chapterIndex === chIndex &&
+    nowMs - recent.playedAt < 5 * 60 * 1000
+  ) {
+    return prev;
+  }
+  const entry: ListeningHistoryEntry = {
+    id: generateId('hist'),
+    bookId: book.id,
+    bookTitle: book.title,
+    chapterIndex: chIndex,
+    chapterTitle: ch.title,
+    mode: playMode,
+    playedAt: nowMs,
+    durationSec: ch.durationSec ?? 0,
+  };
+  return [entry, ...prev].slice(0, 80);
+}
+
+function classifyIntensity(seconds: number): 0 | 1 | 2 | 3 | 4 {
+  if (seconds <= 0) return 0;
+  const mins = seconds / 60;
+  if (mins < 15) return 1;
+  if (mins < 45) return 2;
+  if (mins < 90) return 3;
+  return 4;
+}
+
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Builds a 52-week GitHub-style listening heatmap grid (Sunday -> Saturday rows)
+ * along with annual active days, longest streak, current streak, and peak day.
+ */
+export function buildListeningHeatmap(
+  dailyStats: DailyListeningStat[],
+  weekCount = 52,
+  anchorDate = new Date()
+): ListeningHeatmapData {
+  const today = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+  const todayKey = getTodayDateKey(today);
+  const statMap = new Map(dailyStats.map((d) => [d.date, d]));
+
+  // Align the end of the final column to Saturday of the current week
+  const endOfGrid = new Date(today);
+  endOfGrid.setDate(today.getDate() + (6 - today.getDay()));
+
+  const totalDays = weekCount * 7;
+  const startOfGrid = new Date(endOfGrid);
+  startOfGrid.setDate(endOfGrid.getDate() - (totalDays - 1));
+
+  const weeks: HeatmapCell[][] = [];
+  const monthMarkers: { weekIndex: number; labelZh: string; labelEn: string }[] = [];
+  let lastMarkedMonth = -1;
+
+  let activeDays = 0;
+  let totalSeconds = 0;
+  let longestStreak = 0;
+  let runningStreak = 0;
+  let peakDay: { date: string; minutes: number } | null = null;
+
+  for (let w = 0; w < weekCount; w++) {
+    const col: HeatmapCell[] = [];
+    for (let dow = 0; dow < 7; dow++) {
+      const d = new Date(startOfGrid);
+      d.setDate(startOfGrid.getDate() + w * 7 + dow);
+      const key = getTodayDateKey(d);
+      const isFuture = d.getTime() > today.getTime();
+      const rec = !isFuture ? statMap.get(key) : undefined;
+      const secs = rec?.seconds ?? 0;
+      const mins = Math.round((secs / 60) * 10) / 10;
+
+      if (dow === 0 && d.getMonth() !== lastMarkedMonth && !isFuture) {
+        lastMarkedMonth = d.getMonth();
+        const prevMarker = monthMarkers[monthMarkers.length - 1];
+        if (!prevMarker || w - prevMarker.weekIndex >= 3) {
+          monthMarkers.push({
+            weekIndex: w,
+            labelZh: `${d.getMonth() + 1}月`,
+            labelEn: EN_MONTHS[d.getMonth()],
+          });
+        }
+      }
+
+      if (!isFuture) {
+        if (secs > 0) {
+          activeDays++;
+          totalSeconds += secs;
+          runningStreak++;
+          if (runningStreak > longestStreak) longestStreak = runningStreak;
+          if (!peakDay || mins > peakDay.minutes) {
+            peakDay = { date: key, minutes: mins };
+          }
+        } else {
+          runningStreak = 0;
+        }
+      }
+
+      col.push({
+        date: key,
+        seconds: secs,
+        minutes: mins,
+        sessions: rec?.sessions ?? 0,
+        chaptersCompleted: rec?.chaptersCompleted ?? 0,
+        level: isFuture ? 0 : classifyIntensity(secs),
+        isToday: key === todayKey,
+        isFuture,
+      });
+    }
+    weeks.push(col);
+  }
+
+  // Current streak ending today or yesterday
+  const activeDates = new Set(dailyStats.filter((d) => d.seconds > 0).map((d) => d.date));
+  let currentStreak = 0;
+  const cursor = new Date(today);
+  if (!activeDates.has(getTodayDateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (activeDates.has(getTodayDateKey(cursor))) {
+    currentStreak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return {
+    weeks,
+    monthMarkers,
+    activeDays,
+    totalMinutes: Math.round(totalSeconds / 60),
+    longestStreak,
+    currentStreak,
+    peakDay,
+  };
+}

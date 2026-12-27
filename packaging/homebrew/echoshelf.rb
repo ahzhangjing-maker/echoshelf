@@ -1,5 +1,5 @@
 cask "echoshelf" do
-  version "2.4.0"
+  version "2.5.0"
   # Replace :no_check with the exact SHA-256 of EchoShelf_#{version}_universal.dmg
   # from https://github.com/ahzhangjing-maker/echoshelf/releases/download/v#{version}/SHA256SUMS.txt
   # before submitting to homebrew-cask or a public Homebrew tap.

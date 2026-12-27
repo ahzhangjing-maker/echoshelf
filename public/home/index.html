@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper" data-lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>EchoShelf · 回声 — Open-source AI Audiobook Workspace</title>
+  <meta name="description" content="EchoShelf · 回声 — Open-source, local-first AI Audiobook Workspace. Every book deserves a voice. 让每一本书，都被听见。" />
+  <meta property="og:title" content="EchoShelf · 回声 — Open-source AI Audiobook Workspace" />
+  <meta property="og:description" content="Every book deserves a voice. Local-first, zero-telemetry audiobook player & AI speech workspace for Windows, macOS, Linux, Android, iOS & Web." />
+  <meta property="og:image" content="https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png" />
+  <style>
+    :root {
+      --bg: #F7F3EB;
+      --surface: #FFFCF7;
+      --elevated: #EFE9DD;
+      --text: #252321;
+      --text-2: #57524C;
+      --muted: #827D75;
+      --border: rgba(37, 35, 33, 0.10);
+      --accent: #C45D35;
+      --accent-deep: #A34128;
+      --accent-soft: rgba(196, 93, 53, 0.11);
+      --forest: #345448;
+      --forest-soft: rgba(52, 84, 72, 0.12);
+      --shadow: 0 20px 44px -26px rgba(37, 35, 33, 0.20);
+    }
+    [data-theme="dark"] {
+      --bg: #17191D;
+      --surface: #23262B;
+      --elevated: #2D3138;
+      --text: #F2EEE7;
+      --text-2: #C2BCB2;
+      --muted: #938E86;
+      --border: rgba(242, 238, 231, 0.11);
+      --accent: #E89459;
+      --accent-deep: #C45D35;
+      --accent-soft: rgba(232, 148, 89, 0.15);
+      --forest: #629A85;
+      --forest-soft: rgba(98, 154, 133, 0.16);
+      --shadow: 0 24px 52px -24px rgba(0, 0, 0, 0.55);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .serif {
+      font-family: "Source Han Serif SC", "Songti SC", "Noto Serif SC", Georgia, serif;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+    /* Language visibility */
+    [data-lang="zh"] .en { display: none !important; }
+    [data-lang="en"] .zh { display: none !important; }
+
+    /* Nav */
+    nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+    .brand svg { width: 34px; height: 34px; display: block; flex-shrink: 0; }
+    .brand .cn { color: var(--accent); font-weight: 700; }
+    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 14px; font-weight: 500; color: var(--text-2); }
+    .nav-links a:hover { color: var(--accent); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .pill-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFDF9 !important;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 22px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 12px 26px -12px rgba(196, 93, 53, 0.55);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-primary:hover { opacity: 0.94; transform: translateY(-1px); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .btn-secondary:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 46px;
+      text-align: center;
+      position: relative;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px; font-weight: 700;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(36px, 5.4vw, 60px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+      max-width: 820px;
+      margin: 0 auto 14px;
+    }
+    .hero h1 .hl { color: var(--accent); }
+    .hero-sub {
+      font-size: clamp(16px, 2vw, 20px);
+      color: var(--text-2);
+      max-width: 680px;
+      margin: 0 auto 30px;
+    }
+    .hero-cta {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+      margin-bottom: 18px;
+    }
+    .hero-meta {
+      font-size: 13px; color: var(--muted);
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+    }
+
+    /* Interactive Screenshot Stage */
+    .stage-wrap {
+      margin: 42px auto 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .stage-tabs {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      margin-bottom: 14px;
+    }
+    .stage-tab {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-2);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .stage-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .stage-img {
+      width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      display: block;
+      aspect-ratio: 1360 / 840;
+      object-fit: cover;
+      background: var(--elevated);
+    }
+
+    /* Sections */
+    section { padding: 64px 0; }
+    .sec-head { text-align: center; max-width: 680px; margin: 0 auto 38px; }
+    .sec-eyebrow { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 8px; }
+    .sec-title { font-size: clamp(26px, 3.6vw, 38px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; margin-bottom: 10px; }
+    .sec-desc { font-size: 15px; color: var(--text-2); }
+
+    /* Bento Grid */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-tag {
+      display: inline-flex; align-self: flex-start;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .card-tag.forest { background: var(--forest-soft); color: var(--forest); }
+    .card h3 { font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+    .card p { font-size: 13.5px; color: var(--text-2); line-height: 1.65; }
+
+    /* Downloads */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .dl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .dl-card.featured { border-color: var(--accent); }
+    .dl-top h4 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .dl-top p { font-size: 12.5px; color: var(--muted); }
+    .dl-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dl-btn {
+      font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 10px;
+      background: var(--elevated); color: var(--text); border: 1px solid transparent;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .dl-btn.primary { background: var(--accent); color: #fff; }
+    .dl-btn.primary:hover { opacity: 0.92; color: #fff; }
+
+    /* Code box */
+    .cmd-box {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .cmd-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px; color: var(--text); word-break: break-all;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      font-size: 13px; color: var(--muted);
+    }
+    .footer-inner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .footer-links a:hover { color: var(--accent); }
+
+    @media (max-width: 900px) {
+      .bento, .dl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .bento, .dl-grid { grid-template-columns: 1fr; }
+      .hero { padding-top: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="es-nav" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#E88649"/>
+              <stop offset="100%" stop-color="#B44426"/>
+            </linearGradient>
+          </defs>
+          <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#es-nav)"/>
+          <path d="M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z" stroke="#FFF7E8" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/>
+          <path d="M64 42.5 V102" stroke="#FFF7E8" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5" stroke="#FFF7E8" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>EchoShelf <span class="cn">· 回声</span></span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#features"><span class="zh">核心特性</span><span class="en">Features</span></a>
+        <a href="#downloads"><span class="zh">全平台下载</span><span class="en">Downloads</span></a>
+        <a href="https://github.com/ahzhangjing-maker/echoshelf" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="../"><span class="zh">打开网页版</span><span class="en">Web App</span></a>
+      </div>
+
+      <div class="nav-actions">
+        <button type="button" class="pill-btn" id="langBtn" aria-label="Switch language">EN</button>
+        <button type="button" class="pill-btn" id="themeBtn" aria-label="Toggle theme">🌙</button>
+        <a class="pill-btn" href="../" style="background:var(--accent);color:#fff;border-color:var(--accent);">
+          <span class="zh">立即体验</span><span class="en">Launch App</span>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">
+          <span>v2.5.0</span>
+          <span>·</span>
+          <span class="zh">MIT 开源 · 本地优先 · 零遥测 · 全 6 平台客户端</span>
+          <span class="en">MIT Open Source · Local-First · Zero Telemetry · 6 Platforms</span>
+        </div>
+
+        <h1 class="serif">
+          <span class="zh">让每一本书，<span class="hl">都被听见。</span></span>
+          <span class="en">Every book <span class="hl">deserves a voice.</span></span>
+        </h1>
+
+        <p class="hero-sub">
+          <span class="zh">开源、本地优先的 AI 有声阅读工作台。导入本地电子书、有声书或任意网页文章，开箱畅享免费神经真人声、自定义发音词典、AI 广播剧与离线智能伴读。</span>
+          <span class="en">An open-source, local-first AI audiobook reader &amp; studio. Turn local ebooks, M4B audiobooks, NAS libraries, or any web article into calm spoken audio—with zero mandatory accounts or cloud uploads.</span>
+        </p>
+
+        <div class="hero-cta">
+          <a id="smartDlBtn" class="btn-primary" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">
+            <span class="zh" id="smartDlZh">下载免费桌面 / 移动客户端</span>
+            <span class="en" id="smartDlEn">Download Free App</span>
+          </a>
+          <a class="btn-secondary" href="../">
+            <span class="zh">免安装打开 Web / PWA 版 →</span>
+            <span class="en">Launch Zero-Install Web App →</span>
+          </a>
+          <a class="btn-secondary" href="https://github.com/ahzhangjing-maker/echoshelf" target="_blank" rel="noreferrer">
+            <span>GitHub Repo</span>
+          </a>
+        </div>
+
+        <div class="hero-meta">
+          <span>Windows · macOS Universal · Linux · Android · iOS · PWA</span>
+          <span>•</span>
+          <span class="zh">无需注册 · 数据只留本机 · 支持软件内一键更新</span>
+          <span class="en">No login required · Strictly on-device data · Built-in updater</span>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="stage-tabs" role="tablist">
+            <button type="button" class="stage-tab active" data-shot="light">
+              <span class="zh">纸墨浅色书架</span><span class="en">Paper Light</span>
+            </button>
+            <button type="button" class="stage-tab" data-shot="dark">
+              <span class="zh">深夜黑夜读</span><span class="en">Midnight Dark</span>
+            </button>
+            <button type="button" class="stage-tab" data-shot="eyecare">
+              <span class="zh">护眼森林绿</span><span class="en">Forest Eye-Care</span>
+            </button>
+            <button type="button" class="stage-tab" data-shot="player">
+              <span class="zh">独立沉浸播放器</span><span class="en">Immersive Player</span>
+            </button>
+            <button type="button" class="stage-tab" data-shot="voice">
+              <span class="zh">AI 音色与发音词典</span><span class="en">AI Voice Workshop</span>
+            </button>
+          </div>
+          <img
+            id="stageImg"
+            class="stage-img"
+            src="https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-light.png"
+            alt="EchoShelf workspace screenshot"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">WHY ECHOSHELF</div>
+          <h2 class="sec-title serif">
+            <span class="zh">把商业听书 App 的细腻体验，交还给本地开源</span>
+            <span class="en">Commercial-grade listening ergonomics, 100% open &amp; local</span>
+          </h2>
+          <p class="sec-desc">
+            <span class="zh">免费开源方案一等公民：基础听书、多格式解析、离线伴读与广播剧混音全部零付费可用。</span>
+            <span class="en">Local open-source tools are first-class citizens—no paywalls, no forced logins, no telemetry.</span>
+          </p>
+        </div>
+
+        <div class="bento">
+          <article class="card">
+            <span class="card-tag"><span class="zh">全格式 + 网页速听</span><span class="en">All Formats + Web</span></span>
+            <h3><span class="zh">电子书、M4B 与网页一键变听书</span><span class="en">Ebooks, M4B &amp; Web Articles</span></h3>
+            <p><span class="zh">任意页面拖放导入 MP3、单文件内嵌章节 M4B、TXT、EPUB、PDF、DOCX、无 DRM MOBI，或粘贴博客 URL / Markdown 一键抽取正文开听。</span><span class="en">Drop MP3, native-chapter M4B, EPUB, PDF, DOCX, TXT, or DRM-free MOBI anywhere—or paste any web article URL / Markdown to listen instantly.</span></p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag"><span class="zh">神经语音 + 发音词典</span><span class="en">Neural TTS + Lexicon</span></span>
+            <h3><span class="zh">免 Docker 免费人声与多音字纠错</span><span class="en">Built-in Neural Voices &amp; Lexicon</span></h3>
+            <p><span class="zh">桌面端开箱内置免费神经真人声，iOS/Android 原生系统语音后台锁屏保活，兼容本地 Kokoro/Piper；支持全局与按书正则发音词典，正文一字不改。</span><span class="en">Zero-Docker desktop neural voices, native iOS/Android lock-screen speech, plus local Kokoro/Piper and a regex pronunciation dictionary that keeps transcripts untouched.</span></p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag forest"><span class="zh">听感细节</span><span class="en">Listening Ergonomics</span></span>
+            <h3><span class="zh">睡眠淡出、智能回退与跳过片头</span><span class="en">Fade-Out, Smart Rewind &amp; Skip</span></h3>
+            <p><span class="zh">定时结束前 15 秒柔和淡出、久停自动回退、按书跳片头片尾、Web Audio 实时人声增强/去静音、A-B 复读、Cmd+K 命令面板与 1080×1350 金句海报导出。</span><span class="en">Quadratic sleep fade-out, smart rewind after pauses, skip intro/outro, Web Audio voice boost &amp; trim silence, A-B loop, Cmd+K palette, and 1080×1350 quote card PNGs.</span></p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag forest"><span class="zh">NAS 与自托管</span><span class="en">Self-Hosted &amp; NAS</span></span>
+            <h3><span class="zh">Audiobookshelf、OPDS 与定时同步</span><span class="en">Audiobookshelf, OPDS &amp; Auto-Sync</span></h3>
+            <p><span class="zh">原生直连自托管 Audiobookshelf（同步播放进度）、OPDS 1.2/2.0（Calibre-Web/Kavita）、RSS，内置中文公版经典与 LibriVox，并支持后台定时静默 WebDAV 同步。</span><span class="en">Connect directly to Audiobookshelf, OPDS 1.2/2.0 (Calibre-Web, Kavita), RSS, curated Chinese &amp; LibriVox classics, plus opt-in background WebDAV auto-sync.</span></p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag"><span class="zh">制作与演播</span><span class="en">Studio &amp; Drama</span></span>
+            <h3><span class="zh">有声书制作工坊与 AI 广播剧</span><span class="en">Audiobook Studio &amp; Radio Drama</span></h3>
+            <p><span class="zh">支持自定义编辑/合并/排序书籍章节、文本清洗、批量导出带封面 ID3v2.3 标签的 MP3 / M4B 章节包，以及小说多角色自动配音与背景雨声混音导出。</span><span class="en">Edit, merge, and reorder chapters; clean text; batch-export ID3v2.3 tagged MP3 &amp; M4B chapter packs; and direct multi-voice Radio Drama with procedural ambient soundscapes.</span></p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag"><span class="zh">伴读与统计</span><span class="en">Companion &amp; Insights</span></span>
+            <h3><span class="zh">纯离线 AI 伴读与 52 周热力图</span><span class="en">Offline Companion &amp; 52-Week Heatmap</span></h3>
+            <p><span class="zh">无需任何 API 即可离线生成章节摘要、SVG 人物共现图与原文引用问答（可选接本地 Ollama），搭配 52 周年度听书热力图见证每一天阅读足迹。</span><span class="en">100% offline extractive summaries, interactive SVG character graphs, verbatim-cited Q&amp;A (or local Ollama), plus a GitHub-style 52-week listening heatmap.</span></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads" style="padding-top: 20px;">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-eyebrow">DOWNLOADS</div>
+          <h2 class="sec-title serif">
+            <span class="zh">覆盖全部 6 大平台，免费开源下载</span>
+            <span class="en">Free native apps for all 6 platforms</span>
+          </h2>
+          <p class="sec-desc">
+            <span class="zh">所有安装包均由 GitHub Actions 从公开源码云端构建，附带 SHA-256 校验和与构建溯源证明。</span>
+            <span class="en">Built transparently from public source via GitHub Actions with SHA-256 checksums and Build Provenance attestations.</span>
+          </p>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card featured">
+            <div class="dl-top">
+              <h4>Windows</h4>
+              <p><span class="zh">Tauri v2 原生桌面端 · 托盘常驻 · 应用内自动更新</span><span class="en">Native Tauri v2 · System tray · Built-in updater</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">EXE (.exe)</a>
+              <a class="dl-btn" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">MSI (.msi)</a>
+            </div>
+          </div>
+
+          <div class="dl-card featured">
+            <div class="dl-top">
+              <h4>macOS (Universal)</h4>
+              <p><span class="zh">单包原生通吃 Apple Silicon (M1–M4) 与 Intel</span><span class="en">Universal DMG for Apple Silicon &amp; Intel + Homebrew Tap</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">Universal DMG</a>
+              <button type="button" class="dl-btn" id="copyBrewBtn">Copy brew cmd</button>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <h4>Linux</h4>
+              <p><span class="zh">开箱即用 AppImage 与 Debian/Ubuntu 安装包</span><span class="en">Portable AppImage &amp; Debian/Ubuntu .deb package</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">.AppImage</a>
+              <a class="dl-btn" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">.deb</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <h4>Android</h4>
+              <p><span class="zh">固定签名 APK · 原生蓝牙线控 &amp; 应用内更新</span><span class="en">Signed APK · Native MediaSession &amp; in-app updater</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">Download APK</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <h4>iOS / iPadOS</h4>
+              <p><span class="zh">原生后台音频 &amp; AVSpeech · 一键订阅 AltStore / SideStore</span><span class="en">Native background audio &amp; AVSpeech · AltStore/SideStore source</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="altstore://source?url=https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json">+ AltStore</a>
+              <a class="dl-btn" href="sidestore://source?url=https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json">+ SideStore</a>
+              <a class="dl-btn" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">.IPA</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <h4>Web / PWA &amp; NAS</h4>
+              <p><span class="zh">零拦截免安装，或下载纯离线网页包部署到局域网 NAS</span><span class="en">Zero-install offline PWA or self-hostable Offline Web ZIP</span></p>
+            </div>
+            <div class="dl-links">
+              <a class="dl-btn primary" href="../"><span class="zh">立即打开 PWA</span><span class="en">Open PWA</span></a>
+              <a class="dl-btn" href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest">Offline ZIP</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="cmd-box">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;">
+              <span class="zh">macOS Homebrew 一键安装</span><span class="en">macOS Homebrew One-Liner</span>
+            </div>
+            <div class="cmd-code" id="brewCmdText">brew install --cask ahzhangjing-maker/tap/echoshelf</div>
+          </div>
+          <button type="button" class="pill-btn" id="copyBrewBtn2">
+            <span class="zh">复制命令</span><span class="en">Copy</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>EchoShelf · 回声</strong> — MIT License · Every book deserves a voice.
+      </div>
+      <div class="footer-links">
+        <a href="../"><span class="zh">在线网页版</span><span class="en">Web App</span></a>
+        <a href="https://github.com/ahzhangjing-maker/echoshelf" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/ahzhangjing-maker/echoshelf/releases/latest" target="_blank" rel="noreferrer">Releases</a>
+        <a href="../altstore-source.json" target="_blank" rel="noreferrer">AltStore JSON</a>
+        <a href="https://github.com/ahzhangjing-maker/echoshelf/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const langBtn = document.getElementById('langBtn');
+      const themeBtn = document.getElementById('themeBtn');
+
+      // Auto-detect initial language (?lang=en|zh overrides)
+      const params = new URLSearchParams(window.location.search);
+      const urlLang = params.get('lang');
+      const initialLang = (urlLang === 'en' || urlLang === 'zh')
+        ? urlLang
+        : ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+      function setLang(l) {
+        root.setAttribute('data-lang', l);
+        root.lang = l === 'zh' ? 'zh-CN' : 'en';
+        langBtn.textContent = l === 'zh' ? 'EN' : '中文';
+      }
+      setLang(initialLang);
+      langBtn.addEventListener('click', () => {
+        setLang(root.getAttribute('data-lang') === 'zh' ? 'en' : 'zh');
+      });
+
+      const urlTheme = params.get('theme');
+      const initialTheme = urlTheme === 'dark' ? 'dark' : 'paper';
+      function setTheme(th) {
+        root.setAttribute('data-theme', th);
+        themeBtn.textContent = th === 'dark' ? '☀️' : '🌙';
+      }
+      setTheme(initialTheme);
+      themeBtn.addEventListener('click', () => {
+        setTheme(root.getAttribute('data-theme') === 'dark' ? 'paper' : 'dark');
+      });
+
+      // Interactive screenshot tabs
+      const shotMap = {
+        light: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-light.png',
+        dark: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-dark.png',
+        eyecare: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-eyecare.png',
+        player: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-player.png',
+        voice: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-ai-voice.png',
+      };
+      const stageImg = document.getElementById('stageImg');
+      function selectShot(key) {
+        if (!key || !shotMap[key]) return;
+        document.querySelectorAll('.stage-tab').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-shot') === key);
+        });
+        stageImg.src = shotMap[key];
+      }
+      document.querySelectorAll('.stage-tab').forEach((btn) => {
+        btn.addEventListener('click', () => selectShot(btn.getAttribute('data-shot')));
+      });
+      if (initialTheme === 'dark') selectShot('dark');
+
+      // Smart OS label on Hero primary CTA
+      const ua = (navigator.userAgent || '').toLowerCase();
+      const dlZh = document.getElementById('smartDlZh');
+      const dlEn = document.getElementById('smartDlEn');
+      if (ua.includes('mac') && !ua.includes('iphone') && !ua.includes('ipad')) {
+        dlZh.textContent = '下载 macOS 通用版 (.dmg)';
+        dlEn.textContent = 'Download for macOS (Universal)';
+      } else if (ua.includes('win')) {
+        dlZh.textContent = '下载 Windows 安装包 (.exe)';
+        dlEn.textContent = 'Download for Windows (.exe)';
+      } else if (ua.includes('android')) {
+        dlZh.textContent = '下载 Android 客户端 (.apk)';
+        dlEn.textContent = 'Download for Android (.apk)';
+      } else if (ua.includes('iphone') || ua.includes('ipad')) {
+        dlZh.textContent = 'iOS / AltStore 安装指南';
+        dlEn.textContent = 'Get for iOS (AltStore / PWA)';
+        document.getElementById('smartDlBtn').href = '#downloads';
+      } else if (ua.includes('linux')) {
+        dlZh.textContent = '下载 Linux (.AppImage / .deb)';
+        dlEn.textContent = 'Download for Linux';
+      }
+
+      // Copy brew command
+      const copyCmd = async (btn) => {
+        const text = document.getElementById('brewCmdText').textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = btn.innerHTML;
+          btn.textContent = root.getAttribute('data-lang') === 'zh' ? '已复制 ✓' : 'Copied ✓';
+          setTimeout(() => { btn.innerHTML = orig; }, 1600);
+        } catch (_) {}
+      };
+      document.getElementById('copyBrewBtn').addEventListener('click', function () { copyCmd(this); });
+      document.getElementById('copyBrewBtn2').addEventListener('click', function () { copyCmd(this); });
+    })();
+  </script>
+</body>
+</html>

@@ -153,6 +153,8 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     username: '',
     password: '',
     remotePath: '/echoshelf-sync.json',
+    autoSyncEnabled: false,
+    autoSyncIntervalMin: 30,
   },
   audiobookshelfConfig: {
     serverUrl: '',

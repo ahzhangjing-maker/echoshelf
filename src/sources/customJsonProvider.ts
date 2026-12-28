@@ -2,39 +2,64 @@ import type { Book, BookChapter } from '../types/book';
 import type { CustomJsonBookSpec } from './types';
 import { estimateTextDurationSec, generateId, pickCoverPalette } from '../utils/format';
 
+function asTrimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 /**
  * Parses an EchoShelf Open JSON Book Specification into a Book object.
  * Designed so users can connect self-hosted Alist, WebDAV public links, or custom TTS collections.
  */
 export function parseCustomJsonBook(rawJson: string): Book {
-  let parsed: CustomJsonBookSpec;
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(rawJson) as CustomJsonBookSpec;
+    parsed = JSON.parse(rawJson);
   } catch {
     throw new Error('JSON 格式有误，请检查语法后重试。');
   }
 
-  if (!parsed || typeof parsed.title !== 'string' || !parsed.title.trim()) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('JSON 书源内容必须是一个对象，且包含必需的 `title` 字段。');
+  }
+  const spec = parsed as Partial<CustomJsonBookSpec>;
+  const title = asTrimmedString(spec.title);
+  if (!title) {
     throw new Error('JSON 书源缺少必需字段 `title`。');
   }
 
-  if (!Array.isArray(parsed.chapters) || parsed.chapters.length === 0) {
+  if (!Array.isArray(spec.chapters) || spec.chapters.length === 0) {
     throw new Error('JSON 书源必须包含至少一个章节（`chapters` 数组）。');
   }
 
-  const bookId = generateId('custom');
-  const lang = parsed.language || (/[\u4e00-\u9fff]/.test(parsed.title) ? 'zh-CN' : 'en-US');
+  // Type guard: `chapters` is user-supplied JSON; entries can be null or
+  // primitives (`[null]` previously crashed on `ch.textContent`).
+  const validChapters = spec.chapters.filter(
+    (ch): ch is CustomJsonBookSpec['chapters'][number] =>
+      Boolean(ch) && typeof ch === 'object' && !Array.isArray(ch)
+  );
+  if (validChapters.length === 0) {
+    throw new Error('JSON 书源的 `chapters` 数组中没有任何有效的章节对象。');
+  }
 
-  const chapters: BookChapter[] = parsed.chapters.map((ch, idx) => {
-    const text = ch.textContent?.trim();
+  const bookId = generateId('custom');
+  const language = asTrimmedString(spec.language);
+  const lang = language || (/[\u4e00-\u9fff]/.test(title) ? 'zh-CN' : 'en-US');
+
+  const chapters: BookChapter[] = validChapters.map((ch, idx) => {
+    const chTitle = asTrimmedString(ch.title);
+    const audioUrl = asTrimmedString(ch.audioUrl);
+    const text = asTrimmedString(ch.textContent);
+    const durationSec =
+      typeof ch.durationSec === 'number' && Number.isFinite(ch.durationSec)
+        ? Math.max(0, ch.durationSec)
+        : undefined;
     return {
       id: generateId(`cch${idx}`),
       index: idx,
-      title: ch.title?.trim() || `第 ${idx + 1} 章`,
-      audioUrl: ch.audioUrl?.trim() || undefined,
+      title: chTitle || `第 ${idx + 1} 章`,
+      audioUrl: audioUrl || undefined,
       textContent: text || undefined,
-      durationSec:
-        ch.durationSec ?? (text ? estimateTextDurationSec(text, lang) : 0),
+      durationSec: durationSec ?? (text ? estimateTextDurationSec(text, lang) : 0),
     };
   });
 
@@ -45,19 +70,22 @@ export function parseCustomJsonBook(rawJson: string): Book {
   }
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+  const tags = Array.isArray(spec.tags)
+    ? spec.tags.map((t) => asTrimmedString(t)).filter(Boolean)
+    : [];
 
   return {
     id: bookId,
-    title: parsed.title.trim(),
-    author: parsed.author?.trim() || '自定义书源',
-    narrator: parsed.narrator?.trim() || (hasAudio ? '远程音频流' : 'Web Speech TTS'),
-    description: parsed.description?.trim() || '通过 EchoShelf 开放 JSON 书源规范导入。',
+    title,
+    author: asTrimmedString(spec.author) || '自定义书源',
+    narrator: asTrimmedString(spec.narrator) || (hasAudio ? '远程音频流' : 'Web Speech TTS'),
+    description: asTrimmedString(spec.description) || '通过 EchoShelf 开放 JSON 书源规范导入。',
     language: lang,
-    tags: parsed.tags?.length ? parsed.tags : ['自定义书源'],
+    tags: tags.length ? tags : ['自定义书源'],
     sourceKind: 'custom-provider',
     sourceId: 'open-json-feed',
-    coverUrl: parsed.coverUrl?.trim() || undefined,
-    coverPalette: pickCoverPalette(parsed.title),
+    coverUrl: asTrimmedString(spec.coverUrl) || undefined,
+    coverPalette: pickCoverPalette(title),
     chapters,
     totalDurationSec,
     isFavorite: false,

@@ -152,6 +152,27 @@ export async function pickDesktopFolder(): Promise<string | null> {
   return typeof selected === 'string' ? selected : null;
 }
 
+/**
+ * Desktop: ask the OS save dialog for a destination path and write the text
+ * file directly (no browser download, never touches the user's clipboard).
+ * Returns 'cancelled' if the user dismissed the dialog.
+ */
+export async function saveDesktopTextFile(
+  defaultFileName: string,
+  content: string
+): Promise<'saved' | 'cancelled'> {
+  if (!isTauriDesktop()) throw new Error('saveDesktopTextFile is only available on desktop');
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const selected = await save({
+    title: '导出文件',
+    defaultPath: defaultFileName,
+  });
+  if (!selected) return 'cancelled';
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('write_text_file', { filePath: selected, content });
+  return 'saved';
+}
+
 export async function scanDesktopFolder(dirPath: string): Promise<ScannedLocalFile[]> {
   if (!isTauriDesktop()) return [];
   const { invoke } = await import('@tauri-apps/api/core');

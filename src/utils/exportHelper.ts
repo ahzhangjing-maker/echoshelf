@@ -1,8 +1,10 @@
+import { saveDesktopTextFile } from './desktopBridge';
+import { isTauriDesktop } from './nativeFetch';
+
+export type ExportTextResult = 'shared' | 'downloaded' | 'saved' | 'copied' | 'cancelled';
+
 /**
- * Cross-platform text export helper:
- * 1. Tries native Web Share API with File when supported on mobile WebViews.
- * 2. Falls back to standard Blob anchor download on desktop browsers.
- * Also provides reliable clipboard copy with legacy textarea fallback.
+ * Reliable clipboard copy with legacy textarea fallback.
  */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -29,18 +31,45 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function isAbortError(err: unknown): boolean {
+  return Boolean(
+    err &&
+      typeof err === 'object' &&
+      'name' in err &&
+      (err as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+/**
+ * Cross-platform text export helper:
+ * 1. Tauri desktop: native save dialog + direct file write (never touches the clipboard).
+ * 2. Mobile WebViews: Web Share API with files; a user-cancelled share (AbortError) stops here.
+ * 3. Browser: standard Blob anchor download.
+ * 4. Last-resort clipboard copy only for Capacitor WebViews where <a download> is ignored.
+ */
 export async function exportTextFile(
   filename: string,
   content: string,
   mimeType: string
-): Promise<'shared' | 'downloaded' | 'copied'> {
-  const isNative =
-    typeof window !== 'undefined' &&
-    ('__TAURI_INTERNALS__' in window || '__TAURI__' in window || 'Capacitor' in window);
+): Promise<ExportTextResult> {
+  const isTauri = isTauriDesktop();
+  const isCapacitor = typeof window !== 'undefined' && 'Capacitor' in window;
 
-  // On mobile/native platforms supporting File Share, use system share sheet first
+  // 1) Tauri desktop: native save dialog → direct write, no clipboard overwrite.
+  if (isTauri) {
+    try {
+      const saved = await saveDesktopTextFile(filename, content);
+      if (saved === 'cancelled') return 'cancelled';
+      return 'saved';
+    } catch {
+      // Fall through to the browser download path below.
+    }
+  }
+
+  // 2) Mobile share sheet (only on Capacitor / mobile webviews — not Tauri desktop)
   if (
-    isNative &&
+    !isTauri &&
+    isCapacitor &&
     typeof navigator !== 'undefined' &&
     typeof navigator.share === 'function' &&
     typeof File !== 'undefined'
@@ -51,11 +80,16 @@ export async function exportTextFile(
         await navigator.share({ title: filename, files: [file] });
         return 'shared';
       }
-    } catch {
-      // User cancelled or share unsupported; fall back to download/copy
+    } catch (err) {
+      // User cancelled the share sheet: stop here, do NOT fall back to a
+      // download or silently overwrite the clipboard.
+      if (isAbortError(err)) return 'cancelled';
+      // Other share errors: fall through to download/copy.
     }
   }
 
+  // 3) Standard browser download
+  let downloaded = false;
   try {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -66,15 +100,18 @@ export async function exportTextFile(
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-    if (!isNative) return 'downloaded';
+    downloaded = true;
   } catch {
     // fall through
   }
 
-  // In native WebViews where <a download> may silently be ignored, also copy to clipboard
-  if (isNative) {
-    const copied = await copyTextToClipboard(content);
-    if (copied) return 'copied';
+  if (!isCapacitor) {
+    // Browser & Tauri desktop never overwrite the clipboard.
+    return downloaded ? 'downloaded' : 'cancelled';
   }
+
+  // 4) Capacitor WebViews where <a download> may silently be ignored: copy to clipboard.
+  const copied = await copyTextToClipboard(content);
+  if (copied) return 'copied';
   return 'downloaded';
 }

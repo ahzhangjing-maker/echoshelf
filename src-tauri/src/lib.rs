@@ -352,6 +352,13 @@ fn read_local_file_bytes(file_path: String, max_bytes: Option<usize>) -> Result<
     Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
 }
 
+/// Write exported text content (Markdown/JSON/notes) to a user-chosen path
+/// obtained from the native save dialog.
+#[tauri::command]
+fn write_text_file(file_path: String, content: String) -> Result<(), String> {
+    std::fs::write(&file_path, content.as_bytes()).map_err(|e| format!("写入导出文件失败: {e}"))
+}
+
 #[cfg(desktop)]
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -393,6 +400,7 @@ pub fn run() {
             native_http_request,
             scan_local_folder,
             read_local_file_bytes,
+            write_text_file,
         ])
         .setup(|app| {
             #[cfg(desktop)]

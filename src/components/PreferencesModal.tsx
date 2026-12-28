@@ -420,6 +420,28 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
             />
           </label>
+
+          <label
+            className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <div className="text-xs font-semibold">
+                {isEn ? 'Auto-Check Updates on Startup' : '启动时自动检查更新'}
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {isEn
+                  ? 'Check for a newer version automatically after launch (turn off for strict offline use)'
+                  : '启动约 3.5 秒后自动检查新版本；关闭后仅在你手动点击版本号时检查，适合纯离线环境'}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoCheckUpdate ?? true}
+              onChange={(e) => updateSettings({ autoCheckUpdate: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            />
+          </label>
         </section>
 
         {/* Desktop Tray & Background Playback Section */}

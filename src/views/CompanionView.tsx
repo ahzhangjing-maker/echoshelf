@@ -1092,8 +1092,11 @@ export const CompanionView: React.FC = () => {
                         `${book.title}-study-notes.md`,
                         aiNotesDigest || offlineNotesMd,
                         'text/markdown;charset=utf-8'
-                      );
-                      showToast('已导出整理后的笔记文件', 'success');
+                      ).then((result) => {
+                        if (result !== 'cancelled') {
+                          showToast('已导出整理后的笔记文件', 'success');
+                        }
+                      });
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}

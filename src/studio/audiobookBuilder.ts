@@ -237,6 +237,26 @@ export function buildFfmetadataText(
 }
 
 /**
+ * Metadata for a merged MP3 export. When exactly one chapter is actually
+ * exported, derive title/track from that exported chapter index — not
+ * `chapterIndices[0]`, which may have had no audio while a later selected
+ * chapter did (P2-08).
+ */
+export function pickSingleChapterTrackMeta(
+  book: Book,
+  exportedIndices: number[]
+): { title: string; track: string } {
+  if (exportedIndices.length !== 1) {
+    return { title: book.title, track: '1/1' };
+  }
+  const idx = exportedIndices[0];
+  return {
+    title: book.chapters[idx]?.title || book.title,
+    track: `${idx + 1}/${book.chapters.length}`,
+  };
+}
+
+/**
  * Export selected audio chapters merged into a single ID3v2.3 tagged MP3 with cover art.
  */
 export async function exportMergedBookMp3(
@@ -244,6 +264,7 @@ export async function exportMergedBookMp3(
   chapterIndices: number[]
 ): Promise<{ exportedChapters: number; sizeBytes: number }> {
   const rawParts: Uint8Array[] = [];
+  const exportedIndices: number[] = [];
   let exportedChapters = 0;
 
   for (const idx of chapterIndices) {
@@ -252,6 +273,7 @@ export async function exportMergedBookMp3(
     const bytes = await resolveChapterAudioBytes(ch);
     if (!bytes || bytes.length === 0) continue;
     rawParts.push(stripId3v2Header(bytes));
+    exportedIndices.push(idx);
     exportedChapters++;
   }
 
@@ -268,14 +290,12 @@ export async function exportMergedBookMp3(
   }
 
   const cover = await resolveCoverImageBytes(book.coverUrl);
+  const singleMeta = pickSingleChapterTrackMeta(book, exportedIndices);
   const tagged = writeId3v2Tag(merged, {
-    title:
-      exportedChapters === 1
-        ? book.chapters[chapterIndices[0]]?.title || book.title
-        : book.title,
+    title: singleMeta.title,
     artist: book.author,
     album: book.title,
-    track: exportedChapters === 1 ? `${chapterIndices[0] + 1}/${book.chapters.length}` : '1/1',
+    track: singleMeta.track,
     genre: 'Audiobook',
     coverBytes: cover?.bytes,
     coverMime: cover?.mime,

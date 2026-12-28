@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { hasReadableText } from '../reader/readerPrefs';
 import type { ActiveTab, AppTheme } from '../types/book';
 
 interface CommandPaletteModalProps {
@@ -66,6 +67,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     isPlaying,
     resolvedLocale,
     playBook,
+    openBookReader,
     togglePlay,
     setActiveTab,
     updateSettings,
@@ -98,15 +100,28 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       fn();
     };
 
-    const bookItems: PaletteAction[] = books.map((b) => ({
-      id: `book:${b.id}`,
-      group: 'books',
-      title: b.title,
-      subtitle: `${b.author} · ${b.progress.percent}%`,
-      keywords: `${b.title} ${b.author} ${b.tags.join(' ')} ${(b.collections ?? []).join(' ')}`,
-      icon: BookOpen,
-      run: closeAnd(() => playBook(b.id, { autoPlay: true, expandPlayer: true })),
-    }));
+    const bookItems: PaletteAction[] = books.flatMap((b) => {
+      const listenItem: PaletteAction = {
+        id: `book:${b.id}`,
+        group: 'books',
+        title: b.title,
+        subtitle: `${b.author} · ${b.progress.percent}%`,
+        keywords: `listen play 听书 播放 ${b.title} ${b.author} ${b.tags.join(' ')} ${(b.collections ?? []).join(' ')}`,
+        icon: Play,
+        run: closeAnd(() => playBook(b.id, { autoPlay: true, expandPlayer: true })),
+      };
+      if (!hasReadableText(b)) return [listenItem];
+      const readItem: PaletteAction = {
+        id: `read:${b.id}`,
+        group: 'books',
+        title: translate(resolvedLocale, 'pal.readBook', { p0: b.title }),
+        subtitle: `${b.author} · ${b.progress.percent}%`,
+        keywords: `read reader ebook 阅读 电子书 看书 ${b.title} ${b.author} ${b.tags.join(' ')}`,
+        icon: BookOpen,
+        run: closeAnd(() => openBookReader(b.id)),
+      };
+      return [listenItem, readItem];
+    });
 
     const musicItems: PaletteAction[] = musicTracks.map((tr) => ({
       id: `music:${tr.id}`,
@@ -159,6 +174,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               icon: isPlaying ? Pause : Play,
               run: closeAnd(() => togglePlay()),
             },
+            ...(hasReadableText(activeBook)
+              ? [
+                  {
+                    id: 'act:open-reader',
+                    group: 'actions' as const,
+                    title: translate(resolvedLocale, 'pal.openReader', { p0: activeBook.title }),
+                    subtitle: translate(resolvedLocale, 'reader.openBtn'),
+                    keywords: 'read reader ebook book 阅读 电子书 看书 沉浸阅读',
+                    icon: BookOpen,
+                    run: closeAnd(() => openBookReader(activeBook.id)),
+                  },
+                ]
+              : []),
             {
               id: 'act:quick-note',
               group: 'actions' as const,
@@ -277,6 +305,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenPreferences,
     onOpenShortcuts,
     onOpenUpdate,
+    openBookReader,
     openMusicImmersive,
     playBook,
     playMusicTrack,

@@ -28,7 +28,14 @@ export interface ReaderHighlight {
   paragraphIndex: number;
   text: string;
   color: HighlightColor;
+  note?: string;
   createdAt: number;
+}
+
+export interface ReaderBackupSlice {
+  prefs?: ReaderPrefs;
+  positions?: Record<string, ReaderPosition>;
+  highlights?: Record<string, ReaderHighlight[]>;
 }
 
 export interface ReaderThemeTokens {
@@ -257,19 +264,25 @@ export function upsertParagraphHighlight(params: {
   paragraphIndex: number;
   text: string;
   color: HighlightColor;
+  note?: string;
 }): ReaderHighlight[] {
   const map = readAllHighlightsMap();
   const existing = Array.isArray(map[params.bookId]) ? map[params.bookId] : [];
+  const prevMatch = existing.find(
+    (h) => h.chapterIndex === params.chapterIndex && h.paragraphIndex === params.paragraphIndex
+  );
   const filtered = existing.filter(
     (h) => !(h.chapterIndex === params.chapterIndex && h.paragraphIndex === params.paragraphIndex)
   );
+  const resolvedNote = params.note !== undefined ? params.note.trim() : prevMatch?.note;
   const nextItem: ReaderHighlight = {
-    id: `hl_${params.chapterIndex}_${params.paragraphIndex}_${Date.now()}`,
+    id: prevMatch?.id ?? `hl_${params.chapterIndex}_${params.paragraphIndex}_${Date.now()}`,
     bookId: params.bookId,
     chapterIndex: params.chapterIndex,
     paragraphIndex: params.paragraphIndex,
     text: params.text.slice(0, 260),
     color: params.color,
+    ...(resolvedNote ? { note: resolvedNote } : {}),
     createdAt: Date.now(),
   };
   const next = [nextItem, ...filtered].sort(
@@ -278,6 +291,192 @@ export function upsertParagraphHighlight(params: {
   map[params.bookId] = next;
   writeAllHighlightsMap(map);
   return next;
+}
+
+export function updateHighlightNote(params: {
+  bookId: string;
+  chapterIndex: number;
+  paragraphIndex: number;
+  note: string;
+  fallbackText?: string;
+}): ReaderHighlight[] {
+  const map = readAllHighlightsMap();
+  const existing = Array.isArray(map[params.bookId]) ? map[params.bookId] : [];
+  const trimmed = params.note.trim();
+  const prevMatch = existing.find(
+    (h) => h.chapterIndex === params.chapterIndex && h.paragraphIndex === params.paragraphIndex
+  );
+  if (!prevMatch) {
+    if (!trimmed || !params.fallbackText) return existing;
+    return upsertParagraphHighlight({
+      bookId: params.bookId,
+      chapterIndex: params.chapterIndex,
+      paragraphIndex: params.paragraphIndex,
+      text: params.fallbackText,
+      color: 'yellow',
+      note: trimmed,
+    });
+  }
+  const next = existing.map((h) => {
+    if (h.chapterIndex === params.chapterIndex && h.paragraphIndex === params.paragraphIndex) {
+      const updated: ReaderHighlight = { ...h, createdAt: Date.now() };
+      if (trimmed) updated.note = trimmed;
+      else delete updated.note;
+      return updated;
+    }
+    return h;
+  });
+  map[params.bookId] = next;
+  writeAllHighlightsMap(map);
+  return next;
+}
+
+const MD_LABELS = {
+  zh: {
+    title: (t: string) => `# 《${t}》 — 阅读高亮与想法笔记`,
+    meta: (author: string, date: string, count: number) =>
+      `- **作者**：${author || '未知'}\n- **导出日期**：${date}\n- **高亮总数**：${count} 条`,
+    chapterFallback: (n: number) => `第 ${n} 章`,
+    noteLine: (color: string, note: string) => `- **想法**（${color}）：${note}`,
+    highlightLine: (color: string) => `- *${color}高亮*`,
+    colors: { yellow: '黄色', green: '绿色', pink: '粉色', blue: '蓝色' },
+  },
+  en: {
+    title: (t: string) => `# ${t} — Reading Highlights & Notes`,
+    meta: (author: string, date: string, count: number) =>
+      `- **Author**: ${author || 'Unknown'}\n- **Exported**: ${date}\n- **Highlights**: ${count}`,
+    chapterFallback: (n: number) => `Chapter ${n}`,
+    noteLine: (color: string, note: string) => `- **Note** (${color}): ${note}`,
+    highlightLine: (color: string) => `- *Highlight (${color})*`,
+    colors: { yellow: 'Yellow', green: 'Green', pink: 'Pink', blue: 'Blue' },
+  },
+} as const;
+
+export function exportHighlightsToMarkdown(
+  book: Pick<Book, 'title' | 'author' | 'chapters'>,
+  highlights: ReaderHighlight[],
+  locale: 'zh' | 'en' = 'zh'
+): string {
+  const tpl = MD_LABELS[locale];
+  const sorted = [...highlights].sort(
+    (a, b) => a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex
+  );
+  const lines: string[] = [];
+  lines.push(tpl.title(book.title));
+  lines.push('');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  lines.push(tpl.meta(book.author, dateStr, sorted.length));
+  lines.push('');
+
+  const byChapter = new Map<number, ReaderHighlight[]>();
+  for (const hl of sorted) {
+    const list = byChapter.get(hl.chapterIndex) ?? [];
+    list.push(hl);
+    byChapter.set(hl.chapterIndex, list);
+  }
+
+  for (const [chIdx, items] of byChapter.entries()) {
+    const chTitle = book.chapters[chIdx]?.title || tpl.chapterFallback(chIdx + 1);
+    lines.push(`## ${chTitle}`);
+    lines.push('');
+    for (const hl of items) {
+      const cLabel = tpl.colors[hl.color];
+      lines.push(`> ${hl.text}`);
+      lines.push('');
+      lines.push(hl.note ? tpl.noteLine(cLabel, hl.note) : tpl.highlightLine(cLabel));
+      lines.push('');
+    }
+  }
+
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
+function readAllPositionsMap(): Record<string, ReaderPosition> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(READER_POSITIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ReaderPosition>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function exportReaderBackupSlice(): ReaderBackupSlice {
+  return {
+    prefs: loadReaderPrefs(),
+    positions: readAllPositionsMap(),
+    highlights: readAllHighlightsMap(),
+  };
+}
+
+export function restoreReaderBackupSlice(
+  slice: ReaderBackupSlice | undefined,
+  strategy: 'merge' | 'replace'
+): void {
+  if (typeof window === 'undefined' || !slice || typeof slice !== 'object') return;
+  if (slice.prefs && typeof slice.prefs === 'object') {
+    if (strategy === 'replace' || !localStorage.getItem(READER_PREFS_KEY)) {
+      saveReaderPrefs({
+        ...DEFAULT_READER_PREFS,
+        ...slice.prefs,
+        fontSize: clampReaderFontSize(slice.prefs.fontSize),
+        lineHeight: clampReaderLineHeight(slice.prefs.lineHeight),
+      });
+    }
+  }
+  if (slice.positions && typeof slice.positions === 'object') {
+    const nextPositions: Record<string, ReaderPosition> =
+      strategy === 'replace' ? {} : { ...readAllPositionsMap() };
+    for (const [bookId, incoming] of Object.entries(slice.positions)) {
+      if (!incoming || typeof incoming.chapterIndex !== 'number') continue;
+      const existing = nextPositions[bookId];
+      if (!existing || (incoming.updatedAt || 0) >= (existing.updatedAt || 0)) {
+        nextPositions[bookId] = {
+          chapterIndex: Math.max(0, Math.floor(incoming.chapterIndex)),
+          scrollRatio: Math.max(0, Math.min(1, Number(incoming.scrollRatio) || 0)),
+          updatedAt: Number(incoming.updatedAt) || 0,
+        };
+      }
+    }
+    try {
+      localStorage.setItem(READER_POSITIONS_KEY, JSON.stringify(nextPositions));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  if (slice.highlights && typeof slice.highlights === 'object') {
+    const nextHighlights: Record<string, ReaderHighlight[]> =
+      strategy === 'replace' ? {} : { ...readAllHighlightsMap() };
+    for (const [bookId, list] of Object.entries(slice.highlights)) {
+      if (!Array.isArray(list)) continue;
+      if (strategy === 'replace' || !nextHighlights[bookId]) {
+        nextHighlights[bookId] = list;
+        continue;
+      }
+      const mergedMap = new Map<string, ReaderHighlight>();
+      for (const hl of nextHighlights[bookId]) {
+        mergedMap.set(`${hl.chapterIndex}:${hl.paragraphIndex}`, hl);
+      }
+      for (const hl of list) {
+        const key = `${hl.chapterIndex}:${hl.paragraphIndex}`;
+        const prev = mergedMap.get(key);
+        if (!prev || (hl.createdAt || 0) >= (prev.createdAt || 0)) {
+          mergedMap.set(key, {
+            ...hl,
+            note: hl.note || prev?.note,
+          });
+        } else if (!prev.note && hl.note) {
+          mergedMap.set(key, { ...prev, note: hl.note });
+        }
+      }
+      nextHighlights[bookId] = Array.from(mergedMap.values()).sort(
+        (a, b) => a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex
+      );
+    }
+    writeAllHighlightsMap(nextHighlights);
+  }
 }
 
 export function removeParagraphHighlight(

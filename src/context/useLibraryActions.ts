@@ -5,8 +5,11 @@ import {
   cleanupBookMedia,
   cleanupChapterMediaDiff,
   cleanupOrphanedMedia,
+  restoreLyricsOffsetsFromBackup,
   type EchoShelfBackupPayload,
 } from '../storage/libraryStore';
+import { restoreReaderBackupSlice } from '../reader/readerPrefs';
+import { restoreBookSpeedMap } from './bookSpeedHelpers';
 import { cachedAudioKey, deleteAudioBlob, saveAudioBlob } from '../storage/mediaDb';
 import {
   applyBookChapterEdits,
@@ -314,6 +317,9 @@ export function useLibraryActions(
   const restoreBackupPayload = useCallback(
     (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
       stopAllEngines();
+      restoreReaderBackupSlice(payload.readerState, strategy);
+      restoreBookSpeedMap(payload.bookSpeeds, strategy);
+      restoreLyricsOffsetsFromBackup(payload.lyricsOffsets, strategy);
       // Re-attach the local Audiobookshelf token to any sanitized ABS books so a restored
       // backup (where ?token= was stripped on export) stays playable when a server is configured.
       const incomingBooks = attachAbsTokenToBooks(

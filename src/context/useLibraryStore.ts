@@ -242,6 +242,50 @@ export function useLibraryStore(toast: ToastCenter) {
     []
   );
 
+  const syncReadingProgress = useCallback(
+    (bookId: string, chIndex: number, chapterRatio: number, deltaReadSec = 0) => {
+      const clampedRatio = Math.max(0, Math.min(1, chapterRatio));
+      const markCompleted = clampedRatio >= 0.95 ? chIndex : undefined;
+      setBooks((prev) =>
+        prev.map((book) => {
+          if (book.id !== bookId) return book;
+          const totalChapters = Math.max(1, book.chapters.length);
+          const clampedCh = Math.max(0, Math.min(totalChapters - 1, chIndex));
+          const completed = new Set(book.progress.completedChapters);
+          if (typeof markCompleted === 'number') completed.add(markCompleted);
+          const computedPct = Math.min(
+            100,
+            Math.max(0, Math.round(((clampedCh + clampedRatio) / totalChapters) * 100))
+          );
+          const now = Date.now();
+          const touchLastPlayed =
+            typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
+          if (
+            book.progress.chapterIndex === clampedCh &&
+            book.progress.percent === computedPct &&
+            !touchLastPlayed
+          ) {
+            return book;
+          }
+          return {
+            ...book,
+            lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
+            progress: {
+              ...book.progress,
+              chapterIndex: clampedCh,
+              completedChapters: Array.from(completed),
+              percent: computedPct,
+            },
+          };
+        })
+      );
+      if (deltaReadSec > 0) {
+        recordListeningDelta(deltaReadSec, typeof markCompleted === 'number');
+      }
+    },
+    [recordListeningDelta]
+  );
+
   const pushHistoryEntry = useCallback(
     (book: Book, chIndex: number, playMode: PlaybackMode) => {
       setHistory((prev) => appendListeningHistory(prev, book, chIndex, playMode));
@@ -624,6 +668,7 @@ export function useLibraryStore(toast: ToastCenter) {
     setMode,
     recordListeningDelta,
     persistProgress,
+    syncReadingProgress,
     pushHistoryEntry,
     updateSettings,
     createCollection,

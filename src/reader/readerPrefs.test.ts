@@ -3,8 +3,10 @@ import type { Book } from '../types/book';
 import {
   clampReaderFontSize,
   clampReaderLineHeight,
+  computeCharsPerPage,
   estimateReadingMinutes,
   hasReadableText,
+  paginateParagraphs,
   splitChapterParagraphs,
 } from './readerPrefs';
 
@@ -22,9 +24,9 @@ describe('readerPrefs helpers', () => {
   it('estimates reading minutes for both CJK and English text', () => {
     expect(estimateReadingMinutes('')).toBe(0);
     expect(estimateReadingMinutes('短句测试')).toBe(1);
-    const zhLong = '读书让人静心。'.repeat(150); // ~1050 chars -> ~3 min
+    const zhLong = '读书让人静心。'.repeat(150);
     expect(estimateReadingMinutes(zhLong)).toBeGreaterThanOrEqual(2);
-    const enLong = 'reading books expands the mind '.repeat(110); // ~550 words -> ~3 min
+    const enLong = 'reading books expands the mind '.repeat(110);
     expect(estimateReadingMinutes(enLong)).toBeGreaterThanOrEqual(2);
   });
 
@@ -34,6 +36,15 @@ describe('readerPrefs helpers', () => {
     expect(clampReaderFontSize(Number.NaN)).toBe(18);
     expect(clampReaderLineHeight(1.0)).toBe(1.4);
     expect(clampReaderLineHeight(3.0)).toBe(2.3);
+  });
+
+  it('paginates paragraphs cleanly without dropping or duplicating entries', () => {
+    const paras = Array.from({ length: 12 }, (_, i) => `第${i + 1}段内容：${'读书思考'.repeat(25)}`);
+    const pages = paginateParagraphs(paras, 320);
+    expect(pages.length).toBeGreaterThan(2);
+    const flattened = pages.flatMap((p) => p.items.map((item) => item.idx));
+    expect(flattened).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    expect(computeCharsPerPage(24, 'narrow')).toBeLessThan(computeCharsPerPage(16, 'wide'));
   });
 
   it('detects whether a book has readable chapter text', () => {

@@ -6,7 +6,9 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Eraser,
   Headphones,
+  Highlighter,
   List,
   Loader2,
   Minus,
@@ -16,6 +18,7 @@ import {
   Quote,
   Search,
   Sparkles,
+  Trash2,
   Type,
   Volume2,
   X,
@@ -26,36 +29,67 @@ import { splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import {
   clampReaderFontSize,
+  computeCharsPerPage,
   estimateReadingMinutes,
+  HIGHLIGHT_PALETTE,
+  type HighlightColor,
+  loadBookHighlights,
   loadReaderPosition,
   loadReaderPrefs,
+  paginateParagraphs,
   READER_THEME_TOKENS,
   READER_WIDTH_CLASS,
+  type ReaderHighlight,
   type ReaderPrefs,
   type ReaderTheme,
   type ReaderWidth,
+  removeParagraphHighlight,
   saveReaderPosition,
   saveReaderPrefs,
   splitChapterParagraphs,
+  upsertParagraphHighlight,
 } from '../reader/readerPrefs';
 
-const THEME_OPTIONS: { id: ReaderTheme; labelKey: 'reader.themePaper' | 'reader.themeSepia' | 'reader.themeSage' | 'reader.themeNight' }[] = [
+const THEME_OPTIONS: {
+  id: ReaderTheme;
+  labelKey: 'reader.themePaper' | 'reader.themeSepia' | 'reader.themeSage' | 'reader.themeNight';
+}[] = [
   { id: 'paper', labelKey: 'reader.themePaper' },
   { id: 'sepia', labelKey: 'reader.themeSepia' },
   { id: 'sage', labelKey: 'reader.themeSage' },
   { id: 'night', labelKey: 'reader.themeNight' },
 ];
 
-const LINE_HEIGHT_OPTIONS: { value: number; labelKey: 'reader.lineCompact' | 'reader.lineNormal' | 'reader.lineRelaxed' }[] = [
+const LINE_HEIGHT_OPTIONS: {
+  value: number;
+  labelKey: 'reader.lineCompact' | 'reader.lineNormal' | 'reader.lineRelaxed';
+}[] = [
   { value: 1.6, labelKey: 'reader.lineCompact' },
   { value: 1.85, labelKey: 'reader.lineNormal' },
   { value: 2.1, labelKey: 'reader.lineRelaxed' },
 ];
 
-const WIDTH_OPTIONS: { id: ReaderWidth; labelKey: 'reader.widthNarrow' | 'reader.widthMedium' | 'reader.widthWide' }[] = [
+const WIDTH_OPTIONS: {
+  id: ReaderWidth;
+  labelKey: 'reader.widthNarrow' | 'reader.widthMedium' | 'reader.widthWide';
+}[] = [
   { id: 'narrow', labelKey: 'reader.widthNarrow' },
   { id: 'medium', labelKey: 'reader.widthMedium' },
   { id: 'wide', labelKey: 'reader.widthWide' },
+];
+
+const HIGHLIGHT_OPTIONS: {
+  color: HighlightColor;
+  labelKey:
+    | 'reader.highlightYellow'
+    | 'reader.highlightGreen'
+    | 'reader.highlightPink'
+    | 'reader.highlightBlue';
+}[] = [
+  { color: 'yellow', labelKey: 'reader.highlightYellow' },
+  { color: 'green', labelKey: 'reader.highlightGreen' },
+  { color: 'pink', labelKey: 'reader.highlightPink' },
+  { color: 'blue', labelKey: 'reader.highlightBlue' },
 ];
 
 export const BookReaderModal: React.FC = () => {
@@ -69,6 +103,7 @@ export const BookReaderModal: React.FC = () => {
     playBook,
     togglePlay,
     addNote,
+    syncReadingProgress,
     showToast,
     t,
   } = useEchoShelf();
@@ -83,15 +118,22 @@ export const BookReaderModal: React.FC = () => {
   const [rawText, setRawText] = useState('');
   const [loadingText, setLoadingText] = useState(false);
   const [scrollRatio, setScrollRatio] = useState(0);
-  const [showToc, setShowToc] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'toc' | 'highlights'>('toc');
   const [tocQuery, setTocQuery] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [selectedParaIdx, setSelectedParaIdx] = useState<number | null>(null);
+  const [highlights, setHighlights] = useState<ReaderHighlight[]>([]);
   const [quotePayload, setQuotePayload] = useState<QuoteCardPayload | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const paragraphRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const pendingScrollRatioRef = useRef<number | null>(null);
+  const pendingJumpParaRef = useRef<number | null>(null);
+  const pendingEndPageRef = useRef<boolean>(false);
   const savePosTimerRef = useRef<number | null>(null);
+  const ratioRef = useRef<number>(0);
 
   const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
     setPrefs((prev) => {
@@ -101,7 +143,7 @@ export const BookReaderModal: React.FC = () => {
     });
   }, []);
 
-  // Initialize chapter & saved scroll ratio when opening a book
+  // Initialize chapter, saved position & highlights when opening a book
   useEffect(() => {
     if (!book) return;
     const saved = loadReaderPosition(book.id);
@@ -111,14 +153,50 @@ export const BookReaderModal: React.FC = () => {
       : Math.min(maxIdx, book.progress.chapterIndex || 0);
     setChapterIndex(initialIdx);
     pendingScrollRatioRef.current = saved && saved.chapterIndex === initialIdx ? saved.scrollRatio : 0;
+    pendingJumpParaRef.current = null;
+    pendingEndPageRef.current = false;
     setScrollRatio(pendingScrollRatioRef.current ?? 0);
+    setPageIndex(0);
+    setHighlights(loadBookHighlights(book.id));
     setSelectedParaIdx(null);
-    setShowToc(false);
+    setShowDrawer(false);
+    setDrawerTab('toc');
     setShowSettings(false);
     setTocQuery('');
   }, [book?.id]);
 
   const chapter = book?.chapters[chapterIndex] ?? null;
+
+  const paragraphs = useMemo(() => splitChapterParagraphs(rawText), [rawText]);
+  const estMinutes = useMemo(() => estimateReadingMinutes(rawText), [rawText]);
+  const pages = useMemo(
+    () => paginateParagraphs(paragraphs, computeCharsPerPage(prefs.fontSize, prefs.width)),
+    [paragraphs, prefs.fontSize, prefs.width]
+  );
+
+  // Keep pageIndex clamped when font size / width changes
+  useEffect(() => {
+    if (pages.length === 0) {
+      setPageIndex(0);
+      return;
+    }
+    if (pendingEndPageRef.current) {
+      pendingEndPageRef.current = false;
+      setPageIndex(pages.length - 1);
+      return;
+    }
+    setPageIndex((prev) => Math.max(0, Math.min(pages.length - 1, prev)));
+  }, [pages.length]);
+
+  const effectiveRatio = useMemo(() => {
+    if (prefs.viewMode === 'paged') {
+      if (pages.length <= 1) return 1;
+      return Math.max(0, Math.min(1, pageIndex / (pages.length - 1)));
+    }
+    return scrollRatio;
+  }, [pageIndex, pages.length, prefs.viewMode, scrollRatio]);
+
+  ratioRef.current = effectiveRatio;
 
   // Load chapter text asynchronously (supports inline text & IndexedDB stored text)
   useEffect(() => {
@@ -129,17 +207,45 @@ export const BookReaderModal: React.FC = () => {
     let cancelled = false;
     setLoadingText(true);
     setSelectedParaIdx(null);
+    paragraphRefs.current = {};
     void loadBookChapterText(book.id, chapter)
       .then((text) => {
         if (cancelled) return;
         setRawText(text);
         setLoadingText(false);
+        const targetPara = pendingJumpParaRef.current;
+        pendingJumpParaRef.current = null;
         const targetRatio = pendingScrollRatioRef.current;
         pendingScrollRatioRef.current = null;
+        const nextParas = splitChapterParagraphs(text);
+        const nextPages = paginateParagraphs(
+          nextParas,
+          computeCharsPerPage(prefs.fontSize, prefs.width)
+        );
+        if (prefs.viewMode === 'paged') {
+          if (targetPara !== null) {
+            const foundPage = nextPages.findIndex((p) =>
+              p.items.some((item) => item.idx === targetPara)
+            );
+            setPageIndex(foundPage >= 0 ? foundPage : 0);
+            setSelectedParaIdx(targetPara);
+          } else if (pendingEndPageRef.current) {
+            pendingEndPageRef.current = false;
+            setPageIndex(Math.max(0, nextPages.length - 1));
+          } else if (targetRatio && targetRatio > 0 && nextPages.length > 1) {
+            setPageIndex(Math.min(nextPages.length - 1, Math.round(targetRatio * (nextPages.length - 1))));
+          } else {
+            setPageIndex(0);
+          }
+          return;
+        }
         window.requestAnimationFrame(() => {
           const el = scrollContainerRef.current;
           if (!el) return;
-          if (targetRatio && targetRatio > 0) {
+          if (targetPara !== null && paragraphRefs.current[targetPara]) {
+            paragraphRefs.current[targetPara]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setSelectedParaIdx(targetPara);
+          } else if (targetRatio && targetRatio > 0) {
             const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
             el.scrollTop = Math.round(maxScroll * targetRatio);
             setScrollRatio(targetRatio);
@@ -160,8 +266,25 @@ export const BookReaderModal: React.FC = () => {
     };
   }, [book, chapter]);
 
-  const paragraphs = useMemo(() => splitChapterParagraphs(rawText), [rawText]);
-  const estMinutes = useMemo(() => estimateReadingMinutes(rawText), [rawText]);
+  // Active reading time stat ticker (every 30s while visible in reader)
+  useEffect(() => {
+    if (!book) return;
+    const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      syncReadingProgress(book.id, chapterIndex, ratioRef.current, 30);
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [book, chapterIndex, syncReadingProgress]);
+
+  const chapterHighlightMap = useMemo(() => {
+    const map = new Map<number, ReaderHighlight>();
+    for (const h of highlights) {
+      if (h.chapterIndex === chapterIndex) {
+        map.set(h.paragraphIndex, h);
+      }
+    }
+    return map;
+  }, [chapterIndex, highlights]);
 
   const visibleChapters = useMemo(() => {
     if (!book) return [];
@@ -175,16 +298,60 @@ export const BookReaderModal: React.FC = () => {
   }, [book, tocQuery]);
 
   const goToChapter = useCallback(
-    (nextIdx: number) => {
+    (nextIdx: number, opts?: { jumpPara?: number; startAtEnd?: boolean }) => {
       if (!book) return;
       const clamped = Math.max(0, Math.min(book.chapters.length - 1, nextIdx));
-      pendingScrollRatioRef.current = 0;
+      pendingScrollRatioRef.current = opts?.startAtEnd ? 1 : 0;
+      pendingJumpParaRef.current = opts?.jumpPara ?? null;
+      pendingEndPageRef.current = Boolean(opts?.startAtEnd);
+      if (clamped === chapterIndex) {
+        if (opts?.jumpPara !== undefined) {
+          if (prefs.viewMode === 'paged') {
+            const pIdx = pages.findIndex((p) => p.items.some((item) => item.idx === opts.jumpPara));
+            if (pIdx >= 0) setPageIndex(pIdx);
+          } else {
+            paragraphRefs.current[opts.jumpPara]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          setSelectedParaIdx(opts.jumpPara);
+        }
+        setShowDrawer(false);
+        return;
+      }
       setChapterIndex(clamped);
-      saveReaderPosition(book.id, clamped, 0);
-      setShowToc(false);
+      saveReaderPosition(book.id, clamped, opts?.startAtEnd ? 1 : 0);
+      syncReadingProgress(book.id, clamped, opts?.startAtEnd ? 1 : 0, 0);
+      setShowDrawer(false);
     },
-    [book]
+    [book, chapterIndex, pages, prefs.viewMode, syncReadingProgress]
   );
+
+  const goPrevPage = useCallback(() => {
+    if (!book) return;
+    if (pageIndex > 0) {
+      const next = pageIndex - 1;
+      setPageIndex(next);
+      setSelectedParaIdx(null);
+      const ratio = pages.length > 1 ? next / (pages.length - 1) : 0;
+      saveReaderPosition(book.id, chapterIndex, ratio);
+      syncReadingProgress(book.id, chapterIndex, ratio, 0);
+    } else if (chapterIndex > 0) {
+      goToChapter(chapterIndex - 1, { startAtEnd: true });
+    }
+  }, [book, chapterIndex, goToChapter, pageIndex, pages.length, syncReadingProgress]);
+
+  const goNextPage = useCallback(() => {
+    if (!book) return;
+    if (pageIndex < pages.length - 1) {
+      const next = pageIndex + 1;
+      setPageIndex(next);
+      setSelectedParaIdx(null);
+      const ratio = pages.length > 1 ? next / (pages.length - 1) : 1;
+      saveReaderPosition(book.id, chapterIndex, ratio);
+      syncReadingProgress(book.id, chapterIndex, ratio, 0);
+    } else if (chapterIndex < book.chapters.length - 1) {
+      goToChapter(chapterIndex + 1);
+    }
+  }, [book, chapterIndex, goToChapter, pageIndex, pages.length, syncReadingProgress]);
 
   // Keyboard navigation inside reader
   useEffect(() => {
@@ -202,14 +369,24 @@ export const BookReaderModal: React.FC = () => {
           setQuotePayload(null);
         } else if (showSettings) {
           setShowSettings(false);
-        } else if (showToc) {
-          setShowToc(false);
+        } else if (showDrawer) {
+          setShowDrawer(false);
         } else {
           closeBookReader();
         }
         return;
       }
       if (inInput) return;
+      if (prefs.viewMode === 'paged') {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goPrevPage();
+        } else if (e.key === 'ArrowRight' || e.key === ' ') {
+          e.preventDefault();
+          goNextPage();
+        }
+        return;
+      }
       if (e.key === 'ArrowLeft' && chapterIndex > 0) {
         e.preventDefault();
         goToChapter(chapterIndex - 1);
@@ -220,7 +397,18 @@ export const BookReaderModal: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [book, chapterIndex, closeBookReader, goToChapter, quotePayload, showSettings, showToc]);
+  }, [
+    book,
+    chapterIndex,
+    closeBookReader,
+    goNextPage,
+    goPrevPage,
+    goToChapter,
+    prefs.viewMode,
+    quotePayload,
+    showDrawer,
+    showSettings,
+  ]);
 
   // Cleanup position save timer
   useEffect(() => {
@@ -242,8 +430,9 @@ export const BookReaderModal: React.FC = () => {
     }
     savePosTimerRef.current = window.setTimeout(() => {
       saveReaderPosition(book.id, chapterIndex, ratio);
-    }, 250);
-  }, [book, chapterIndex]);
+      syncReadingProgress(book.id, chapterIndex, ratio, 0);
+    }, 300);
+  }, [book, chapterIndex, syncReadingProgress]);
 
   const handleListenFromParagraph = useCallback(
     (paraText: string) => {
@@ -279,15 +468,47 @@ export const BookReaderModal: React.FC = () => {
     [activeBook?.id, addNote, book, chapterIndex, playBook, showToast, t]
   );
 
+  const handleHighlightParagraph = useCallback(
+    (paraIdx: number, paraText: string, color: HighlightColor) => {
+      if (!book) return;
+      const next = upsertParagraphHighlight({
+        bookId: book.id,
+        chapterIndex,
+        paragraphIndex: paraIdx,
+        text: paraText,
+        color,
+      });
+      setHighlights(next);
+      setSelectedParaIdx(null);
+    },
+    [book, chapterIndex]
+  );
+
+  const handleRemoveHighlight = useCallback(
+    (chIdx: number, paraIdx: number) => {
+      if (!book) return;
+      const next = removeParagraphHighlight(book.id, chIdx, paraIdx);
+      setHighlights(next);
+      setSelectedParaIdx(null);
+    },
+    [book]
+  );
+
   if (!book || !chapter) return null;
 
   const tokens = READER_THEME_TOKENS[prefs.theme];
+  const isNight = prefs.theme === 'night';
   const isThisBookPlaying = activeBook?.id === book.id && isPlaying;
-  const chapterPct = Math.round(scrollRatio * 100);
+  const chapterPct = Math.round(effectiveRatio * 100);
   const bookPct =
     book.chapters.length > 0
-      ? Math.min(100, Math.round(((chapterIndex + scrollRatio) / book.chapters.length) * 100))
+      ? Math.min(100, Math.round(((chapterIndex + effectiveRatio) / book.chapters.length) * 100))
       : 0;
+
+  const activeItems =
+    prefs.viewMode === 'paged'
+      ? (pages[pageIndex]?.items ?? [])
+      : paragraphs.map((text, idx) => ({ idx, text }));
 
   return (
     <div
@@ -348,14 +569,15 @@ export const BookReaderModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setShowToc((prev) => !prev);
+              setDrawerTab('toc');
+              setShowDrawer((prev) => (drawerTab === 'toc' ? !prev : true));
               setShowSettings(false);
             }}
             aria-label={t('reader.tocTitle')}
             title={t('reader.tocTitle')}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
             style={
-              showToc
+              showDrawer && drawerTab === 'toc'
                 ? { backgroundColor: 'var(--accent)', color: '#fff' }
                 : { backgroundColor: tokens.bg, color: tokens.text, border: `1px solid ${tokens.border}` }
             }
@@ -367,8 +589,31 @@ export const BookReaderModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
+              setDrawerTab('highlights');
+              setShowDrawer((prev) => (drawerTab === 'highlights' ? !prev : true));
+              setShowSettings(false);
+            }}
+            aria-label={t('reader.tabHighlights')}
+            title={t('reader.tabHighlights')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+            style={
+              showDrawer && drawerTab === 'highlights'
+                ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: tokens.bg, color: tokens.text, border: `1px solid ${tokens.border}` }
+            }
+          >
+            <Highlighter className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t('reader.tabHighlights')}</span>
+            {highlights.length > 0 && (
+              <span className="text-[10px] font-mono opacity-80">({highlights.length})</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setShowSettings((prev) => !prev);
-              setShowToc(false);
+              setShowDrawer(false);
             }}
             aria-label={t('reader.settingsTitle')}
             title={t('reader.settingsTitle')}
@@ -399,7 +644,7 @@ export const BookReaderModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Typography & Paper Settings Popover */}
+        {/* Typography, Paper & View Mode Popover */}
         {showSettings && (
           <div
             className="absolute right-4 sm:right-6 top-full mt-2 w-72 sm:w-80 rounded-2xl border p-4 shadow-2xl space-y-4 z-30"
@@ -419,6 +664,33 @@ export const BookReaderModal: React.FC = () => {
               >
                 <X className="w-3.5 h-3.5" />
               </button>
+            </div>
+
+            {/* Reading Mode: Scroll vs Paged */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
+                {t('reader.viewModeLabel')}
+              </div>
+              <div
+                className="grid grid-cols-2 gap-1 p-0.5 rounded-xl border"
+                style={{ borderColor: tokens.border, backgroundColor: tokens.bg }}
+              >
+                {(['scroll', 'paged'] as const).map((vm) => (
+                  <button
+                    key={vm}
+                    type="button"
+                    onClick={() => updatePrefs({ viewMode: vm })}
+                    className="py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
+                    style={
+                      prefs.viewMode === vm
+                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                        : { color: tokens.muted }
+                    }
+                  >
+                    {vm === 'scroll' ? t('reader.viewScroll') : t('reader.viewPaged')}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Paper Theme Swatches */}
@@ -570,81 +842,166 @@ export const BookReaderModal: React.FC = () => {
         )}
       </header>
 
-      {/* Main Content + Slide-Over TOC */}
+      {/* Main Content + Slide-Over TOC/Highlights Drawer */}
       <div className="flex-1 min-h-0 relative flex overflow-hidden">
-        {/* TOC Drawer */}
-        {showToc && (
+        {showDrawer && (
           <aside
             className="absolute inset-y-0 left-0 z-20 w-72 sm:w-80 border-r flex flex-col shadow-2xl"
             style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
           >
             <div
-              className="p-3 border-b flex items-center justify-between gap-2"
+              className="p-2.5 border-b flex items-center justify-between gap-2"
               style={{ borderColor: tokens.border }}
             >
-              <span className="text-xs font-semibold">
-                {t('reader.tocTitle')} ({book.chapters.length})
-              </span>
+              <div
+                className="grid grid-cols-2 gap-1 p-0.5 rounded-xl border flex-1"
+                style={{ borderColor: tokens.border, backgroundColor: tokens.bg }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('toc')}
+                  className="py-1 rounded-lg text-xs font-medium cursor-pointer"
+                  style={
+                    drawerTab === 'toc'
+                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                      : { color: tokens.muted }
+                  }
+                >
+                  {t('reader.tabToc')} ({book.chapters.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('highlights')}
+                  className="py-1 rounded-lg text-xs font-medium cursor-pointer"
+                  style={
+                    drawerTab === 'highlights'
+                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                      : { color: tokens.muted }
+                  }
+                >
+                  {t('reader.tabHighlights')} ({highlights.length})
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowToc(false)}
-                className="p-1 rounded-lg cursor-pointer"
+                onClick={() => setShowDrawer(false)}
+                className="p-1 rounded-lg cursor-pointer shrink-0"
                 style={{ color: tokens.muted }}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-2.5 border-b" style={{ borderColor: tokens.border }}>
-              <div
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
-                style={{ backgroundColor: tokens.bg, borderColor: tokens.border }}
-              >
-                <Search className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.muted }} />
-                <input
-                  type="text"
-                  value={tocQuery}
-                  onChange={(e) => setTocQuery(e.target.value)}
-                  placeholder={t('reader.tocSearch')}
-                  className="bg-transparent outline-none w-full"
-                  style={{ color: tokens.text }}
-                />
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
-              {visibleChapters.map(({ ch, idx }) => {
-                const active = idx === chapterIndex;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => goToChapter(idx)}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-between gap-2"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: tokens.accentSoft,
-                            color: 'var(--accent)',
-                            fontWeight: 600,
-                          }
-                        : { color: tokens.text }
-                    }
+
+            {drawerTab === 'toc' ? (
+              <>
+                <div className="p-2.5 border-b" style={{ borderColor: tokens.border }}>
+                  <div
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
+                    style={{ backgroundColor: tokens.bg, borderColor: tokens.border }}
                   >
-                    <span className="truncate">
-                      <span className="font-mono opacity-55 mr-1.5">{idx + 1}.</span>
-                      {ch.title}
-                    </span>
-                    {active && <BookOpen className="w-3.5 h-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
+                    <Search className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.muted }} />
+                    <input
+                      type="text"
+                      value={tocQuery}
+                      onChange={(e) => setTocQuery(e.target.value)}
+                      placeholder={t('reader.tocSearch')}
+                      className="bg-transparent outline-none w-full"
+                      style={{ color: tokens.text }}
+                    />
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
+                  {visibleChapters.map(({ ch, idx }) => {
+                    const active = idx === chapterIndex;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => goToChapter(idx)}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-between gap-2"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: tokens.accentSoft,
+                                color: 'var(--accent)',
+                                fontWeight: 600,
+                              }
+                            : { color: tokens.text }
+                        }
+                      >
+                        <span className="truncate">
+                          <span className="font-mono opacity-55 mr-1.5">{idx + 1}.</span>
+                          {ch.title}
+                        </span>
+                        {active && <BookOpen className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+                {highlights.length === 0 ? (
+                  <div className="py-12 px-4 text-center space-y-2">
+                    <Highlighter className="w-7 h-7 mx-auto opacity-40" style={{ color: tokens.muted }} />
+                    <p className="text-xs leading-relaxed" style={{ color: tokens.muted }}>
+                      {t('reader.noHighlights')}
+                    </p>
+                  </div>
+                ) : (
+                  highlights.map((hl) => {
+                    const pal = HIGHLIGHT_PALETTE[hl.color];
+                    const chTitle = book.chapters[hl.chapterIndex]?.title || `#${hl.chapterIndex + 1}`;
+                    return (
+                      <div
+                        key={hl.id}
+                        className="rounded-xl border p-2.5 space-y-1.5 transition-colors"
+                        style={{
+                          backgroundColor: tokens.bg,
+                          borderColor: tokens.border,
+                          borderLeft: `3px solid ${pal.border}`,
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => goToChapter(hl.chapterIndex, { jumpPara: hl.paragraphIndex })}
+                            className="text-[11px] font-medium truncate text-left cursor-pointer hover:underline"
+                            style={{ color: tokens.muted }}
+                          >
+                            {chTitle}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHighlight(hl.chapterIndex, hl.paragraphIndex)}
+                            aria-label={t('reader.highlightClear')}
+                            className="p-1 rounded-md cursor-pointer opacity-60 hover:opacity-100 shrink-0"
+                            style={{ color: tokens.muted }}
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => goToChapter(hl.chapterIndex, { jumpPara: hl.paragraphIndex })}
+                          className="block w-full text-left text-xs leading-relaxed line-clamp-3 cursor-pointer"
+                          style={{ color: tokens.text }}
+                        >
+                          {hl.text}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </aside>
         )}
 
-        {/* Scrollable Paper Canvas */}
+        {/* Paper Canvas */}
         <div
           ref={scrollContainerRef}
-          onScroll={handleScroll}
+          onScroll={prefs.viewMode === 'scroll' ? handleScroll : undefined}
           onClick={() => {
             if (showSettings) setShowSettings(false);
           }}
@@ -655,28 +1012,30 @@ export const BookReaderModal: React.FC = () => {
               prefs.fontFamily === 'serif' ? 'font-serif-editorial' : 'font-sans'
             }`}
           >
-            {/* Chapter Title Header */}
-            <header className="mb-8 pb-5 border-b" style={{ borderColor: tokens.border }}>
-              <div
-                className="text-xs font-medium uppercase tracking-wider mb-2"
-                style={{ color: 'var(--brand-coral)' }}
-              >
-                {t('reader.chapterCounter', {
-                  current: chapterIndex + 1,
-                  total: book.chapters.length,
-                })}
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight">
-                {chapter.title}
-              </h1>
-              {rawText.trim().length > 0 && (
-                <div className="flex items-center gap-3 mt-2.5 text-xs" style={{ color: tokens.muted }}>
-                  <span>{t('reader.charCount', { n: rawText.trim().length.toLocaleString() })}</span>
-                  <span>·</span>
-                  <span>{t('reader.estMinutes', { n: estMinutes })}</span>
+            {/* Chapter Title Header (shown always in scroll mode, or on page 1 in paged mode) */}
+            {(prefs.viewMode === 'scroll' || pageIndex === 0) && (
+              <header className="mb-8 pb-5 border-b" style={{ borderColor: tokens.border }}>
+                <div
+                  className="text-xs font-medium uppercase tracking-wider mb-2"
+                  style={{ color: 'var(--brand-coral)' }}
+                >
+                  {t('reader.chapterCounter', {
+                    current: chapterIndex + 1,
+                    total: book.chapters.length,
+                  })}
                 </div>
-              )}
-            </header>
+                <h1 className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight">
+                  {chapter.title}
+                </h1>
+                {rawText.trim().length > 0 && (
+                  <div className="flex items-center gap-3 mt-2.5 text-xs" style={{ color: tokens.muted }}>
+                    <span>{t('reader.charCount', { n: rawText.trim().length.toLocaleString() })}</span>
+                    <span>·</span>
+                    <span>{t('reader.estMinutes', { n: estMinutes })}</span>
+                  </div>
+                )}
+              </header>
+            )}
 
             {/* Body Paragraphs */}
             {loadingText ? (
@@ -686,7 +1045,7 @@ export const BookReaderModal: React.FC = () => {
                   {t('reader.loading')}
                 </span>
               </div>
-            ) : paragraphs.length === 0 ? (
+            ) : activeItems.length === 0 ? (
               <div
                 className="rounded-2xl border p-8 text-center space-y-3"
                 style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
@@ -705,15 +1064,30 @@ export const BookReaderModal: React.FC = () => {
                   lineHeight: prefs.lineHeight,
                 }}
               >
-                {paragraphs.map((para, idx) => {
+                {activeItems.map(({ idx, text: para }) => {
                   const selected = selectedParaIdx === idx;
+                  const hl = chapterHighlightMap.get(idx);
+                  const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
                   return (
-                    <div key={idx} className="group">
+                    <div
+                      key={idx}
+                      ref={(el) => {
+                        paragraphRefs.current[idx] = el;
+                      }}
+                      className="group"
+                    >
                       <p
                         onClick={() => setSelectedParaIdx(selected ? null : idx)}
-                        className="rounded-xl px-2.5 py-1.5 -mx-2.5 cursor-pointer transition-colors"
+                        className="rounded-xl px-3 py-1.5 -mx-3 cursor-pointer transition-colors"
                         style={{
-                          backgroundColor: selected ? tokens.accentSoft : 'transparent',
+                          backgroundColor: hlPal
+                            ? isNight
+                              ? hlPal.nightBg
+                              : hlPal.lightBg
+                            : selected
+                              ? tokens.accentSoft
+                              : 'transparent',
+                          borderLeft: hlPal ? `3px solid ${hlPal.border}` : undefined,
                           textIndent: para.length > 40 ? '2em' : undefined,
                         }}
                       >
@@ -721,6 +1095,43 @@ export const BookReaderModal: React.FC = () => {
                       </p>
                       {selected && (
                         <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-1.5 text-xs font-sans">
+                          {/* 4-Color Highlighter Dots */}
+                          <div
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border"
+                            style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
+                          >
+                            {HIGHLIGHT_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.color}
+                                type="button"
+                                onClick={() => handleHighlightParagraph(idx, para, opt.color)}
+                                title={t(opt.labelKey)}
+                                aria-label={t(opt.labelKey)}
+                                className="w-4 h-4 rounded-full cursor-pointer transition-transform hover:scale-125"
+                                style={{
+                                  backgroundColor: HIGHLIGHT_PALETTE[opt.color].dot,
+                                  outline:
+                                    hl?.color === opt.color
+                                      ? `2px solid ${tokens.text}`
+                                      : 'none',
+                                  outlineOffset: '1px',
+                                }}
+                              />
+                            ))}
+                            {hl && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveHighlight(chapterIndex, idx)}
+                                title={t('reader.highlightClear')}
+                                aria-label={t('reader.highlightClear')}
+                                className="p-0.5 ml-0.5 rounded cursor-pointer hover:opacity-75"
+                                style={{ color: tokens.muted }}
+                              >
+                                <Eraser className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => handleSaveExcerpt(para)}
@@ -772,37 +1183,82 @@ export const BookReaderModal: React.FC = () => {
               </div>
             )}
 
-            {/* End-of-Chapter Navigation */}
-            <footer
-              className="mt-12 pt-6 border-t flex items-center justify-between gap-3 font-sans"
-              style={{ borderColor: tokens.border }}
-            >
-              <button
-                type="button"
-                disabled={chapterIndex <= 0}
-                onClick={() => goToChapter(chapterIndex - 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                style={{ backgroundColor: tokens.surface, borderColor: tokens.border, color: tokens.text }}
+            {/* Footer Navigation: Paged Turn Controls vs Chapter Controls */}
+            {prefs.viewMode === 'paged' ? (
+              <footer
+                className="mt-10 pt-5 border-t flex items-center justify-between gap-3 font-sans"
+                style={{ borderColor: tokens.border }}
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>{t('reader.prevChapter')}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={pageIndex === 0 && chapterIndex === 0}
+                  onClick={goPrevPage}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  style={{ backgroundColor: tokens.surface, borderColor: tokens.border, color: tokens.text }}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>{pageIndex === 0 ? t('reader.prevChapter') : t('reader.prevPage')}</span>
+                </button>
 
-              <span className="text-xs font-mono" style={{ color: tokens.muted }}>
-                {chapterIndex + 1} / {book.chapters.length}
-              </span>
+                <div className="text-center">
+                  <div className="text-xs font-mono font-medium" style={{ color: tokens.text }}>
+                    {t('reader.pageCounter', {
+                      current: pages.length > 0 ? pageIndex + 1 : 0,
+                      total: pages.length,
+                    })}
+                  </div>
+                  <div className="text-[10px] hidden sm:block mt-0.5" style={{ color: tokens.muted }}>
+                    {t('reader.pagedHint')}
+                  </div>
+                </div>
 
-              <button
-                type="button"
-                disabled={chapterIndex >= book.chapters.length - 1}
-                onClick={() => goToChapter(chapterIndex + 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
-                style={{ backgroundColor: 'var(--accent)' }}
+                <button
+                  type="button"
+                  disabled={pageIndex >= Math.max(0, pages.length - 1) && chapterIndex >= book.chapters.length - 1}
+                  onClick={goNextPage}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <span>
+                    {pageIndex >= Math.max(0, pages.length - 1)
+                      ? t('reader.nextChapter')
+                      : t('reader.nextPage')}
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </footer>
+            ) : (
+              <footer
+                className="mt-12 pt-6 border-t flex items-center justify-between gap-3 font-sans"
+                style={{ borderColor: tokens.border }}
               >
-                <span>{t('reader.nextChapter')}</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </footer>
+                <button
+                  type="button"
+                  disabled={chapterIndex <= 0}
+                  onClick={() => goToChapter(chapterIndex - 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                  style={{ backgroundColor: tokens.surface, borderColor: tokens.border, color: tokens.text }}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>{t('reader.prevChapter')}</span>
+                </button>
+
+                <span className="text-xs font-mono" style={{ color: tokens.muted }}>
+                  {chapterIndex + 1} / {book.chapters.length}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={chapterIndex >= book.chapters.length - 1}
+                  onClick={() => goToChapter(chapterIndex + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <span>{t('reader.nextChapter')}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </footer>
+            )}
           </article>
         </div>
       </div>
@@ -813,7 +1269,13 @@ export const BookReaderModal: React.FC = () => {
         style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
       >
         <div className="flex items-center gap-3 font-tabular" style={{ color: tokens.muted }}>
-          <span>{t('reader.chapterProgress', { pct: chapterPct })}</span>
+          {prefs.viewMode === 'paged' && pages.length > 0 ? (
+            <span>
+              {t('reader.pageCounter', { current: pageIndex + 1, total: pages.length })}
+            </span>
+          ) : (
+            <span>{t('reader.chapterProgress', { pct: chapterPct })}</span>
+          )}
           <span>·</span>
           <span>{t('reader.bookProgress', { pct: bookPct })}</span>
         </div>

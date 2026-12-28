@@ -101,6 +101,12 @@ export interface EchoShelfContextValue {
   ) => Promise<void>;
   removeBook: (bookId: string) => Promise<void>;
   toggleFavorite: (bookId: string) => void;
+  syncReadingProgress: (
+    bookId: string,
+    chapterIndex: number,
+    chapterRatio: number,
+    deltaReadSec?: number
+  ) => void;
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
   deleteNote: (noteId: string) => void;
   jumpToNote: (note: BookmarkNote) => void;

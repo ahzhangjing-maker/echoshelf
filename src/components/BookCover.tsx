@@ -49,7 +49,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden select-none shrink-0 ${sizeClass} ${className}`}
+      className={`relative overflow-hidden select-none shrink-0 ring-1 ring-inset ring-white/15 ${sizeClass} ${className}`}
       style={{
         background: `linear-gradient(145deg, ${primary} 0%, ${deep} 100%)`,
         boxShadow: 'var(--shadow-card)',

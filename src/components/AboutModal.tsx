@@ -40,13 +40,20 @@ export const AboutModal: React.FC<AboutModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl border p-6 space-y-5 relative"
+        className="w-full max-w-md rounded-3xl border p-6 space-y-5 relative overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2) 0%, var(--brand-coral) 100%)',
+          }}
+        />
         <button
           type="button"
           onClick={onClose}
@@ -62,20 +69,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           <BrandLogo size={72} className="drop-shadow-sm" />
           <div>
             <h2 className="font-brand text-2xl font-bold tracking-tight">
-              EchoShelf <span style={{ color: 'var(--accent)' }}>回声</span>
+              EchoShelf <span style={{ color: 'var(--accent)' }}>{translate(resolvedLocale, 'app.brandEcho')}</span>
             </h2>
             <p className="text-xs font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
               {translate(resolvedLocale, 'about.openSourceAiAudiobookWorkspace')}
             </p>
           </div>
-          <div className="space-y-0.5 pt-0.5">
-            <p className="font-serif-editorial text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-              {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
-            </p>
-            <p className="text-xs italic" style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
-            </p>
-          </div>
+          <p
+            className="font-serif-editorial text-sm font-medium pt-0.5"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
+          </p>
           <span
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold font-tabular"
             style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}

@@ -141,10 +141,19 @@ export const BookshelfView: React.FC = () => {
           className="rounded-2xl border px-4 py-2.5 sm:px-5 sm:py-3 relative overflow-hidden"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
+            borderColor: isPlaying ? 'color-mix(in srgb, var(--accent) 35%, var(--border-subtle))' : 'var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
+          {isPlaying && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[2px]"
+              style={{
+                background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+              }}
+            />
+          )}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
             <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div className="shrink-0">
@@ -159,8 +168,16 @@ export const BookshelfView: React.FC = () => {
 
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 text-[11px] font-medium">
-                  <span className="inline-flex items-center gap-1 text-[var(--accent)]">
-                    <Sparkles className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1.5 text-[var(--accent)]">
+                    {isPlaying ? (
+                      <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                        <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
+                        <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
+                        <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
+                      </span>
+                    ) : (
+                      <Sparkles className="w-3 h-3" />
+                    )}
                     <span>{isPlaying ? t('shelf.playing') : t('shelf.resume')}</span>
                   </span>
                   <span style={{ color: 'var(--text-muted)' }}>·</span>

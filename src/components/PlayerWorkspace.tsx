@@ -335,6 +335,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               </div>
             </div>
 
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-8 rounded-full blur-3xl transition-opacity duration-700"
+              style={{
+                background: `radial-gradient(circle at 40% 40%, ${activeBook.coverPalette[0]}40, transparent 65%), radial-gradient(circle at 75% 75%, color-mix(in srgb, var(--brand-coral) 18%, transparent), transparent 60%)`,
+                opacity: isPlaying ? 0.9 : 0.4,
+              }}
+            />
             <div className="relative z-10">
               <BookCover
                 title={activeBook.title}

@@ -4,6 +4,21 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-28
+
+### Wave Blue Visual Identity, 1-Click Docker Self-Hosting & Global README Refresh
+
+#### New Wave Blue Brand & Multi-Platform Icon System
+- **New 5-Bar Acoustic Waveform Logo (`assets/brand/`, `assets/icons/`, `public/icons/`, `src-tauri/icons/`, `android/`, `ios/`)**: Replaced the legacy warm orange icon with a crisp 5-bar rounded waveform mark (`#8B5CF6 → #6366F1 → #38BDF8` gradient on pure white) across SVG vectors, 10 transparent PNG sizes (`16px`–`1024px`), 8-layer Windows `.ico`, macOS `.icns`, iOS opaque 1024px AppIcon, Android adaptive mipmaps, and PWA icons.
+- **Wave Blue UI Design Tokens (`assets/themes/tokens.json`, `src/index.css`, `src/components/BrandLogo.tsx`, `src/context/useUiShell.ts`)**: Updated primary brand accents to Wave Blue (`#4F46E5` light, `#4338CA` hover, `#6366F1` flat highlight, `#60A5FA` luminous dark accent) across Paper, Forest Eye-Care, and Midnight Night themes, Quote Card generator, Preferences accents, official landing page (`public/home/index.html`), and AltStore source (`public/altstore-source.json`).
+- **Refreshed 2× Retina Marketing Visuals (`assets/marketing/`)**: Rebuilt `readme-banner.png`, `features-overview.png`, `logo-showcase.png`, `social-preview-1280x640.png`, and all 5 live 2× Retina app screenshots (`light`, `dark`, `eyecare`, `player`, `ai-voice`) to match the Wave Blue identity.
+
+#### 1-Click Docker Self-Hosting & Internationalization
+- **Production Docker Deployment (`Dockerfile`, `docker-compose.yml`, `.dockerignore`)**: Added a multi-stage Node 22 + Nginx 1.27 Alpine container with SPA fallback, immutable asset caching, `/healthz` endpoint, and `${ECHOSHELF_PORT:-8080}:80` port mapping for 1-click self-hosting on NAS, VPS, or home servers.
+- **English-First Global README & Chinese Companion (`README.md`, `README.zh-CN.md`)**: Promoted the comprehensive English README (including Docker Quick Start and updated Wave Blue visuals) to the default `README.md`, moved the full Chinese README to `README.zh-CN.md`, and aligned `scripts/check-version-sync.mjs` and `tests/brandIntegrity.test.ts`.
+
+---
+
 ## [2.5.1] - 2026-12-28
 
 ### Fixes

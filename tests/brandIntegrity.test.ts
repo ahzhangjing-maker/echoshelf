@@ -115,21 +115,21 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     );
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
-    expect(tauriConf.version).toBe('2.5.1');
+    expect(tauriConf.version).toBe('2.6.0');
     expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
     expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 
     const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
     expect(gradle).toContain('applicationId "io.github.ahzhangjing.echoshelf"');
-    expect(gradle).toContain('versionName "2.5.1"');
+    expect(gradle).toContain('versionName "2.6.0"');
 
     // iOS Capacitor native project integrity (bundle ID, audio background mode, NativeTts AVSpeech, 1024x1024 opaque RGB AppIcon)
     const iosPbx = fs.readFileSync(path.join(ROOT, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
     const iosPlist = fs.readFileSync(path.join(ROOT, 'ios/App/App/Info.plist'), 'utf8');
     const iosCapView = fs.readFileSync(path.join(ROOT, 'ios/App/App/CapacitorView.swift'), 'utf8');
     expect(iosPbx).toContain('PRODUCT_BUNDLE_IDENTIFIER = io.github.ahzhangjing.echoshelf');
-    expect(iosPbx).toContain('MARKETING_VERSION = 2.5.1');
+    expect(iosPbx).toContain('MARKETING_VERSION = 2.6.0');
     expect(iosPbx).toContain('MediaSessionBridge.swift in Sources');
     expect(iosPlist).toContain('<string>audio</string>');
     expect(iosCapView).toContain('AVSpeechSynthesizer');
@@ -144,8 +144,8 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     // Developer package manager manifests, AltStore source & official landing page
     const brewCask = fs.readFileSync(path.join(ROOT, 'packaging/homebrew/echoshelf.rb'), 'utf8');
     const wingetYaml = fs.readFileSync(path.join(ROOT, 'packaging/winget/EchoShelf.yaml'), 'utf8');
-    expect(brewCask).toContain('version "2.5.1"');
-    expect(wingetYaml).toContain('PackageVersion: 2.5.1');
+    expect(brewCask).toContain('version "2.6.0"');
+    expect(wingetYaml).toContain('PackageVersion: 2.6.0');
 
     const altSource = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public/altstore-source.json'), 'utf8')

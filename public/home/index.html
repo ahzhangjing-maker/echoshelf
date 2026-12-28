@@ -20,9 +20,9 @@
       --text-2: #57524C;
       --muted: #827D75;
       --border: rgba(37, 35, 33, 0.10);
-      --accent: #C45D35;
-      --accent-deep: #A34128;
-      --accent-soft: rgba(196, 93, 53, 0.11);
+      --accent: #4F46E5;
+      --accent-deep: #4338CA;
+      --accent-soft: rgba(79, 70, 229, 0.11);
       --forest: #345448;
       --forest-soft: rgba(52, 84, 72, 0.12);
       --shadow: 0 20px 44px -26px rgba(37, 35, 33, 0.20);
@@ -35,9 +35,9 @@
       --text-2: #C2BCB2;
       --muted: #938E86;
       --border: rgba(242, 238, 231, 0.11);
-      --accent: #E89459;
-      --accent-deep: #C45D35;
-      --accent-soft: rgba(232, 148, 89, 0.15);
+      --accent: #60A5FA;
+      --accent-deep: #38BDF8;
+      --accent-soft: rgba(96, 165, 250, 0.15);
       --forest: #629A85;
       --forest-soft: rgba(98, 154, 133, 0.16);
       --shadow: 0 24px 52px -24px rgba(0, 0, 0, 0.55);
@@ -102,7 +102,7 @@
       font-weight: 700;
       cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      box-shadow: 0 12px 26px -12px rgba(196, 93, 53, 0.55);
+      box-shadow: 0 12px 26px -12px rgba(79, 70, 229, 0.50);
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .btn-primary:hover { opacity: 0.94; transform: translateY(-1px); }
@@ -295,15 +295,18 @@
       <a class="brand" href="#top">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true">
           <defs>
-            <linearGradient id="es-nav" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#E88649"/>
-              <stop offset="100%" stop-color="#B44426"/>
+            <linearGradient id="es-nav" gradientUnits="userSpaceOnUse" x1="14" y1="108" x2="114" y2="20">
+              <stop offset="0%" stop-color="#8B5CF6"/>
+              <stop offset="45%" stop-color="#6366F1"/>
+              <stop offset="100%" stop-color="#38BDF8"/>
             </linearGradient>
           </defs>
-          <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#es-nav)"/>
-          <path d="M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z" stroke="#FFF7E8" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/>
-          <path d="M64 42.5 V102" stroke="#FFF7E8" stroke-width="5.2" stroke-linecap="round"/>
-          <path d="M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5" stroke="#FFF7E8" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect width="128" height="128" rx="28" fill="#FFFFFF"/>
+          <rect x="13.95" y="42.50" width="14.50" height="43.00" rx="7.25" fill="url(#es-nav)"/>
+          <rect x="35.35" y="30.50" width="14.50" height="67.00" rx="7.25" fill="url(#es-nav)"/>
+          <rect x="56.75" y="20.50" width="14.50" height="87.00" rx="7.25" fill="url(#es-nav)"/>
+          <rect x="78.15" y="30.50" width="14.50" height="67.00" rx="7.25" fill="url(#es-nav)"/>
+          <rect x="99.55" y="42.50" width="14.50" height="43.00" rx="7.25" fill="url(#es-nav)"/>
         </svg>
         <span>EchoShelf <span class="cn">· 回声</span></span>
       </a>

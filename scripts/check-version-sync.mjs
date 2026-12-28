@@ -40,7 +40,7 @@ if (!security.includes(`\`${major}.${minor}.x\``)) {
   errors.push(`SECURITY.md: supported version should include \`${major}.${minor}.x\``);
 }
 
-for (const file of ['README.md', 'README.en.md', 'docs/ARCHITECTURE.md']) {
+for (const file of ['README.md', 'README.zh-CN.md', 'docs/ARCHITECTURE.md']) {
   const head = read(file).split('\n').slice(0, 45).join('\n');
   const found = head.match(/\bv(\d+\.\d+)\b/g) || [];
   for (const tag of found) {

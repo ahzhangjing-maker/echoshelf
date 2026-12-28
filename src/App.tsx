@@ -16,6 +16,7 @@ import {
   Loader2,
   Monitor,
   Moon,
+  Music,
   RefreshCw,
   ScrollText,
   Search,
@@ -45,6 +46,9 @@ import type { I18nKey } from './i18n';
 
 const ImmersivePlayerView = lazy(() =>
   import('./views/ImmersivePlayerView').then((m) => ({ default: m.ImmersivePlayerView }))
+);
+const MusicView = lazy(() =>
+  import('./views/MusicView').then((m) => ({ default: m.MusicView }))
 );
 const DiscoverView = lazy(() =>
   import('./views/DiscoverView').then((m) => ({ default: m.DiscoverView }))
@@ -89,6 +93,7 @@ const CORE_NAV_ITEMS: {
 }[] = [
   { id: 'shelf', labelKey: 'nav.shelf', shortKey: 'nav.shelfShort', icon: BookOpen },
   { id: 'player', labelKey: 'nav.player', shortKey: 'nav.playerShort', icon: Disc3 },
+  { id: 'music', labelKey: 'nav.music', shortKey: 'nav.musicShort', icon: Music },
   { id: 'discover', labelKey: 'nav.discover', shortKey: 'nav.discoverShort', icon: Compass },
   { id: 'import', labelKey: 'nav.import', shortKey: 'nav.importShort', icon: FolderPlus },
   { id: 'notes', labelKey: 'nav.notes', shortKey: 'nav.notesShort', icon: Bookmark },
@@ -108,7 +113,7 @@ const WORKBENCH_NAV_ITEMS: {
 ];
 
 const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'player', 'companion', 'studio', 'stats'];
-const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'voices', 'drama', 'notes'];
+const MOBILE_QUICK_TABS: ActiveTab[] = ['music', 'discover', 'import', 'voices', 'drama', 'notes'];
 
 const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'system', labelKey: 'theme.system', icon: Monitor },
@@ -688,6 +693,7 @@ const AppShell: React.FC = () => {
           >
             {activeTab === 'shelf' && <BookshelfView />}
             {activeTab === 'player' && <ImmersivePlayerView />}
+            {activeTab === 'music' && <MusicView />}
             {activeTab === 'discover' && <DiscoverView />}
             {activeTab === 'import' && <ImportSourcesView />}
             {activeTab === 'voices' && <VoiceWorkshopView />}

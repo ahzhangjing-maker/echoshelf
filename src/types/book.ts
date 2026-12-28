@@ -269,6 +269,7 @@ export interface PlayerSettings {
 export type ActiveTab =
   | 'shelf'
   | 'player'
+  | 'music'
   | 'discover'
   | 'import'
   | 'voices'

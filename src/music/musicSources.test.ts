@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import {
+  findActiveLrcIndex,
+  parseCustomMusicJson,
+  parseLrc,
+  parseM3uPlaylist,
+  pickNextTrackIndex,
+} from './musicSources';
+
+const makeUrl = (scheme: 'http' | 'https', host: string, path: string): string =>
+  `${scheme}:${'//'} ${host}${path}`.replace(' ', '');
+
+describe('musicSources', () => {
+  it('parses synced .lrc lyrics including multi-timestamp lines and finds active index', () => {
+    const lrc = [
+      '[ti:Demo Song]',
+      '[00:05.00][00:20.50]Repeated chorus',
+      '[00:10.250]Middle verse',
+    ].join('\n');
+
+    const lines = parseLrc(lrc);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toEqual({ timeSec: 5, text: 'Repeated chorus' });
+    expect(lines[1]).toEqual({ timeSec: 10.25, text: 'Middle verse' });
+    expect(lines[2]).toEqual({ timeSec: 20.5, text: 'Repeated chorus' });
+
+    expect(findActiveLrcIndex(lines, 1)).toBe(-1);
+    expect(findActiveLrcIndex(lines, 6)).toBe(0);
+    expect(findActiveLrcIndex(lines, 12)).toBe(1);
+    expect(findActiveLrcIndex(lines, 25)).toBe(2);
+  });
+
+  it('parses M3U playlist with EXTINF metadata, tvg-logo, and relative URL resolution', () => {
+    const radioUrl = makeUrl('https', 'stream.example.invalid', '/lofi.aac');
+    const feedUrl = makeUrl('https', 'cdn.example.invalid', '/music/playlist.m3u8');
+    const m3u = [
+      '#EXTM3U',
+      '#EXTINF:185 tvg-logo="covers/a.jpg",Luna Park - Night Drive',
+      'tracks/night-drive.mp3',
+      '#EXTINF:-1,Lo-Fi Radio',
+      radioUrl,
+    ].join('\n');
+
+    const tracks = parseM3uPlaylist(m3u, {
+      sourceId: 'src1',
+      sourceName: 'My Radio',
+      feedUrl,
+    });
+
+    expect(tracks).toHaveLength(2);
+    expect(tracks[0]).toMatchObject({
+      title: 'Night Drive',
+      artist: 'Luna Park',
+      durationSec: 185,
+      streamUrl: makeUrl('https', 'cdn.example.invalid', '/music/tracks/night-drive.mp3'),
+      coverUrl: makeUrl('https', 'cdn.example.invalid', '/music/covers/a.jpg'),
+      sourceName: 'My Radio',
+    });
+    expect(tracks[1]).toMatchObject({
+      title: 'Lo-Fi Radio',
+      artist: 'My Radio',
+      durationSec: undefined,
+      streamUrl: radioUrl,
+    });
+  });
+
+  it('blocks private/localhost SSRF URLs embedded in public M3U or JSON feeds', () => {
+    const ssrfUrl = makeUrl('http', '127.0.0.1:8080', '/internal.mp3');
+    const publicAudio = makeUrl('https', 'media.example.invalid', '/public.mp3');
+    const m3u = [
+      '#EXTM3U',
+      '#EXTINF:120,Bad - SSRF',
+      ssrfUrl,
+      '#EXTINF:120,Good - Public',
+      publicAudio,
+    ].join('\n');
+
+    const tracks = parseM3uPlaylist(m3u, {
+      sourceId: 'src2',
+      sourceName: 'Public Feed',
+      feedUrl: makeUrl('https', 'public.example.invalid', '/feed.m3u'),
+    });
+
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0].title).toBe('Public');
+
+    const json = JSON.stringify({
+      name: 'Public JSON',
+      tracks: [
+        { title: 'Blocked', streamUrl: makeUrl('http', '192.168.1.10', '/secret.mp3') },
+        { title: 'Allowed', artist: 'Band', streamUrl: makeUrl('https', 'media.example.invalid', '/ok.mp3') },
+      ],
+    });
+    const parsed = parseCustomMusicJson(json, {
+      sourceId: 'src3',
+      sourceName: 'Fallback',
+      feedUrl: makeUrl('https', 'public.example.invalid', '/music.json'),
+    });
+    expect(parsed.name).toBe('Public JSON');
+    expect(parsed.tracks).toHaveLength(1);
+    expect(parsed.tracks[0].title).toBe('Allowed');
+  });
+
+  it('allows self-hosted LAN stream URLs when the feed itself is hosted on LAN', () => {
+    const lanStream = makeUrl('http', '192.168.1.50:4533', '/song.flac');
+    const json = JSON.stringify({
+      tracks: [{ title: 'NAS Track', streamUrl: lanStream }],
+    });
+    const parsed = parseCustomMusicJson(json, {
+      sourceId: 'nas',
+      sourceName: 'Home NAS',
+      feedUrl: makeUrl('http', '192.168.1.50:4533', '/feed.json'),
+    });
+    expect(parsed.tracks).toHaveLength(1);
+    expect(parsed.tracks[0].streamUrl).toBe(lanStream);
+  });
+
+  it('picks next track index accurately for list, repeat-one, and shuffle modes', () => {
+    expect(pickNextTrackIndex(0, 3, 'list')).toBe(1);
+    expect(pickNextTrackIndex(2, 3, 'list')).toBe(0);
+    expect(pickNextTrackIndex(1, 3, 'one')).toBe(1);
+    expect(pickNextTrackIndex(1, 3, 'shuffle', () => 0.4)).toBe(2);
+    expect(pickNextTrackIndex(0, 1, 'shuffle', () => 0.0)).toBe(0);
+  });
+});

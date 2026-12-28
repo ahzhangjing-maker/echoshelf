@@ -73,6 +73,7 @@ export const MusicView: React.FC = () => {
     enqueueNext,
     removeFromQueue,
     attachLrcToCurrent,
+    lyricsOffsetSec,
     togglePlayPause,
     playNext,
     playPrev,
@@ -131,8 +132,8 @@ export const MusicView: React.FC = () => {
   );
 
   const activeLrcIdx = useMemo(
-    () => findActiveLrcIndex(lrcLines, currentTime),
-    [lrcLines, currentTime]
+    () => findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec),
+    [lrcLines, currentTime, lyricsOffsetSec]
   );
 
   // Auto-scroll active synced lyric line into view

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildLocalMusicTracks,
+  clampLyricsOffsetSec,
   exportTracksToJson,
   exportTracksToM3u,
   findActiveLrcIndex,
@@ -33,6 +34,14 @@ describe('musicSources', () => {
     expect(findActiveLrcIndex(lines, 6)).toBe(0);
     expect(findActiveLrcIndex(lines, 12)).toBe(1);
     expect(findActiveLrcIndex(lines, 25)).toBe(2);
+  });
+
+  it('clamps and rounds per-track lyrics timing offset safely within [-15, 15]s', () => {
+    expect(clampLyricsOffsetSec(0.5 + 0.5 + 0.5)).toBe(1.5);
+    expect(clampLyricsOffsetSec(0.1 + 0.2)).toBe(0.3);
+    expect(clampLyricsOffsetSec(42)).toBe(15);
+    expect(clampLyricsOffsetSec(-99)).toBe(-15);
+    expect(clampLyricsOffsetSec(Number.NaN)).toBe(0);
   });
 
   it('parses M3U playlist with EXTINF metadata, tvg-logo, and relative URL resolution', () => {

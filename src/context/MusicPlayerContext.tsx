@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
 import {
+  clampLyricsOffsetSec,
   insertTrackNextInQueue,
   loadSavedMusicSources,
   loadSavedMusicTracks,
@@ -21,7 +22,33 @@ import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/mu
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
 const PREFS_STORAGE_KEY = 'echoshelf_music_prefs_v1';
+const LYRICS_OFFSETS_STORAGE_KEY = 'echoshelf_music_lyrics_offsets_v1';
 const SLEEP_PRESET_MINUTES = [15, 30, 45, 60] as const;
+
+function loadSavedLyricsOffsets(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(LYRICS_OFFSETS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        clean[k] = clampLyricsOffsetSec(v);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveLyricsOffsets(map: Record<string, number>): void {
+  try {
+    localStorage.setItem(LYRICS_OFFSETS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface MusicPrefs {
   volume: number;
@@ -101,6 +128,9 @@ export interface MusicPlayerContextValue {
   enqueueNext: (track: MusicTrack) => void;
   removeFromQueue: (trackId: string) => void;
   attachLrcToCurrent: (lrcContent: string) => boolean;
+  lyricsOffsetSec: number;
+  nudgeLyricsOffset: (deltaSec: number) => void;
+  resetLyricsOffset: () => void;
   togglePlayPause: (fallbackQueue?: MusicTrack[]) => void;
   pauseMusic: () => void;
   playNext: () => void;
@@ -136,6 +166,33 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const openImmersive = useCallback(() => setImmersiveOpen(true), []);
   const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
+  const [lyricsOffsets, setLyricsOffsets] = useState<Record<string, number>>(() =>
+    loadSavedLyricsOffsets()
+  );
+  const lyricsOffsetSec = currentTrackId ? (lyricsOffsets[currentTrackId] ?? 0) : 0;
+  const nudgeLyricsOffset = useCallback(
+    (deltaSec: number) => {
+      if (!currentTrackId) return;
+      setLyricsOffsets((prev) => {
+        const nextVal = clampLyricsOffsetSec((prev[currentTrackId] ?? 0) + deltaSec);
+        const next = { ...prev, [currentTrackId]: nextVal };
+        if (nextVal === 0) delete next[currentTrackId];
+        saveLyricsOffsets(next);
+        return next;
+      });
+    },
+    [currentTrackId]
+  );
+  const resetLyricsOffset = useCallback(() => {
+    if (!currentTrackId) return;
+    setLyricsOffsets((prev) => {
+      if (!(currentTrackId in prev)) return prev;
+      const next = { ...prev };
+      delete next[currentTrackId];
+      saveLyricsOffsets(next);
+      return next;
+    });
+  }, [currentTrackId]);
 
   const updateQueue = useCallback((nextQueue: MusicTrack[]) => {
     queueRef.current = nextQueue;
@@ -517,6 +574,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       enqueueNext,
       removeFromQueue,
       attachLrcToCurrent,
+      lyricsOffsetSec,
+      nudgeLyricsOffset,
+      resetLyricsOffset,
       togglePlayPause,
       pauseMusic,
       playNext,
@@ -552,6 +612,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       enqueueNext,
       removeFromQueue,
       attachLrcToCurrent,
+      lyricsOffsetSec,
+      nudgeLyricsOffset,
+      resetLyricsOffset,
       togglePlayPause,
       pauseMusic,
       playNext,

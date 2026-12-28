@@ -41,6 +41,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     isFavorite,
     toggleFavorite,
     attachLrcToCurrent,
+    lyricsOffsetSec,
+    nudgeLyricsOffset,
+    resetLyricsOffset,
     togglePlayPause,
     playNext,
     playPrev,
@@ -59,8 +62,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
   );
 
   const activeLrcIdx = useMemo(
-    () => findActiveLrcIndex(lrcLines, currentTime),
-    [lrcLines, currentTime]
+    () => findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec),
+    [lrcLines, currentTime, lyricsOffsetSec]
   );
 
   useEffect(() => {
@@ -304,8 +307,51 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
         >
           {lrcLines.length > 0 ? (
             <div className="space-y-4 my-auto">
-              <div className="text-[11px] pb-2" style={{ color: 'var(--text-muted)' }}>
-                {t('music.lyricsClickToSeek')}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {t('music.lyricsClickToSeek')}
+                </span>
+                <div
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => nudgeLyricsOffset(-0.5)}
+                    title={t('music.lyricsOffsetEarly')}
+                    className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    -0.5s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetLyricsOffset}
+                    title={t('music.lyricsOffsetReset')}
+                    className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
+                    style={{
+                      color:
+                        lyricsOffsetSec !== 0
+                          ? 'var(--brand-coral, #FF622E)'
+                          : 'var(--text-muted)',
+                    }}
+                  >
+                    {lyricsOffsetSec > 0
+                      ? `+${lyricsOffsetSec.toFixed(1)}s`
+                      : `${lyricsOffsetSec.toFixed(1)}s`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nudgeLyricsOffset(0.5)}
+                    title={t('music.lyricsOffsetLate')}
+                    className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    +0.5s
+                  </button>
+                </div>
               </div>
               {lrcLines.map((line, idx) => {
                 const active = idx === activeLrcIdx;
@@ -316,7 +362,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                       lrcRefs.current[idx] = el;
                     }}
                     type="button"
-                    onClick={() => seekTo(line.timeSec)}
+                    onClick={() => seekTo(Math.max(0, line.timeSec - lyricsOffsetSec))}
                     className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
                       active
                         ? 'text-xl sm:text-2xl font-bold'

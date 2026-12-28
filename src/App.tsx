@@ -39,6 +39,7 @@ import { UpdateModal } from './components/UpdateModal';
 import { AboutModal } from './components/AboutModal';
 import { BrandLogo } from './components/BrandLogo';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
@@ -155,6 +156,7 @@ const AppShell: React.FC = () => {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(() => {
     try {
@@ -232,6 +234,21 @@ const AppShell: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
+        return;
+      }
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onGlobalKey);
@@ -241,6 +258,10 @@ const AppShell: React.FC = () => {
   useEffect(() => {
     const win = window as Window & { __echoShelfHandleBack?: () => boolean };
     win.__echoShelfHandleBack = () => {
+      if (showShortcutsModal) {
+        setShowShortcutsModal(false);
+        return true;
+      }
       if (musicImmersiveOpen) {
         closeMusicImmersive();
         return true;
@@ -297,6 +318,7 @@ const AppShell: React.FC = () => {
     setOpenQuickNoteModal,
     showAboutModal,
     showCommandPalette,
+    showShortcutsModal,
     showInstallModal,
     showOnboardingModal,
     showPreferencesModal,
@@ -795,6 +817,11 @@ const AppShell: React.FC = () => {
         onOpenPreferences={() => setShowPreferencesModal(true)}
         onOpenAbout={() => setShowAboutModal(true)}
         onOpenUpdate={() => setShowUpdateModal(true)}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
+      />
+      <KeyboardShortcutsModal
+        open={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
       />
       <GlobalDropOverlay />
 

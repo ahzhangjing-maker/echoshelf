@@ -128,6 +128,12 @@ export function parseLrc(raw: string): LrcLine[] {
   return lines;
 }
 
+export function clampLyricsOffsetSec(offsetSec: number): number {
+  if (!Number.isFinite(offsetSec)) return 0;
+  const rounded = Math.round(offsetSec * 10) / 10;
+  return Math.max(-15, Math.min(15, rounded));
+}
+
 export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): number {
   if (lines.length === 0 || !Number.isFinite(currentTimeSec)) return -1;
   let active = -1;

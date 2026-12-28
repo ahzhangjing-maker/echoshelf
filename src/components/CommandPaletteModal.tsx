@@ -13,6 +13,7 @@ import {
   Drama,
   FolderPlus,
   Info,
+  Keyboard,
   Link2,
   Maximize2,
   Monitor,
@@ -38,6 +39,7 @@ interface CommandPaletteModalProps {
   onOpenPreferences: () => void;
   onOpenAbout: () => void;
   onOpenUpdate: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 interface PaletteAction {
@@ -56,6 +58,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenPreferences,
   onOpenAbout,
   onOpenUpdate,
+  onOpenShortcuts,
 }) => {
   const {
     books,
@@ -176,6 +179,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: Link2,
         run: closeAnd(() => setActiveTab('import')),
       },
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'act:shortcuts',
+              group: 'actions' as const,
+              title: translate(resolvedLocale, 'pal.openShortcuts'),
+              subtitle: '?',
+              keywords: 'keyboard shortcuts hotkeys keymap 快捷键 键位 帮助',
+              icon: Keyboard,
+              run: closeAnd(() => onOpenShortcuts()),
+            },
+          ]
+        : []),
       {
         id: 'act:prefs',
         group: 'actions',
@@ -259,6 +275,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onClose,
     onOpenAbout,
     onOpenPreferences,
+    onOpenShortcuts,
     onOpenUpdate,
     openMusicImmersive,
     playBook,

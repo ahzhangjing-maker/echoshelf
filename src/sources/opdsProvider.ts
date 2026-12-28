@@ -35,16 +35,22 @@ export interface OpdsPresetCatalog {
 
 export const OPDS_PUBLIC_PRESETS: OpdsPresetCatalog[] = [
   {
-    id: 'standard-ebooks',
-    name: 'Standard Ebooks（高质量排版公版英文书）',
-    url: 'https://standardebooks.org/feeds/opds',
-    description: '开源志愿者精校排版的高品质公版 EPUB 电子书库（支持免费直下）',
+    id: 'gutenberg-popular',
+    name: 'Project Gutenberg · 热门下载榜',
+    url: 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads',
+    description: '古登堡计划公版电子书热门榜，点书进入详情页可直下 EPUB / MOBI',
   },
   {
-    id: 'gutenberg',
-    name: 'Project Gutenberg OPDS（古登堡计划）',
-    url: 'https://m.gutenberg.org/ebooks/search.opds/?sort_order=downloads',
-    description: '全球最大免费公版电子书目录（热门下载榜）',
+    id: 'gutenberg-chinese',
+    name: 'Project Gutenberg · 中文公版',
+    url: 'https://www.gutenberg.org/ebooks/search.opds/?query=l.zh',
+    description: '按语言筛选的中文公版书，含古典文学与历史文献',
+  },
+  {
+    id: 'cbeta',
+    name: 'CBETA 漢文大藏經',
+    url: 'https://www.cbeta.org/opds',
+    description: '佛教典籍公版 EPUB 目录，依藏经 → 册次 → 经目逐级浏览下载',
   },
 ];
 
@@ -81,7 +87,7 @@ function isSupportedAcquisition(mime: string, href: string): boolean {
 
 /**
  * Pure parser supporting both OPDS 2.0 JSON and OPDS 1.2 Atom XML catalogs
- * (Calibre-Web, Kavita, Komga, Standard Ebooks, Project Gutenberg).
+ * (Calibre-Web, Kavita, Komga, Project Gutenberg, CBETA).
  */
 export function parseOpdsFeed(rawText: string, feedUrl: string): OpdsFeed {
   const safeFeedUrl = sanitizeRemoteHttpUrl(feedUrl);

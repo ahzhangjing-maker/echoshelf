@@ -808,7 +808,7 @@ export const ImportSourcesView: React.FC = () => {
                 <span>OPDS 1.2 / 2.0 电子书库浏览与一键下载</span>
               </h2>
               <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                兼容自托管 Calibre-Web、Kavita、Komga 及 Standard Ebooks / 古登堡计划等标准 OPDS 目录，下载 EPUB / PDF / TXT / MOBI 直接入库朗读。
+                兼容自托管 Calibre-Web、Kavita、Komga 及古登堡计划、CBETA 等标准 OPDS 目录，下载 EPUB / PDF / TXT / MOBI 直接入库朗读。
               </p>
             </div>
 
@@ -847,7 +847,7 @@ export const ImportSourcesView: React.FC = () => {
                   required
                   value={opdsUrl}
                   onChange={(e) => setOpdsUrl(e.target.value)}
-                  placeholder="https://standardebooks.org/feeds/opds 或 http://nas:8083/opds"
+                  placeholder="https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads 或 http://nas:8083/opds"
                   className="flex-1 px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
                   style={{
                     backgroundColor: 'var(--bg-app)',

@@ -5,6 +5,7 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 ## [Unreleased]
 
 ### Fixes
+- **Public OPDS presets (`src/sources/opdsProvider.ts`, `src/views/ImportSourcesView.tsx`)**: replaced the 401 `https://standardebooks.org/feeds/opds` preset (Standard Ebooks now gates OPDS behind Patrons Circle, and its Atom feed's download links resolve to a token redirect page rather than a direct EPUB) with three verified direct-download catalogs: Project Gutenberg popular downloads, Project Gutenberg Chinese (`l.zh`), and CBETA 漢文大藏經. Updated OPDS description and URL placeholder accordingly, with regression tests for the preset list and Gutenberg/CBETA catalog shapes.
 - **LibriVox catalog RSS import (`src/sources/rssParser.ts`, `src/views/ImportSourcesView.tsx`)**: `https://librivox.org/rss/latest_releases` lists project pages instead of `<enclosure>` audio; RSS import now resolves up to 3 project pages to their real `librivox.org/rss/<id>` audio feeds and imports each as a book. Also accepts `<media:content>` audio when `<enclosure>` is absent, with SSRF sanitization on every resolved URL.
 
 ### Security Hardening

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nativeFetch } from '../utils/nativeFetch';
 import {
+  OPDS_PUBLIC_PRESETS,
   downloadOpdsAcquisitionToBook,
   fetchOpdsCatalog,
   parseOpdsFeed,
@@ -16,6 +17,54 @@ const fetchMock = vi.mocked(nativeFetch);
 
 beforeEach(() => {
   fetchMock.mockReset();
+});
+
+describe('OPDS public presets & real-world catalog shapes', () => {
+  it('only ships HTTPS presets with unique ids and no 401 Standard Ebooks OPDS feed', () => {
+    expect(OPDS_PUBLIC_PRESETS.length).toBeGreaterThan(0);
+    expect(new Set(OPDS_PUBLIC_PRESETS.map((p) => p.id)).size).toBe(OPDS_PUBLIC_PRESETS.length);
+    for (const preset of OPDS_PUBLIC_PRESETS) {
+      expect(preset.url).toMatch(/^https:\/\//);
+      expect(preset.name).toBeTruthy();
+      expect(preset.description).toBeTruthy();
+      expect(preset.url).not.toContain('standardebooks.org/feeds/opds');
+    }
+  });
+
+  it('parses Gutenberg-style subsection entries into navigable children', () => {
+    const xml = `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>All Books</title>
+  <entry>
+    <id>https://www.gutenberg.org/ebooks/1342</id>
+    <title>Pride and Prejudice</title>
+    <author><name>Austen, Jane</name></author>
+    <link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/1342.opds"/>
+  </entry>
+</feed>`;
+    const feed = parseOpdsFeed(xml, 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads');
+    expect(feed.entries).toHaveLength(1);
+    expect(feed.entries[0].acquisitions).toHaveLength(0);
+    expect(feed.entries[0].navigationHref).toBe('https://www.gutenberg.org/ebooks/1342.opds');
+  });
+
+  it('parses CBETA-style acquisition links with query strings and cross-host download URLs', () => {
+    const xml = `<?xml version="1.0"?>
+<feed xmlns="https://www.w3.org/2005/Atom">
+  <title>CBETA ePub OPDS Catalog T01</title>
+  <entry>
+    <id>T01n0001</id>
+    <title>T01n0001 長阿含經 (22卷)</title>
+    <link rel="https://opds-spec.org/acquisition"
+      href="https://cbetaonline.dila.edu.tw/getData.php?type=ebooks_export&amp;export_type=epub&amp;work=T0001"
+      type="application/epub+zip"/>
+  </entry>
+</feed>`;
+    const feed = parseOpdsFeed(xml, 'https://www.cbeta.org/opds/index.php?vol=T01');
+    expect(feed.entries[0].acquisitions).toHaveLength(1);
+    expect(feed.entries[0].acquisitions[0].label).toBe('EPUB');
+    expect(feed.entries[0].acquisitions[0].href).toContain('export_type=epub');
+  });
 });
 
 describe('OPDS URL safety & credential scoping', () => {

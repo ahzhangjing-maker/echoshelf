@@ -302,12 +302,20 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -e
+          if ! find ./signed-windows -type f \( -name '*.exe' -o -name '*.msi' \) | grep -q .; then
+            echo "::error::SignPath produced no signed Windows installers; refusing to publish unsigned artifacts."
+            exit 1
+          fi
           find ./signed-windows -type f -name '*.exe' -exec cp -f {} src-tauri/target/release/bundle/nsis/ \;
           find ./signed-windows -type f -name '*.msi' -exec cp -f {} src-tauri/target/release/bundle/msi/ \;
           # Re-generate Tauri Ed25519 updater .sig files against the SignPath-signed installers
           for f in src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi; do
             if [ -f "$f" ]; then
               npx tauri signer sign "$f"
+              if [ ! -f "${f}.sig" ]; then
+                echo "::error::Missing updater signature for $f"
+                exit 1
+              fi
             fi
           done
 
@@ -387,22 +395,8 @@ jobs:
             KS_FILE="release.p12"
             KS_TYPE="PKCS12"
           else
-            echo "No persistent keystore configured; generating community build keystore"
-            KEY_ALIAS="echoshelf"
-            STORE_PASS="echoshelf-open"
-            KEY_PASS="echoshelf-open"
-            KS_FILE="release.p12"
-            KS_TYPE="PKCS12"
-            keytool -genkeypair -v \
-              -storetype PKCS12 \
-              -keystore "$KS_FILE" \
-              -alias "$KEY_ALIAS" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "$STORE_PASS" \
-              -keypass "$KEY_PASS" \
-              -dname "CN=EchoShelf Open Source, OU=Community, O=EchoShelf, L=Internet, S=Open, C=CN"
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is required for official releases. A random keystore would break upgrade installation for existing users."
+            exit 1
           fi
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
@@ -502,10 +496,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare-release.outputs.tag_name }}
           REPO: ${{ github.repository }}
+          DESKTOP_BUILT: ${{ needs.build-desktop.result == 'success' }}
         run: |
+          set -euo pipefail
           mkdir -p release-meta && cd release-meta
-          gh release download "$TAG" --repo "$REPO" --skip-existing || true
           rm -f SHA256SUMS.txt latest.json
+          gh release download "$TAG" --repo "$REPO" --skip-existing
+
+          mapfile -t INSTALLERS < <(find . -maxdepth 1 -type f ! -name '*.sig' ! -name '*.json' ! -name '*.txt' -printf '%f\n' | sort)
+          if [ "${#INSTALLERS[@]}" -eq 0 ]; then
+            echo "::error::No release installers downloaded for $TAG; refusing to publish incomplete metadata."
+            exit 1
+          fi
 
           # 1. Generate Tauri v2 latest.json updater manifest from signed artifacts
           node - << 'NODE'
@@ -551,16 +553,16 @@ jobs:
             };
             fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2));
             console.log('Generated latest.json:', Object.keys(platforms));
+          } else if (process.env.DESKTOP_BUILT === 'true') {
+            console.error('Desktop build succeeded but no complete binary + .sig pair was found; refusing to publish an empty latest.json');
+            process.exit(1);
           }
           NODE
 
           # 2. Generate SHA256SUMS.txt for all downloadable installer packages
-          INSTALLERS=$(ls -1 | grep -Ev '\.(sig|json|txt)$' || true)
-          if [ -n "$INSTALLERS" ]; then
-            sha256sum $INSTALLERS | sort -k2 > SHA256SUMS.txt
-            cat SHA256SUMS.txt
-            gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
-          fi
+          sha256sum -- "${INSTALLERS[@]}" | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
 
           if [ -f latest.json ]; then
             gh release upload "$TAG" latest.json --repo "$REPO" --clobber

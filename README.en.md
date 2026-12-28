@@ -33,7 +33,7 @@ Open-source AI Audiobook Workspace.
 
 ---
 
-## Screenshots (v2.4 Flagship Visual Identity & Workspace)
+## Screenshots (v2.5 Flagship Visual Identity & Workspace)
 
 | Paper Light Theme & Fluid Bookshelf | Midnight Night Theme (`#17191D` / `#23262B`) |
 | :---: | :---: |

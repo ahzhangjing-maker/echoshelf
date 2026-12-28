@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `1.3.x` (Latest) | ✅ Yes |
-| `< 1.3.0` | ❌ Please upgrade to latest |
+| `2.5.x` (Latest) | ✅ Yes |
+| `< 2.5.0` | ❌ Please upgrade to latest |
 
 ## Reporting a Vulnerability / 报告安全漏洞
 

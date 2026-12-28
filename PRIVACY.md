@@ -1,22 +1,39 @@
 # Privacy Policy / 隐私政策
 
-**Effective Date / 生效日期**: 2026-12-25
+**Effective Date / 生效日期**: 2026-12-27 · **Applies to / 适用版本**: v2.5.x
 
-EchoShelf is a **privacy-first, local-first** open-source audiobook and TTS client.
+EchoShelf is a **privacy-first, local-first** open-source audiobook and TTS client. `src/sources/zhPublicDomainProvider.ts` is fully offline, and `index.html` contains **no third-party CDN, analytics, tracking scripts, or external fonts**.
 
 ## 1. Zero Telemetry & Zero Tracking / 零遥测与零追踪
 - EchoShelf **does not** collect, store, sell, or transmit personal data, analytics, crash telemetry, or listening habits to any author-operated server.
-- No account registration or login is required to use any feature of EchoShelf.
+- No account registration or login is required for any feature.
 
 ## 2. Local Data Storage / 本地数据存储
-- All imported local audio files (MP3/M4B/M4A/WAV/OGG/FLAC), TXT/EPUB books, playback progress, bookmarks, notes, listening statistics, and preferences are stored exclusively on your own device (`IndexedDB` and `localStorage`).
+- Imported audio/ebooks, playback progress, bookmarks, notes, listening statistics, and preferences live exclusively on your device (`localStorage` + `IndexedDB`).
 - You can export or delete your data at any time inside the application.
+- Backup exports strip configured API tokens, WebDAV passwords, and URL credentials; desktop file access is restricted to user-authorized directories.
 
-## 3. Optional External Network Requests / 可选外部网络请求
-EchoShelf only connects to external endpoints when explicitly needed for features you use:
-- **Public-Domain Catalog (Discover)**: Queries public APIs of Internet Archive / LibriVox (`archive.org`) to browse and stream public-domain (CC0) audiobooks.
-- **User-Configured Feeds**: Fetches RSS feeds or custom audio URLs that you explicitly enter.
-- **In-App Update Check**: Queries the public GitHub Releases API (`api.github.com/repos/ahzhangjing-maker/echoshelf/releases/latest`) and `latest.json` to check whether a newer release is available.
+## 3. Complete List of Outbound Network Requests / 全部外部网络请求清单
+
+EchoShelf only connects to external endpoints for the features listed below. **Nothing else leaves your device.**
+
+| Feature / 功能 | Destination / 目标 | Data Sent / 发送数据 | Trigger / 触发方式 |
+| :--- | :--- | :--- | :--- |
+| **In-App Update Check** / 应用内更新检查 | `github.com/.../releases/latest/download/latest.json` and `api.github.com/repos/ahzhangjing-maker/echoshelf/releases/latest` | Standard HTTP GET (no user data) | Automatically **3.5 s after launch** and on manual check |
+| **Installer Download** / 安装包下载 | GitHub Release assets (`.apk`/`.dmg`/`.exe`/`.ipa`), including CDN redirects | `User-Agent` only | Only when you click Update |
+| **Public-Domain Catalog** / 公版书发现 | `archive.org/advancedsearch.php`, `archive.org/metadata/{id}`, `archive.org/services/img/*`, `archive.org/download/*` | Search keywords you enter, book identifier | Only when you search, import, or stream a LibriVox/Internet Archive book |
+| **Cover Lookup** / 封面检索 | `openlibrary.org/search.json`, `covers.openlibrary.org` | Book title and author you search | Only when you manually look up a cover |
+| **Audiobookshelf** / ABS 书库 | Your configured `{absServerUrl}/api/...` | `Bearer {apiToken}` and tokenized media URLs | Only when you connect your own ABS server |
+| **OPDS Catalogs** / OPDS 书库 | Preset or user-configured OPDS URLs and catalog links | Optional `Authorization: Basic` (same-origin only) | Only when you browse or download from an OPDS catalog |
+| **RSS / Podcasts** / RSS 播客 | User-entered RSS URL, enclosure audio, and cover URLs | No auth headers | Only when you import or play an RSS feed |
+| **Web Article Fetch** / 网页正文抓取 | The article URL you paste | `Accept: text/html` | Only when you click Fetch Article |
+| **WebDAV Sync** / WebDAV 同步 | Your configured WebDAV URL | `Basic Auth` + library/notes/stats JSON (credentials stripped) | Manual upload, or **periodic background auto-push** when you enable auto-sync |
+| **AI Companion (LLM)** / AI 伴读 | Your configured LLM `baseUrl` (default local Ollama `11434`, may be cloud) | Optional `Bearer {apiKey}` + up to 8,000 chars of chapter text/notes/questions | Only when you trigger an AI task |
+| **OpenAI-Compatible TTS** / 兼容语音服务 | Your configured TTS `baseUrl` (default local `8880`, may be cloud) | Optional `Bearer {compatApiKey}` + text to speak | Only when you audition, play, or synthesize |
+| **Desktop Built-in Neural TTS** / 桌面内置神经语音 | Microsoft Edge Neural TTS cloud service (`msedge-tts` HTTPS/WSS) | **Book text to speak**, voice name, rate, pitch | Only when you choose the built-in neural voice on Desktop |
+| **Local Service Probe** / 本地服务探测 | Loopback only: `127.0.0.1:{8880,8000,5050,11434,1234}` | No user data | Only when you click "Probe local services" |
+
+Third-party services above (Internet Archive, Open Library, your own ABS/WebDAV/OPDS/LLM/TTS servers, Microsoft Neural TTS) operate under their own privacy policies. Credentials are stored locally and never sent to EchoShelf's author.
 
 ## 4. Contact / 联系方式
 For privacy or security questions, please open an issue on GitHub:  

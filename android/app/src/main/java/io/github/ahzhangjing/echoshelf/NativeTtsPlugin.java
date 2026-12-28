@@ -1,5 +1,8 @@
 package io.github.ahzhangjing.echoshelf;
 
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -10,6 +13,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayDeque;
 import java.util.Locale;
 import java.util.Set;
 
@@ -21,29 +25,52 @@ import java.util.Set;
 @CapacitorPlugin(name = "NativeTts")
 public class NativeTtsPlugin extends Plugin {
 
-    private TextToSpeech tts;
+    private volatile TextToSpeech tts;
     private volatile boolean isReady = false;
     private volatile boolean initFailed = false;
-    private Runnable pendingSpeak = null;
+    private AudioManager audioManager;
+    private boolean hasAudioFocus = false;
+    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS
+                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasAudioFocus = false;
+            if (tts != null) {
+                try {
+                    tts.stop();
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            }
+            JSObject data = new JSObject();
+            data.put("error", "audio_focus_lost");
+            notifyListeners("utteranceError", data);
+        }
+    };
+    private final ArrayDeque<Runnable> pendingSpeaks = new ArrayDeque<>();
 
     @Override
     public void load() {
+        audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         initEngine();
     }
 
     private synchronized void initEngine() {
         if (tts != null) return;
         initFailed = false;
+        AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build();
         tts = new TextToSpeech(getContext(), status -> {
             if (status == TextToSpeech.SUCCESS) {
                 isReady = true;
                 attachProgressListener();
-                Runnable task;
+                ArrayDeque<Runnable> tasks;
                 synchronized (NativeTtsPlugin.this) {
-                    task = pendingSpeak;
-                    pendingSpeak = null;
+                    tasks = new ArrayDeque<>(pendingSpeaks);
+                    pendingSpeaks.clear();
                 }
-                if (task != null) {
+                for (Runnable task : tasks) {
                     task.run();
                 }
                 notifyListeners("ttsReady", new JSObject());
@@ -53,7 +80,22 @@ public class NativeTtsPlugin extends Plugin {
                 err.put("error", "init_failed");
                 notifyListeners("utteranceError", err);
             }
-        });
+        }, attrs);
+    }
+
+    private boolean requestAudioFocus() {
+        if (audioManager == null || hasAudioFocus) return true;
+        int res = audioManager.requestAudioFocus(
+                focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+        hasAudioFocus = res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return hasAudioFocus;
+    }
+
+    private void releaseAudioFocus() {
+        if (audioManager != null && hasAudioFocus) {
+            audioManager.abandonAudioFocus(focusListener);
+            hasAudioFocus = false;
+        }
     }
 
     private void attachProgressListener() {
@@ -137,7 +179,35 @@ public class NativeTtsPlugin extends Plugin {
 
                 Bundle params = new Bundle();
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0.0f, Math.min(1.0f, volume)));
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
+                if (!requestAudioFocus()) {
+                    emitError(utteranceId, "audio_focus_denied");
+                    return;
+                }
+                int maxLen = tts.getMaxSpeechInputLength();
+                if (maxLen > 0 && text.length() > maxLen) {
+                    int offset = 0;
+                    int part = 0;
+                    while (offset < text.length()) {
+                        int end = Math.min(offset + maxLen, text.length());
+                        boolean last = end >= text.length();
+                        String piece = text.substring(offset, end);
+                        String id = last ? utteranceId : utteranceId + "_p" + part;
+                        int queueMode = part == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+                        int res = tts.speak(piece, queueMode, params, id);
+                        if (res != TextToSpeech.SUCCESS) {
+                            emitError(id, "speak_failed_" + res);
+                            return;
+                        }
+                        offset = end;
+                        part++;
+                    }
+                } else {
+                    int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
+                    if (res != TextToSpeech.SUCCESS) {
+                        emitError(utteranceId, "speak_failed_" + res);
+                        return;
+                    }
+                }
             } catch (Exception e) {
                 emitError(utteranceId, e.getMessage() != null ? e.getMessage() : "speak_exception");
             }
@@ -153,7 +223,7 @@ public class NativeTtsPlugin extends Plugin {
             if (isReady) {
                 speakTask.run();
             } else {
-                pendingSpeak = speakTask;
+                pendingSpeaks.addLast(speakTask);
             }
         }
         call.resolve();
@@ -162,7 +232,7 @@ public class NativeTtsPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         synchronized (this) {
-            pendingSpeak = null;
+            pendingSpeaks.clear();
         }
         if (tts != null && isReady) {
             try {
@@ -171,6 +241,7 @@ public class NativeTtsPlugin extends Plugin {
                 // ignore stop errors
             }
         }
+        releaseAudioFocus();
         call.resolve();
     }
 
@@ -203,17 +274,19 @@ public class NativeTtsPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         synchronized (this) {
-            pendingSpeak = null;
+            pendingSpeaks.clear();
             isReady = false;
         }
-        if (tts != null) {
+        releaseAudioFocus();
+        TextToSpeech engine = tts;
+        tts = null;
+        if (engine != null) {
             try {
-                tts.stop();
-                tts.shutdown();
+                engine.stop();
+                engine.shutdown();
             } catch (Exception ignored) {
                 // ignore
             }
-            tts = null;
         }
         super.handleOnDestroy();
     }

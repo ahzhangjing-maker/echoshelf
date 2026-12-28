@@ -1,6 +1,8 @@
 import { isTauriDesktop } from './nativeFetch';
 
 export type NativeTrayAction =
+  | 'play'
+  | 'pause'
   | 'toggle-play'
   | 'prev-chapter'
   | 'next-chapter'
@@ -58,6 +60,16 @@ export async function showDesktopMainWindow(): Promise<void> {
     await invoke('show_main_window');
   } catch {
     // ignore
+  }
+}
+
+export async function syncDesktopMediaHotkeys(enabled: boolean): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_media_hotkeys_enabled', { enabled });
+  } catch {
+    // ignore outside desktop builds
   }
 }
 

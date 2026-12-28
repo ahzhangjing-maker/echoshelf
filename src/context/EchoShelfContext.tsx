@@ -80,11 +80,12 @@ import {
   listenMiniBarStateRequests,
   showDesktopMainWindow,
   syncDesktopCloseToTray,
+  syncDesktopMediaHotkeys,
   toggleDesktopMiniBar,
   type NativeTrayAction,
 } from '../utils/desktopBridge';
 import {
-  listenAndroidMediaActions,
+  listenMobileMediaActions,
   stopAndroidMediaNotification,
   updateAndroidMediaNotification,
 } from '../player/androidMediaControl';
@@ -2292,6 +2293,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Desktop System Tray + Global Media Hotkeys + Floating Mini-Bar & Android Foreground Media Service wiring
   const nativeActionHandlersRef = useRef({
     togglePlay,
+    play: startCurrentPlayback,
     prevChapter,
     nextChapter,
     pause,
@@ -2299,6 +2301,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   });
   nativeActionHandlersRef.current = {
     togglePlay,
+    play: startCurrentPlayback,
     prevChapter,
     nextChapter,
     pause,
@@ -2336,7 +2339,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     const dispatch = (action: NativeTrayAction) => {
       const h = nativeActionHandlersRef.current;
-      if (action === 'toggle-play') h.togglePlay();
+      if (action === 'play') void h.play();
+      else if (action === 'pause') h.pause();
+      else if (action === 'toggle-play') h.togglePlay();
       else if (action === 'prev-chapter') h.prevChapter();
       else if (action === 'next-chapter') h.nextChapter();
       else if (action === 'skip-back') h.skipBy(-settingsRef.current.skipBackSec);
@@ -2350,7 +2355,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     void listenDesktopTrayActions(dispatch).then((fn) => {
       unlistenDesktop = fn;
     });
-    void listenAndroidMediaActions(dispatch).then((fn) => {
+    void listenMobileMediaActions(dispatch).then((fn) => {
       unlistenAndroid = fn;
     });
     void listenMiniBarStateRequests(() => broadcastMiniBarStateRef.current()).then((fn) => {
@@ -2362,6 +2367,15 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       unlistenMiniReq?.();
     };
   }, []);
+
+  // Register OS media keys only during active playback so idle EchoShelf never hijacks
+  // Spotify / browser media keys (P1-24).
+  useEffect(() => {
+    void syncDesktopMediaHotkeys(isPlaying);
+    return () => {
+      void syncDesktopMediaHotkeys(false);
+    };
+  }, [isPlaying]);
 
   const hasPlayedOnceRef = useRef(false);
   useEffect(() => {

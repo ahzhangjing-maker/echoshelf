@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { NativeTrayAction } from '../utils/desktopBridge';
+import { NativeTts } from './nativeTts';
 
 interface MediaControlPluginAPI {
   updateNotification(options: {
@@ -45,11 +46,25 @@ export async function stopAndroidMediaNotification(): Promise<void> {
 export async function listenAndroidMediaActions(
   handler: (action: NativeTrayAction) => void
 ): Promise<() => void> {
-  if (!isAndroidMediaServiceAvailable()) return () => {};
+  return listenMobileMediaActions(handler);
+}
+
+/**
+ * Unified lock-screen / headset media action bridge for both Android (MediaControl)
+ * and iOS (NativeTts emits MPRemoteCommandCenter actions).
+ */
+export async function listenMobileMediaActions(
+  handler: (action: NativeTrayAction) => void
+): Promise<() => void> {
+  if (!Capacitor.isNativePlatform()) return () => {};
+  const isIos = Capacitor.getPlatform() === 'ios';
+  const listener = ({ action }: { action: string }) => {
+    if (action) handler(action as NativeTrayAction);
+  };
   try {
-    const handle = await MediaControl.addListener('mediaAction', ({ action }) => {
-      if (action) handler(action);
-    });
+    const handle = isIos
+      ? await NativeTts.addListener('mediaAction', listener)
+      : await MediaControl.addListener('mediaAction', listener);
     return () => {
       void handle.remove();
     };

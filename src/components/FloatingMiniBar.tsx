@@ -215,7 +215,7 @@ export const WebFloatingMiniBar: React.FC = () => {
 
   return (
     <div
-      className="fixed z-50 w-[340px] sm:w-[440px] rounded-2xl border backdrop-blur-xl p-2.5 flex items-center gap-2.5 select-none"
+      className="fixed z-50 hidden md:flex w-[340px] sm:w-[440px] rounded-2xl border backdrop-blur-xl p-2.5 items-center gap-2.5 select-none max-w-[calc(100vw-2rem)]"
       style={{
         right: `${pos.x}px`,
         bottom: `${pos.y + 84}px`,

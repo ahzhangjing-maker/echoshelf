@@ -5,10 +5,15 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -37,13 +42,40 @@ public class MediaPlaybackService extends Service {
     public static final String EXTRA_SUBTITLE = "subtitle";
     public static final String EXTRA_PLAYING = "isPlaying";
 
+    private static final String TAG = "EchoShelfMedia";
+
     private MediaSessionCompat mediaSession;
+    private AudioManager audioManager;
+    private boolean hasAudioFocus = false;
+    private BroadcastReceiver noisyReceiver;
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS
+                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasAudioFocus = false;
+            MediaControlPlugin.dispatchAction("pause");
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
         initMediaSession();
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        noisyReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                // Headphones unplugged: pause instead of blasting audio from the speaker
+                MediaControlPlugin.dispatchAction("pause");
+            }
+        };
+        IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(noisyReceiver, filter);
+        }
     }
 
     private void initMediaSession() {
@@ -51,12 +83,12 @@ public class MediaPlaybackService extends Service {
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
-                MediaControlPlugin.dispatchAction("toggle-play");
+                MediaControlPlugin.dispatchAction("play");
             }
 
             @Override
             public void onPause() {
-                MediaControlPlugin.dispatchAction("toggle-play");
+                MediaControlPlugin.dispatchAction("pause");
             }
 
             @Override
@@ -81,6 +113,18 @@ public class MediaPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        if (noisyReceiver != null) {
+            try {
+                unregisterReceiver(noisyReceiver);
+            } catch (Exception ignored) {
+                // receiver may not be registered
+            }
+            noisyReceiver = null;
+        }
+        if (audioManager != null && hasAudioFocus) {
+            audioManager.abandonAudioFocus(focusListener);
+            hasAudioFocus = false;
+        }
         if (mediaSession != null) {
             mediaSession.setActive(false);
             mediaSession.release();
@@ -160,6 +204,12 @@ public class MediaPlaybackService extends Service {
 
         updateSessionState(title, subtitle, isPlaying);
 
+        if (isPlaying && audioManager != null && !hasAudioFocus) {
+            int res = audioManager.requestAudioFocus(
+                focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            hasAudioFocus = res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+
         Notification notification = buildNotification(title, subtitle, isPlaying);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -171,8 +221,13 @@ public class MediaPlaybackService extends Service {
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
-        } catch (Exception ignored) {
-            // Gracefully ignore if notification permission is denied on Android 13+
+        } catch (Exception e) {
+            // Never leave a foreground service running without a valid notification:
+            // Android 13+ will kill the process and discard playback state.
+            Log.w(TAG, "startForeground failed, stopping service: " + e.getMessage());
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return START_NOT_STICKY;
         }
         return START_STICKY;
     }

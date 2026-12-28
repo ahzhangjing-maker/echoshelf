@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { GithubMark } from './components/GithubMark';
 import { EchoShelfProvider, useEchoShelf } from './context/EchoShelfContext';
+import { MusicPlayerProvider, useMusicPlayer } from './context/MusicPlayerContext';
 import type { ActiveTab, AppTheme } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -112,8 +113,8 @@ const WORKBENCH_NAV_ITEMS: {
   { id: 'companion', labelKey: 'nav.companion', shortKey: 'nav.companionShort', icon: Brain },
 ];
 
-const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'player', 'companion', 'studio', 'stats'];
-const MOBILE_QUICK_TABS: ActiveTab[] = ['music', 'discover', 'import', 'voices', 'drama', 'notes'];
+const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'music', 'player', 'companion', 'stats'];
+const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'studio', 'voices', 'drama', 'notes'];
 
 const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'system', labelKey: 'theme.system', icon: Monitor },
@@ -142,6 +143,7 @@ const AppShell: React.FC = () => {
     storageErrorDismissed,
     dismissStorageError,
   } = useEchoShelf();
+  const { currentTrack: currentMusicTrack, isPlaying: isMusicPlaying } = useMusicPlayer();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -297,10 +299,13 @@ const AppShell: React.FC = () => {
   };
 
   // Reserve sufficient bottom padding when MiniPlayer is visible so shelf/content is never obscured
+  const hasFloatingMini =
+    (Boolean(currentMusicTrack) && activeTab !== 'music' && (isMusicPlaying || !activeBook || activeTab === 'player')) ||
+    (Boolean(activeBook) && activeTab !== 'player');
   const mainBottomPad =
-    activeTab === 'player'
+    activeTab === 'player' && !hasFloatingMini
       ? 'pb-20 md:pb-6'
-      : activeBook
+      : hasFloatingMini
         ? 'pb-44 md:pb-28'
         : 'pb-24 md:pb-10';
 
@@ -395,6 +400,11 @@ const AppShell: React.FC = () => {
                   </span>
                   {item.id === 'player' && isPlaying ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  ) : item.id === 'music' && isMusicPlaying ? (
+                    <span
+                      className="w-2 h-2 rounded-full animate-pulse"
+                      style={{ backgroundColor: '#FF622E' }}
+                    />
                   ) : (
                     badge !== null && (
                       <span
@@ -819,7 +829,9 @@ export function App() {
 
   return (
     <EchoShelfProvider>
-      <AppShell />
+      <MusicPlayerProvider>
+        <AppShell />
+      </MusicPlayerProvider>
     </EchoShelfProvider>
   );
 }

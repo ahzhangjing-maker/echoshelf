@@ -1,6 +1,8 @@
 import type React from 'react';
 import {
   BookmarkPlus,
+  Disc3,
+  Heart,
   ListOrdered,
   Maximize2,
   Moon,
@@ -9,8 +11,11 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
@@ -18,6 +23,7 @@ import { formatTime } from '../utils/format';
 export const MiniPlayer: React.FC = () => {
   const {
     activeTab,
+    setActiveTab,
     activeBook,
     activeChapter,
     mode,
@@ -35,8 +41,176 @@ export const MiniPlayer: React.FC = () => {
     setOpenQuickNoteModal,
   } = useEchoShelf();
   const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
+  const {
+    currentTrack: currentMusicTrack,
+    isPlaying: isMusicPlaying,
+    currentTime: musicCurrentTime,
+    duration: musicDuration,
+    isFavorite: isMusicFavorite,
+    toggleFavorite: toggleMusicFavorite,
+    togglePlayPause: toggleMusicPlayPause,
+    playNext: playNextMusic,
+    playPrev: playPrevMusic,
+  } = useMusicPlayer();
 
-  // Hide mini player when already inside the dedicated standalone immersive player page
+  // Persistent Global Music MiniPlayer when music is active/playing outside the Music view
+  const showMusicMini =
+    Boolean(currentMusicTrack) &&
+    activeTab !== 'music' &&
+    (isMusicPlaying || !activeBook || activeTab === 'player');
+
+  if (showMusicMini && currentMusicTrack) {
+    const musicProgress =
+      musicDuration > 0 ? Math.min(100, (musicCurrentTime / musicDuration) * 100) : 0;
+    const musicFav = isMusicFavorite(currentMusicTrack.id);
+
+    return (
+      <aside
+        aria-label={t('music.miniPlayerAria')}
+        className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-float)',
+        }}
+      >
+        <div
+          className="h-1 w-full rounded-t-2xl overflow-hidden"
+          style={{ backgroundColor: 'var(--bg-subtle)' }}
+        >
+          <div
+            className="h-full transition-all duration-300"
+            style={{
+              width: `${musicProgress}%`,
+              backgroundColor: '#FF622E',
+            }}
+          />
+        </div>
+
+        <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('music')}
+            title={t('music.openMusicView')}
+            className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
+          >
+            <div className="relative shrink-0">
+              {currentMusicTrack.coverUrl ? (
+                <img
+                  src={currentMusicTrack.coverUrl}
+                  alt={currentMusicTrack.title}
+                  className="w-10 h-10 rounded-xl object-cover border"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                />
+              ) : (
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Disc3 className={`w-5 h-5 ${isMusicPlaying ? 'animate-spin' : ''}`} />
+                </div>
+              )}
+              {isMusicPlaying && (
+                <div
+                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center gap-[2px] text-white shadow"
+                  style={{ backgroundColor: '#FF622E' }}
+                >
+                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-1" />
+                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-2" />
+                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-3" />
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
+                  {currentMusicTrack.title}
+                </span>
+                <span
+                  className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                  style={{
+                    backgroundColor: 'rgba(255, 98, 46, 0.14)',
+                    color: '#FF622E',
+                  }}
+                >
+                  {t('nav.musicShort')}
+                </span>
+              </div>
+              <div
+                className="text-xs truncate mt-0.5 font-tabular"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {currentMusicTrack.artist}
+                <span className="mx-1.5 opacity-40">·</span>
+                {formatTime(musicCurrentTime)} /{' '}
+                {musicDuration > 0 ? formatTime(musicDuration) : '--:--'}
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
+              aria-label={musicFav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: musicFav ? '#FF622E' : 'var(--text-secondary)' }}
+            >
+              <Heart className={`w-4 h-4 ${musicFav ? 'fill-current' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={playPrevMusic}
+              aria-label={t('music.prevTrack')}
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipBack className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleMusicPlayPause()}
+              aria-label={isMusicPlaying ? t('mini.pause') : t('mini.play')}
+              className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-white shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {isMusicPlaying ? (
+                <Pause className="w-4 h-4 fill-current" />
+              ) : (
+                <Play className="w-4 h-4 fill-current ml-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={playNextMusic}
+              aria-label={t('music.nextTrack')}
+              className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('music')}
+              title={t('music.openMusicView')}
+              aria-label={t('music.openMusicView')}
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  // Hide audiobook mini player when already inside the dedicated standalone immersive player page
   if (!activeBook || !activeChapter || activeTab === 'player') return null;
 
   const progressRatio =

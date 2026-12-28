@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
   FileJson,
+  Heart,
   ListMusic,
   Loader2,
   Music,
@@ -22,36 +23,50 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useMusicPlayer } from '../context/MusicPlayerContext';
 import {
   fetchMusicSourceTracks,
   findActiveLrcIndex,
-  loadSavedMusicSources,
-  loadSavedMusicTracks,
   parseCustomMusicJson,
   parseLrc,
   parseM3uPlaylist,
-  pickNextTrackIndex,
   SAMPLE_MUSIC_JSON,
-  saveMusicSources,
-  saveMusicTracks,
 } from '../music/musicSources';
-import type {
-  MusicRepeatMode,
-  MusicSourceConfig,
-  MusicSourceType,
-  MusicTrack,
-} from '../types/music';
+import type { MusicSourceConfig, MusicSourceType, MusicTrack } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
 
 export const MusicView: React.FC = () => {
   const { t, showToast: notify } = useEchoShelf();
-  const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
-  const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
+  const {
+    sources,
+    setSources,
+    tracks,
+    setTracks,
+    favoriteIds,
+    isFavorite,
+    toggleFavorite,
+    currentTrackId,
+    currentTrack,
+    isPlaying,
+    currentTime,
+    duration,
+    volume,
+    repeatMode,
+    playTrack,
+    togglePlayPause,
+    playNext,
+    playPrev,
+    seekTo,
+    setVolume,
+    cycleRepeatMode,
+    stopIfSource,
+  } = useMusicPlayer();
+
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Add source form state
-  const [showAddPanel, setShowAddPanel] = useState(() => loadSavedMusicSources().length === 0);
+  const [showAddPanel, setShowAddPanel] = useState(() => sources.length === 0);
   const [sourceTab, setSourceTab] = useState<MusicSourceType>('subsonic');
   const [sourceName, setSourceName] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -60,27 +75,21 @@ export const MusicView: React.FC = () => {
   const [inlinePayload, setInlinePayload] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Playback state (dedicated music audio element)
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(0.9);
-  const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>('list');
+  const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  useEffect(() => {
-    saveMusicSources(sources);
-  }, [sources]);
-
-  useEffect(() => {
-    saveMusicTracks(tracks);
-  }, [tracks]);
+  const favoriteCount = useMemo(
+    () => tracks.filter((tr) => favoriteIds.includes(tr.id)).length,
+    [tracks, favoriteIds]
+  );
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((tr) => {
-      if (selectedSourceId !== 'all' && tr.sourceId !== selectedSourceId) return false;
+      if (selectedSourceId === 'favorites') {
+        if (!isFavorite(tr.id)) return false;
+      } else if (selectedSourceId !== 'all' && tr.sourceId !== selectedSourceId) {
+        return false;
+      }
       if (!q) return true;
       return (
         tr.title.toLowerCase().includes(q) ||
@@ -89,17 +98,7 @@ export const MusicView: React.FC = () => {
         tr.sourceName.toLowerCase().includes(q)
       );
     });
-  }, [tracks, selectedSourceId, searchQuery]);
-
-  const currentTrackIndex = useMemo(
-    () => filteredTracks.findIndex((tr) => tr.id === currentTrackId),
-    [filteredTracks, currentTrackId]
-  );
-
-  const currentTrack = useMemo(
-    () => tracks.find((tr) => tr.id === currentTrackId) ?? null,
-    [tracks, currentTrackId]
-  );
+  }, [tracks, selectedSourceId, searchQuery, isFavorite]);
 
   const lrcLines = useMemo(
     () => (currentTrack?.lrcContent ? parseLrc(currentTrack.lrcContent) : []),
@@ -111,65 +110,14 @@ export const MusicView: React.FC = () => {
     [lrcLines, currentTime]
   );
 
-  const playTrack = (track: MusicTrack) => {
-    setCurrentTrackId(track.id);
-    setCurrentTime(0);
-    setDuration(track.durationSec ?? 0);
-    const el = audioRef.current;
-    if (!el) return;
-    if (el.src !== track.streamUrl) {
-      el.src = track.streamUrl;
+  // Auto-scroll active synced lyric line into view
+  useEffect(() => {
+    if (activeLrcIdx < 0) return;
+    const el = lrcLineRefs.current[activeLrcIdx];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-    el.volume = volume;
-    void el
-      .play()
-      .then(() => setIsPlaying(true))
-      .catch(() => {
-        setIsPlaying(false);
-        notify(t('music.playError'), 'error');
-      });
-  };
-
-  const togglePlayPause = () => {
-    const el = audioRef.current;
-    if (!el) return;
-    if (!currentTrack && filteredTracks.length > 0) {
-      playTrack(filteredTracks[0]);
-      return;
-    }
-    if (!currentTrack) return;
-    if (isPlaying) {
-      el.pause();
-      setIsPlaying(false);
-    } else {
-      void el
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => notify(t('music.playError'), 'error'));
-    }
-  };
-
-  const playNext = () => {
-    if (filteredTracks.length === 0) return;
-    const idx = currentTrackIndex >= 0 ? currentTrackIndex : 0;
-    const nextIdx = pickNextTrackIndex(idx, filteredTracks.length, repeatMode);
-    if (nextIdx >= 0 && filteredTracks[nextIdx]) {
-      playTrack(filteredTracks[nextIdx]);
-    }
-  };
-
-  const playPrev = () => {
-    if (filteredTracks.length === 0) return;
-    const idx = currentTrackIndex >= 0 ? currentTrackIndex : 0;
-    const prevIdx = (idx - 1 + filteredTracks.length) % filteredTracks.length;
-    playTrack(filteredTracks[prevIdx]);
-  };
-
-  const cycleRepeatMode = () => {
-    setRepeatMode((prev) =>
-      prev === 'list' ? 'one' : prev === 'one' ? 'shuffle' : 'list'
-    );
-  };
+  }, [activeLrcIdx]);
 
   const handleAddSource = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -311,38 +259,12 @@ export const MusicView: React.FC = () => {
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
     if (selectedSourceId === src.id) setSelectedSourceId('all');
-    if (currentTrack?.sourceId === src.id) {
-      audioRef.current?.pause();
-      setIsPlaying(false);
-      setCurrentTrackId(null);
-    }
+    stopIfSource(src.id);
     notify(t('music.sourceRemoved', { name: src.name }), 'info');
   };
 
   return (
     <div className="space-y-6">
-      {/* Hidden dedicated audio engine for Music mode */}
-      <audio
-        ref={audioRef}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => {
-          if (Number.isFinite(e.currentTarget.duration)) {
-            setDuration(e.currentTarget.duration);
-          }
-        }}
-        onEnded={() => {
-          if (repeatMode === 'one' && audioRef.current) {
-            audioRef.current.currentTime = 0;
-            void audioRef.current.play();
-          } else {
-            playNext();
-          }
-        }}
-        onError={() => {
-          setIsPlaying(false);
-        }}
-      />
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -528,7 +450,7 @@ export const MusicView: React.FC = () => {
         </form>
       )}
 
-      {/* Active Music Player + Synced Lyrics Bar */}
+      {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar */}
       {currentTrack && (
         <div
           className="rounded-2xl border p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
@@ -553,8 +475,27 @@ export const MusicView: React.FC = () => {
                 <Disc3 className={`w-7 h-7 ${isPlaying ? 'animate-spin' : ''}`} />
               </div>
             )}
-            <div className="min-w-0">
-              <div className="font-semibold text-sm truncate">{currentTrack.title}</div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-sm truncate">{currentTrack.title}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(currentTrack.id)}
+                  aria-label={
+                    isFavorite(currentTrack.id)
+                      ? t('music.favoriteRemove')
+                      : t('music.favoriteAdd')
+                  }
+                  className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0 transition-colors"
+                  style={{
+                    color: isFavorite(currentTrack.id) ? '#FF622E' : 'var(--text-muted)',
+                  }}
+                >
+                  <Heart
+                    className={`w-4 h-4 ${isFavorite(currentTrack.id) ? 'fill-current' : ''}`}
+                  />
+                </button>
+              </div>
               <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                 {currentTrack.artist}
                 {currentTrack.album ? ` · ${currentTrack.album}` : ''}
@@ -592,7 +533,7 @@ export const MusicView: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={togglePlayPause}
+                onClick={() => togglePlayPause(filteredTracks)}
                 aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
                 className="w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
                 style={{ backgroundColor: 'var(--accent)' }}
@@ -616,35 +557,30 @@ export const MusicView: React.FC = () => {
                   step={0.05}
                   value={volume}
                   aria-label={t('player.volumeAria')}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setVolume(v);
-                    if (audioRef.current) audioRef.current.volume = v;
-                  }}
+                  onChange={(e) => setVolume(Number(e.target.value))}
                   className="w-16 accent-[var(--accent)]"
                 />
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex items-center gap-2 text-[11px] font-tabular"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <span>{formatTime(currentTime)}</span>
               <input
                 type="range"
                 min={0}
                 max={duration > 0 ? duration : 100}
                 value={Math.min(currentTime, duration > 0 ? duration : 100)}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setCurrentTime(next);
-                  if (audioRef.current) audioRef.current.currentTime = next;
-                }}
+                onChange={(e) => seekTo(Number(e.target.value))}
                 className="flex-1 accent-[var(--accent)]"
               />
               <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
             </div>
           </div>
 
-          {/* Synced .lrc Lyrics Preview */}
+          {/* Auto-Scrolling Synced .lrc Lyrics Preview */}
           <div
             className="lg:col-span-3 rounded-xl px-3 py-2 max-h-24 overflow-y-auto text-xs space-y-1"
             style={{ backgroundColor: 'var(--bg-app)' }}
@@ -653,11 +589,11 @@ export const MusicView: React.FC = () => {
               lrcLines.map((line, i) => (
                 <button
                   key={`${line.timeSec}-${i}`}
-                  type="button"
-                  onClick={() => {
-                    if (audioRef.current) audioRef.current.currentTime = line.timeSec;
-                    setCurrentTime(line.timeSec);
+                  ref={(el) => {
+                    lrcLineRefs.current[i] = el;
                   }}
+                  type="button"
+                  onClick={() => seekTo(line.timeSec)}
                   className="block w-full text-left truncate cursor-pointer transition-colors"
                   style={{
                     color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
@@ -674,7 +610,7 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
-      {/* Sources Strip + Search */}
+      {/* Sources Strip + Favorites Filter + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -688,6 +624,31 @@ export const MusicView: React.FC = () => {
             }
           >
             {t('music.allSources', { count: tracks.length })}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedSourceId('favorites')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border"
+            style={
+              selectedSourceId === 'favorites'
+                ? {
+                    backgroundColor: '#FF622E',
+                    borderColor: '#FF622E',
+                    color: '#fff',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }
+            }
+          >
+            <Heart
+              className={`w-3 h-3 ${selectedSourceId === 'favorites' ? 'fill-current' : ''}`}
+              style={{ color: selectedSourceId === 'favorites' ? '#fff' : '#FF622E' }}
+            />
+            <span>{t('music.favorites', { count: favoriteCount })}</span>
           </button>
 
           {sources.map((src) => {
@@ -774,20 +735,23 @@ export const MusicView: React.FC = () => {
         >
           {filteredTracks.map((tr, idx) => {
             const active = tr.id === currentTrackId;
+            const fav = isFavorite(tr.id);
             return (
-              <button
+              <div
                 key={tr.id}
-                type="button"
-                onClick={() => playTrack(tr)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-                style={
-                  active ? { backgroundColor: 'var(--accent-soft)' } : undefined
-                }
+                className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
+                style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => playTrack(tr, filteredTracks)}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                >
                   <span
-                    className="w-6 text-xs text-center font-tabular shrink-0"
-                    style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
+                    className="w-6 text-xs text-center font-tabular shrink-0 font-semibold"
+                    style={{
+                      color: active ? (isPlaying ? '#FF622E' : 'var(--accent)') : 'var(--text-muted)',
+                    }}
                   >
                     {active && isPlaying ? '▶' : idx + 1}
                   </span>
@@ -803,17 +767,32 @@ export const MusicView: React.FC = () => {
                       {tr.album ? ` · ${tr.album}` : ''}
                     </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="flex items-center gap-3 shrink-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  <span className="hidden sm:inline px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--bg-app)' }}>
+                <div
+                  className="flex items-center gap-2.5 shrink-0 text-xs"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span
+                    className="hidden sm:inline px-2 py-0.5 rounded-full"
+                    style={{ backgroundColor: 'var(--bg-app)' }}
+                  >
                     {tr.sourceName}
                   </span>
                   <span className="font-tabular">
                     {tr.durationSec ? formatTime(tr.durationSec) : '--:--'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(tr.id)}
+                    aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                    className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+                    style={{ color: fav ? '#FF622E' : 'var(--text-muted)' }}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${fav ? 'fill-current' : ''}`} />
+                  </button>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

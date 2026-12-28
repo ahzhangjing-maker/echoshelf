@@ -42,6 +42,7 @@ export const NotesView: React.FC = () => {
     const md = exportNotesToMarkdown(filteredNotes);
     const filename = `echoshelf-notes-${new Date().toISOString().slice(0, 10)}.md`;
     const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+    if (result === 'cancelled') return;
     if (result === 'copied') {
       showToast(
         isEn

@@ -1,3 +1,5 @@
+import { nativeFetch } from '../utils/nativeFetch';
+
 /**
  * Pure TypeScript ID3v2.3 metadata + cover art (APIC) tagger for MP3 files.
  * Zero external dependencies; preserves full Unicode (UTF-16LE with BOM) for Chinese/English titles & authors.
@@ -143,22 +145,81 @@ export function writeId3v2Tag(rawMp3Bytes: Uint8Array, meta: Id3Metadata): Uint8
   return concatBytes([header, framesBlob, audioPayload]);
 }
 
+/** Max embedded cover art size (ID3 APIC) — guards against huge images. */
+const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const ALLOWED_COVER_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+function sniffImageMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'image/png';
+  }
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+    return 'image/gif';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 /**
- * Decode a cover URL (data: URL or CORS-accessible image URL) to raw bytes + MIME type.
+ * Decode a cover URL (data: URL or HTTP(S) image URL) to raw bytes + MIME type.
+ * Hardened: nativeFetch (works in desktop/needs no CORS workaround), timeout,
+ * raster MIME whitelist with magic-byte sniffing (rejects SVG/HTML), 5MB cap.
  */
 export async function resolveCoverImageBytes(
   coverUrl?: string
 ): Promise<{ bytes: Uint8Array; mime: string } | null> {
   if (!coverUrl) return null;
   try {
-    const res = await fetch(coverUrl);
+    const res = await nativeFetch(coverUrl, { method: 'GET', timeoutMs: 8000 });
     if (!res.ok) return null;
-    const blob = await res.blob();
-    const buf = await blob.arrayBuffer();
-    return {
-      bytes: new Uint8Array(buf),
-      mime: blob.type || 'image/jpeg',
-    };
+
+    const headerMime = (res.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    // Reject SVG up-front (vector payloads are also not valid raster covers).
+    if (headerMime.includes('svg')) return null;
+
+    const lenHeader = Number(res.headers.get('content-length') || '');
+    if (Number.isFinite(lenHeader) && lenHeader > MAX_COVER_BYTES) return null;
+
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_COVER_BYTES) return null;
+
+    const bytes = new Uint8Array(buf);
+    // Trust the actual magic bytes over the server-provided content-type.
+    const sniffed = sniffImageMime(bytes);
+    if (!sniffed) return null;
+    const mime =
+      ALLOWED_COVER_MIMES.has(headerMime) && headerMime !== 'image/jpg' ? headerMime : sniffed;
+    return { bytes, mime };
   } catch {
     return null;
   }

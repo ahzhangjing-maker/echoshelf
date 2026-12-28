@@ -151,6 +151,7 @@ export const StatsView: React.FC = () => {
     const json = JSON.stringify(payload, null, 2);
     const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
     const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+    if (result === 'cancelled') return;
     if (result === 'copied') {
       showToast(`已将备份 JSON 复制到剪贴板（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
     } else if (result === 'shared') {

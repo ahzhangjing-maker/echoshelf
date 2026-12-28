@@ -245,6 +245,8 @@ export interface PlayerSettings {
   transcriptFontSize: TranscriptFontSize;
   autoScrollTranscript: boolean;
   preloadNextChapter: boolean;
+  /** Startup: automatically check for a newer release (disable for strict offline use) */
+  autoCheckUpdate: boolean;
   /** Desktop: minimize to system tray instead of exiting when clicking window close (X) */
   closeToTray: boolean;
   /** Web Audio DSP: vocal clarity EQ + loudness compression */

@@ -86,6 +86,9 @@ export function parseOpdsFeed(rawText: string, feedUrl: string): OpdsFeed {
   const safeFeedUrl = sanitizeRemoteHttpUrl(feedUrl);
   if (!safeFeedUrl) throw new Error('OPDS 目录地址必须使用 http:// 或 https:// 协议');
   const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error('OPDS 目录返回了空内容，请检查目录地址是否正确。');
+  }
   if (trimmed.startsWith('{')) {
     return parseOpds2Json(trimmed, safeFeedUrl);
   }
@@ -93,7 +96,16 @@ export function parseOpdsFeed(rawText: string, feedUrl: string): OpdsFeed {
 }
 
 function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
-  const data = JSON.parse(rawJson) as {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('OPDS 2.0 JSON 目录解析失败，请检查目录地址是否正确。');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('OPDS 2.0 JSON 目录格式无效。');
+  }
+  const data = parsed as {
     metadata?: { title?: string };
     navigation?: { title?: string; href?: string }[];
     publications?: {
@@ -110,8 +122,9 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
 
   const entries: OpdsEntry[] = [];
 
-  for (const nav of data.navigation ?? []) {
-    const navHref = nav.href ? resolveHref(feedUrl, nav.href) : undefined;
+  for (const nav of Array.isArray(data.navigation) ? data.navigation : []) {
+    if (!nav?.href) continue;
+    const navHref = resolveHref(feedUrl, nav.href);
     if (!navHref) continue;
     entries.push({
       id: `nav:${navHref}`,
@@ -123,19 +136,20 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
     });
   }
 
-  for (const pub of data.publications ?? []) {
+  for (const pub of Array.isArray(data.publications) ? data.publications : []) {
+    if (!pub || typeof pub !== 'object') continue;
     const meta = pub.metadata ?? {};
     let author = '未知作者';
     if (typeof meta.author === 'string') author = meta.author;
     else if (Array.isArray(meta.author)) {
-      author = meta.author.map((a) => a.name).filter(Boolean).join(', ') || '未知作者';
+      author = meta.author.map((a) => a?.name).filter(Boolean).join(', ') || '未知作者';
     } else if (meta.author?.name) {
       author = meta.author.name;
     }
 
     const acquisitions: OpdsAcquisitionLink[] = [];
-    for (const l of pub.links ?? []) {
-      if (!l.href) continue;
+    for (const l of Array.isArray(pub.links) ? pub.links : []) {
+      if (!l?.href) continue;
       const resolved = resolveHref(feedUrl, l.href);
       if (!resolved) continue;
       const relStr = Array.isArray(l.rel) ? l.rel.join(' ') : l.rel || '';
@@ -170,53 +184,84 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
   };
 }
 
-function extractXmlTagText(block: string, tagName: string): string {
-  const re = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
-  const m = block.match(re);
-  if (!m) return '';
-  return m[1]
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+function atomChildByLocalName(parent: Element, localName: string): Element | undefined {
+  return Array.from(parent.children).find((child) => child.localName === localName);
+}
+
+/** Collect descendants by case-insensitive localName (namespace-prefix agnostic). */
+function atomCollectByLocalName(root: Element, localName: string): Element[] {
+  const out: Element[] = [];
+  const target = localName.toLowerCase();
+  const visit = (el: Element) => {
+    for (const child of Array.from(el.children)) {
+      if ((child.localName || '').toLowerCase() === target) out.push(child);
+      visit(child);
+    }
+  };
+  visit(root);
+  return out;
+}
+
+function atomText(el: Element | null | undefined): string {
+  return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function stripHtmlMarkup(input: string): string {
+  return input
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function parseXmlAttr(tag: string, attr: string): string {
-  const m = tag.match(new RegExp(`${attr}\\s*=\\s*["']([^"']+)["']`, 'i'));
-  return m ? m[1].replace(/&amp;/g, '&') : '';
-}
-
 function parseOpds1AtomXml(rawXml: string, feedUrl: string): OpdsFeed {
-  const titleMatch = rawXml.match(/<feed[\s\S]*?<title[^>]*>([\s\S]*?)<\/title>/i);
-  const feedTitle = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim() : 'OPDS 书库';
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawXml, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error(
+      'OPDS 目录解析失败：返回内容不是合法的 XML（可能是登录页或 HTML 网页），请确认地址是 OPDS 目录而非书库首页。'
+    );
+  }
+  const root = doc.documentElement;
+  const rootName = root?.localName?.toLowerCase() ?? '';
+  if (rootName !== 'feed') {
+    throw new Error(
+      rootName === 'html'
+        ? '该地址返回的是 HTML 网页（可能是登录页或书库门户），并非 OPDS 目录；请填写书库提供的 OPDS 订阅地址。'
+        : `OPDS 目录格式不受支持（根节点为 <${rootName || '空'}>，应为 <feed>）。`
+    );
+  }
 
-  const entryMatches = rawXml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [];
-  const entries: OpdsEntry[] = entryMatches.map((block, idx) => {
-    const id = extractXmlTagText(block, 'id') || `opds-${idx}`;
-    const title = extractXmlTagText(block, 'title') || `条目 ${idx + 1}`;
-    const authorBlock = block.match(/<author\b[\s\S]*?<\/author>/i)?.[0] || '';
+  const feedTitle =
+    stripHtmlMarkup(atomText(atomChildByLocalName(root, 'title'))) || 'OPDS 书库';
+  const entryEls = atomCollectByLocalName(root, 'entry');
+
+  const entries: OpdsEntry[] = entryEls.map((entryEl, idx) => {
+    const id = atomText(atomChildByLocalName(entryEl, 'id')) || `opds-${idx}`;
+    const title =
+      stripHtmlMarkup(atomText(atomChildByLocalName(entryEl, 'title'))) || `条目 ${idx + 1}`;
+
+    const authorEl = atomChildByLocalName(entryEl, 'author');
+    const creatorEl = atomCollectByLocalName(entryEl, 'creator')[0];
     const author =
-      extractXmlTagText(authorBlock, 'name') ||
-      extractXmlTagText(block, 'dc:creator') ||
+      atomText(authorEl ? atomChildByLocalName(authorEl, 'name') : undefined) ||
+      atomText(creatorEl) ||
       '';
-    const summary =
-      extractXmlTagText(block, 'summary') || extractXmlTagText(block, 'content') || '';
 
-    const linkTags = block.match(/<link\b[^>]*>/gi) ?? [];
+    const summaryEl =
+      atomChildByLocalName(entryEl, 'summary') ?? atomChildByLocalName(entryEl, 'content');
+    const summary = stripHtmlMarkup(atomText(summaryEl));
+
+    const linkEls = atomCollectByLocalName(entryEl, 'link');
     let coverUrl: string | undefined;
     let navigationHref: string | undefined;
     const acquisitions: OpdsAcquisitionLink[] = [];
 
-    for (const tag of linkTags) {
-      const href = parseXmlAttr(tag, 'href');
+    for (const linkEl of linkEls) {
+      const href = linkEl.getAttribute('href')?.trim();
       if (!href) continue;
-      const rel = parseXmlAttr(tag, 'rel').toLowerCase();
-      const type = parseXmlAttr(tag, 'type').toLowerCase();
+      const rel = (linkEl.getAttribute('rel') || '').toLowerCase();
+      const type = (linkEl.getAttribute('type') || '').toLowerCase();
       const resolved = resolveHref(feedUrl, href);
       if (!resolved) continue;
 

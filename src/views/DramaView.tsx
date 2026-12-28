@@ -293,6 +293,7 @@ export const DramaView: React.FC = () => {
       JSON.stringify(payload, null, 2),
       'application/json;charset=utf-8'
     );
+    if (res === 'cancelled') return;
     showToast(res === 'copied' ? '已复制广播剧剧本 JSON 到剪贴板' : '已导出广播剧剧本 JSON', 'success');
   };
 

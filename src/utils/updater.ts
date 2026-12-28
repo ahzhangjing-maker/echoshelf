@@ -5,6 +5,12 @@ export const APP_VERSION: string = pkg.version;
 export const GITHUB_REPO = 'ahzhangjing-maker/echoshelf';
 export const RELEASES_LATEST_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+/**
+ * Static manifest published with the GitHub Pages PWA. Reading this first
+ * avoids the unauthenticated GitHub REST API rate limit (60 req/h per IP),
+ * which frequently 403s on shared networks.
+ */
+export const STATIC_LATEST_JSON_URL = `https://ahzhangjing-maker.github.io/echoshelf/latest.json`;
 
 export type ClientChannel = 'tauri-desktop' | 'capacitor-android' | 'capacitor-ios' | 'web-pwa';
 
@@ -182,6 +188,71 @@ async function fetchGitHubLatestRelease(): Promise<GitHubReleaseResponse> {
   }
 }
 
+/** Static manifest shape written to dist/latest.json by the Pages workflow. */
+export interface StaticLatestManifest {
+  version?: string;
+  notes?: string;
+  publishedAt?: string;
+  releaseUrl?: string;
+  apkUrl?: string;
+  ipaUrl?: string;
+}
+
+export function isValidStaticManifest(
+  data: unknown
+): data is StaticLatestManifest & { version: string } {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const m = data as StaticLatestManifest;
+  return typeof m.version === 'string' && /^v?\d+\.\d+\.\d+/.test(m.version.trim());
+}
+
+async function fetchStaticLatestManifest(): Promise<(StaticLatestManifest & { version: string }) | null> {
+  try {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(STATIC_LATEST_JSON_URL, {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const data: unknown = await res.json();
+      return isValidStaticManifest(data) ? data : null;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export function buildUpdateInfoFromStaticManifest(
+  manifest: StaticLatestManifest,
+  channel: ClientChannel,
+  pwaReady: boolean
+): AvailableUpdateInfo {
+  const latestVersion = (manifest.version || APP_VERSION).replace(/^v/i, '');
+  const apkUrl =
+    typeof manifest.apkUrl === 'string' && manifest.apkUrl ? manifest.apkUrl : undefined;
+  const ipaUrl =
+    typeof manifest.ipaUrl === 'string' && manifest.ipaUrl ? manifest.ipaUrl : undefined;
+  const directDownloadUrl =
+    channel === 'capacitor-android' ? apkUrl : channel === 'capacitor-ios' ? ipaUrl : undefined;
+  return {
+    channel,
+    currentVersion: APP_VERSION,
+    latestVersion,
+    hasUpdate: compareSemver(latestVersion, APP_VERSION) > 0 || pwaReady,
+    releaseUrl: manifest.releaseUrl || RELEASES_LATEST_URL,
+    notes: manifest.notes || '',
+    publishedAt: manifest.publishedAt,
+    directDownloadUrl,
+    canAutoInstall:
+      (channel === 'capacitor-android' && Boolean(apkUrl)) || channel === 'web-pwa',
+  };
+}
+
 export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
   const channel = detectClientChannel();
 
@@ -218,15 +289,22 @@ export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
     }
   }
 
-  // 2. Android native & Web/PWA (or Tauri fallback): check GitHub Latest Release
+  // 2. Android / iOS / Web PWA (or Tauri fallback): prefer the statically
+  // hosted latest.json (no GitHub REST API rate limit); only fall back to the
+  // GitHub Releases API when the static manifest is unavailable/invalid.
   const win = typeof window !== 'undefined'
     ? (window as Window & { __echoShelfPwaUpdateReady?: boolean })
     : undefined;
+  const pwaReady = channel === 'web-pwa' && Boolean(win?.__echoShelfPwaUpdateReady);
+
+  const staticManifest = await fetchStaticLatestManifest();
+  if (staticManifest) {
+    return buildUpdateInfoFromStaticManifest(staticManifest, channel, pwaReady);
+  }
 
   const rel = await fetchGitHubLatestRelease();
   const latestVersion = (rel.tag_name || APP_VERSION).replace(/^v/i, '');
   const semverNewer = compareSemver(latestVersion, APP_VERSION) > 0;
-  const pwaReady = channel === 'web-pwa' && Boolean(win?.__echoShelfPwaUpdateReady);
   const assets = rel.assets ?? [];
   const apkAsset = assets.find((a) => a.name.endsWith('.apk'));
   const apkUrl = apkAsset?.browser_download_url;

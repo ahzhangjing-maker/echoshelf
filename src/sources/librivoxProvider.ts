@@ -1,6 +1,23 @@
 import type { Book, BookChapter } from '../types/book';
 import type { BookSourceProvider, CatalogBookItem } from './types';
 import { generateId, naturalCompare, pickCoverPalette } from '../utils/format';
+import { nativeFetch } from '../utils/nativeFetch';
+
+/**
+ * Escape user input for an Apache Lucene query (archive.org advancedsearch).
+ * Lucene treats `+ - && || ! ( ) { } [ ] ^ " ~ * ? : \ /` as syntax, so an
+ * unescaped query like `C++` or `(draft)` breaks the search request.
+ */
+export function escapeLuceneQuery(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/(&&|\|\||[+\-!(){}[\]^"~*?:\\/])/g, (match) =>
+      match
+        .split('')
+        .map((ch) => `\\${ch}`)
+        .join('')
+    );
+}
 
 /**
  * Curated public-domain LibriVox classics hosted on Internet Archive (CORS-friendly & 100% Public Domain).
@@ -162,17 +179,17 @@ export class LibriVoxArchiveProvider implements BookSourceProvider {
     );
 
     try {
-      const safeQ = trimmed.replace(/["\\]/g, ' ');
+      const luceneQ = escapeLuceneQuery(trimmed);
+      const query = encodeURIComponent(`collection:librivoxaudio AND (${luceneQ})`);
+      const fields = ['identifier', 'title', 'creator', 'description', 'language', 'runtime']
+        .map((f) => `fl%5B%5D=${encodeURIComponent(f)}`)
+        .join('&');
       const url =
         `https://archive.org/advancedsearch.php` +
-        `?q=${encodeURIComponent(`collection:librivoxaudio AND (${safeQ})`)}` +
-        `&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=description&fl[]=language&fl[]=runtime` +
-        `&sort[]=downloads+desc&rows=16&page=1&output=json`;
+        `?q=${query}&${fields}` +
+        `&sort%5B%5D=${encodeURIComponent('downloads desc')}&rows=16&page=1&output=json`;
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
+      const res = await nativeFetch(url, { method: 'GET', timeoutMs: 8000 });
 
       if (!res.ok) return localHits;
       const json = (await res.json()) as { response?: { docs?: ArchiveSearchDoc[] } };
@@ -226,10 +243,12 @@ export class LibriVoxArchiveProvider implements BookSourceProvider {
     const identifier = item.externalId;
     const metaUrl = `https://archive.org/metadata/${encodeURIComponent(identifier)}`;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    const res = await fetch(metaUrl, { signal: controller.signal });
-    clearTimeout(timeout);
+    let res: Response;
+    try {
+      res = await nativeFetch(metaUrl, { method: 'GET', timeoutMs: 12000 });
+    } catch {
+      throw new Error('无法连接 LibriVox 公版书库（网络不可达或请求超时），请稍后重试。');
+    }
 
     if (!res.ok) {
       throw new Error(`无法获取公版书章节列表（HTTP ${res.status}）`);

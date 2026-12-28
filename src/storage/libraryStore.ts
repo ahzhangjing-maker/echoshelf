@@ -118,6 +118,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   transcriptFontSize: 'md',
   autoScrollTranscript: true,
   preloadNextChapter: true,
+  autoCheckUpdate: true,
   closeToTray: true,
   voiceBoost: false,
   trimSilence: false,

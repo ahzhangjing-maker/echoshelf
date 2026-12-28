@@ -186,6 +186,9 @@ const AppShell: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Respect the user's "auto check for updates on startup" preference (P2-07):
+    // when disabled, no background update request is made at launch.
+    if (settings.autoCheckUpdate === false) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void checkForAppUpdate()
@@ -208,7 +211,7 @@ const AppShell: React.FC = () => {
       window.clearTimeout(timer);
       window.removeEventListener('echoshelf-pwa-update-ready', onPwaReady);
     };
-  }, []);
+  }, [settings.autoCheckUpdate]);
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {

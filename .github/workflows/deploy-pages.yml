@@ -32,6 +32,8 @@ jobs:
       - run: npm ci
       - run: npm run check:versions
       - run: npm run build
+      - name: Generate static update manifest (latest.json)
+        run: node scripts/generate-static-latest.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

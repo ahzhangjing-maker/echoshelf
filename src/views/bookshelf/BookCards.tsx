@@ -95,40 +95,61 @@ style={{
     )}
   </button>
 )}
-<button
-  type="button"
-  onClick={() =>
-    batchMode
-      ? onToggleSelect(book.id)
-      : onPlay(book.id)
-  }
-  aria-label={
-    batchMode
-      ? isSelected
-        ? t('shelf.unselectBook')
-        : t('shelf.selectBook')
-      : t('shelf.playAria', { title: book.title })
-  }
-  className="relative cursor-pointer block w-full text-left"
->
-  <BookCover
-    title={book.title}
-    author={book.author}
-    coverUrl={book.coverUrl}
-    palette={book.coverPalette}
-    modeBadge={getBookModeBadge(book)}
-    locale={locale}
-  />
-  {/* Hover Play Overlay */}
-  <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
-    <div
-      className="w-11 h-11 rounded-full flex items-center justify-center text-white opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all shadow-lg"
-      style={{ backgroundColor: 'var(--accent)' }}
-    >
-      <Play className="w-5 h-5 fill-current ml-0.5" />
+<div className="relative">
+  <button
+    type="button"
+    onClick={() =>
+      batchMode
+        ? onToggleSelect(book.id)
+        : onPlay(book.id)
+    }
+    aria-label={
+      batchMode
+        ? isSelected
+          ? t('shelf.unselectBook')
+          : t('shelf.selectBook')
+        : t('shelf.playAria', { title: book.title })
+    }
+    className="relative cursor-pointer block w-full text-left"
+  >
+    <BookCover
+      title={book.title}
+      author={book.author}
+      coverUrl={book.coverUrl}
+      palette={book.coverPalette}
+      modeBadge={getBookModeBadge(book)}
+      locale={locale}
+    />
+    {/* Hover Scrim */}
+    <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/30 transition-colors" />
+  </button>
+  {/* Hover Action Pills (Play + Read) */}
+  {!batchMode && (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 opacity-0 group-hover:opacity-100 transition-opacity">
+      <button
+        type="button"
+        onClick={() => onPlay(book.id)}
+        aria-label={t('shelf.playAria', { title: book.title })}
+        className="pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center text-white scale-90 group-hover:scale-100 hover:brightness-110 transition-all shadow-lg cursor-pointer"
+        style={{ backgroundColor: 'var(--accent)' }}
+      >
+        <Play className="w-4 h-4 fill-current ml-0.5" />
+      </button>
+      {onRead && hasReadableText(book) && (
+        <button
+          type="button"
+          onClick={() => onRead(book.id)}
+          title={t('reader.openBtn')}
+          aria-label={t('reader.openAria', { title: book.title })}
+          className="pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center scale-90 group-hover:scale-100 hover:brightness-105 transition-all shadow-lg cursor-pointer"
+          style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+        >
+          <BookOpen className="w-4 h-4" />
+        </button>
+      )}
     </div>
-  </div>
-</button>
+  )}
+</div>
 
 <div className="mt-2.5 flex-1 flex flex-col">
   <h3 className="font-semibold text-sm leading-snug line-clamp-2">
@@ -187,10 +208,10 @@ style={{
       style={{ backgroundColor: 'var(--bg-subtle)' }}
     >
       <div
-        className="h-full rounded-full"
+        className="h-full rounded-full transition-[width] duration-300"
         style={{
           width: `${book.progress.percent}%`,
-          backgroundColor: 'var(--accent)',
+          background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
         }}
       />
     </div>
@@ -204,7 +225,7 @@ style={{
           <button
             type="button"
             onClick={() => onRead(book.id)}
-            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
             style={{ color: 'var(--accent)' }}
             title={t('reader.openBtn')}
             aria-label={t('reader.openAria', { title: book.title })}
@@ -215,7 +236,7 @@ style={{
         <button
           type="button"
           onClick={() => onEnqueue(book.id)}
-          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-40 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
           style={{ color: 'var(--text-muted)' }}
           title={t('shelf.addQueueTitle')}
           aria-label={t('shelf.addQueueAria', { title: book.title })}
@@ -225,7 +246,7 @@ style={{
         <button
           type="button"
           onClick={() => onEdit(book)}
-          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-40 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
           style={{ color: 'var(--text-muted)' }}
           title={t('shelf.editTitle')}
           aria-label={t('shelf.editAria', { title: book.title })}
@@ -235,7 +256,7 @@ style={{
         <button
           type="button"
           onClick={() => onToggleFavorite(book.id)}
-          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
           style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
           title={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
           aria-label={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}

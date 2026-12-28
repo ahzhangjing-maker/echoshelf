@@ -46,6 +46,7 @@ import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
 import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
 import { ToastStack } from './components/ToastStack';
+import { loadAllHighlights } from './reader/readerPrefs';
 import type { I18nKey } from './i18n';
 
 const ImmersivePlayerView = lazy(() =>
@@ -417,11 +418,12 @@ const AppShell: React.FC = () => {
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const totalNotes = notes.length + loadAllHighlights().length;
               const badge =
                 item.id === 'shelf'
                   ? books.length
-                  : item.id === 'notes' && notes.length > 0
-                    ? notes.length
+                  : item.id === 'notes' && totalNotes > 0
+                    ? totalNotes
                     : null;
 
               return (
@@ -430,13 +432,22 @@ const AppShell: React.FC = () => {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                  className={`relative w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                    isActive ? '' : 'hover:bg-[var(--bg-elevated)]'
+                  }`}
                   style={
                     isActive
                       ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
                       : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                   }
                 >
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
+                  )}
                   <span className="flex items-center gap-3">
                     <Icon className="w-4 h-4" />
                     <span>{t(item.labelKey)}</span>
@@ -451,7 +462,7 @@ const AppShell: React.FC = () => {
                   ) : (
                     badge !== null && (
                       <span
-                        className="text-[11px] px-2 py-0.5 rounded-full"
+                        className="text-[11px] px-2 py-0.5 rounded-full font-tabular"
                         style={{
                           backgroundColor: isActive ? 'var(--accent)' : 'var(--bg-elevated)',
                           color: isActive ? '#fff' : 'var(--text-muted)',
@@ -481,13 +492,22 @@ const AppShell: React.FC = () => {
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className="w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                    className={`relative w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                      isActive ? '' : 'hover:bg-[var(--bg-elevated)]'
+                    }`}
                     style={
                       isActive
                         ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
                         : { color: 'var(--text-secondary)' }
                     }
                   >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      />
+                    )}
                     <Icon className="w-4 h-4" />
                     <span>{t(item.labelKey)}</span>
                   </button>
@@ -776,10 +796,18 @@ const AppShell: React.FC = () => {
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => setActiveTab(item.id)}
-              className="flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer"
+              className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors"
               style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
               <Icon className="w-4 h-4" />
               <span>{t(item.shortKey)}</span>
             </button>

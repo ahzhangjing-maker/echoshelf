@@ -1981,7 +1981,7 @@ export const BookReaderModal: React.FC = () => {
                   syncReadingProgress(book.id, chapterIndex, ratio, 0);
                 }
               }}
-              className="hidden md:block w-28 lg:w-44 h-1.5 rounded-full accent-[var(--accent)] cursor-pointer"
+              className="hidden md:block w-28 lg:w-44 echo-reader-slider"
             />
             <span className="hidden sm:inline shrink-0">·</span>
             <span className="hidden sm:inline shrink-0">{t('reader.bookProgress', { pct: bookPct })}</span>

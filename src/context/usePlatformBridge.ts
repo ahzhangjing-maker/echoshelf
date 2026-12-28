@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useRef } from 'react';
+import {
+  emitMiniBarState,
+  listenDesktopTrayActions,
+  listenMiniBarStateRequests,
+  showDesktopMainWindow,
+  syncDesktopCloseToTray,
+  type NativeTrayAction,
+} from '../utils/desktopBridge';
+import {
+  listenAndroidMediaActions,
+  stopAndroidMediaNotification,
+  updateAndroidMediaNotification,
+} from '../player/androidMediaControl';
+import { isTauriDesktop } from '../utils/nativeFetch';
+import { formatTime } from '../utils/format';
+import { matchesShortcut } from './contextHelpers';
+import type { LibraryStore } from './useLibraryStore';
+import type { UiShell } from './useUiShell';
+import type { PlaybackEngine } from './usePlaybackEngine';
+import type { PlaybackControls } from './usePlaybackControls';
+
+/**
+ * Platform integration: desktop tray / mini-bar sync, Android foreground media
+ * notification & media-button bridge, Media Session API and global shortcuts.
+ */
+export function usePlatformBridge(
+  store: LibraryStore,
+  ui: UiShell,
+  engine: PlaybackEngine,
+  controls: PlaybackControls
+) {
+  const { activeBook, activeChapter, mode, settings, settingsRef, updateSettings } = store;
+  const {
+    activeTab,
+    openImmersivePlayer,
+    closeImmersivePlayer,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
+    openQuickNoteModal,
+    setOpenQuickNoteModal,
+    resolvedTheme,
+    showToast,
+  } = ui;
+  const {
+    currentSentenceIndexRef,
+    currentTimeRef,
+    durationRef,
+    currentSentenceIndex,
+    sentences,
+    isPlaying,
+  } = engine;
+  const { togglePlay, prevChapter, nextChapter, pause, skipBy, startCurrentPlayback } =
+    controls;
+
+  // Sync Desktop Close-to-Tray preference to Rust Tauri backend
+  useEffect(() => {
+    void syncDesktopCloseToTray(settings.closeToTray);
+  }, [settings.closeToTray]);
+
+  // Desktop System Tray + Global Media Hotkeys + Floating Mini-Bar & Android Foreground Media Service wiring
+  const nativeActionHandlersRef = useRef({
+    togglePlay,
+    prevChapter,
+    nextChapter,
+    pause,
+    skipBy,
+  });
+  nativeActionHandlersRef.current = {
+    togglePlay,
+    prevChapter,
+    nextChapter,
+    pause,
+    skipBy,
+  };
+
+  const broadcastMiniBarState = useCallback(() => {
+    if (!isTauriDesktop()) return;
+    const book = activeBook;
+    const ch = activeChapter;
+    const curSent = sentences[currentSentenceIndexRef.current];
+    const subtitle =
+      curSent ||
+      (ch
+        ? `${ch.title} · ${formatTime(currentTimeRef.current)} / ${formatTime(durationRef.current)}`
+        : '准备就绪');
+    void emitMiniBarState({
+      title: book?.title || 'EchoShelf · 回声',
+      chapterTitle: ch?.title || '等待播放',
+      subtitle,
+      isPlaying,
+      theme: resolvedTheme,
+      accentHex: settings.customAccentHex,
+      percent: book?.progress.percent ?? 0,
+    });
+  }, [activeBook, activeChapter, isPlaying, resolvedTheme, sentences, settings.customAccentHex]);
+
+  const broadcastMiniBarStateRef = useRef(broadcastMiniBarState);
+  broadcastMiniBarStateRef.current = broadcastMiniBarState;
+
+  useEffect(() => {
+    broadcastMiniBarState();
+  }, [broadcastMiniBarState, currentSentenceIndex]);
+
+  useEffect(() => {
+    const dispatch = (action: NativeTrayAction) => {
+      const h = nativeActionHandlersRef.current;
+      if (action === 'toggle-play') h.togglePlay();
+      else if (action === 'prev-chapter') h.prevChapter();
+      else if (action === 'next-chapter') h.nextChapter();
+      else if (action === 'skip-back') h.skipBy(-settingsRef.current.skipBackSec);
+      else if (action === 'skip-forward') h.skipBy(settingsRef.current.skipForwardSec);
+      else if (action === 'show-main') void showDesktopMainWindow();
+      else if (action === 'stop') h.pause();
+    };
+    let unlistenDesktop: (() => void) | null = null;
+    let unlistenAndroid: (() => void) | null = null;
+    let unlistenMiniReq: (() => void) | null = null;
+    void listenDesktopTrayActions(dispatch).then((fn) => {
+      unlistenDesktop = fn;
+    });
+    void listenAndroidMediaActions(dispatch).then((fn) => {
+      unlistenAndroid = fn;
+    });
+    void listenMiniBarStateRequests(() => broadcastMiniBarStateRef.current()).then((fn) => {
+      unlistenMiniReq = fn;
+    });
+    return () => {
+      unlistenDesktop?.();
+      unlistenAndroid?.();
+      unlistenMiniReq?.();
+    };
+  }, []);
+
+  const hasPlayedOnceRef = useRef(false);
+  useEffect(() => {
+    if (isPlaying) {
+      hasPlayedOnceRef.current = true;
+    }
+    if (!activeBook || !activeChapter) {
+      if (hasPlayedOnceRef.current) {
+        void stopAndroidMediaNotification();
+      }
+      return;
+    }
+    if (!hasPlayedOnceRef.current) return;
+    void updateAndroidMediaNotification({
+      title: activeBook.title,
+      subtitle: `${activeChapter.title} · ${activeBook.author}`,
+      isPlaying,
+    });
+  }, [activeBook, activeChapter, isPlaying]);
+
+  // Media Session API integration (lock-screen & hardware media keys)
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !activeBook || !activeChapter) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: activeChapter.title,
+      artist: activeBook.author,
+      album: activeBook.title,
+      artwork: activeBook.coverUrl
+        ? [{ src: activeBook.coverUrl, sizes: '512x512', type: 'image/jpeg' }]
+        : [],
+    });
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+
+    navigator.mediaSession.setActionHandler('play', () => void startCurrentPlayback());
+    navigator.mediaSession.setActionHandler('pause', () => pause());
+    navigator.mediaSession.setActionHandler('seekbackward', () =>
+      skipBy(-settingsRef.current.skipBackSec)
+    );
+    navigator.mediaSession.setActionHandler('seekforward', () =>
+      skipBy(settingsRef.current.skipForwardSec)
+    );
+    navigator.mediaSession.setActionHandler('previoustrack', () => prevChapter());
+    navigator.mediaSession.setActionHandler('nexttrack', () => nextChapter());
+  }, [
+    activeBook,
+    activeChapter,
+    isPlaying,
+    nextChapter,
+    pause,
+    prevChapter,
+    skipBy,
+    startCurrentPlayback,
+  ]);
+
+  // Customizable global keyboard shortcuts when not typing in form controls
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'Escape') {
+        if (openQuickNoteModal) {
+          setOpenQuickNoteModal(false);
+        } else if (isPlayerExpanded) {
+          setIsPlayerExpanded(false);
+        }
+        return;
+      }
+      const sc = settingsRef.current.shortcuts;
+      if (matchesShortcut(e, sc.togglePlay)) {
+        e.preventDefault();
+        togglePlay();
+      } else if (matchesShortcut(e, sc.skipBack)) {
+        e.preventDefault();
+        skipBy(-settingsRef.current.skipBackSec);
+      } else if (matchesShortcut(e, sc.skipForward)) {
+        e.preventDefault();
+        skipBy(settingsRef.current.skipForwardSec);
+      } else if (matchesShortcut(e, sc.quickBookmark)) {
+        if (activeBook) {
+          e.preventDefault();
+          setOpenQuickNoteModal(true);
+        }
+      } else if (matchesShortcut(e, sc.speedUp)) {
+        const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
+        const cur = settingsRef.current[key];
+        const next = Math.min(mode === 'audio' ? 3 : 2.5, Math.round((cur + 0.25) * 100) / 100);
+        updateSettings({ [key]: next });
+        showToast(`语速/倍速：${next}x`, 'info');
+      } else if (matchesShortcut(e, sc.speedDown)) {
+        const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
+        const cur = settingsRef.current[key];
+        const next = Math.max(0.5, Math.round((cur - 0.25) * 100) / 100);
+        updateSettings({ [key]: next });
+        showToast(`语速/倍速：${next}x`, 'info');
+      } else if (matchesShortcut(e, sc.toggleImmersive)) {
+        if (activeBook) {
+          e.preventDefault();
+          if (activeTab === 'player') closeImmersivePlayer();
+          else openImmersivePlayer();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeBook,
+    activeTab,
+    closeImmersivePlayer,
+    isPlayerExpanded,
+    mode,
+    openImmersivePlayer,
+    openQuickNoteModal,
+    showToast,
+    skipBy,
+    togglePlay,
+    updateSettings,
+  ]);
+}

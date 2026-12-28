@@ -26,9 +26,10 @@ export function accumulateDailyStat(
   prev: DailyListeningStat[],
   todayKey: string,
   deltaSec: number,
-  completedChapter = false
+  completedChapter = false,
+  newSession = false
 ): DailyListeningStat[] {
-  if (deltaSec <= 0 && !completedChapter) return prev;
+  if (deltaSec <= 0 && !completedChapter && !newSession) return prev;
   const idx = prev.findIndex((s) => s.date === todayKey);
   if (idx === -1) {
     return [
@@ -46,6 +47,7 @@ export function accumulateDailyStat(
     ...copy[idx],
     seconds: copy[idx].seconds + deltaSec,
     chaptersCompleted: copy[idx].chaptersCompleted + (completedChapter ? 1 : 0),
+    sessions: copy[idx].sessions + (newSession ? 1 : 0),
   };
   return copy;
 }

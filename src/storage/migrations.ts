@@ -20,6 +20,28 @@ export interface MigrationSnapshot {
   rawSettings: string | null;
 }
 
+/**
+ * Runtime type guard: JSON may legally hold `null`, `'null'`, a non-array,
+ * or array elements that are not plain objects (e.g. `[null]`). Migrations
+ * must never throw on such values — they fall back to the previous data.
+ */
+function isPlainObjectArray(value: unknown): value is Book[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
+  );
+}
+
+function safeParseArray<T>(raw: string | null): T[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isPlainObjectArray(parsed as unknown) ? (parsed as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function inferCopyrightStatus(book: Pick<Book, 'sourceKind' | 'copyrightStatus'>): CopyrightStatus {
   if (book.copyrightStatus) return book.copyrightStatus;
   if (book.sourceKind === 'builtin-demo' || book.sourceKind === 'librivox') {
@@ -79,6 +101,19 @@ export function migrateSettingsV1ToV2(
   };
 }
 
+function safeParse(raw: string | null): Partial<PlayerSettings> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Partial<PlayerSettings>;
+    }
+  } catch {
+    // fall through to defaults
+  }
+  return {};
+}
+
 /**
  * Idempotent v1 -> v2 storage schema migration.
  * Captures a full raw snapshot before mutating any keys so users can safely roll back.
@@ -121,20 +156,23 @@ export function runStorageMigrations(defaultSettings: PlayerSettings): {
   }
 
   try {
-    if (rawBooks) {
-      const parsedBooks = JSON.parse(rawBooks) as Book[];
-      if (Array.isArray(parsedBooks)) {
-        localStorage.setItem(KEY_BOOKS, JSON.stringify(migrateBooksV1ToV2(parsedBooks)));
-      }
+    const parsedBooks = safeParseArray<Book>(rawBooks);
+    if (parsedBooks !== null) {
+      localStorage.setItem(KEY_BOOKS, JSON.stringify(migrateBooksV1ToV2(parsedBooks)));
     }
     if (rawSettings) {
-      const parsedSettings = JSON.parse(rawSettings) as Partial<PlayerSettings>;
+      const parsedSettings = safeParse(rawSettings);
       localStorage.setItem(
         KEY_SETTINGS,
         JSON.stringify(migrateSettingsV1ToV2(parsedSettings, defaultSettings))
       );
     }
     localStorage.setItem(KEY_SCHEMA_VERSION, String(CURRENT_SCHEMA_VERSION));
+    // Post-migration read-back check: the schema version must be persisted
+    // before we report success, otherwise the next boot would re-run.
+    if (Number(localStorage.getItem(KEY_SCHEMA_VERSION)) < CURRENT_SCHEMA_VERSION) {
+      throw new Error('schema version not persisted');
+    }
     return { migrated: true, version: CURRENT_SCHEMA_VERSION };
   } catch (err) {
     console.warn('[EchoShelf] Storage migration failed, keeping original data:', err);

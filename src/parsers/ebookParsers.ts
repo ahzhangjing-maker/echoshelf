@@ -5,7 +5,7 @@ import {
   generateId,
   pickCoverPalette,
 } from '../utils/format';
-import { splitTextIntoChapters } from './localImport';
+import { hasXmlParserError, splitTextIntoChapters } from './localImport';
 
 export interface FormatSupportSpec {
   ext: string;
@@ -108,7 +108,15 @@ export async function importDocxFile(
 
   const xmlText = await docEntry.async('text');
   const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
-  const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
+  if (hasXmlParserError(xmlDoc)) {
+    throw new Error('无效的 DOCX 文件：word/document.xml 不是合法 XML。');
+  }
+  // Only leaf paragraphs: a `<w:p>` that itself contains another `<w:p>`
+  // (e.g. a Word text-box `w:txbxContent`) would otherwise emit its inner
+  // paragraphs twice — once as part of the container's text and once on its
+  // own — causing the TTS engine to read the passage repeatedly.
+  const allParagraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
+  const paragraphs = allParagraphs.filter((p) => !p.getElementsByTagNameNS('*', 'p').length);
 
   const sections: { title: string; lines: string[] }[] = [];
   let current: { title: string; lines: string[] } = { title: '正文', lines: [] };
@@ -511,7 +519,7 @@ export async function importMobiFile(
   const blocks = Array.from(htmlDoc.querySelectorAll('p, h1, h2, h3, h4, div, blockquote'));
   const lines: string[] = [];
   for (const el of blocks) {
-    if (el.tagName.toLowerCase() === 'div' && el.querySelector('p, div, h1, h2, h3')) continue;
+    if (el.querySelector('p, h1, h2, h3, h4, div, blockquote')) continue; // leaf blocks only
     const t = el.textContent?.replace(/\s+/g, ' ').trim();
     if (t) lines.push(t);
   }

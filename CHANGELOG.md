@@ -4,6 +4,8 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-28
+
 ### Fixes
 - **Chinese podcast RSS presets & compatibility (`src/sources/rssPresets.ts`, `src/sources/rssParser.ts`, `src/views/ImportSourcesView.tsx`)**: added 7 one-click public RSS presets (声东击西, 迟早更新, 故事FM, 内核恐慌, 科技早知道, 随机波动, LibriVox 最新发布). Canonicalizes non-CORS redirect aliases (e.g. `storyfm.cn/feed/episodes` → `feeds.storyfm.cn/storyfm.xml`), normalizes CDATA / invalid XML control characters before parsing, raises the RSS fetch timeout to 30s, and bounds import to the newest 200 episodes with 300-char show-note snippets so 1000-episode podcasts stay within localStorage quota. Browser CORS errors now explain the desktop-client workaround explicitly.
 - **Public OPDS presets (`src/sources/opdsProvider.ts`, `src/views/ImportSourcesView.tsx`)**: replaced the 401 `https://standardebooks.org/feeds/opds` preset (Standard Ebooks now gates OPDS behind Patrons Circle, and its Atom feed's download links resolve to a token redirect page rather than a direct EPUB) with three verified direct-download catalogs: Project Gutenberg popular downloads, Project Gutenberg Chinese (`l.zh`), and CBETA 漢文大藏經. Updated OPDS description and URL placeholder accordingly, with regression tests for the preset list and Gutenberg/CBETA catalog shapes.

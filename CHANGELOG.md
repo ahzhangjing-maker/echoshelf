@@ -4,6 +4,26 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-29
+
+### Persistent Music Engine, Immersive Book Reader (Scroll & Paged + 4-Color Highlights) & Full-App I2 Visual Polish
+
+#### Immersive Book Reader (`src/components/BookReaderModal.tsx`, `src/reader/readerPrefs.ts`)
+- **Dedicated Pure Reading Mode**: Launch from any readable book on Bookshelf or switch directly from the Player top bar; supports 4 paper themes (`Paper`, `Sepia`, `Sage`, `Night`), Serif/Sans typeface, font size (`14px–28px`), line height, and narrow/medium/wide page width with persistent preferences.
+- **Scroll & Paginated Reading Modes**: Switch seamlessly between continuous scroll and paragraph-aware paged reading (`← / → / Space` page turns with automatic cross-chapter transitions).
+- **4-Color Paragraph Highlighter & Drawer**: Mark paragraphs in yellow, green, pink, or blue (calibrated for light and night themes), browse all highlights in the dual-tab TOC/Highlights drawer with 1-click cross-chapter jump, save excerpts, generate quote cards, or start listen-along TTS from any paragraph.
+- **Live Bookshelf Progress & Reading Stats Sync**: Automatically syncs pure reading progress to bookshelf cards and counts active reading time toward daily stats.
+
+#### Persistent Global Music Engine & Audio Upgrades (`src/context/MusicPlayerContext.tsx`, `src/music/`)
+- **Background Playback & Immersive Lyrics Modal**: Music keeps playing across all tabs with a unified `MiniPlayer`, full-screen `ImmersiveMusicModal`, drag-and-drop audio/LRC import, Up Next queue, sleep timer with fade-out, M3U/JSON playlist export, and Command Palette music search.
+- **CORS-Safe 3-Band Web Audio EQ Presets**: Switch between `Flat`, `Deep Bass`, `Vocal Clarity`, and `Wide Theater` (`100Hz` / `1200Hz` / `6500Hz` BiquadFilter chain) with `isCorsSafeAudioSource` protection and persisted prefs.
+- **Per-Track `.lrc` Timing Offset & Global Shortcuts Cheatsheet**: Fine-tune lyrics sync in `±0.5s` steps per track, press `?` anywhere for the `KeyboardShortcutsModal`, enable Focus Reading mode in synced transcripts, and automatically remember per-book playback speed.
+
+#### Full-App I2 Visual Polish
+- Unified I2 coral accent preset, gradient hairline headers, icon badges, tactile sliders, ambient vinyl glow, and drop-overlay polish across Bookshelf, Player, Discover, Notes, Stats, Import, AI Companion, Studio, Drama, Voice Workshop, and all modals.
+
+---
+
 ## [2.7.0] - 2026-12-29
 
 ### Music Sources (OpenSubsonic / Navidrome, M3U, Open JSON), Synced `.lrc` Lyrics & I2 Ink Book Brand Upgrade

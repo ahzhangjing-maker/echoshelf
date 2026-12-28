@@ -32,9 +32,9 @@ export const ToastStack: React.FC = () => {
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto animate-toast-in flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border backdrop-blur-md text-xs sm:text-sm"
+            className="pointer-events-auto animate-toast-in flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ring-1 ring-inset ring-white/10 backdrop-blur-md text-xs sm:text-sm"
             style={{
-              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
               borderColor: 'var(--border-strong)',
               borderLeftWidth: '3px',
               borderLeftColor: meta.colorVar,
@@ -42,15 +42,21 @@ export const ToastStack: React.FC = () => {
               boxShadow: 'var(--shadow-float)',
             }}
           >
-            <span className="shrink-0 mt-0.5" style={{ color: meta.colorVar }}>
-              <Icon className="w-4 h-4" />
+            <span
+              className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${meta.colorVar} 14%, transparent)`,
+                color: meta.colorVar,
+              }}
+            >
+              <Icon className="w-3.5 h-3.5" />
             </span>
             <span className="flex-1 leading-snug">{item.message}</span>
             <button
               type="button"
               onClick={() => dismissToast(item.id)}
               aria-label="关闭通知"
-              className="p-0.5 rounded-md hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
+              className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors shrink-0 cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
             >
               <X className="w-3.5 h-3.5" />

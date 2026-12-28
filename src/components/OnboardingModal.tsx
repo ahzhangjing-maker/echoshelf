@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { PlaybackMode } from '../types/book';
+import { BookCover } from './BookCover';
 import { BrandLogo } from './BrandLogo';
 
 export const ONBOARDING_STORAGE_KEY = 'echoshelf_onboarding_done_v2';
@@ -237,13 +238,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-3xl border p-6 sm:p-7 space-y-5 relative outline-none"
+        className="w-full max-w-lg rounded-3xl border p-6 sm:p-7 space-y-5 relative overflow-hidden outline-none"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BrandLogo size={24} decorative />
@@ -298,16 +306,26 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                     setSelectedBookId(selectedBook.id);
                     setStepIdx(1);
                   }}
-                  className="w-full text-left p-3.5 rounded-2xl border cursor-pointer hover:border-[var(--accent)]"
+                  className="w-full flex items-center gap-3.5 text-left p-3.5 rounded-2xl border cursor-pointer hover:border-[var(--accent)] transition-colors"
                   style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
                 >
-                  <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
-                    {translate(resolvedLocale, 'onb.publicDomainStarterBook')}
-                  </div>
-                  <div className="text-sm font-semibold mt-0.5">《{selectedBook.title}》</div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {selectedBook.author} · {selectedBook.chapters.length}{' '}
-                    {translate(resolvedLocale, 'onb.chapters')}
+                  <BookCover
+                    title={selectedBook.title}
+                    author={selectedBook.author}
+                    coverUrl={selectedBook.coverUrl}
+                    palette={selectedBook.coverPalette}
+                    size="xs"
+                    locale={resolvedLocale}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                      {translate(resolvedLocale, 'onb.publicDomainStarterBook')}
+                    </div>
+                    <div className="text-sm font-semibold mt-0.5 truncate">《{selectedBook.title}》</div>
+                    <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                      {selectedBook.author} · {selectedBook.chapters.length}{' '}
+                      {translate(resolvedLocale, 'onb.chapters')}
+                    </div>
                   </div>
                 </button>
               ) : (

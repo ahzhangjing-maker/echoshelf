@@ -21,7 +21,6 @@ const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
   const { activeTab, addBook, showToast, resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   const [isDragging, setIsDragging] = useState(false);
   const [busyText, setBusyText] = useState<string | null>(null);
   const dragCounterRef = useRef(0);
@@ -29,21 +28,22 @@ export const GlobalDropOverlay: React.FC = () => {
   useEffect(() => {
     const hasFiles = (e: DragEvent) =>
       Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const isTabSelfHandled = () => activeTab === 'import' || activeTab === 'music';
 
     const onDragEnter = (e: DragEvent) => {
-      if (activeTab === 'import' || !hasFiles(e)) return;
+      if (isTabSelfHandled() || !hasFiles(e)) return;
       e.preventDefault();
       dragCounterRef.current += 1;
       setIsDragging(true);
     };
 
     const onDragOver = (e: DragEvent) => {
-      if (activeTab === 'import' || !hasFiles(e)) return;
+      if (isTabSelfHandled() || !hasFiles(e)) return;
       e.preventDefault();
     };
 
     const onDragLeave = (e: DragEvent) => {
-      if (activeTab === 'import') return;
+      if (isTabSelfHandled()) return;
       e.preventDefault();
       dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
       if (dragCounterRef.current === 0) {
@@ -52,7 +52,7 @@ export const GlobalDropOverlay: React.FC = () => {
     };
 
     const onDrop = async (e: DragEvent) => {
-      if (activeTab === 'import' || !hasFiles(e)) return;
+      if (isTabSelfHandled() || !hasFiles(e)) return;
       e.preventDefault();
       dragCounterRef.current = 0;
       setIsDragging(false);
@@ -135,7 +135,7 @@ export const GlobalDropOverlay: React.FC = () => {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [activeTab, addBook, isEn, showToast]);
+  }, [activeTab, addBook, resolvedLocale, showToast]);
 
   if (!isDragging && !busyText) return null;
 
@@ -145,19 +145,35 @@ export const GlobalDropOverlay: React.FC = () => {
       aria-live="polite"
     >
       <div
-        className="w-full max-w-md rounded-3xl border-2 border-dashed p-8 text-center space-y-3"
+        className="relative overflow-hidden w-full max-w-md rounded-3xl border-2 border-dashed p-8 text-center space-y-3"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--accent)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
-        <div className="flex justify-center">
-          {busyText ? (
-            <Loader2 className="w-11 h-11 animate-spin text-[var(--accent)]" />
-          ) : (
-            <BrandLogo size={56} decorative />
-          )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
+        <div className="relative flex justify-center pt-1">
+          <div
+            aria-hidden="true"
+            className="absolute w-24 h-24 rounded-full blur-2xl opacity-30 -top-4"
+            style={{
+              background: 'radial-gradient(circle, var(--brand-indigo-i2, var(--accent)) 0%, var(--brand-coral, #FF622E) 100%)',
+            }}
+          />
+          <div className="relative">
+            {busyText ? (
+              <Loader2 className="w-11 h-11 animate-spin text-[var(--accent)]" />
+            ) : (
+              <BrandLogo size={56} decorative />
+            )}
+          </div>
         </div>
         <h3 className="font-serif-editorial text-lg font-bold flex items-center justify-center gap-2">
           {!busyText && <FolderUp className="w-5 h-5 text-[var(--accent)]" />}

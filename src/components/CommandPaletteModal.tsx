@@ -311,6 +311,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [filtered, onClose, open, selectedIdx]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>('[data-selected="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedIdx]);
+
   if (!open) return null;
 
   const groupLabel: Record<PaletteAction['group'], string> = isEn
@@ -339,13 +347,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-2xl border overflow-hidden"
+        className="relative w-full max-w-xl rounded-2xl border overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
+        <div
+          aria-hidden="true"
+          className="h-[3px] w-full"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
         <div
           className="flex items-center gap-3 px-4 py-3.5 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
@@ -360,18 +375,28 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
+          <kbd
+            className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono border shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            ESC
+          </kbd>
           <button
             type="button"
             onClick={onClose}
             aria-label={translate(resolvedLocale, 'chapEd.close')}
-            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5">
+        <div ref={listRef} className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
               {translate(resolvedLocale, 'pal.noResultsFor', { p0: query })}
@@ -380,16 +405,23 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             filtered.map((item, idx) => {
               const Icon = item.icon;
               const isSelected = idx === selectedIdx;
+              const isMusicItem = item.group === 'music';
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-selected={isSelected ? 'true' : undefined}
                   onMouseEnter={() => setSelectedIdx(idx)}
                   onClick={item.run}
                   className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
                   style={
                     isSelected
-                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                      ? isMusicItem
+                        ? {
+                            backgroundColor: 'var(--brand-coral-soft)',
+                            color: 'var(--brand-coral)',
+                          }
+                        : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
                       : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
                   }
                 >
@@ -407,7 +439,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <span
                     className="text-[10px] px-2 py-0.5 rounded-md shrink-0"
                     style={
-                      item.group === 'music'
+                      isMusicItem
                         ? {
                             backgroundColor: 'var(--brand-coral-soft)',
                             color: 'var(--brand-coral)',

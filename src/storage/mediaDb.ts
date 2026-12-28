@@ -7,8 +7,21 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+
+  let req: IDBOpenDBRequest;
+  try {
+    req = indexedDB.open(DB_NAME, DB_VERSION);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+
+  let promise: Promise<IDBDatabase>;
+  promise = new Promise<IDBDatabase>((resolve, reject) => {
+    const fail = (err: unknown) => {
+      if (dbPromise === promise) dbPromise = null;
+      reject(err);
+    };
+
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_BLOBS)) {
@@ -18,69 +31,162 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_TEXTS);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const dropCached = () => {
+        if (dbPromise === promise) dbPromise = null;
+      };
+      // Self-heal: if the browser (iOS/Safari background eviction) closes the connection
+      // or another version requests an upgrade, drop the cached handle so the next call reopens.
+      db.onclose = dropCached;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        dropCached();
+      };
+      resolve(db);
+    };
+    req.onerror = () => fail(req.error ?? new Error('IndexedDB open failed'));
+    req.onblocked = () => {
+      // Another tab still holds an old connection; keep waiting (do not poison the singleton).
+    };
   });
-  return dbPromise;
+  dbPromise = promise;
+  return promise;
+}
+
+function runTx<T>(
+  db: IDBDatabase,
+  storeName: string,
+  mode: IDBTransactionMode,
+  operate: (store: IDBObjectStore) => IDBRequest<T> | void
+): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(storeName, mode);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    let settled = false;
+    let result: T | undefined;
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    tx.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    tx.onerror = () => fail(tx.error ?? new Error('IndexedDB transaction failed'));
+    // Browsers can abort a transaction without firing onerror (e.g. quota / Safari eviction).
+    tx.onabort = () => fail(tx.error ?? new Error('IndexedDB transaction aborted'));
+
+    let request: IDBRequest<T> | void;
+    try {
+      request = operate(tx.objectStore(storeName));
+    } catch (err) {
+      fail(err);
+      return;
+    }
+    if (request) {
+      request.onsuccess = () => {
+        result = request.result;
+      };
+      request.onerror = () => fail(request.error ?? new Error('IndexedDB request failed'));
+    }
+  });
+}
+
+/**
+ * Execute an IndexedDB operation with a cached connection, transparently reopening once if the
+ * handle went stale (closed by the browser / versionchange) — avoids permanent failures after
+ * background eviction on Safari / WKWebView.
+ */
+async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await openDb();
+  try {
+    return await fn(db);
+  } catch (err) {
+    const name = (err as { name?: string } | null)?.name;
+    if (name === 'InvalidStateError' || name === 'TransactionInactiveError') {
+      if (dbPromise) dbPromise = null;
+      const reopened = await openDb();
+      return await fn(reopened);
+    }
+    throw err;
+  }
 }
 
 export async function saveAudioBlob(key: string, blob: Blob): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readwrite');
-    tx.objectStore(STORE_BLOBS).put(blob, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withDb((db) =>
+    runTx(db, STORE_BLOBS, 'readwrite', (store) => {
+      store.put(blob, key);
+    })
+  );
 }
 
 export async function getAudioBlob(key: string): Promise<Blob | null> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readonly');
-    const req = tx.objectStore(STORE_BLOBS).get(key);
-    req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
-    req.onerror = () => reject(req.error);
+  return withDb(async (db) => {
+    const result = await runTx<Blob>(db, STORE_BLOBS, 'readonly', (store) => store.get(key));
+    return (result as Blob | undefined) ?? null;
   });
 }
 
 export async function deleteAudioBlob(key: string): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readwrite');
-    tx.objectStore(STORE_BLOBS).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withDb((db) =>
+    runTx(db, STORE_BLOBS, 'readwrite', (store) => {
+      store.delete(key);
+    })
+  );
 }
 
 export async function saveChapterText(key: string, text: string): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_TEXTS, 'readwrite');
-    tx.objectStore(STORE_TEXTS).put(text, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withDb((db) =>
+    runTx(db, STORE_TEXTS, 'readwrite', (store) => {
+      store.put(text, key);
+    })
+  );
 }
 
 export async function getChapterText(key: string): Promise<string | null> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_TEXTS, 'readonly');
-    const req = tx.objectStore(STORE_TEXTS).get(key);
-    req.onsuccess = () => resolve((req.result as string | undefined) ?? null);
-    req.onerror = () => reject(req.error);
+  return withDb(async (db) => {
+    const result = await runTx<string>(db, STORE_TEXTS, 'readonly', (store) => store.get(key));
+    return (result as string | undefined) ?? null;
   });
 }
 
 export async function deleteChapterText(key: string): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_TEXTS, 'readwrite');
-    tx.objectStore(STORE_TEXTS).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+  await withDb((db) =>
+    runTx(db, STORE_TEXTS, 'readwrite', (store) => {
+      store.delete(key);
+    })
+  );
+}
+
+export async function listAudioBlobKeys(): Promise<string[]> {
+  return withDb(async (db) => {
+    const keys = await runTx<IDBValidKey[]>(db, STORE_BLOBS, 'readonly', (store) =>
+      store.getAllKeys()
+    );
+    return (keys ?? []).map((k) => String(k));
+  });
+}
+
+export async function listChapterTextKeys(): Promise<string[]> {
+  return withDb(async (db) => {
+    const keys = await runTx<IDBValidKey[]>(db, STORE_TEXTS, 'readonly', (store) =>
+      store.getAllKeys()
+    );
+    return (keys ?? []).map((k) => String(k));
   });
 }
 
@@ -91,14 +197,12 @@ export interface MediaDbSummary {
 }
 
 export async function getMediaDbSummary(): Promise<MediaDbSummary> {
-  const db = await openDb();
-  const countStore = (name: string) =>
-    new Promise<number>((resolve) => {
-      const tx = db.transaction(name, 'readonly');
-      const req = tx.objectStore(name).count();
-      req.onsuccess = () => resolve(req.result || 0);
-      req.onerror = () => resolve(0);
-    });
+  const countStore = (storeName: string) =>
+    withDb(async (db) => {
+      const count = await runTx<number>(db, storeName, 'readonly', (store) => store.count());
+      return count ?? 0;
+    }).catch(() => 0);
+
   const [audioCount, textCount] = await Promise.all([
     countStore(STORE_BLOBS),
     countStore(STORE_TEXTS),

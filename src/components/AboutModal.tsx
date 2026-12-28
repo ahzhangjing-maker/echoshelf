@@ -3,12 +3,12 @@ import {
   BookOpen,
   Compass,
   ExternalLink,
-  Github,
   RefreshCw,
   Scale,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { GithubMark } from './GithubMark';
 import { BrandLogo } from './BrandLogo';
 import { APP_VERSION, GITHUB_REPO } from '../utils/updater';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -154,7 +154,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
           >
-            <Github className="w-3.5 h-3.5" />
+            <GithubMark className="w-3.5 h-3.5" />
             <span>{isEn ? 'GitHub Repository' : 'GitHub 开源仓库'}</span>
             <ExternalLink className="w-3 h-3" />
           </a>

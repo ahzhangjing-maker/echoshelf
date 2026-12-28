@@ -10,7 +10,6 @@ import {
   Download,
   Drama,
   FolderPlus,
-  Github,
   Globe,
   Info,
   Loader2,
@@ -23,6 +22,7 @@ import {
   Sun,
   Wrench,
 } from 'lucide-react';
+import { GithubMark } from './components/GithubMark';
 import { EchoShelfProvider, useEchoShelf } from './context/EchoShelfContext';
 import type { ActiveTab, AppTheme } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
@@ -512,7 +512,7 @@ const AppShell: React.FC = () => {
                 title={t('app.repoTitle')}
                 className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
               >
-                <Github className="w-3.5 h-3.5" />
+                <GithubMark className="w-3.5 h-3.5" />
               </a>
               <button
                 type="button"

@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
+  BookOpen,
+  Brain,
   ChevronLeft,
   ChevronRight,
   FolderSearch,
+  Play,
   Sparkles,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import type { PlaybackMode } from '../types/book';
 import { BrandLogo } from './BrandLogo';
 
 export const ONBOARDING_STORAGE_KEY = 'echoshelf_onboarding_done_v2';
@@ -17,96 +22,43 @@ interface OnboardingModalProps {
   onClose: () => void;
 }
 
-const STEPS_ZH = [
-  {
-    badge: '1 / 3 · 本地优先、全局拖放与网页速听',
-    title: '把书籍、音频与网页文章变成私人有声书架',
-    icon: FolderSearch,
-    points: [
-      '在任意页面直接拖放 MP3 / M4B（自动拆解内嵌章节与封面）及 TXT / EPUB / PDF / DOCX / 无 DRM MOBI 即可入库。',
-      '支持粘贴网页文章链接或 Markdown 笔记一键转有声书，桌面端还能零拷贝直读硬盘文件夹并直连 NAS（Audiobookshelf / OPDS）。',
-      '零遥测、不强制登录、默认永不上传你的本地书籍与笔记，按 Ctrl/Cmd + K 可全局瞬搜全库。',
-    ],
-    ctaLabel: '前往导入 / 网页速听',
-    ctaTab: 'import' as const,
-  },
-  {
-    badge: '2 / 3 · 专业听感与精听利器',
-    title: '沉浸听书台 + 睡眠淡出 + 久停智能回退',
-    icon: AudioLines,
-    points: [
-      '支持人声增强、智能跳过静音、A-B 区间复读、按书跳过片头/片尾、睡眠定时 15 秒平滑淡出与久停自动回退。',
-      '桌面端关闭窗口自动缩进托盘继续听书，支持置顶迷你悬浮字幕窗与 Ctrl+Alt+Space 全局热键。',
-      '原声与 TTS 双模逐句高亮，悬停任意一句可一键摘录书签或生成 1080×1350 精美金句海报 PNG。',
-    ],
-    ctaLabel: '打开沉浸播放台',
-    ctaTab: 'player' as const,
-  },
-  {
-    badge: '3 / 3 · 免费开源 AI 声音工作台',
-    title: '自然人声、发音词典、广播剧与离线智能伴读',
-    icon: Sparkles,
-    points: [
-      '桌面端免 Docker 内置免费神经真人声，支持「TTS 发音词典 / 多音字纠错」与自动探测本机 Kokoro / Piper / Ollama。',
-      '有声书工坊可批量合成带封面标签的 MP3 / M4B 章节包；广播剧台支持小说角色识别与混音 WAV 导出。',
-      'AI 智能伴读 100% 离线即可生成章节总结、人物关系图谱与原文溯源问答。',
-    ],
-    ctaLabel: '逛逛 AI 音色工坊',
-    ctaTab: 'voices' as const,
-  },
-];
-
-const STEPS_EN = [
-  {
-    badge: '1 / 3 · Local-First, Global Drop & Web Reader',
-    title: 'Turn Books, Audio & Web Articles into Your Private Library',
-    icon: FolderSearch,
-    points: [
-      'Drag & drop MP3/M4B (native embedded chapters & covers), TXT, EPUB, PDF, DOCX, or DRM-free MOBI anywhere in the app.',
-      'Paste any article URL or Markdown notes for instant listening, stream local folders zero-copy on Desktop, or connect Audiobookshelf & OPDS.',
-      'Zero telemetry, no sign-in required, and instant Ctrl/Cmd + K Command Palette across your entire library.',
-    ],
-    ctaLabel: 'Go to Import / Web Reader',
-    ctaTab: 'import' as const,
-  },
-  {
-    badge: '2 / 3 · Studio-Grade Listening Ergonomics',
-    title: 'Immersive Player, Sleep Fade-Out & Smart Rewind',
-    icon: AudioLines,
-    points: [
-      'Built-in Voice Boost, Trim Silence, A-B Loop, per-book Skip Intro/Outro, smooth 15s Sleep Timer fade-out, and Smart Rewind after long pauses.',
-      'Minimize to system tray on Desktop, pop out an always-on-top mini subtitle bar, and control playback via global media hotkeys.',
-      'Hover any synced sentence to bookmark or export a 1080×1350 shareable Quote Card PNG.',
-    ],
-    ctaLabel: 'Open Immersive Player',
-    ctaTab: 'player' as const,
-  },
-  {
-    badge: '3 / 3 · Free Open-Source AI Audio Workbench',
-    title: 'Neural Voices, Pronunciation Lexicon, Radio Drama & Offline AI',
-    icon: Sparkles,
-    points: [
-      'Zero-Docker free neural voices on Desktop, custom global/per-book Pronunciation Dictionary, and auto-discovery for Kokoro / Piper / Ollama.',
-      'Batch synthesize ID3v2-tagged MP3/M4B chapters in Audiobook Studio, or cast multi-voice Radio Dramas with ambient soundscapes.',
-      '100% offline AI Reading Companion with grounded verbatim quotes, character graphs, and chapter summaries.',
-    ],
-    ctaLabel: 'Explore Voice Workshop',
-    ctaTab: 'voices' as const,
-  },
-];
-
+/**
+ * 2-minute interactive first-listen guide (P2-01):
+ *  1. pick a starter public-domain book (or import a local book)
+ *  2. pick & audition a TTS voice
+ *  3. pick playback mode and start listening immediately
+ *  4. jump into the AI Reading Companion
+ * Includes Esc-to-close, a keyboard focus trap and focus restoration.
+ */
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose }) => {
-  const { setActiveTab, resolvedLocale } = useEchoShelf();
+  const {
+    books,
+    setActiveTab,
+    resolvedLocale,
+    availableVoices,
+    settings,
+    updateSettings,
+    playBook,
+    showToast,
+  } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
+
   const [stepIdx, setStepIdx] = useState(0);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedMode, setSelectedMode] = useState<PlaybackMode>('tts');
+  const [previewing, setPreviewing] = useState(false);
 
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const finishRef = useRef<() => void>(() => {});
 
-  const steps = isEn ? STEPS_EN : STEPS_ZH;
-  const current = steps[stepIdx];
-  const Icon = current.icon;
+  const totalSteps = 4;
 
-  const finishAndClose = () => {
+  const defaultBook =
+    books.find((b) => b.copyrightStatus === 'public-domain') ?? books[0] ?? null;
+  const selectedBook =
+    (selectedBookId ? books.find((b) => b.id === selectedBookId) : null) ?? defaultBook;
+
+  const finishAndClose = useCallback(() => {
     try {
       localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
     } catch {
@@ -114,19 +66,178 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
     }
     setStepIdx(0);
     onClose();
+  }, [onClose]);
+  finishRef.current = finishAndClose;
+
+  // Reset wizard state each time the modal opens.
+  useEffect(() => {
+    if (!open) return;
+    setStepIdx(0);
+    setSelectedBookId(null);
+    setSelectedMode('tts');
+    setPreviewing(false);
+  }, [open]);
+
+  // Esc close + focus trap + focus restoration (P2-01).
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused =
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+
+    const getFocusables = (): HTMLElement[] => {
+      const node = dialogRef.current;
+      if (!node) return [];
+      return Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.getAttribute('aria-hidden') !== 'true');
+    };
+
+    const node = dialogRef.current;
+    const initial =
+      node?.querySelector<HTMLElement>('[data-autofocus]') ?? getFocusables()[0] ?? node;
+    initial?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = getFocusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || !node?.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !node?.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      try {
+        previouslyFocused?.focus?.();
+      } catch {
+        // ignore detached nodes
+      }
+    };
+  }, [open]);
+
+  // Move focus into the dialog when the step changes.
+  useEffect(() => {
+    if (!open) return;
+    const node = dialogRef.current;
+    if (!node) return;
+    const target =
+      node.querySelector<HTMLElement>('[data-autofocus]') ??
+      node.querySelector<HTMLElement>('button:not([disabled])');
+    target?.focus();
+  }, [open, stepIdx]);
+
+  // Stop any voice preview when leaving.
+  useEffect(() => {
+    if (!open && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const iconColor = { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' };
+
+  const previewVoice = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      showToast(
+        isEn ? 'Speech synthesis is unavailable in this environment.' : '当前环境不支持语音试听。',
+        'warning'
+      );
+      return;
+    }
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(
+        isEn
+          ? 'Hello, this is your EchoShelf narrator.'
+          : '你好，这是你的 EchoShelf 朗读音色。'
+      );
+      utter.lang = isEn ? 'en-US' : 'zh-CN';
+      utter.rate = settings.ttsRate;
+      utter.pitch = settings.ttsPitch;
+      utter.volume = settings.volume;
+      if (settings.ttsVoiceURI) {
+        const match = synth.getVoices().find((v) => v.voiceURI === settings.ttsVoiceURI);
+        if (match) utter.voice = match;
+      }
+      utter.onend = () => setPreviewing(false);
+      utter.onerror = () => setPreviewing(false);
+      setPreviewing(true);
+      synth.speak(utter);
+    } catch {
+      setPreviewing(false);
+      showToast(isEn ? 'Voice preview failed.' : '语音试听失败，请稍后再试。', 'warning');
+    }
   };
+
+  const previewVoices = availableVoices
+    .filter((v) => (isEn ? v.lang.toLowerCase().startsWith('en') : v.lang.toLowerCase().startsWith('zh')))
+    .slice(0, 8);
+  const voicesToShow = previewVoices.length > 0 ? previewVoices : availableVoices.slice(0, 8);
+
+  const stepsHeader: { badge: string; title: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    {
+      badge: isEn ? '1 / 4 · Pick your first book' : '1 / 4 · 选择你的第一本书',
+      title: isEn ? 'Start with a public-domain classic or import your own' : '一键体验内置公版书，或导入自己的书',
+      icon: BookOpen,
+    },
+    {
+      badge: isEn ? '2 / 4 · Choose & audition a voice' : '2 / 4 · 选择并试听朗读音色',
+      title: isEn ? 'Pick a TTS voice and audition it right here' : '现场试听音色，挑一个顺耳的朗读声',
+      icon: Volume2,
+    },
+    {
+      badge: isEn ? '3 / 4 · Start listening' : '3 / 4 · 立即开播',
+      title: isEn ? 'Choose audio or TTS mode and start now' : '选择播放方式，立即开始第一次听书',
+      icon: AudioLines,
+    },
+    {
+      badge: isEn ? '4 / 4 · Meet your AI companion' : '4 / 4 · 体验 AI 智能伴读',
+      title: isEn ? 'Chapter summaries, character graph & grounded Q&A' : '章节总结、人物关系图谱与原文溯源问答',
+      icon: Brain,
+    },
+  ];
+  const head = stepsHeader[stepIdx];
+  const Icon = head.icon;
 
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'EchoShelf Quick Tour' : 'EchoShelf 新手快速引导'}
+      aria-labelledby="onboarding-title"
+      data-testid="onboarding-modal"
       onClick={finishAndClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-3xl border p-6 sm:p-7 space-y-5 relative"
+        className="w-full max-w-lg rounded-3xl border p-6 sm:p-7 space-y-5 relative outline-none"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -138,9 +249,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
             <BrandLogo size={24} decorative />
             <span
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              style={iconColor}
             >
-              {current.badge}
+              {head.badge}
             </span>
           </div>
           <button
@@ -156,15 +267,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
         </div>
 
         <div className="flex items-start gap-3.5">
-          <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
+          <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={iconColor}>
             <Icon className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="font-serif-editorial text-xl font-bold leading-snug">
-              {current.title}
+            <h2
+              id="onboarding-title"
+              className="font-serif-editorial text-xl font-bold leading-snug"
+            >
+              {head.title}
             </h2>
             <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
               {isEn
@@ -174,31 +285,201 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
           </div>
         </div>
 
-        <ul className="space-y-2.5">
-          {current.points.map((pt, i) => (
-            <li
-              key={i}
-              className="p-3 rounded-2xl text-xs sm:text-sm leading-relaxed flex items-start gap-2.5"
-              style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}
-            >
-              <span
-                className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5 text-white font-tabular"
+        {/* Step body */}
+        <div className="space-y-3 min-h-[150px]">
+          {stepIdx === 0 && (
+            <div className="space-y-3">
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {isEn
+                  ? 'Pick a built-in public-domain book to try right away, or import your own audio / TXT / EPUB / PDF.'
+                  : '选择一本内置公版书立即体验，或导入你自己的音频 / TXT / EPUB / PDF 电子书。'}
+              </p>
+              {selectedBook ? (
+                <button
+                  type="button"
+                  data-autofocus
+                  onClick={() => {
+                    setSelectedBookId(selectedBook.id);
+                    setStepIdx(1);
+                  }}
+                  className="w-full text-left p-3.5 rounded-2xl border cursor-pointer hover:border-[var(--accent)]"
+                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                    {isEn ? 'Public-domain starter book' : '内置公版示例书'}
+                  </div>
+                  <div className="text-sm font-semibold mt-0.5">《{selectedBook.title}》</div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {selectedBook.author} · {selectedBook.chapters.length}{' '}
+                    {isEn ? 'chapters' : '章'}
+                  </div>
+                </button>
+              ) : (
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {isEn
+                    ? 'No books in your shelf yet — import a local book to get started.'
+                    : '书架暂时为空，先导入一本本地书开始体验。'}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  finishAndClose();
+                  setActiveTab('import');
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <FolderSearch className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Import a local book' : '导入本地书 / 网页文章'}</span>
+              </button>
+            </div>
+          )}
+
+          {stepIdx === 1 && (
+            <div className="space-y-3">
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {isEn
+                  ? 'Choose a system/browser TTS voice and audition it with one click.'
+                  : '选择系统 / 浏览器 TTS 音色，点击即可现场试听。'}
+              </p>
+              {voicesToShow.length > 0 ? (
+                <select
+                  aria-label={isEn ? 'Choose TTS voice' : '选择朗读音色'}
+                  value={settings.ttsVoiceURI}
+                  onChange={(e) => updateSettings({ ttsVoiceURI: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border text-xs outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <option value="">
+                    {isEn ? 'Auto-match book language (recommended)' : '自动匹配书籍语言（推荐）'}
+                  </option>
+                  {voicesToShow.map((v) => (
+                    <option key={v.voiceURI || v.name} value={v.voiceURI}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {isEn
+                    ? 'No browser voices detected yet — the system default voice will be used.'
+                    : '暂未检测到可用音色，将使用系统默认语音。'}
+                </p>
+              )}
+              <button
+                type="button"
+                data-autofocus
+                onClick={previewVoice}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>
+                  {previewing
+                    ? isEn
+                      ? 'Playing preview...'
+                      : '正在试听...'
+                    : isEn
+                      ? 'Audition this voice'
+                      : '现场试听音色'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {stepIdx === 2 && (
+            <div className="space-y-3">
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {selectedBook
+                  ? isEn
+                    ? `Ready to play 《${selectedBook.title}》. Pick a mode and start listening right away.`
+                    : `准备播放《${selectedBook.title}》，选择播放方式并立即开播。`
+                  : isEn
+                    ? 'Pick a book in step 1 first.'
+                    : '请先在第 1 步选择一本书。'}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: 'tts' as const, zh: 'TTS 朗读文稿', en: 'TTS Read-aloud' },
+                    { id: 'audio' as const, zh: '原声音频', en: 'Original Audio' },
+                  ]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedMode(m.id)}
+                    aria-pressed={selectedMode === m.id}
+                    className="px-3 py-2.5 rounded-xl text-xs font-medium border cursor-pointer"
+                    style={
+                      selectedMode === m.id
+                        ? { backgroundColor: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }
+                        : { backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)', borderColor: 'var(--border-subtle)' }
+                    }
+                  >
+                    {isEn ? m.en : m.zh}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-autofocus
+                disabled={!selectedBook}
+                onClick={() => {
+                  if (!selectedBook) return;
+                  finishAndClose();
+                  playBook(selectedBook.id, {
+                    mode: selectedMode,
+                    autoPlay: true,
+                    expandPlayer: true,
+                  });
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                {i + 1}
-              </span>
-              <span>{pt}</span>
-            </li>
-          ))}
-        </ul>
+                <Play className="w-4 h-4" />
+                <span>{isEn ? 'Start listening now' : '立即开播'}</span>
+              </button>
+            </div>
+          )}
+
+          {stepIdx === 3 && (
+            <div className="space-y-3">
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {isEn
+                  ? 'Open the AI Reading Companion for offline chapter summaries, character relationship graphs, key takeaways and grounded Q&A with verbatim quotes.'
+                  : '打开 AI 智能伴读，免费离线即可生成章节总结、人物关系图谱、核心观点金句与原文溯源问答。'}
+              </p>
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => {
+                  finishAndClose();
+                  setActiveTab('companion');
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{isEn ? 'Open AI Companion' : '打开 AI 智能伴读'}</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center justify-center gap-1.5 pt-1">
-          {steps.map((_, i) => (
+          {stepsHeader.map((_, i) => (
             <button
               key={i}
               type="button"
               onClick={() => setStepIdx(i)}
-              aria-label={`Step ${i + 1}`}
+              aria-label={isEn ? `Step ${i + 1}` : `第 ${i + 1} 步`}
+              aria-current={i === stepIdx ? 'step' : undefined}
               className="h-1.5 rounded-full transition-all cursor-pointer"
               style={{
                 width: i === stepIdx ? '24px' : '8px',
@@ -209,18 +490,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              finishAndClose();
-              setActiveTab(current.ctaTab);
-            }}
-            className="text-xs font-medium hover:underline cursor-pointer"
-            style={{ color: 'var(--accent)' }}
-          >
-            {current.ctaLabel} →
-          </button>
-
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {isEn ? `Step ${stepIdx + 1} of ${totalSteps}` : `第 ${stepIdx + 1} / ${totalSteps} 步`}
+          </span>
           <div className="flex items-center gap-2">
             {stepIdx > 0 && (
               <button
@@ -233,10 +505,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 <span>{isEn ? 'Back' : '上一步'}</span>
               </button>
             )}
-            {stepIdx < steps.length - 1 ? (
+            {stepIdx < totalSteps - 1 ? (
               <button
                 type="button"
-                onClick={() => setStepIdx((i) => Math.min(steps.length - 1, i + 1))}
+                onClick={() => setStepIdx((i) => Math.min(totalSteps - 1, i + 1))}
                 className="inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--accent)' }}
               >

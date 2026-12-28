@@ -19,20 +19,25 @@ import {
 } from '../utils/desktopBridge';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import { resolveLocale, translate, type I18nKey } from '../i18n';
 
 /**
  * Standalone Always-On-Top Desktop Floating Mini-Bar Window (loaded when ?mode=mini-bar).
  * Syncs live title, current TTS sentence / chapter subtitle, theme, and transport controls with the main window via Tauri events.
  */
 export const DesktopMiniBarWindowApp: React.FC = () => {
+  const initialLocale = resolveLocale();
   const [state, setState] = useState<MiniBarSyncState>({
-    title: 'EchoShelf · 回声',
-    chapterTitle: '准备就绪',
-    subtitle: '点击播放开始听书',
+    title: translate(initialLocale, 'mini.title'),
+    chapterTitle: translate(initialLocale, 'mini.readyChapter'),
+    subtitle: translate(initialLocale, 'mini.readySubtitle'),
     isPlaying: false,
     theme: 'vinyl',
     percent: 0,
+    locale: initialLocale,
   });
+  const tr = (key: I18nKey) =>
+    translate(state.locale === 'en' || state.locale === 'zh' ? state.locale : initialLocale, key);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -76,7 +81,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
       <div data-tauri-drag-region className="flex-1 px-3 flex items-center gap-2.5 min-w-0">
         <div
           data-tauri-drag-region
-          title="拖动小窗位置"
+          title={tr('mini.dragWindow')}
           className="p-1 cursor-move shrink-0 opacity-50 hover:opacity-100"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -105,7 +110,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopTrayAction('skip-back')}
-            title="快退 / 上一句"
+            title={tr('mini.skipBack')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -114,7 +119,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopTrayAction('prev-chapter')}
-            title="上一章"
+            title={tr('mini.prevChapter')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -123,7 +128,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopTrayAction('toggle-play')}
-            title={state.isPlaying ? '暂停' : '播放'}
+            title={state.isPlaying ? tr('mini.pause') : tr('mini.play')}
             className="w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
             style={{ backgroundColor: 'var(--accent)' }}
           >
@@ -136,7 +141,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopTrayAction('next-chapter')}
-            title="下一章"
+            title={tr('mini.nextChapter')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -145,7 +150,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void showDesktopMainWindow()}
-            title="显示主窗口"
+            title={tr('mini.showMain')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -154,7 +159,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void toggleDesktopMiniBar(false)}
-            title="关闭悬浮小窗"
+            title={tr('mini.close')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -181,6 +186,7 @@ export const WebFloatingMiniBar: React.FC = () => {
     skipBy,
     settings,
     openImmersivePlayer,
+    t,
   } = useEchoShelf();
   const { currentSentenceIndex } = usePlaybackProgress();
 
@@ -226,7 +232,7 @@ export const WebFloatingMiniBar: React.FC = () => {
     >
       <div
         onPointerDown={onPointerDown}
-        title="按住拖动字幕条"
+        title={t('mini.dragBar')}
         className="p-1 cursor-grab active:cursor-grabbing shrink-0"
         style={{ color: 'var(--text-muted)' }}
       >
@@ -246,6 +252,8 @@ export const WebFloatingMiniBar: React.FC = () => {
         <button
           type="button"
           onClick={() => skipBy(-settings.skipBackSec)}
+          title={t('mini.skipBackBtn')}
+          aria-label={t('mini.skipBackBtn')}
           className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
@@ -254,6 +262,8 @@ export const WebFloatingMiniBar: React.FC = () => {
         <button
           type="button"
           onClick={togglePlay}
+          title={isPlaying ? t('mini.pause') : t('mini.play')}
+          aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
           className="w-7 h-7 rounded-full flex items-center justify-center text-white cursor-pointer"
           style={{ backgroundColor: 'var(--accent)' }}
         >
@@ -266,6 +276,8 @@ export const WebFloatingMiniBar: React.FC = () => {
         <button
           type="button"
           onClick={openImmersivePlayer}
+          title={t('mini.openPlayer')}
+          aria-label={t('mini.openPlayer')}
           className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -274,6 +286,8 @@ export const WebFloatingMiniBar: React.FC = () => {
         <button
           type="button"
           onClick={() => void toggleFloatingMiniBar()}
+          title={t('mini.closeBar')}
+          aria-label={t('mini.closeBar')}
           className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
           style={{ color: 'var(--text-muted)' }}
         >

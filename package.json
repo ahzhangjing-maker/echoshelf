@@ -27,7 +27,9 @@
     "test": "vitest run",
     "tauri": "tauri",
     "cap:sync": "npm run build && npx cap sync android",
-    "cap:sync:ios": "npm run build && npx cap sync ios"
+    "cap:sync:ios": "npm run build && npx cap sync ios",
+    "check:release": "node scripts/sync-release-manifests.mjs",
+    "sync:release": "node scripts/sync-release-manifests.mjs --write"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",

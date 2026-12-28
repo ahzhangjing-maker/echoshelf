@@ -28,7 +28,15 @@ const PAGE_NUM_REGEX =
   /^\s*(?:[-—–·•]*\s*\d{1,5}\s*[-—–·•]*|第\s*\d{1,5}\s*页|page\s*\d{1,5}(?:\s*of\s*\d{1,5})?)\s*$/i;
 
 const BOILERPLATE_REGEX =
-  /(?:关注微信|公众号|扫码下载|手机阅读|本书由.{0,20}整理|版权所有|全网首发|最新章节请访问|https?:\/\/\S+|www\.\S+)/i;
+  /(?:关注微信|公众号|扫码下载|手机阅读|本书由.{0,20}整理|版权所有|全网首发|最新章节请访问)/i;
+
+// A line that consists of ONLY a URL (optionally prefixed with a short label
+// such as "来源：" / "Source:") is a promo/spam footer. A URL embedded inside
+// an ordinary paragraph is legitimate content and must NOT remove the line
+// (P2-09: previously `https?://\S+` in BOILERPLATE_REGEX deleted whole
+// paragraphs that merely mentioned a link).
+const STANDALONE_URL_LINE_REGEX =
+  /^(?:(?:来源|原文|链接|地址|官网|source|url|link)\s*[:：]?\s*)?(?:https?:\/\/|www\.)\S+$/i;
 
 /**
  * Deterministic, pure text cleaning pipeline preparing raw TXT/PDF/MOBI chapters for TTS & audio synthesis.
@@ -56,7 +64,10 @@ export function cleanChapterTextForSpeech(
       removedLines++;
       continue;
     }
-    if (rules.stripBoilerplate && BOILERPLATE_REGEX.test(trimmed)) {
+    if (
+      rules.stripBoilerplate &&
+      (BOILERPLATE_REGEX.test(trimmed) || STANDALONE_URL_LINE_REGEX.test(trimmed))
+    ) {
       removedLines++;
       continue;
     }

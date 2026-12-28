@@ -35,6 +35,8 @@ export interface MiniBarSyncState {
   theme: 'paper' | 'sepia' | 'vinyl';
   accentHex?: string;
   percent: number;
+  /** Resolved UI locale ('zh' | 'en') of the main window (P2-11). */
+  locale?: 'zh' | 'en';
 }
 
 export async function syncDesktopCloseToTray(enabled: boolean): Promise<void> {

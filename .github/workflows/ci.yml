@@ -34,6 +34,9 @@ jobs:
       - name: Dependency audit
         run: npm audit --audit-level=high --registry=https://registry.npmjs.org
 
+      - name: Check release manifests are in sync
+        run: npm run check:release
+
       - name: Build PWA
         run: npm run build
 

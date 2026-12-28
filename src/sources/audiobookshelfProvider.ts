@@ -1,6 +1,74 @@
-import type { Book, BookChapter } from '../types/book';
+import type { AudiobookshelfConfig, Book, BookChapter } from '../types/book';
 import { nativeFetch } from '../utils/nativeFetch';
 import { generateId, naturalCompare, pickCoverPalette } from '../utils/format';
+
+/** Query parameters that must never leak into exportable / shareable data. */
+const SECRET_QUERY_KEYS = ['token', 'api_key', 'apikey', 'access_token', 'auth', 'key', 'password'];
+
+/**
+ * Strip credential-bearing query params and embedded `user:pass@` from a URL.
+ * Non-URL values (relative paths, undefined) and blob:/data:/asset: URLs are left untouched.
+ */
+export function stripUrlSecrets(url: string | undefined): string | undefined {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    for (const k of SECRET_QUERY_KEYS) u.searchParams.delete(k);
+    if (u.username) u.username = '';
+    u.password = '';
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Return a copy of `book` with all credential-bearing URLs (cover + chapter audio) sanitized.
+ * Used at export / backup / WebDAV boundaries so a shareable snapshot never carries a live ABS token.
+ */
+export function sanitizeBookForExport(book: Book): Book {
+  const coverUrl = stripUrlSecrets(book.coverUrl);
+  const chapters: BookChapter[] = book.chapters.map((ch) => {
+    if (!ch.audioUrl) return ch;
+    const audioUrl = stripUrlSecrets(ch.audioUrl);
+    return audioUrl === ch.audioUrl ? ch : { ...ch, audioUrl };
+  });
+  return coverUrl === book.coverUrl && chapters.every((c, i) => c === book.chapters[i])
+    ? book
+    : { ...book, coverUrl, chapters };
+}
+
+/**
+ * Re-attach the local Audiobookshelf token to sanitized ABS books so a restored
+ * (token-stripped) backup remains playable against the user's currently configured server.
+ * Only touches books whose `sourceUrl` matches the configured server base.
+ */
+export function attachAbsTokenToBooks(books: Book[], abs: AudiobookshelfConfig | undefined): Book[] {
+  const token = abs?.apiToken?.trim();
+  const serverUrl = abs?.serverUrl?.trim();
+  if (!token || !serverUrl) return books;
+  const base = normalizeAbsServerUrl(serverUrl);
+  const tokenParam = encodeURIComponent(token);
+
+  const reattach = (u: string | undefined): string | undefined => {
+    if (!u || !u.startsWith(base)) return u;
+    if (/[?&]token=/.test(u)) return u;
+    return `${u}${u.includes('?') ? '&' : '?'}token=${tokenParam}`;
+  };
+
+  return books.map((book) => {
+    if (book.sourceKind !== 'audiobookshelf' || normalizeAbsServerUrl(book.sourceUrl ?? '') !== base) {
+      return book;
+    }
+    return {
+      ...book,
+      coverUrl: reattach(book.coverUrl),
+      chapters: book.chapters.map((ch) =>
+        ch.audioUrl ? { ...ch, audioUrl: reattach(ch.audioUrl) } : ch
+      ),
+    };
+  });
+}
 
 export interface AbsLibraryInfo {
   id: string;

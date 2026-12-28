@@ -132,6 +132,9 @@ const AppShell: React.FC = () => {
     setIsPlayerExpanded,
     openQuickNoteModal,
     setOpenQuickNoteModal,
+    storageQuotaExceeded,
+    storageErrorDismissed,
+    dismissStorageError,
   } = useEchoShelf();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
@@ -761,6 +764,37 @@ const AppShell: React.FC = () => {
         onOpenUpdate={() => setShowUpdateModal(true)}
       />
       <GlobalDropOverlay />
+
+      {/* Persistent banner (P0-02): a failed localStorage write (e.g. quota exceeded) must not
+          be mistaken for "已保存" — surface it until dismissed so data loss is never silent. */}
+      {storageQuotaExceeded && !storageErrorDismissed && (
+        <div
+          role="alert"
+          className="fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-3 px-4 py-2.5 text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderBottom: '1px solid var(--border-strong)',
+            color: 'var(--text-primary)',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.12)',
+          }}
+        >
+          <span style={{ color: 'var(--accent)' }}>⚠️</span>
+          <span>
+            {resolvedLocale === 'en'
+              ? 'Local storage is full — recent changes may NOT be saved. Export a backup or free up space, then re-save.'
+              : '本地存储空间不足，最近的修改可能未保存。请导出备份或清理空间后重试保存。'}
+          </span>
+          <button
+            type="button"
+            onClick={dismissStorageError}
+            aria-label={resolvedLocale === 'en' ? 'Dismiss storage warning' : '关闭存储警告'}
+            className="shrink-0 px-2 py-0.5 rounded-md hover:opacity-70 cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}
+          >
+            {resolvedLocale === 'en' ? 'OK' : '知道了'}
+          </button>
+        </div>
+      )}
 
       {/* Lightweight Multi-Level Toast Stack */}
       <ToastStack />

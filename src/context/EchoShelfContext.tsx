@@ -44,6 +44,7 @@ import {
   savePlayQueue,
   saveSettings,
   saveVoicePresets,
+  onStorageWriteError,
 } from '../storage/libraryStore';
 import {
   cachedAudioKey,
@@ -73,6 +74,7 @@ import {
 } from './backupHelpers';
 import { accumulateDailyStat, appendListeningHistory } from './playbackStatsHelpers';
 import { uploadBackupToWebDav } from '../sync/webdavSync';
+import { attachAbsTokenToBooks } from '../sources/audiobookshelfProvider';
 import {
   convertDesktopFileToSrc,
   emitMiniBarState,
@@ -234,6 +236,11 @@ interface EchoShelfContextValue {
   abLoop: AbLoopState;
   isCurrentAudioCorsSafe: boolean;
 
+  // Storage persistence health (P0-02)
+  storageQuotaExceeded: boolean;
+  storageErrorDismissed: boolean;
+  dismissStorageError: () => void;
+
   // Player Actions
   playBook: (bookId: string, opts?: PlayBookOptions) => void;
   togglePlay: () => void;
@@ -344,6 +351,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  // Persistent banner: shown when a localStorage write (e.g. quota exceeded) fails so the
+  // user is not left believing "已保存" while data is actually being silently lost (P0-02).
+  const [storageQuotaExceeded, setStorageQuotaExceeded] = useState<boolean>(false);
+  const [storageErrorDismissed, setStorageErrorDismissed] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [sentences, setSentences] = useState<string[]>([]);
@@ -370,6 +381,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const loadedMediaKeyRef = useRef<string>('');
   const activeChapterBoundsRef = useRef<{ startSec: number; endSec?: number }>({ startSec: 0 });
   const m4bChapterEndFiredRef = useRef<boolean>(false);
+  // Persist across listener re-registration so the 3s progress-save throttle is not reset on every timeupdate
+  const lastSavedSecRef = useRef<number>(0);
+  const activeChapterIdentityRef = useRef<string>('');
   const lastPausedAtRef = useRef<number | null>(null);
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
@@ -515,9 +529,22 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [resolvedTheme, settings.accentPreset, settings.customAccentHex]);
 
+  // Surface failed localStorage writes (P0-02): quota exceeded or other persist failures must
+  // not silently lose data — show a dismissible, persistent banner instead of "已保存".
+  useEffect(
+    () =>
+      onStorageWriteError((result) => {
+        if (result.ok) return;
+        if (result.quotaExceeded) {
+          setStorageQuotaExceeded(true);
+          setStorageErrorDismissed(false);
+        }
+      }),
+    []
+  );
+
   // Persist core collections
-  useEffect(() => saveBooks(books), [books]);
-  useEffect(() => saveCollections(collections), [collections]);
+  useEffect(() => saveBooks(books), [books]);  useEffect(() => saveCollections(collections), [collections]);
   useEffect(() => saveNotes(notes), [notes]);
   useEffect(() => saveDailyStats(dailyStats), [dailyStats]);
   useEffect(() => saveHistory(history), [history]);
@@ -1117,7 +1144,13 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const audio = audioRef.current;
     if (!audio) return;
 
-    let lastSavedSec = 0;
+    // Reset the 3s progress-save throttle only when the active chapter actually changes,
+    // so high-frequency timeupdate ticks no longer re-arm it on every listener re-registration.
+    const chapterIdentity = `${activeBook?.id ?? ''}:${activeChapterIndex}`;
+    if (chapterIdentity !== activeChapterIdentityRef.current) {
+      activeChapterIdentityRef.current = chapterIdentity;
+      lastSavedSecRef.current = 0;
+    }
 
     const onTimeUpdate = () => {
       const bounds = activeChapterBoundsRef.current;
@@ -1129,7 +1162,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? Math.max(0, bounds.endSec - bounds.startSec)
           : rawDur > 0
             ? Math.max(0, rawDur - bounds.startSec)
-            : duration;
+            : durationRef.current;
 
       // A-B Loop check in audio mode
       const loop = abLoopRef.current;
@@ -1176,8 +1209,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setCurrentSentenceIndex(approxIdx);
       }
 
-      if (activeBook && Math.abs(relT - lastSavedSec) >= 3) {
-        lastSavedSec = relT;
+      if (activeBook && Math.abs(relT - lastSavedSecRef.current) >= 3) {
+        lastSavedSecRef.current = relT;
         persistProgress(
           activeBook.id,
           activeChapterIndex,
@@ -1204,7 +1237,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         retryCountRef.current += 1;
         const attempt = retryCountRef.current;
         const delayMs = attempt * 1200;
-        const resumeAt = audio.currentTime || currentTime;
+        const resumeAt = audio.currentTime || currentTimeRef.current;
         setPlayerError(`网络音频流中断，${(delayMs / 1000).toFixed(1)} 秒后自动重连（第 ${attempt}/${maxRetries} 次）...`);
         retryTimerRef.current = window.setTimeout(() => {
           retryTimerRef.current = null;
@@ -1248,8 +1281,6 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     activeChapterIndex,
     audioElVersion,
     canUseTts,
-    currentTime,
-    duration,
     mode,
     persistProgress,
     sentences.length,
@@ -2090,8 +2121,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const restoreBackupPayload = useCallback(
     (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
       stopAllEngines();
+      // Re-attach the local Audiobookshelf token to any sanitized ABS books so a restored
+      // backup (where ?token= was stripped on export) stays playable when a server is configured.
+      const incomingBooks = attachAbsTokenToBooks(payload.books, settingsRef.current.audiobookshelfConfig);
       if (strategy === 'replace') {
-        setBooks(payload.books);
+        setBooks(incomingBooks);
         setNotes(payload.notes);
         setDailyStats(payload.dailyStats);
         setHistory(payload.history);
@@ -2108,7 +2142,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      setBooks((prev) => mergeBooksByRecency(prev, payload.books));
+      setBooks((prev) => mergeBooksByRecency(prev, incomingBooks));
       setNotes((prev) => mergeNotesUnique(prev, payload.notes));
       setDailyStats((prev) => mergeDailyStatsMax(prev, payload.dailyStats));
       setHistory((prev) => mergeHistoryUnique(prev, payload.history));
@@ -2584,6 +2618,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       clearAbLoop,
       openQuickNoteModal,
       setOpenQuickNoteModal,
+      storageQuotaExceeded,
+      storageErrorDismissed,
+      dismissStorageError: () => setStorageErrorDismissed(true),
     }),
     [
       abLoop,
@@ -2653,6 +2690,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSleepTimer,
       settings,
       showFloatingMiniBar,
+      storageQuotaExceeded,
+      storageErrorDismissed,
       showToast,
       skipBy,
       sleepTimer,

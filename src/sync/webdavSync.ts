@@ -3,6 +3,7 @@ import {
   type EchoShelfBackupPayload,
   parseLibraryBackup,
 } from '../storage/libraryStore';
+import { mergeWebDavBackups } from '../context/backupHelpers';
 import { nativeFetch } from '../utils/nativeFetch';
 
 /**
@@ -63,20 +64,77 @@ export async function testWebDavConnection(config: WebDAVConfig): Promise<{
 export async function uploadBackupToWebDav(
   config: WebDAVConfig,
   payload: EchoShelfBackupPayload
-): Promise<void> {
+): Promise<{ merged: boolean; synced: boolean }> {
   const url = buildWebDavFileUrl(config.endpointUrl, config.remotePath);
   const headers = {
     ...buildAuthHeaders(config),
     'Content-Type': 'application/json; charset=utf-8',
   };
-  const res = await nativeFetch(url, {
-    method: 'PUT',
-    headers,
-    body: JSON.stringify(payload, null, 2),
-  });
-  if (!res.ok) {
-    throw new Error(`上传至 WebDAV 失败（HTTP ${res.status}），请检查目录是否存在及写权限。`);
+
+  // 1) Pull the remote snapshot (if any) and capture its ETag for a conditional PUT.
+  //    A blind overwrite here is exactly what caused multi-device data loss (P0-03).
+  let remote: EchoShelfBackupPayload | null = null;
+  let etag: string | undefined;
+  let remoteExists = false;
+  const normEtag = (v: string | null): string | undefined => {
+    if (!v) return undefined;
+    return v.startsWith('W/') ? v.slice(2) : v;
+  };
+  const getRes = await nativeFetch(url, { method: 'GET', headers }).catch(() => null);
+  if (getRes && getRes.ok) {
+    remoteExists = true;
+    etag = normEtag(getRes.headers.get('etag'));
+    try {
+      remote = parseLibraryBackup(await getRes.text());
+    } catch {
+      remote = null; // corrupt remote -> fall back to plain push of ours
+    }
   }
+
+  // 2) Field-level merge so a stale device never wipes newer remote progress / notes.
+  //    mergeWebDavBackups preserves local media pointers (blob / cache / zero-copy paths).
+  let outgoing = payload;
+  let merged = false;
+  if (remoteExists && remote) {
+    outgoing = mergeWebDavBackups(payload, remote);
+    merged = true;
+  }
+
+  // 3) Conditional PUT (If-Match). If the server rejects with 412, refetch + re-merge + retry once.
+  const putOnce = async (ifMatch?: string) => {
+    try {
+      return await nativeFetch(url, {
+        method: 'PUT',
+        headers: ifMatch ? { ...headers, 'If-Match': ifMatch } : headers,
+        body: JSON.stringify(outgoing),
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  let putRes = (await putOnce(etag)) ?? (await putOnce(undefined));
+  if (putRes && putRes.status === 412) {
+    const reGet = await nativeFetch(url, { method: 'GET', headers }).catch(() => null);
+    if (reGet && reGet.ok) {
+      let reRemote: EchoShelfBackupPayload | null = null;
+      try {
+        reRemote = parseLibraryBackup(await reGet.text());
+      } catch {
+        reRemote = null;
+      }
+      if (reRemote) outgoing = mergeWebDavBackups(payload, reRemote);
+      etag = normEtag(reGet.headers.get('etag')) ?? etag;
+      putRes = (await putOnce(etag)) ?? (await putOnce(undefined));
+    }
+  }
+
+  if (!putRes || !putRes.ok) {
+    throw new Error(
+      `上传至 WebDAV 失败（HTTP ${putRes?.status ?? 'network'}），请检查目录是否存在及写权限。`
+    );
+  }
+  return { merged, synced: true };
 }
 
 export async function downloadBackupFromWebDav(

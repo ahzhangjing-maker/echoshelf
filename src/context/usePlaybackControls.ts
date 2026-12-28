@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { PlaybackMode, SleepTimerMode } from '../types/book';
 import { computeSmartRewindTarget } from '../utils/audioPlaybackHelpers';
 import { formatTime } from '../utils/format';
+import { getBookSavedSpeed } from './bookSpeedHelpers';
 import type { PlayBookOptions } from './contextTypes';
 import type { LibraryStore } from './useLibraryStore';
 import type { UiShell } from './useUiShell';
@@ -31,6 +32,7 @@ export function usePlaybackControls(
     setMode,
     settingsRef,
     booksRef,
+    updateSettings,
     persistProgress,
     pushHistoryEntry,
   } = store;
@@ -216,6 +218,25 @@ export function usePlaybackControls(
 
       setActiveBookId(target.id);
       setActiveChapterIndex(chIdx);
+      const savedSpeed = getBookSavedSpeed(target.id);
+      if (savedSpeed) {
+        const patch: { playbackRate?: number; ttsRate?: number } = {};
+        if (
+          savedSpeed.playbackRate !== undefined &&
+          savedSpeed.playbackRate !== settingsRef.current.playbackRate
+        ) {
+          patch.playbackRate = savedSpeed.playbackRate;
+        }
+        if (
+          savedSpeed.ttsRate !== undefined &&
+          savedSpeed.ttsRate !== settingsRef.current.ttsRate
+        ) {
+          patch.ttsRate = savedSpeed.ttsRate;
+        }
+        if (patch.playbackRate !== undefined || patch.ttsRate !== undefined) {
+          updateSettings(patch);
+        }
+      }
       if (opts?.expandPlayer) {
         openImmersivePlayer();
       }
@@ -226,7 +247,7 @@ export function usePlaybackControls(
         autoPlay: opts?.autoPlay ?? true,
       });
     },
-    [loadChapterResources, openImmersivePlayer]
+    [loadChapterResources, openImmersivePlayer, settingsRef, updateSettings]
   );
 
   const seekAudio = useCallback(

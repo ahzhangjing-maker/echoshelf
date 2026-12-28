@@ -29,6 +29,7 @@ import {
 } from '../storage/libraryStore';
 import { chapterTextKey, getChapterText } from '../storage/mediaDb';
 import { flushScheduledPersists, schedulePersist } from '../storage/persistScheduler';
+import { saveBookSpeed } from './bookSpeedHelpers';
 import {
   accumulateDailyStat,
   appendListeningHistory,
@@ -65,9 +66,21 @@ export function useLibraryStore(toast: ToastCenter) {
   const [voicePresets, setVoicePresets] = useState<VoicePreset[]>(initial.voicePresets);
   const [cachingChapterKey, setCachingChapterKey] = useState<string | null>(null);
 
-  const [activeBookId, setActiveBookId] = useState<string | null>(
+  const [activeBookId, setActiveBookIdState] = useState<string | null>(
     () => initial.activeBookId
   );
+  const activeBookIdRef = useRef<string | null>(activeBookId);
+  activeBookIdRef.current = activeBookId;
+  const setActiveBookId = useCallback((next: string | null | ((prev: string | null) => string | null)) => {
+    if (typeof next !== 'function') {
+      activeBookIdRef.current = next;
+    }
+    setActiveBookIdState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      activeBookIdRef.current = resolved;
+      return resolved;
+    });
+  }, []);
 
   const activeBook = useMemo(
     () => books.find((b) => b.id === activeBookId) ?? null,
@@ -238,6 +251,15 @@ export function useLibraryStore(toast: ToastCenter) {
 
   const updateSettings = useCallback((partial: Partial<PlayerSettings>) => {
     setSettings((prev) => ({ ...prev, ...partial }));
+    if (
+      activeBookIdRef.current &&
+      (partial.playbackRate !== undefined || partial.ttsRate !== undefined)
+    ) {
+      saveBookSpeed(activeBookIdRef.current, {
+        playbackRate: partial.playbackRate,
+        ttsRate: partial.ttsRate,
+      });
+    }
   }, []);
 
   // Custom Collections CRUD

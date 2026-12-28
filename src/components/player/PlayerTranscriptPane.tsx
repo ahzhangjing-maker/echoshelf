@@ -1,7 +1,10 @@
 import type React from 'react';
+import { useState } from 'react';
 import { translate } from '../../i18n/index';
-import { BookmarkPlus, FileText, Share2 } from 'lucide-react';
+import { BookmarkPlus, Eye, FileText, Share2 } from 'lucide-react';
 import type { PlaybackMode, TranscriptFontSize } from '../../types/book';
+
+const FOCUS_READING_STORAGE_KEY = 'echoshelf_focus_reading_v1';
 
 const FONT_SIZE_CLASS: Record<TranscriptFontSize, string> = {
   sm: 'text-sm leading-7',
@@ -47,6 +50,25 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
   onBookmarkSentence,
   onShareQuote,
 }) => {
+  const [focusMode, setFocusMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(FOCUS_READING_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleFocusMode = () => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(FOCUS_READING_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   if (sentences.length === 0) {
     return (
@@ -72,6 +94,29 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
           {translate(locale, 'pTranscript.clickAnySentenceToJump')}
         </span>
         <div className="flex items-center gap-2 font-tabular">
+          <button
+            type="button"
+            onClick={toggleFocusMode}
+            aria-pressed={focusMode}
+            title={translate(locale, 'pTranscript.focusModeTitle')}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer"
+            style={
+              focusMode
+                ? {
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--accent)',
+                  }
+                : {
+                    backgroundColor: 'transparent',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                  }
+            }
+          >
+            <Eye className="w-3 h-3" />
+            <span>{translate(locale, 'pTranscript.focusMode')}</span>
+          </button>
           {isWindowed ? (
             <button
               type="button"
@@ -113,7 +158,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
             key={idx}
             ref={isCurrent ? activeSentenceRef : null}
             onClick={() => onJumpSentence(idx)}
-            className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-all cursor-pointer font-serif-editorial ${FONT_SIZE_CLASS[fontSize]}`}
+            className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-all duration-200 cursor-pointer font-serif-editorial ${FONT_SIZE_CLASS[fontSize]} ${focusMode && !isCurrent ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
             style={
               isCurrent
                 ? {

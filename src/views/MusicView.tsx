@@ -819,7 +819,7 @@ export const MusicView: React.FC = () => {
                     value={muted ? 0 : volume}
                     aria-label={t('player.volumeAria')}
                     onChange={(e) => setVolume(Number(e.target.value))}
-                    className="w-14 accent-[var(--accent)]"
+                    className="w-14 echo-slider"
                   />
                 </div>
               </div>
@@ -835,7 +835,7 @@ export const MusicView: React.FC = () => {
                   max={duration > 0 ? duration : 100}
                   value={Math.min(currentTime, duration > 0 ? duration : 100)}
                   onChange={(e) => seekTo(Number(e.target.value))}
-                  className="flex-1 accent-[var(--accent)]"
+                  className="flex-1 echo-slider"
                 />
                 <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
               </div>

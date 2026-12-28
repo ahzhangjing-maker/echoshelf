@@ -128,18 +128,27 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
         {/* Left: Vinyl Cover + Controls */}
         <div className="lg:col-span-5 flex flex-col items-center text-center space-y-6">
           <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-6 rounded-full blur-3xl transition-opacity duration-700"
+              style={{
+                background:
+                  'radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--brand-indigo-i2) 28%, transparent), transparent 62%), radial-gradient(circle at 75% 75%, color-mix(in srgb, var(--brand-coral) 26%, transparent), transparent 60%)',
+                opacity: isPlaying ? 0.95 : 0.45,
+              }}
+            />
             {currentTrack.coverUrl ? (
               <img
                 src={currentTrack.coverUrl}
                 alt={currentTrack.title}
-                className="w-56 h-56 sm:w-68 sm:h-68 rounded-3xl object-cover shadow-2xl border"
+                className="relative z-10 w-56 h-56 sm:w-68 sm:h-68 rounded-3xl object-cover shadow-2xl border"
                 style={{
                   borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
                 }}
               />
             ) : (
               <div
-                className="w-56 h-56 sm:w-68 sm:h-68 rounded-full flex items-center justify-center shadow-2xl border-4"
+                className="relative z-10 w-56 h-56 sm:w-68 sm:h-68 rounded-full flex items-center justify-center shadow-2xl border-4"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
@@ -279,7 +288,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                 value={muted ? 0 : volume}
                 aria-label={t('player.volumeAria')}
                 onChange={(e) => setVolume(Number(e.target.value))}
-                className="w-20 accent-[var(--accent)]"
+                className="w-20 echo-slider"
               />
             </div>
           </div>

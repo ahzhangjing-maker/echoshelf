@@ -74,6 +74,8 @@
   --success: #2F6E54;
   --warning: #A66517;
   --danger: #B83535;
+  --logo-plate: #F9FBF7;
+  --logo-book-stroke: #1F2B26;
   --shadow-card: 0 2px 10px rgba(31, 43, 38, 0.06);
   --shadow-float: 0 16px 38px rgba(31, 43, 38, 0.14);
 }
@@ -104,6 +106,19 @@
 }
 
 /* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
+[data-accent="coral"] {
+  --accent: #FF622E;
+  --accent-hover: #E54D1A;
+  --accent-soft: rgba(255, 98, 46, 0.14);
+  --accent-ring: rgba(255, 98, 46, 0.34);
+}
+[data-theme="vinyl"][data-accent="coral"] {
+  --accent: #FF7A4D;
+  --accent-hover: #FF9470;
+  --accent-soft: rgba(255, 122, 77, 0.18);
+  --accent-ring: rgba(255, 122, 77, 0.38);
+}
+
 [data-accent="forest"] {
   --accent: #345448;
   --accent-hover: #264036;
@@ -379,6 +394,14 @@ input[type="range"].echo-slider:hover::-webkit-slider-thumb {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .pb-safe {

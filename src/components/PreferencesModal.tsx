@@ -43,6 +43,7 @@ const THEME_OPTIONS: {
 
 const ACCENT_PRESETS: { id: AccentPresetId; zh: string; en: string; color: string }[] = [
   { id: 'terracotta', zh: '品牌声波蓝（默认）', en: 'Wave Blue (Default)', color: '#4F46E5' },
+  { id: 'coral', zh: 'I2 珊瑚橙', en: 'Coral Orange', color: '#FF622E' },
   { id: 'forest', zh: '森林绿', en: 'Forest', color: '#345448' },
   { id: 'indigo', zh: '靛青蓝', en: 'Indigo', color: '#3B5BDB' },
   { id: 'plum', zh: '暮梅紫', en: 'Plum', color: '#8B4367' },

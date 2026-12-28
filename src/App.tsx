@@ -333,13 +333,13 @@ const AppShell: React.FC = () => {
       {/* Desktop Sidebar */}
       <aside
         aria-label={t('app.navAria')}
-        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-4 py-5 justify-between z-20 overflow-y-auto"
+        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-3.5 py-4 justify-between z-20 overflow-y-auto"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="space-y-5">
+        <div className="space-y-3.5">
           {/* Brand Logo */}
           <button
             type="button"
@@ -399,7 +399,7 @@ const AppShell: React.FC = () => {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
                   style={
                     isActive
                       ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
@@ -450,7 +450,7 @@ const AppShell: React.FC = () => {
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
                     style={
                       isActive
                         ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
@@ -663,7 +663,7 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Secondary Workbench Quick Strip */}
       <div
-        className="md:hidden flex items-center gap-1.5 overflow-x-auto px-3 py-2 border-b"
+        className="md:hidden no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-1.5 border-b"
         style={{
           backgroundColor: 'var(--bg-app)',
           borderColor: 'var(--border-subtle)',

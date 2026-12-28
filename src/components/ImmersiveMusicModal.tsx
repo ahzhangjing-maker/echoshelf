@@ -12,6 +12,7 @@ import {
   SkipBack,
   SkipForward,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -32,6 +33,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     currentTime,
     duration,
     volume,
+    muted,
     repeatMode,
     sleepRemainingSec,
     cycleSleepTimer,
@@ -42,6 +44,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     playPrev,
     seekTo,
     setVolume,
+    toggleMute,
     cycleRepeatMode,
   } = useMusicPlayer();
 
@@ -98,7 +101,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="min-w-0">
-          <div className="text-xs font-medium uppercase tracking-wider" style={{ color: '#FF622E' }}>
+          <div
+            className="text-xs font-medium uppercase tracking-wider"
+            style={{ color: 'var(--brand-coral)' }}
+          >
             {t('music.immersiveTitle')}
           </div>
           <div className="text-sm font-semibold truncate mt-0.5">{currentTrack.sourceName}</div>
@@ -125,7 +131,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                 alt={currentTrack.title}
                 className="w-56 h-56 sm:w-68 sm:h-68 rounded-3xl object-cover shadow-2xl border"
                 style={{
-                  borderColor: isPlaying ? 'rgba(255, 98, 46, 0.45)' : 'var(--border-subtle)',
+                  borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
                 }}
               />
             ) : (
@@ -133,7 +139,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                 className="w-56 h-56 sm:w-68 sm:h-68 rounded-full flex items-center justify-center shadow-2xl border-4"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  borderColor: isPlaying ? 'rgba(255, 98, 46, 0.45)' : 'var(--border-subtle)',
+                  borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
                   color: 'var(--accent)',
                 }}
               >
@@ -152,7 +158,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                 onClick={() => toggleFavorite(currentTrack.id)}
                 aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
                 className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                style={{ color: fav ? '#FF622E' : 'var(--text-muted)' }}
+                style={{ color: fav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
               >
                 <Heart className={`w-5 h-5 ${fav ? 'fill-current' : ''}`} />
               </button>
@@ -183,7 +189,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
           </div>
 
           {/* Transport */}
-          <div className="flex items-center justify-center gap-4">
+          <div className="flex items-center justify-center gap-3.5 flex-wrap">
             <button
               type="button"
               onClick={cycleRepeatMode}
@@ -236,21 +242,38 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
               style={
                 sleepRemainingSec !== null
-                  ? { backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)', fontWeight: 600 }
+                  ? {
+                      backgroundColor: 'var(--brand-coral-soft)',
+                      color: 'var(--brand-coral)',
+                      fontWeight: 600,
+                    }
                   : { color: 'var(--text-secondary)' }
               }
             >
               <Moon className="w-4 h-4" />
               {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
             </button>
-            <div className="hidden sm:flex items-center gap-2 ml-1">
-              <Volume2 className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+            <div className="hidden sm:flex items-center gap-1.5 ml-1">
+              <button
+                type="button"
+                onClick={toggleMute}
+                title={t('music.muteToggle')}
+                aria-label={t('music.muteToggle')}
+                className="p-1.5 rounded-lg cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ color: muted ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+              >
+                {muted || volume === 0 ? (
+                  <VolumeX className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
+              </button>
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
-                value={volume}
+                value={muted ? 0 : volume}
                 aria-label={t('player.volumeAria')}
                 onChange={(e) => setVolume(Number(e.target.value))}
                 className="w-20 accent-[var(--accent)]"
@@ -283,7 +306,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
                     type="button"
                     onClick={() => seekTo(line.timeSec)}
                     className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
-                      active ? 'text-xl sm:text-2xl font-bold' : 'text-base sm:text-lg opacity-65 hover:opacity-100'
+                      active
+                        ? 'text-xl sm:text-2xl font-bold'
+                        : 'text-base sm:text-lg opacity-65 hover:opacity-100'
                     }`}
                     style={{
                       color: active ? 'var(--accent)' : 'var(--text-secondary)',

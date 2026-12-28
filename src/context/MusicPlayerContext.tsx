@@ -19,7 +19,40 @@ import {
 import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
+const PREFS_STORAGE_KEY = 'echoshelf_music_prefs_v1';
 const SLEEP_PRESET_MINUTES = [15, 30, 45, 60] as const;
+
+interface MusicPrefs {
+  volume: number;
+  repeatMode: MusicRepeatMode;
+}
+
+function loadSavedPrefs(): MusicPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return { volume: 0.9, repeatMode: 'list' };
+    const parsed = JSON.parse(raw) as Partial<MusicPrefs>;
+    const volume =
+      typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.max(0, Math.min(1, parsed.volume))
+        : 0.9;
+    const repeatMode: MusicRepeatMode =
+      parsed.repeatMode === 'one' || parsed.repeatMode === 'shuffle' || parsed.repeatMode === 'list'
+        ? parsed.repeatMode
+        : 'list';
+    return { volume, repeatMode };
+  } catch {
+    return { volume: 0.9, repeatMode: 'list' };
+  }
+}
+
+function savePrefs(prefs: MusicPrefs): void {
+  try {
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadSavedFavoriteIds(): string[] {
   try {
@@ -45,6 +78,7 @@ export interface MusicPlayerContextValue {
   setSources: React.Dispatch<React.SetStateAction<MusicSourceConfig[]>>;
   tracks: MusicTrack[];
   setTracks: React.Dispatch<React.SetStateAction<MusicTrack[]>>;
+  queue: MusicTrack[];
   favoriteIds: string[];
   isFavorite: (trackId: string) => boolean;
   toggleFavorite: (trackId: string) => void;
@@ -54,17 +88,22 @@ export interface MusicPlayerContextValue {
   currentTime: number;
   duration: number;
   volume: number;
+  muted: boolean;
   repeatMode: MusicRepeatMode;
   sleepRemainingSec: number | null;
   cycleSleepTimer: () => void;
   setSleepMinutes: (minutes: number | null) => void;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
+  enqueueNext: (track: MusicTrack) => void;
+  removeFromQueue: (trackId: string) => void;
+  attachLrcToCurrent: (lrcContent: string) => boolean;
   togglePlayPause: (fallbackQueue?: MusicTrack[]) => void;
   pauseMusic: () => void;
   playNext: () => void;
   playPrev: () => void;
   seekTo: (sec: number) => void;
   setVolume: (vol: number) => void;
+  toggleMute: () => void;
   cycleRepeatMode: () => void;
   stopIfSource: (sourceId: string) => void;
 }
@@ -74,19 +113,27 @@ const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { activeTab, isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
 
+  const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [queue, setQueue] = useState<MusicTrack[]>([]);
   const queueRef = useRef<MusicTrack[]>([]);
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolumeState] = useState(0.9);
-  const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>('list');
+  const [volume, setVolumeState] = useState(initialPrefs.volume);
+  const [muted, setMuted] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+
+  const updateQueue = useCallback((nextQueue: MusicTrack[]) => {
+    queueRef.current = nextQueue;
+    setQueue(nextQueue);
+  }, []);
 
   useEffect(() => {
     saveMusicSources(sources);
@@ -99,6 +146,16 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     saveFavoriteIds(favoriteIds);
   }, [favoriteIds]);
+
+  useEffect(() => {
+    savePrefs({ volume, repeatMode });
+  }, [volume, repeatMode]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = muted;
+    }
+  }, [muted]);
 
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
@@ -178,11 +235,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [isPlaying, sleepRemainingSec, showToast, t, volume]);
 
   const playTrack = useCallback(
-    (track: MusicTrack, queue?: MusicTrack[]) => {
-      if (queue && queue.length > 0) {
-        queueRef.current = queue;
+    (track: MusicTrack, nextQueue?: MusicTrack[]) => {
+      if (nextQueue && nextQueue.length > 0) {
+        updateQueue(nextQueue);
       } else if (queueRef.current.length === 0) {
-        queueRef.current = tracks;
+        updateQueue(tracks.length > 0 ? tracks : [track]);
       }
       if (isBookPlaying) {
         pauseBook();
@@ -196,6 +253,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         el.src = track.streamUrl;
       }
       el.volume = volume;
+      el.muted = muted;
       void el
         .play()
         .then(() => setIsPlaying(true))
@@ -204,7 +262,48 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           showToast(t('music.playError'), 'error');
         });
     },
-    [isBookPlaying, pauseBook, showToast, t, tracks, volume]
+    [isBookPlaying, muted, pauseBook, showToast, t, tracks, updateQueue, volume]
+  );
+
+  const enqueueNext = useCallback(
+    (track: MusicTrack) => {
+      if (!currentTrackId) {
+        playTrack(track, [track]);
+        return;
+      }
+      if (track.id === currentTrackId) return;
+      const base = queueRef.current.length > 0 ? queueRef.current : tracks;
+      const filtered = base.filter((tr) => tr.id !== track.id);
+      const curIdx = filtered.findIndex((tr) => tr.id === currentTrackId);
+      const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+      const next = [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
+      updateQueue(next);
+      showToast(t('music.queuedNext', { title: track.title }), 'info');
+    },
+    [currentTrackId, playTrack, showToast, t, tracks, updateQueue]
+  );
+
+  const removeFromQueue = useCallback(
+    (trackId: string) => {
+      if (trackId === currentTrackId) return;
+      updateQueue(queueRef.current.filter((tr) => tr.id !== trackId));
+    },
+    [currentTrackId, updateQueue]
+  );
+
+  const attachLrcToCurrent = useCallback(
+    (lrcContent: string): boolean => {
+      if (!currentTrackId || !lrcContent.trim()) return false;
+      setTracks((prev) =>
+        prev.map((tr) => (tr.id === currentTrackId ? { ...tr, lrcContent } : tr))
+      );
+      updateQueue(
+        queueRef.current.map((tr) => (tr.id === currentTrackId ? { ...tr, lrcContent } : tr))
+      );
+      showToast(t('music.lrcAttached'), 'success');
+      return true;
+    },
+    [currentTrackId, showToast, t, updateQueue]
   );
 
   const togglePlayPause = useCallback(
@@ -226,13 +325,25 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           pauseBook();
         }
         el.volume = volume;
+        el.muted = muted;
         void el
           .play()
           .then(() => setIsPlaying(true))
           .catch(() => showToast(t('music.playError'), 'error'));
       }
     },
-    [currentTrack, isBookPlaying, isPlaying, pauseBook, playTrack, showToast, t, tracks, volume]
+    [
+      currentTrack,
+      isBookPlaying,
+      isPlaying,
+      muted,
+      pauseBook,
+      playTrack,
+      showToast,
+      t,
+      tracks,
+      volume,
+    ]
   );
 
   const getActiveQueue = useCallback(() => {
@@ -276,9 +387,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     setVolumeState(clamped);
+    if (clamped > 0) setMuted(false);
     if (audioRef.current) {
       audioRef.current.volume = clamped;
+      if (clamped > 0) audioRef.current.muted = false;
     }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => !prev);
   }, []);
 
   const cycleRepeatMode = useCallback(() => {
@@ -287,7 +404,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const stopIfSource = useCallback(
     (sourceId: string) => {
-      queueRef.current = queueRef.current.filter((tr) => tr.sourceId !== sourceId);
+      updateQueue(queueRef.current.filter((tr) => tr.sourceId !== sourceId));
       if (currentTrack?.sourceId === sourceId) {
         audioRef.current?.pause();
         setIsPlaying(false);
@@ -297,10 +414,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setSleepRemainingSec(null);
       }
     },
-    [currentTrack?.sourceId]
+    [currentTrack?.sourceId, updateQueue]
   );
 
-  // Keyboard shortcuts when viewing the Music workspace (Space = Play/Pause, Arrows = Seek, Shift+Arrows = Prev/Next)
+  // Keyboard shortcuts when viewing the Music workspace
+  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute
   useEffect(() => {
     if (activeTab !== 'music') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -326,11 +444,14 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         e.preventDefault();
         if (e.shiftKey) playPrev();
         else seekTo(Math.max(0, currentTime - 5));
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        toggleMute();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, currentTime, playNext, playPrev, seekTo, togglePlayPause]);
+  }, [activeTab, currentTime, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
 
   // Wire OS / Bluetooth / car MediaSession controls when music is actively playing
   useEffect(() => {
@@ -371,6 +492,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setSources,
       tracks,
       setTracks,
+      queue,
       favoriteIds,
       isFavorite,
       toggleFavorite,
@@ -380,23 +502,29 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTime,
       duration,
       volume,
+      muted,
       repeatMode,
       sleepRemainingSec,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,
+      enqueueNext,
+      removeFromQueue,
+      attachLrcToCurrent,
       togglePlayPause,
       pauseMusic,
       playNext,
       playPrev,
       seekTo,
       setVolume,
+      toggleMute,
       cycleRepeatMode,
       stopIfSource,
     }),
     [
       sources,
       tracks,
+      queue,
       favoriteIds,
       isFavorite,
       toggleFavorite,
@@ -406,17 +534,22 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTime,
       duration,
       volume,
+      muted,
       repeatMode,
       sleepRemainingSec,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,
+      enqueueNext,
+      removeFromQueue,
+      attachLrcToCurrent,
       togglePlayPause,
       pauseMusic,
       playNext,
       playPrev,
       seekTo,
       setVolume,
+      toggleMute,
       cycleRepeatMode,
       stopIfSource,
     ]

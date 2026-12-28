@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Heart,
   ListMusic,
+  ListPlus,
   Loader2,
   Maximize2,
   Moon,
@@ -23,7 +24,10 @@ import {
   SkipBack,
   SkipForward,
   Trash2,
+  Upload,
   Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import { ImmersiveMusicModal } from '../components/ImmersiveMusicModal';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -47,6 +51,7 @@ export const MusicView: React.FC = () => {
     setSources,
     tracks,
     setTracks,
+    queue,
     favoriteIds,
     isFavorite,
     toggleFavorite,
@@ -56,15 +61,20 @@ export const MusicView: React.FC = () => {
     currentTime,
     duration,
     volume,
+    muted,
     repeatMode,
     sleepRemainingSec,
     cycleSleepTimer,
     playTrack,
+    enqueueNext,
+    removeFromQueue,
+    attachLrcToCurrent,
     togglePlayPause,
     playNext,
     playPrev,
     seekTo,
     setVolume,
+    toggleMute,
     cycleRepeatMode,
     stopIfSource,
   } = useMusicPlayer();
@@ -82,6 +92,8 @@ export const MusicView: React.FC = () => {
   const [inlinePayload, setInlinePayload] = useState('');
   const [busy, setBusy] = useState(false);
   const [showImmersive, setShowImmersive] = useState(false);
+  const [showQueue, setShowQueue] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -127,6 +139,48 @@ export const MusicView: React.FC = () => {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [activeLrcIdx]);
+
+  const importLocalFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setBusy(true);
+    try {
+      // Allow dropping a single .lrc file to attach live lyrics to the currently playing track
+      const onlyLrc = files.every((f) => f.name.toLowerCase().endsWith('.lrc'));
+      if (onlyLrc && currentTrack) {
+        const text = await files[0].text();
+        if (attachLrcToCurrent(text)) return;
+      }
+
+      const id = generateId('mlocal');
+      const name = t('music.localSourceName');
+      const loaded = await buildLocalMusicTracks(files, {
+        sourceId: id,
+        sourceName: name,
+      });
+      if (loaded.length === 0) {
+        notify(t('music.localNoAudioFound'), 'error');
+        return;
+      }
+      setSources((prev) => [
+        {
+          id,
+          name,
+          type: 'local',
+          addedAt: Date.now(),
+          lastSyncedAt: Date.now(),
+          trackCount: loaded.length,
+        },
+        ...prev,
+      ]);
+      setTracks((prev) => [...loaded, ...prev]);
+      setSelectedSourceId(id);
+      setShowAddPanel(false);
+      notify(t('music.localImported', { count: loaded.length }), 'success');
+      playTrack(loaded[0], loaded);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleAddSource = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -286,42 +340,51 @@ export const MusicView: React.FC = () => {
   const handleLocalFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    setBusy(true);
-    try {
-      const id = generateId('mlocal');
-      const name = t('music.localSourceName');
-      const loaded = await buildLocalMusicTracks(Array.from(fileList), {
-        sourceId: id,
-        sourceName: name,
-      });
-      if (loaded.length === 0) {
-        notify(t('music.localNoAudioFound'), 'error');
-        return;
-      }
-      setSources((prev) => [
-        {
-          id,
-          name,
-          type: 'local',
-          addedAt: Date.now(),
-          lastSyncedAt: Date.now(),
-          trackCount: loaded.length,
-        },
-        ...prev,
-      ]);
-      setTracks((prev) => [...loaded, ...prev]);
-      setSelectedSourceId(id);
-      setShowAddPanel(false);
-      notify(t('music.localImported', { count: loaded.length }), 'success');
-      playTrack(loaded[0], loaded);
-    } finally {
-      setBusy(false);
-      e.target.value = '';
-    }
+    await importLocalFiles(Array.from(fileList));
+    e.target.value = '';
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    void importLocalFiles(Array.from(e.dataTransfer.files));
   };
 
   return (
-    <div className="space-y-6">
+    <div
+      className="relative space-y-6"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDraggingOver && (
+        <div
+          className="fixed inset-4 z-40 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center gap-3 backdrop-blur-md pointer-events-none"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--bg-app) 88%, transparent)',
+            borderColor: 'var(--brand-coral)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <Upload className="w-10 h-10" style={{ color: 'var(--brand-coral)' }} />
+          <div className="text-base font-semibold">{t('music.dropHint')}</div>
+        </div>
+      )}
+
       <input
         ref={localFileInputRef}
         type="file"
@@ -355,7 +418,7 @@ export const MusicView: React.FC = () => {
               color: 'var(--text-primary)',
             }}
           >
-            <FolderOpen className="w-4 h-4" style={{ color: '#FF622E' }} />
+            <FolderOpen className="w-4 h-4" style={{ color: 'var(--brand-coral)' }} />
             <span>{t('music.importLocal')}</span>
           </button>
           <button
@@ -535,189 +598,296 @@ export const MusicView: React.FC = () => {
       {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar */}
       {currentTrack && (
         <div
-          className="rounded-2xl border p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
+          className="rounded-2xl border p-4 space-y-3"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="lg:col-span-5 flex items-center gap-3.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setShowImmersive(true)}
-              title={t('music.immersiveOpen')}
-              aria-label={t('music.immersiveOpen')}
-              className="relative shrink-0 cursor-pointer group"
-            >
-              {currentTrack.coverUrl ? (
-                <img
-                  src={currentTrack.coverUrl}
-                  alt={currentTrack.title}
-                  className="w-14 h-14 rounded-xl object-cover border group-hover:opacity-90 transition-opacity"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                />
-              ) : (
-                <div
-                  className="w-14 h-14 rounded-xl flex items-center justify-center group-hover:opacity-90 transition-opacity"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                >
-                  <Disc3 className={`w-7 h-7 ${isPlaying ? 'animate-spin' : ''}`} />
-                </div>
-              )}
-              <span
-                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center text-white shadow opacity-90 group-hover:scale-110 transition-transform"
-                style={{ backgroundColor: '#FF622E' }}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+            <div className="lg:col-span-5 flex items-center gap-3.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowImmersive(true)}
+                title={t('music.immersiveOpen')}
+                aria-label={t('music.immersiveOpen')}
+                className="relative shrink-0 cursor-pointer group"
               >
-                <Maximize2 className="w-2.5 h-2.5" />
-              </span>
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm truncate">{currentTrack.title}</span>
-                <button
-                  type="button"
-                  onClick={() => toggleFavorite(currentTrack.id)}
-                  aria-label={
-                    isFavorite(currentTrack.id)
-                      ? t('music.favoriteRemove')
-                      : t('music.favoriteAdd')
-                  }
-                  className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0 transition-colors"
-                  style={{
-                    color: isFavorite(currentTrack.id) ? '#FF622E' : 'var(--text-muted)',
-                  }}
-                >
-                  <Heart
-                    className={`w-4 h-4 ${isFavorite(currentTrack.id) ? 'fill-current' : ''}`}
+                {currentTrack.coverUrl ? (
+                  <img
+                    src={currentTrack.coverUrl}
+                    alt={currentTrack.title}
+                    className="w-14 h-14 rounded-xl object-cover border group-hover:opacity-90 transition-opacity"
+                    style={{ borderColor: 'var(--border-subtle)' }}
                   />
-                </button>
-              </div>
-              <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                {currentTrack.artist}
-                {currentTrack.album ? ` · ${currentTrack.album}` : ''}
-              </div>
-              <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
-                {currentTrack.sourceName}
+                ) : (
+                  <div
+                    className="w-14 h-14 rounded-xl flex items-center justify-center group-hover:opacity-90 transition-opacity"
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    <Disc3 className={`w-7 h-7 ${isPlaying ? 'animate-spin' : ''}`} />
+                  </div>
+                )}
+                <span
+                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center text-white shadow opacity-90 group-hover:scale-110 transition-transform"
+                  style={{ backgroundColor: 'var(--brand-coral)' }}
+                >
+                  <Maximize2 className="w-2.5 h-2.5" />
+                </span>
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm truncate">{currentTrack.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(currentTrack.id)}
+                    aria-label={
+                      isFavorite(currentTrack.id)
+                        ? t('music.favoriteRemove')
+                        : t('music.favoriteAdd')
+                    }
+                    className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0 transition-colors"
+                    style={{
+                      color: isFavorite(currentTrack.id)
+                        ? 'var(--brand-coral)'
+                        : 'var(--text-muted)',
+                    }}
+                  >
+                    <Heart
+                      className={`w-4 h-4 ${isFavorite(currentTrack.id) ? 'fill-current' : ''}`}
+                    />
+                  </button>
+                </div>
+                <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {currentTrack.artist}
+                  {currentTrack.album ? ` · ${currentTrack.album}` : ''}
+                </div>
+                <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                  {currentTrack.sourceName}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="lg:col-span-4 space-y-2">
-            <div className="flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={cycleRepeatMode}
-                title={t('music.repeatMode')}
-                className="p-1.5 rounded-lg cursor-pointer hover:bg-[var(--bg-elevated)]"
-                style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)' }}
+            <div className="lg:col-span-4 space-y-2">
+              <div className="flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={cycleRepeatMode}
+                  title={t('music.repeatMode')}
+                  className="p-1.5 rounded-lg cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)' }}
+                >
+                  {repeatMode === 'one' ? (
+                    <Repeat1 className="w-4 h-4" />
+                  ) : repeatMode === 'shuffle' ? (
+                    <Shuffle className="w-4 h-4" />
+                  ) : (
+                    <Repeat className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={playPrev}
+                  aria-label={t('music.prevTrack')}
+                  className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+                >
+                  <SkipBack className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => togglePlayPause(filteredTracks)}
+                  aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={playNext}
+                  aria-label={t('music.nextTrack')}
+                  className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={cycleSleepTimer}
+                  title={t('music.sleepTimer')}
+                  aria-label={t('music.sleepTimer')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={
+                    sleepRemainingSec !== null
+                      ? {
+                          backgroundColor: 'var(--brand-coral-soft)',
+                          color: 'var(--brand-coral)',
+                          fontWeight: 600,
+                        }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                  {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQueue((v) => !v)}
+                  title={t('music.queueTitle')}
+                  aria-label={t('music.queueTitle')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={
+                    showQueue
+                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <ListMusic className="w-3.5 h-3.5" />
+                  {queue.length > 0 && <span>{queue.length}</span>}
+                </button>
+                <div className="hidden sm:flex items-center gap-1 ml-0.5">
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    title={t('music.muteToggle')}
+                    aria-label={t('music.muteToggle')}
+                    className="p-1 rounded-lg cursor-pointer hover:bg-[var(--bg-elevated)]"
+                    style={{ color: muted ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+                  >
+                    {muted || volume === 0 ? (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={muted ? 0 : volume}
+                    aria-label={t('player.volumeAria')}
+                    onChange={(e) => setVolume(Number(e.target.value))}
+                    className="w-14 accent-[var(--accent)]"
+                  />
+                </div>
+              </div>
+
+              <div
+                className="flex items-center gap-2 text-[11px] font-tabular"
+                style={{ color: 'var(--text-muted)' }}
               >
-                {repeatMode === 'one' ? (
-                  <Repeat1 className="w-4 h-4" />
-                ) : repeatMode === 'shuffle' ? (
-                  <Shuffle className="w-4 h-4" />
-                ) : (
-                  <Repeat className="w-4 h-4" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={playPrev}
-                aria-label={t('music.prevTrack')}
-                className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
-              >
-                <SkipBack className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePlayPause(filteredTracks)}
-                aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={playNext}
-                aria-label={t('music.nextTrack')}
-                className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
-              >
-                <SkipForward className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={cycleSleepTimer}
-                title={t('music.sleepTimer')}
-                aria-label={t('music.sleepTimer')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                style={
-                  sleepRemainingSec !== null
-                    ? { backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)', fontWeight: 600 }
-                    : { color: 'var(--text-secondary)' }
-                }
-              >
-                <Moon className="w-3.5 h-3.5" />
-                {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
-              </button>
-              <div className="hidden sm:flex items-center gap-1.5 ml-1">
-                <Volume2 className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                <span>{formatTime(currentTime)}</span>
                 <input
                   type="range"
                   min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  aria-label={t('player.volumeAria')}
-                  onChange={(e) => setVolume(Number(e.target.value))}
-                  className="w-16 accent-[var(--accent)]"
+                  max={duration > 0 ? duration : 100}
+                  value={Math.min(currentTime, duration > 0 ? duration : 100)}
+                  onChange={(e) => seekTo(Number(e.target.value))}
+                  className="flex-1 accent-[var(--accent)]"
                 />
+                <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
               </div>
             </div>
 
+            {/* Auto-Scrolling Synced .lrc Lyrics Preview */}
             <div
-              className="flex items-center gap-2 text-[11px] font-tabular"
-              style={{ color: 'var(--text-muted)' }}
+              className="lg:col-span-3 rounded-xl px-3 py-2 max-h-24 overflow-y-auto text-xs space-y-1"
+              style={{ backgroundColor: 'var(--bg-app)' }}
             >
-              <span>{formatTime(currentTime)}</span>
-              <input
-                type="range"
-                min={0}
-                max={duration > 0 ? duration : 100}
-                value={Math.min(currentTime, duration > 0 ? duration : 100)}
-                onChange={(e) => seekTo(Number(e.target.value))}
-                className="flex-1 accent-[var(--accent)]"
-              />
-              <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
+              {lrcLines.length > 0 ? (
+                lrcLines.map((line, i) => (
+                  <button
+                    key={`${line.timeSec}-${i}`}
+                    ref={(el) => {
+                      lrcLineRefs.current[i] = el;
+                    }}
+                    type="button"
+                    onClick={() => seekTo(line.timeSec)}
+                    className="block w-full text-left truncate cursor-pointer transition-colors"
+                    style={{
+                      color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
+                      fontWeight: i === activeLrcIdx ? 600 : 400,
+                    }}
+                  >
+                    {line.text}
+                  </button>
+                ))
+              ) : (
+                <span style={{ color: 'var(--text-muted)' }}>{t('music.noLyrics')}</span>
+              )}
             </div>
           </div>
 
-          {/* Auto-Scrolling Synced .lrc Lyrics Preview */}
-          <div
-            className="lg:col-span-3 rounded-xl px-3 py-2 max-h-24 overflow-y-auto text-xs space-y-1"
-            style={{ backgroundColor: 'var(--bg-app)' }}
-          >
-            {lrcLines.length > 0 ? (
-              lrcLines.map((line, i) => (
-                <button
-                  key={`${line.timeSec}-${i}`}
-                  ref={(el) => {
-                    lrcLineRefs.current[i] = el;
-                  }}
-                  type="button"
-                  onClick={() => seekTo(line.timeSec)}
-                  className="block w-full text-left truncate cursor-pointer transition-colors"
-                  style={{
-                    color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
-                    fontWeight: i === activeLrcIdx ? 600 : 400,
-                  }}
-                >
-                  {line.text}
-                </button>
-              ))
-            ) : (
-              <span style={{ color: 'var(--text-muted)' }}>{t('music.noLyrics')}</span>
-            )}
-          </div>
+          {/* Collapsible Up Next Queue Drawer */}
+          {showQueue && (
+            <div
+              className="rounded-xl border p-3 space-y-2"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span>
+                  {t('music.queueTitle')} ({queue.length})
+                </span>
+                <span className="hidden sm:inline font-normal text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {t('music.shortcutsHint')}
+                </span>
+              </div>
+              {queue.length === 0 ? (
+                <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>
+                  {t('music.queueEmpty')}
+                </p>
+              ) : (
+                <div className="max-h-44 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                  {queue.map((qTrack, qIdx) => {
+                    const isCur = qTrack.id === currentTrackId;
+                    return (
+                      <div
+                        key={qTrack.id}
+                        className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => playTrack(qTrack, queue)}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer hover:opacity-80"
+                        >
+                          <span
+                            className="w-5 text-center font-tabular shrink-0"
+                            style={{ color: isCur ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+                          >
+                            {isCur ? '▶' : qIdx + 1}
+                          </span>
+                          <span
+                            className="truncate font-medium"
+                            style={{ color: isCur ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            {qTrack.title}
+                          </span>
+                          <span className="truncate shrink-0" style={{ color: 'var(--text-muted)' }}>
+                            · {qTrack.artist}
+                          </span>
+                        </button>
+                        {!isCur && (
+                          <button
+                            type="button"
+                            onClick={() => removeFromQueue(qTrack.id)}
+                            title={t('music.removeFromQueue')}
+                            aria-label={t('music.removeFromQueue')}
+                            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -744,8 +914,8 @@ export const MusicView: React.FC = () => {
             style={
               selectedSourceId === 'favorites'
                 ? {
-                    backgroundColor: '#FF622E',
-                    borderColor: '#FF622E',
+                    backgroundColor: 'var(--brand-coral)',
+                    borderColor: 'var(--brand-coral)',
                     color: '#fff',
                   }
                 : {
@@ -757,7 +927,7 @@ export const MusicView: React.FC = () => {
           >
             <Heart
               className={`w-3 h-3 ${selectedSourceId === 'favorites' ? 'fill-current' : ''}`}
-              style={{ color: selectedSourceId === 'favorites' ? '#fff' : '#FF622E' }}
+              style={{ color: selectedSourceId === 'favorites' ? '#fff' : 'var(--brand-coral)' }}
             />
             <span>{t('music.favorites', { count: favoriteCount })}</span>
           </button>
@@ -861,7 +1031,11 @@ export const MusicView: React.FC = () => {
                   <span
                     className="w-6 text-xs text-center font-tabular shrink-0 font-semibold"
                     style={{
-                      color: active ? (isPlaying ? '#FF622E' : 'var(--accent)') : 'var(--text-muted)',
+                      color: active
+                        ? isPlaying
+                          ? 'var(--brand-coral)'
+                          : 'var(--accent)'
+                        : 'var(--text-muted)',
                     }}
                   >
                     {active && isPlaying ? '▶' : idx + 1}
@@ -881,7 +1055,7 @@ export const MusicView: React.FC = () => {
                 </button>
 
                 <div
-                  className="flex items-center gap-2.5 shrink-0 text-xs"
+                  className="flex items-center gap-1.5 sm:gap-2 shrink-0 text-xs"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <span
@@ -893,12 +1067,24 @@ export const MusicView: React.FC = () => {
                   <span className="font-tabular">
                     {tr.durationSec ? formatTime(tr.durationSec) : '--:--'}
                   </span>
+                  {!active && (
+                    <button
+                      type="button"
+                      onClick={() => enqueueNext(tr)}
+                      title={t('music.playNext')}
+                      aria-label={t('music.playNext')}
+                      className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <ListPlus className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleFavorite(tr.id)}
                     aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
                     className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
-                    style={{ color: fav ? '#FF622E' : 'var(--text-muted)' }}
+                    style={{ color: fav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
                   >
                     <Heart className={`w-3.5 h-3.5 ${fav ? 'fill-current' : ''}`} />
                   </button>

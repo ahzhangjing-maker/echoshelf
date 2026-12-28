@@ -175,7 +175,7 @@ export const NotesView: React.FC = () => {
             return (
               <article
                 key={note.id}
-                className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-shadow hover:shadow-md"
+                className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md hover:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -214,7 +214,7 @@ export const NotesView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => jumpToNote(note)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums cursor-pointer transition-opacity hover:opacity-90"
                       style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
                     >
                       <Play className="w-3 h-3 fill-current" />
@@ -227,7 +227,7 @@ export const NotesView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => deleteNote(note.id)}
-                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
                       title={translate(resolvedLocale, 'pNotes.delete')}
                     >
@@ -238,8 +238,12 @@ export const NotesView: React.FC = () => {
 
                 {note.excerpt && (
                   <blockquote
-                    className="text-sm pl-3.5 py-0.5 border-l-2 font-serif-editorial leading-relaxed"
-                    style={{ borderColor: 'var(--accent)', color: 'var(--text-secondary)' }}
+                    className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
+                    style={{
+                      borderColor: 'var(--accent)',
+                      backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
+                      color: 'var(--text-secondary)',
+                    }}
                   >
                     “{note.excerpt}”
                   </blockquote>

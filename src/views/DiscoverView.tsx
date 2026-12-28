@@ -94,13 +94,20 @@ export const DiscoverView: React.FC = () => {
     <div className="space-y-6 pb-32">
       {/* Header Banner */}
       <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 space-y-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-card)',
         }}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px]"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] mb-1">
@@ -188,17 +195,24 @@ export const DiscoverView: React.FC = () => {
           <span className="text-xs mr-1" style={{ color: 'var(--text-muted)' }}>
             {translate(resolvedLocale, 'discover.popular')}
           </span>
-          {quickKeywords.map((kw) => (
-            <button
-              key={kw}
-              type="button"
-              onClick={() => void handleSearch(kw)}
-              className="px-2.5 py-1 rounded-full text-xs cursor-pointer transition-colors hover:opacity-85"
-              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-            >
-              {kw}
-            </button>
-          ))}
+          {quickKeywords.map((kw) => {
+            const isActiveKw = query.trim().toLowerCase() === kw.toLowerCase();
+            return (
+              <button
+                key={kw}
+                type="button"
+                onClick={() => void handleSearch(kw)}
+                className="px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
+                style={
+                  isActiveKw
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                }
+              >
+                {kw}
+              </button>
+            );
+          })}
           {query && (
             <button
               type="button"
@@ -247,7 +261,7 @@ export const DiscoverView: React.FC = () => {
             return (
               <article
                 key={item.id}
-                className="rounded-2xl border p-4 flex gap-4 transition-all"
+                className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -261,6 +275,7 @@ export const DiscoverView: React.FC = () => {
                     coverUrl={item.coverUrl}
                     palette={item.coverPalette}
                     modeBadge={isZhCatalog ? 'tts' : 'audio'}
+                    locale={resolvedLocale}
                   />
                 </div>
 

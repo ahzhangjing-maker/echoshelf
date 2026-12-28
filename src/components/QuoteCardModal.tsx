@@ -101,18 +101,25 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-3xl border p-5 sm:p-6 grid grid-cols-1 md:grid-cols-[1.05fr_0.95fr] gap-5 relative max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-2xl rounded-3xl border p-5 sm:p-6 grid grid-cols-1 md:grid-cols-[1.05fr_0.95fr] gap-5 relative overflow-hidden max-h-[92vh] overflow-y-auto"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-1"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
         <button
           type="button"
           onClick={onClose}
           aria-label={translate(resolvedLocale, 'chapEd.close')}
-          className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+          className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
           style={{ color: 'var(--text-muted)' }}
         >
           <X className="w-4 h-4" />
@@ -120,7 +127,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
 
         {/* Live 1080x1350 Poster Preview */}
         <div
-          className="rounded-2xl p-3 flex items-center justify-center border"
+          className="rounded-2xl p-3 flex items-center justify-center border ring-1 ring-inset ring-black/5"
           style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
         >
           {previewUrl ? (

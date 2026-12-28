@@ -34,20 +34,25 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
     return (
       <div
         key={card.label}
-        className="rounded-2xl border p-4 space-y-2"
+        className="rounded-2xl border p-4 space-y-2.5 transition-colors hover:border-[var(--accent)]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-card)',
         }}
       >
-        <div className="flex items-center justify-between">
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
             {card.label}
           </span>
-          <Icon className="w-4 h-4 text-[var(--accent)]" />
+          <span
+            className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Icon className="w-3.5 h-3.5" />
+          </span>
         </div>
-        <div className="text-lg sm:text-xl font-bold tracking-tight">{card.value}</div>
+        <div className="text-lg sm:text-xl font-bold tracking-tight tabular-nums">{card.value}</div>
       </div>
     );
   })}
@@ -70,7 +75,7 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
       </p>
     </div>
     <span
-      className="text-xs px-2.5 py-1 rounded-full"
+      className="text-xs px-2.5 py-1 rounded-full tabular-nums"
       style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
     >
       已完成 {totalChapters} 章
@@ -84,6 +89,12 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
       role="img"
       aria-label="近 7 天收听时长柱状图"
     >
+      <defs>
+        <linearGradient id="echoStatsTodayBar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--brand-coral, #FF622E)" />
+          <stop offset="100%" stopColor="var(--accent)" />
+        </linearGradient>
+      </defs>
       {/* Horizontal grid lines */}
       {[0, 0.5, 1].map((ratio, i) => {
         const y = 148 - ratio * 116;
@@ -123,11 +134,13 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
               fill={
                 day.seconds > 0
                   ? isToday
-                    ? 'var(--accent)'
+                    ? 'url(#echoStatsTodayBar)'
                     : 'color-mix(in srgb, var(--accent) 62%, var(--bg-subtle))'
                   : 'var(--bg-subtle)'
               }
-            />
+            >
+              <title>{`${day.date}: ${day.minutes} min`}</title>
+            </rect>
             <text
               x={x + barW / 2}
               y={y - 7}

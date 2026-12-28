@@ -2,6 +2,12 @@ import type { Book, BookChapter } from '../types/book';
 import { generateId, pickCoverPalette } from '../utils/format';
 import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
 import { sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
+import { normalizeRssFeedUrl } from './rssPresets';
+
+/** Bound a single podcast feed so 1000-episode shows don't blow up localStorage / IndexedDB. */
+const RSS_MAX_CHAPTERS = 200;
+const RSS_CHAPTER_DESC_MAX_CHARS = 300;
+const RSS_FETCH_TIMEOUT_MS = 30_000;
 
 function parseItunesDuration(raw?: string | null): number {
   if (!raw) return 0;
@@ -61,13 +67,42 @@ function extractItemAudioUrl(item: Element, sourceUrl?: string): string | undefi
   return rawMedia ? sanitizeUrlFromFeed(rawMedia, sourceUrl) : undefined;
 }
 
+function stripInvalidXmlChars(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+}
+
+function escapeXmlText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Resilient XML parsing for real-world podcast feeds: many feeds wrap show notes
+ * in `<![CDATA[...]]>` (which some DOMParser implementations reject) and contain
+ * stray XML 1.0 control characters. Normalize those and retry once before failing.
+ */
+export function parseRssXmlDocument(xmlText: string): Document {
+  const parser = new DOMParser();
+  const cleaned = stripInvalidXmlChars(xmlText);
+  let doc = parser.parseFromString(cleaned, 'application/xml');
+  if (!doc.querySelector('parsererror')) return doc;
+
+  const withoutCdata = cleaned.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, payload: string) =>
+    escapeXmlText(payload)
+  );
+  if (withoutCdata !== cleaned) {
+    const retry = parser.parseFromString(withoutCdata, 'application/xml');
+    doc = retry;
+    if (!retry.querySelector('parsererror')) return retry;
+  }
+  return doc;
+}
+
 /**
  * Parse a standard Podcast / Audiobook RSS 2.0 XML string into an EchoShelf Book.
  * Returns null when the XML is valid but contains no playable audio entries.
  */
 export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book | null {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlText, 'application/xml');
+  const doc = parseRssXmlDocument(xmlText);
   if (doc.querySelector('parsererror')) {
     throw new Error('RSS XML 解析失败，请检查内容是否为有效的 RSS 2.0 订阅源。');
   }
@@ -91,7 +126,9 @@ export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book 
     sanitizeUrlFromFeed(standardImage, sourceUrl) ||
     undefined;
 
-  const items = Array.from(channel.querySelectorAll('item'));
+  // Podcast feeds list newest episodes first; cap to the latest 200 to keep
+  // localStorage/IndexedDB writes and player chapter lists responsive.
+  const items = Array.from(channel.querySelectorAll('item')).slice(0, RSS_MAX_CHAPTERS);
   const bookId = generateId('rss');
   const chapters: BookChapter[] = [];
 
@@ -111,7 +148,8 @@ export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book 
       title: epTitle,
       audioUrl,
       durationSec,
-      textContent: epDesc.length > 30 ? epDesc : undefined,
+      textContent:
+        epDesc.length > 30 ? epDesc.slice(0, RSS_CHAPTER_DESC_MAX_CHARS) : undefined,
     });
   });
 
@@ -161,7 +199,7 @@ const LIBRIVOX_CATALOG_MAX_BOOKS = 3;
 async function fetchRssResponse(url: string): Promise<Response> {
   let response: Response;
   try {
-    response = await nativeFetch(url, { timeoutMs: 15000 });
+    response = await nativeFetch(url, { timeoutMs: RSS_FETCH_TIMEOUT_MS });
   } catch {
     // Tauri desktop goes through the native HTTP client (no browser CORS), so
     // a fetch failure there is a real network/timeout problem — don't tell
@@ -172,7 +210,7 @@ async function fetchRssResponse(url: string): Promise<Response> {
       );
     }
     throw new Error(
-      '浏览器跨域策略（CORS）阻止了直接抓取该 RSS 链接。你可以复制该 RSS 的 XML 内容并切换到「粘贴 XML 原文」导入。'
+      '浏览器跨域策略（CORS）阻止了抓取该播客 RSS（部分站点未开启跨域或跳转缺少 CORS 头）。建议使用 EchoShelf 桌面客户端一键导入，或改用已支持跨域的播客源。'
     );
   }
 
@@ -196,7 +234,7 @@ async function expandLibrivoxCatalog(xmlText: string, feedUrl: string): Promise<
   }
   if (host !== 'librivox.org' && host !== 'www.librivox.org') return [];
 
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const doc = parseRssXmlDocument(xmlText);
   if (doc.querySelector('parsererror')) return [];
   const links = Array.from(doc.querySelectorAll('channel > item > link'))
     .map((el) => sanitizeUrlFromFeed(el.textContent?.trim(), feedUrl))
@@ -230,7 +268,7 @@ async function expandLibrivoxCatalog(xmlText: string, feedUrl: string): Promise<
  * releases) are expanded into their underlying per-project audio RSS feeds.
  */
 export async function fetchAndParseRssBooks(url: string): Promise<Book[]> {
-  const cleaned = sanitizeRemoteHttpUrl(url);
+  const cleaned = sanitizeRemoteHttpUrl(normalizeRssFeedUrl(url));
   if (!cleaned) {
     throw new Error('请输入以 http:// 或 https:// 开头的 RSS 订阅链接。');
   }

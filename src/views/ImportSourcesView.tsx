@@ -55,6 +55,7 @@ import {
   parseRssXmlToBook,
   SAMPLE_RSS_XML,
 } from '../sources/rssParser';
+import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import {
   parseCustomJsonBook,
   SAMPLE_CUSTOM_JSON,
@@ -349,15 +350,11 @@ export const ImportSourcesView: React.FC = () => {
     }
   };
 
-  const handleRssImport = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const importRssFromUrl = async (feedUrl: string) => {
     setImportError(null);
     setIsImporting(true);
     try {
-      const books =
-        rssInputMode === 'url'
-          ? await fetchAndParseRssBooks(rssUrl)
-          : [parseRssXmlToBook(rssXml)];
+      const books = await fetchAndParseRssBooks(feedUrl);
       books.forEach((book, idx) => {
         book.copyrightStatus = 'custom-source';
         addBook(book, idx === 0);
@@ -370,6 +367,28 @@ export const ImportSourcesView: React.FC = () => {
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const handleRssImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (rssInputMode === 'xml') {
+      setImportError(null);
+      setIsImporting(true);
+      try {
+        const book = parseRssXmlToBook(rssXml);
+        book.copyrightStatus = 'custom-source';
+        addBook(book, true);
+        setRssUrl('');
+        setRssXml('');
+        setActiveTab('shelf');
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : 'RSS 导入失败');
+      } finally {
+        setIsImporting(false);
+      }
+      return;
+    }
+    await importRssFromUrl(rssUrl);
   };
 
   const handleCustomJsonImport = (e: React.FormEvent) => {
@@ -1020,8 +1039,44 @@ export const ImportSourcesView: React.FC = () => {
             <h2 className="font-serif-editorial text-xl font-bold">导入标准 RSS 2.0 播客 / 有声书</h2>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
               兼容标准 Podcast RSS / LibriVox RSS Feed（解析{' '}
-              <code className="text-xs">&lt;enclosure&gt;</code> 音频流与节目简介）。
+              <code className="text-xs">&lt;enclosure&gt;</code> 音频流与节目简介；单个播客默认导入最新 200 集）。
             </p>
+          </div>
+
+          {/* Public RSS Presets */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              一键导入 · 精选中文播客与公版有声书
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {RSS_PUBLIC_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => {
+                    setRssInputMode('url');
+                    setRssUrl(preset.url);
+                    void importRssFromUrl(preset.url);
+                  }}
+                  className="p-3 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--accent)]">{preset.name}</span>
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                    >
+                      {preset.category}
+                    </span>
+                  </div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {preset.description}
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

@@ -12,6 +12,7 @@ vi.mock('../utils/nativeFetch', () => ({
 }));
 
 import { fetchAndParseRssBooks, parseRssXmlToBook } from './rssParser';
+import { normalizeRssFeedUrl, RSS_PUBLIC_PRESETS } from './rssPresets';
 
 const AUDIO_MP3 = 'https://www.archive.org/download/sample/sample_01_64kb.mp3';
 
@@ -108,5 +109,59 @@ describe('rssParser', () => {
       /没有找到可播放的音频条目/
     );
     expect(mocks.nativeFetch).toHaveBeenCalledTimes(3); // feed + 2 project pages
+  });
+
+  it('parses CDATA-wrapped real podcast feeds with control characters', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0">
+      <channel><title><![CDATA[故事FM]]></title>
+        <item>
+          <title><![CDATA[E921. 那时候，你有喜欢过我吗？]]></title>
+          <description><![CDATA[<p>青春与回音 & 故事：那些没能等来回音的追问，最终都落在了各自的沉默里，成为很久以后仍能记得的瞬间。</p>]]></description>
+          <enclosure url="${AUDIO_MP3}" type="audio/mp4" />
+        </item>
+      </channel></rss>`;
+    const book = parseRssXmlToBook(`${xml}\u0002`, 'https://feeds.storyfm.cn/storyfm.xml');
+    expect(book.title).toBe('故事FM');
+    expect(book.chapters[0].title).toBe('E921. 那时候，你有喜欢过我吗？');
+    expect(book.chapters[0].textContent).toContain('青春与回音 & 故事');
+  });
+
+  it('caps chapters and truncates show notes for 1000-episode podcast feeds', () => {
+    const items = Array.from({ length: 205 }, (_, i) =>
+      `<item><title>Episode ${i}</title><description>${'Show notes '.repeat(60)}</description>` +
+      `<enclosure url="https://example.org/ep${i}.mp3" type="audio/mpeg" /></item>`
+    ).join('');
+    const book = parseRssXmlToBook(
+      `<?xml version="1.0"?><rss version="2.0"><channel><title>Long Show</title>${items}</channel></rss>`,
+      'https://example.org/feed.xml'
+    );
+    expect(book.chapters).toHaveLength(200);
+    expect(book.chapters[0].title).toBe('Episode 0');
+    expect(book.chapters[0].textContent?.length).toBeLessThanOrEqual(300);
+  });
+
+  it('rewrites known non-CORS redirect URLs to canonical RSS endpoints', async () => {
+    expect(normalizeRssFeedUrl('https://storyfm.cn/feed/episodes')).toBe(
+      'https://feeds.storyfm.cn/storyfm.xml'
+    );
+    mocks.nativeFetch.mockResolvedValue(rssResponse(
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>故事FM</title>' +
+      `<item><title>E1</title><enclosure url="${AUDIO_MP3}" type="audio/mp4" /></item></channel></rss>`
+    ));
+    const books = await fetchAndParseRssBooks('https://storyfm.cn/feed/episodes');
+    expect(books[0].title).toBe('故事FM');
+    expect(mocks.nativeFetch).toHaveBeenCalledWith('https://feeds.storyfm.cn/storyfm.xml', expect.anything());
+  });
+
+  it('ships verified Chinese podcast presets with unique ids and HTTPS URLs', () => {
+    expect(new Set(RSS_PUBLIC_PRESETS.map((p) => p.id)).size).toBe(RSS_PUBLIC_PRESETS.length);
+    for (const preset of RSS_PUBLIC_PRESETS) {
+      expect(preset.url).toMatch(/^https:\/\//);
+      expect(preset.name).toBeTruthy();
+      expect(preset.category).toBeTruthy();
+    }
+    expect(RSS_PUBLIC_PRESETS.map((p) => p.name)).toEqual(
+      expect.arrayContaining(['声东击西', '迟早更新', '故事FM', '内核恐慌 Kernel Panic', "What's Next｜科技早知道", '随机波动 Stochastic Volatility'])
+    );
   });
 });

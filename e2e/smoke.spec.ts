@@ -21,6 +21,9 @@ test('loads the bookshelf and navigates primary views', async ({ page }) => {
 
   await coreNav.getByRole('button', { name: '导入 / 书源' }).click();
   await expect(page.getByPlaceholder('例如：人类简史（有声版）')).toBeVisible();
+  await page.getByRole('button', { name: 'RSS 播客 / 书源' }).click();
+  await expect(page.getByText('一键导入 · 精选中文播客与公版有声书')).toBeVisible();
+  await expect(page.getByText('声东击西', { exact: true })).toBeVisible();
 
   await coreNav.getByRole('button', { name: '统计与同步' }).click();
   await expect(page.getByRole('button', { name: '导出 JSON 备份' })).toBeVisible();

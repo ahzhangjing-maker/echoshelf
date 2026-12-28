@@ -10,6 +10,12 @@ import {
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
 import {
+  cycleMusicEqPreset,
+  isMusicEqPreset,
+  MusicEqProcessor,
+  type MusicEqPreset,
+} from '../music/musicEq';
+import {
   clampLyricsOffsetSec,
   insertTrackNextInQueue,
   loadSavedMusicSources,
@@ -53,12 +59,13 @@ function saveLyricsOffsets(map: Record<string, number>): void {
 interface MusicPrefs {
   volume: number;
   repeatMode: MusicRepeatMode;
+  eqPreset: MusicEqPreset;
 }
 
 function loadSavedPrefs(): MusicPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return { volume: 0.9, repeatMode: 'list' };
+    if (!raw) return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat' };
     const parsed = JSON.parse(raw) as Partial<MusicPrefs>;
     const volume =
       typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
@@ -68,9 +75,10 @@ function loadSavedPrefs(): MusicPrefs {
       parsed.repeatMode === 'one' || parsed.repeatMode === 'shuffle' || parsed.repeatMode === 'list'
         ? parsed.repeatMode
         : 'list';
-    return { volume, repeatMode };
+    const eqPreset: MusicEqPreset = isMusicEqPreset(parsed.eqPreset) ? parsed.eqPreset : 'flat';
+    return { volume, repeatMode, eqPreset };
   } catch {
-    return { volume: 0.9, repeatMode: 'list' };
+    return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat' };
   }
 }
 
@@ -131,6 +139,8 @@ export interface MusicPlayerContextValue {
   lyricsOffsetSec: number;
   nudgeLyricsOffset: (deltaSec: number) => void;
   resetLyricsOffset: () => void;
+  eqPreset: MusicEqPreset;
+  cycleEqPreset: () => void;
   togglePlayPause: (fallbackQueue?: MusicTrack[]) => void;
   pauseMusic: () => void;
   playNext: () => void;
@@ -162,6 +172,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [volume, setVolumeState] = useState(initialPrefs.volume);
   const [muted, setMuted] = useState(false);
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
+  const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const openImmersive = useCallback(() => setImmersiveOpen(true), []);
@@ -212,8 +224,41 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [favoriteIds]);
 
   useEffect(() => {
-    savePrefs({ volume, repeatMode });
-  }, [volume, repeatMode]);
+    savePrefs({ volume, repeatMode, eqPreset });
+  }, [volume, repeatMode, eqPreset]);
+
+  useEffect(() => {
+    const eq = new MusicEqProcessor();
+    eqProcessorRef.current = eq;
+    if (audioRef.current) eq.attach(audioRef.current);
+    return () => {
+      eq.dispose();
+      eqProcessorRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (audioRef.current && eqProcessorRef.current) {
+      eqProcessorRef.current.attach(audioRef.current);
+      eqProcessorRef.current.applyPreset(eqPreset);
+    }
+  }, [eqPreset, currentTrackId, isPlaying]);
+
+  const cycleEqPreset = useCallback(() => {
+    setEqPreset((prev) => {
+      const next = cycleMusicEqPreset(prev);
+      const labelKey =
+        next === 'bass'
+          ? 'music.eqBass'
+          : next === 'vocal'
+            ? 'music.eqVocal'
+            : next === 'theater'
+              ? 'music.eqTheater'
+              : 'music.eqFlat';
+      showToast(t('music.eqToast', { preset: t(labelKey) }), 'info');
+      return next;
+    });
+  }, [showToast, t]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -577,6 +622,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       lyricsOffsetSec,
       nudgeLyricsOffset,
       resetLyricsOffset,
+      eqPreset,
+      cycleEqPreset,
       togglePlayPause,
       pauseMusic,
       playNext,
@@ -602,6 +649,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       volume,
       muted,
       repeatMode,
+      eqPreset,
+      cycleEqPreset,
       sleepRemainingSec,
       immersiveOpen,
       openImmersive,

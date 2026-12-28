@@ -12,6 +12,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
   X,
@@ -38,6 +39,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     repeatMode,
     sleepRemainingSec,
     cycleSleepTimer,
+    eqPreset,
+    cycleEqPreset,
     isFavorite,
     toggleFavorite,
     attachLrcToCurrent,
@@ -267,6 +270,33 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
             >
               <Moon className="w-4 h-4" />
               {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={cycleEqPreset}
+              title={t('music.eqTitle')}
+              aria-label={t('music.eqTitle')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={
+                eqPreset !== 'flat'
+                  ? {
+                      backgroundColor: 'var(--brand-coral-soft)',
+                      color: 'var(--brand-coral)',
+                      fontWeight: 600,
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>
+                {eqPreset === 'bass'
+                  ? t('music.eqBass')
+                  : eqPreset === 'vocal'
+                    ? t('music.eqVocal')
+                    : eqPreset === 'theater'
+                      ? t('music.eqTheater')
+                      : t('music.eqFlat')}
+              </span>
             </button>
             <div className="hidden sm:flex items-center gap-1.5 ml-1">
               <button

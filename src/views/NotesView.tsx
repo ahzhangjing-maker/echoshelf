@@ -11,6 +11,7 @@ import {
   Search,
   Share2,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { exportNotesToMarkdown, formatTime } from '../utils/format';
@@ -241,7 +242,7 @@ export const NotesView: React.FC = () => {
         >
           <Bookmark className="w-3.5 h-3.5" />
           <span>{translate(resolvedLocale, 'notes.tabBookmarks')}</span>
-          <span className="text-[11px] font-mono opacity-80">({notes.length})</span>
+          <span className="text-[11px] font-tabular opacity-80">({notes.length})</span>
         </button>
         <button
           type="button"
@@ -255,7 +256,7 @@ export const NotesView: React.FC = () => {
         >
           <Highlighter className="w-3.5 h-3.5" />
           <span>{translate(resolvedLocale, 'notes.tabHighlights')}</span>
-          <span className="text-[11px] font-mono opacity-80">({allHighlights.length})</span>
+          <span className="text-[11px] font-tabular opacity-80">({allHighlights.length})</span>
         </button>
       </div>
 
@@ -292,7 +293,7 @@ export const NotesView: React.FC = () => {
           </select>
 
           <div
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
             <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -304,6 +305,17 @@ export const NotesView: React.FC = () => {
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={translate(resolvedLocale, 'shelf.cancel')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -342,7 +354,7 @@ export const NotesView: React.FC = () => {
                   style={
                     active
                       ? {
-                          backgroundColor: pal.lightBg,
+                          backgroundColor: `color-mix(in srgb, ${pal.dot} 16%, transparent)`,
                           borderColor: pal.border,
                           color: 'var(--text-primary)',
                         }
@@ -602,7 +614,7 @@ export const NotesView: React.FC = () => {
                 <blockquote
                   className="text-sm px-3.5 py-2 rounded-r-xl font-serif-editorial leading-relaxed"
                   style={{
-                    backgroundColor: pal.lightBg,
+                    backgroundColor: `color-mix(in srgb, ${pal.dot} 14%, transparent)`,
                     color: 'var(--text-primary)',
                   }}
                 >

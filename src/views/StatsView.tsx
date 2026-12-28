@@ -313,7 +313,7 @@ export const StatsView: React.FC = () => {
               {translate(resolvedLocale, 'stats.dailyGoalTitle')}
             </span>
             <span
-              className="text-xs font-mono px-2 py-0.5 rounded-full"
+              className="text-xs font-tabular font-medium px-2 py-0.5 rounded-full"
               style={{
                 backgroundColor: goalReached ? 'rgba(47,125,87,0.12)' : 'var(--accent-soft)',
                 color: goalReached ? 'var(--success)' : 'var(--accent)',
@@ -405,7 +405,7 @@ export const StatsView: React.FC = () => {
               return (
                 <div
                   key={entry.id}
-                  className="py-3 flex items-center justify-between gap-3"
+                  className="py-3 -mx-2 px-2 rounded-xl flex items-center justify-between gap-3 transition-colors hover:bg-[var(--bg-elevated)]/60"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="min-w-0">

@@ -328,10 +328,11 @@ export const BookListRow: React.FC<BookListRowProps> = ({
   return (
             <article
 key={book.id}
-className="rounded-2xl border p-3.5 flex items-center gap-4 transition-colors"
+className="rounded-2xl border p-3.5 flex items-center gap-4 transition-all hover:border-[var(--border-strong)]"
 style={{
   backgroundColor: 'var(--bg-surface)',
   borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+  boxShadow: 'var(--shadow-card)',
 }}
             >
 <BookCover
@@ -381,10 +382,10 @@ style={{
       style={{ backgroundColor: 'var(--bg-subtle)' }}
     >
       <div
-        className="h-full rounded-full"
+        className="h-full rounded-full transition-[width] duration-300"
         style={{
           width: `${book.progress.percent}%`,
-          backgroundColor: 'var(--accent)',
+          background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
         }}
       />
     </div>

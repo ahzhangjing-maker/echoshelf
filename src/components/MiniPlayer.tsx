@@ -1,6 +1,7 @@
 import type React from 'react';
 import {
   BookmarkPlus,
+  BookOpen,
   Disc3,
   Heart,
   ListOrdered,
@@ -17,6 +18,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import { hasReadableText } from '../reader/readerPrefs';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
 
@@ -37,6 +39,7 @@ export const MiniPlayer: React.FC = () => {
     togglePlay,
     skipBy,
     openImmersivePlayer,
+    openBookReader,
     toggleFloatingMiniBar,
     setOpenQuickNoteModal,
   } = useEchoShelf();
@@ -262,7 +265,7 @@ export const MiniPlayer: React.FC = () => {
           className="h-full transition-all duration-300"
           style={{
             width: `${progressRatio}%`,
-            backgroundColor: 'var(--accent)',
+            background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
           }}
         />
       </div>
@@ -387,11 +390,24 @@ export const MiniPlayer: React.FC = () => {
             <RotateCw className="w-4 h-4" />
           </button>
 
+          {hasReadableText(activeBook) && (
+            <button
+              type="button"
+              onClick={() => openBookReader(activeBook.id)}
+              title={t('reader.openBtn')}
+              aria-label={t('reader.openAria', { title: activeBook.title })}
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--accent)' }}
+            >
+              <BookOpen className="w-4 h-4" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setOpenQuickNoteModal(true)}
-            title="记笔记 / 打书签"
-            aria-label="记笔记或打书签"
+            title={t('player.addNote')}
+            aria-label={t('player.addNote')}
             className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >

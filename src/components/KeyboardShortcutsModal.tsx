@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect } from 'react';
-import { BookOpen, Command, Keyboard, Music, X } from 'lucide-react';
+import { BookOpen, Command, FileText, Keyboard, Music, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { I18nKey } from '../i18n';
 
@@ -48,10 +48,22 @@ const SECTIONS: ShortcutSection[] = [
     ],
   },
   {
-    titleKey: 'shortcuts.sectionGlobal',
-    icon: Command,
+    titleKey: 'shortcuts.sectionReader',
+    icon: FileText,
     accentVar: 'var(--accent)',
     accentSoftVar: 'var(--accent-soft)',
+    rows: [
+      { keys: ['←', '→'], labelKey: 'shortcuts.readerTurnPage' },
+      { keys: ['F'], labelKey: 'shortcuts.readerZen' },
+      { keys: ['/'], labelKey: 'shortcuts.readerSearch' },
+      { keys: ['[', ']'], labelKey: 'shortcuts.readerFontSize' },
+    ],
+  },
+  {
+    titleKey: 'shortcuts.sectionGlobal',
+    icon: Command,
+    accentVar: 'var(--brand-coral, #FF622E)',
+    accentSoftVar: 'var(--brand-coral-soft, rgba(255, 98, 46, 0.14))',
     rows: [
       { keys: ['Ctrl / ⌘', 'K'], labelKey: 'shortcuts.commandPalette' },
       { keys: ['?'], labelKey: 'shortcuts.openCheatsheet' },
@@ -135,12 +147,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {SECTIONS.map((sec, idx) => {
+          {SECTIONS.map((sec) => {
             const Icon = sec.icon;
             return (
               <section
                 key={sec.titleKey}
-                className={`rounded-2xl border p-4 space-y-3 ${idx === 2 ? 'md:col-span-2' : ''}`}
+                className="rounded-2xl border p-4 space-y-3"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',

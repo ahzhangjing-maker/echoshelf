@@ -4,6 +4,28 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-29
+
+### Reader Pro, Cross-Book Highlights Hub, Daily Goal & Full-App UI Polish
+
+#### Reader Pro & Live Listen-Along (`src/components/BookReaderModal.tsx`, `src/reader/`)
+- **3-Tab Reader Drawer & Full-Text Search**: Added a dedicated Full-Text Search tab alongside TOC and Highlights with instant snippet preview and 1-click cross-chapter jump.
+- **4-Color Highlight Notes & Markdown Export**: Attach personal notes to any highlighted paragraph and export all book highlights and notes as clean Markdown.
+- **Live TTS Follow-Along & Cross-Chapter Auto-Follow**: Automatically highlights the currently spoken paragraph (`findSpokenParagraphIndex`), scrolls or turns pages in sync, and advances smoothly across chapter boundaries.
+- **Zen Mode, Touch Gestures, Quick Controls & Scrubber**: Added distraction-free Zen mode (`f`), paged edge-tap zones and touch swipe page turning, bottom-bar progress scrubber, quick TTS speed & sleep timer cyclers, reader keyboard shortcuts (`f`, `/`, `[`, `]`), and a 2×2 `KeyboardShortcutsModal`.
+- **Full Backup & WebDAV Sync Closure**: Included `readerState`, `bookSpeeds`, `lyricsOffsets`, and daily reading goal in local backup exports and WebDAV sync.
+
+#### Cross-Book Highlights Hub & Daily Goal (`src/components/NotesView.tsx`, `src/components/StatsView.tsx`, `src/components/BookshelfView.tsx`)
+- **Cross-Book Reading Highlights Hub**: Browse, filter by color/book, and search all highlights across your entire library in `NotesView`, with 1-click "Back to Passage" jump directly into `BookReaderModal` (`setPendingReaderJump`).
+- **Daily Listening & Reading Goal**: Added a configurable daily goal card (`15m / 30m / 45m / 60m`) with live progress tracking in `StatsView`, merged highlight counts in KPI metrics, quick "Read" launch from listening history, and a "Readable" filter chip on `BookshelfView`.
+
+#### 3-Pass Full-App UI Polish & CI Reliability
+- **Bookshelf, MiniPlayer & Navigation**: Added dual Play + Read hover pills, de-noised secondary card controls, MiniPlayer `BookOpen` reader shortcut, active accent bars on desktop/mobile navigation, merged Notes/Highlights sidebar badge, and unified brand-gradient progress bars and `.echo-reader-slider` styling.
+- **Music, Discover, Notes, Stats & Command Palette**: Added animated 3-bar EQ indicators and gradient active bars in `MusicView`, dark-safe `color-mix` highlight quotes, `font-tabular` alignment, consistent search focus/clear (`×`) controls, and refined Command Palette selection indicators (`↵` hint + read entries).
+- **CI Reliability**: Pinned the iOS release workflow job to `macos-15` in `.github/workflows/release.yml`.
+
+---
+
 ## [2.8.0] - 2026-12-29
 
 ### Persistent Music Engine, Immersive Book Reader (Scroll & Paged + 4-Color Highlights) & Full-App I2 Visual Polish

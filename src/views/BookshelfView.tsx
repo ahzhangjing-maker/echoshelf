@@ -21,7 +21,7 @@ import type { Book } from '../types/book';
 import { hasReadableText } from '../reader/readerPrefs';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 
-type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
+type ShelfFilter = 'all' | 'readable' | 'listening' | 'favorite' | 'local' | 'public';
 export type ShelfSortKey = 'recent' | 'added' | 'title' | 'progress' | 'duration';
 
 export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
@@ -100,6 +100,7 @@ export const BookshelfView: React.FC = () => {
     const q = query.trim().toLowerCase();
     const matched = books.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
+      if (filter === 'readable' && !hasReadableText(b)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
       if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
@@ -126,8 +127,10 @@ export const BookshelfView: React.FC = () => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const readableCount = useMemo(() => books.filter((b) => hasReadableText(b)).length, [books]);
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
+    { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
     { id: 'listening', label: t('shelf.filterListening') },
     { id: 'favorite', label: t('shelf.filterFavorite') },
     { id: 'local', label: t('shelf.filterLocal') },
@@ -202,7 +205,7 @@ export const BookshelfView: React.FC = () => {
                       className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${Math.max(2, activeBook.progress.percent)}%`,
-                        backgroundColor: 'var(--accent)',
+                        background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
                       }}
                     />
                   </div>
@@ -251,17 +254,27 @@ export const BookshelfView: React.FC = () => {
 
       {/* Search & Filter Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
           {filterChips.map((chip) => (
             <button
               key={chip.id}
               type="button"
               onClick={() => setFilter(chip.id)}
-              className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors"
+              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap border cursor-pointer transition-colors ${
+                filter === chip.id ? '' : 'hover:bg-[var(--bg-elevated)]'
+              }`}
               style={
                 filter === chip.id
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
+                  ? {
+                      backgroundColor: 'var(--accent)',
+                      borderColor: 'var(--accent)',
+                      color: '#fff',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
               }
             >
               {chip.label}
@@ -271,7 +284,7 @@ export const BookshelfView: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px] md:w-52"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px] md:w-52 transition-colors focus-within:border-[var(--accent)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -287,6 +300,17 @@ export const BookshelfView: React.FC = () => {
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={t('shelf.cancel')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Sort dropdown */}

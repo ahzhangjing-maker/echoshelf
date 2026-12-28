@@ -34,6 +34,12 @@ import {
 import { sanitizeBookForExport } from '../sources/audiobookshelfProvider';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import {
+  exportReaderBackupSlice,
+  type ReaderBackupSlice,
+} from '../reader/readerPrefs';
+import { loadBookSpeedMap, type BookSpeedOverride } from '../context/bookSpeedHelpers';
+import { clampLyricsOffsetSec } from '../music/musicSources';
+import {
   applySettingsSecrets,
   emptySecretMap,
   extractSettingsSecrets,
@@ -190,6 +196,52 @@ export interface EchoShelfBackupPayload {
   playQueue?: PlayQueueItem[];
   voicePresets?: VoicePreset[];
   collections?: string[];
+  readerState?: ReaderBackupSlice;
+  bookSpeeds?: Record<string, BookSpeedOverride>;
+  lyricsOffsets?: Record<string, number>;
+}
+
+const LYRICS_OFFSETS_BACKUP_KEY = 'echoshelf_music_lyrics_offsets_v1';
+
+export function loadLyricsOffsetsForBackup(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(LYRICS_OFFSETS_BACKUP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+        clean[k] = clampLyricsOffsetSec(v);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function restoreLyricsOffsetsFromBackup(
+  incoming: Record<string, number> | undefined,
+  strategy: 'merge' | 'replace'
+): void {
+  if (typeof window === 'undefined' || !incoming || typeof incoming !== 'object') return;
+  try {
+    const cleanIncoming: Record<string, number> = {};
+    for (const [k, v] of Object.entries(incoming)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+        cleanIncoming[k] = clampLyricsOffsetSec(v);
+      }
+    }
+    const merged =
+      strategy === 'replace'
+        ? cleanIncoming
+        : { ...loadLyricsOffsetsForBackup(), ...cleanIncoming };
+    localStorage.setItem(LYRICS_OFFSETS_BACKUP_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore quota errors
+  }
 }
 
 let migrationExecuted = false;
@@ -620,6 +672,9 @@ export function createLibraryBackup(params: {
     playQueue: params.playQueue ?? [],
     voicePresets: params.voicePresets ?? [],
     collections: params.collections ?? [],
+    readerState: exportReaderBackupSlice(),
+    bookSpeeds: loadBookSpeedMap(),
+    lyricsOffsets: loadLyricsOffsetsForBackup(),
   };
 }
 
@@ -656,5 +711,11 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
     playQueue: Array.isArray(obj.playQueue) ? obj.playQueue : [],
     voicePresets: Array.isArray(obj.voicePresets) ? obj.voicePresets : undefined,
     collections: Array.isArray(obj.collections) ? obj.collections : undefined,
+    readerState:
+      obj.readerState && typeof obj.readerState === 'object' ? obj.readerState : undefined,
+    bookSpeeds:
+      obj.bookSpeeds && typeof obj.bookSpeeds === 'object' ? obj.bookSpeeds : undefined,
+    lyricsOffsets:
+      obj.lyricsOffsets && typeof obj.lyricsOffsets === 'object' ? obj.lyricsOffsets : undefined,
   };
 }

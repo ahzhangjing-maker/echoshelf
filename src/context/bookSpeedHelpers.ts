@@ -67,3 +67,33 @@ export function saveBookSpeed(bookId: string, partial: BookSpeedOverride): void 
     // Ignore storage quota errors
   }
 }
+
+export function restoreBookSpeedMap(
+  incoming: Record<string, BookSpeedOverride> | undefined,
+  strategy: 'merge' | 'replace'
+): void {
+  if (!incoming || typeof incoming !== 'object') return;
+  try {
+    const cleanIncoming: Record<string, BookSpeedOverride> = {};
+    for (const [bookId, entry] of Object.entries(incoming)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const next: BookSpeedOverride = {};
+      if (typeof entry.playbackRate === 'number' && Number.isFinite(entry.playbackRate)) {
+        next.playbackRate = clampAudioPlaybackRate(entry.playbackRate);
+      }
+      if (typeof entry.ttsRate === 'number' && Number.isFinite(entry.ttsRate)) {
+        next.ttsRate = clampTtsRate(entry.ttsRate);
+      }
+      if (next.playbackRate !== undefined || next.ttsRate !== undefined) {
+        cleanIncoming[bookId] = next;
+      }
+    }
+    const merged =
+      strategy === 'replace'
+        ? cleanIncoming
+        : { ...loadBookSpeedMap(), ...cleanIncoming };
+    localStorage.setItem(BOOK_SPEEDS_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota errors
+  }
+}

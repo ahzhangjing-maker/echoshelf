@@ -91,6 +91,9 @@ export interface MusicPlayerContextValue {
   muted: boolean;
   repeatMode: MusicRepeatMode;
   sleepRemainingSec: number | null;
+  immersiveOpen: boolean;
+  openImmersive: () => void;
+  closeImmersive: () => void;
   cycleSleepTimer: () => void;
   setSleepMinutes: (minutes: number | null) => void;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
@@ -129,6 +132,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [muted, setMuted] = useState(false);
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [immersiveOpen, setImmersiveOpen] = useState(false);
+  const openImmersive = useCallback(() => setImmersiveOpen(true), []);
+  const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
 
   const updateQueue = useCallback((nextQueue: MusicTrack[]) => {
     queueRef.current = nextQueue;
@@ -505,6 +511,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       muted,
       repeatMode,
       sleepRemainingSec,
+      immersiveOpen,
+      openImmersive,
+      closeImmersive,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,
@@ -537,6 +546,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       muted,
       repeatMode,
       sleepRemainingSec,
+      immersiveOpen,
+      openImmersive,
+      closeImmersive,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,

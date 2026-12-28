@@ -31,6 +31,7 @@ import type { ActiveTab, AppTheme } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
+import { ImmersiveMusicModal } from './components/ImmersiveMusicModal';
 import { FullPlayerModal } from './components/FullPlayerModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
@@ -143,7 +144,12 @@ const AppShell: React.FC = () => {
     storageErrorDismissed,
     dismissStorageError,
   } = useEchoShelf();
-  const { currentTrack: currentMusicTrack, isPlaying: isMusicPlaying } = useMusicPlayer();
+  const {
+    currentTrack: currentMusicTrack,
+    isPlaying: isMusicPlaying,
+    immersiveOpen: musicImmersiveOpen,
+    closeImmersive: closeMusicImmersive,
+  } = useMusicPlayer();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -235,6 +241,10 @@ const AppShell: React.FC = () => {
   useEffect(() => {
     const win = window as Window & { __echoShelfHandleBack?: () => boolean };
     win.__echoShelfHandleBack = () => {
+      if (musicImmersiveOpen) {
+        closeMusicImmersive();
+        return true;
+      }
       if (showCommandPalette) {
         setShowCommandPalette(false);
         return true;
@@ -278,7 +288,9 @@ const AppShell: React.FC = () => {
     };
   }, [
     activeTab,
+    closeMusicImmersive,
     isPlayerExpanded,
+    musicImmersiveOpen,
     openQuickNoteModal,
     setActiveTab,
     setIsPlayerExpanded,
@@ -403,7 +415,7 @@ const AppShell: React.FC = () => {
                   ) : item.id === 'music' && isMusicPlaying ? (
                     <span
                       className="w-2 h-2 rounded-full animate-pulse"
-                      style={{ backgroundColor: '#FF622E' }}
+                      style={{ backgroundColor: 'var(--brand-coral)' }}
                     />
                   ) : (
                     badge !== null && (
@@ -746,6 +758,7 @@ const AppShell: React.FC = () => {
 
       {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
       <MiniPlayer />
+      <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
       <WebFloatingMiniBar />
       <FullPlayerModal />
       <QuickNoteModal />

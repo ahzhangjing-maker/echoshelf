@@ -14,8 +14,10 @@ import {
   FolderPlus,
   Info,
   Link2,
+  Maximize2,
   Monitor,
   Moon,
+  Music,
   Pause,
   Play,
   RefreshCw,
@@ -27,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useMusicPlayer } from '../context/MusicPlayerContext';
 import type { ActiveTab, AppTheme } from '../types/book';
 
 interface CommandPaletteModalProps {
@@ -39,7 +42,7 @@ interface CommandPaletteModalProps {
 
 interface PaletteAction {
   id: string;
-  group: 'books' | 'actions' | 'nav' | 'themes';
+  group: 'books' | 'music' | 'actions' | 'nav' | 'themes';
   title: string;
   subtitle?: string;
   keywords: string;
@@ -65,6 +68,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     updateSettings,
     setOpenQuickNoteModal,
   } = useEchoShelf();
+  const {
+    tracks: musicTracks,
+    currentTrack: currentMusicTrack,
+    isPlaying: isMusicPlaying,
+    playTrack: playMusicTrack,
+    togglePlayPause: toggleMusicPlayPause,
+    openImmersive: openMusicImmersive,
+  } = useMusicPlayer();
   const isEn = resolvedLocale === 'en';
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -94,7 +105,44 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       run: closeAnd(() => playBook(b.id, { autoPlay: true, expandPlayer: true })),
     }));
 
+    const musicItems: PaletteAction[] = musicTracks.map((tr) => ({
+      id: `music:${tr.id}`,
+      group: 'music',
+      title: tr.title,
+      subtitle: `${tr.artist} · ${tr.sourceName}`,
+      keywords: `music 音乐 song 歌曲 ${tr.title} ${tr.artist} ${tr.album || ''} ${tr.sourceName}`,
+      icon: Music,
+      run: closeAnd(() => {
+        playMusicTrack(tr, musicTracks);
+        setActiveTab('music');
+      }),
+    }));
+
     const quickActions: PaletteAction[] = [
+      ...(currentMusicTrack
+        ? [
+            {
+              id: 'act:music-toggle-play',
+              group: 'actions' as const,
+              title: isMusicPlaying
+                ? translate(resolvedLocale, 'pal.pauseMusic', { p0: currentMusicTrack.title })
+                : translate(resolvedLocale, 'pal.resumeMusic', { p0: currentMusicTrack.title }),
+              subtitle: currentMusicTrack.artist,
+              keywords: 'music play pause 音乐 播放 暂停',
+              icon: isMusicPlaying ? Pause : Play,
+              run: closeAnd(() => toggleMusicPlayPause()),
+            },
+            {
+              id: 'act:music-immersive',
+              group: 'actions' as const,
+              title: translate(resolvedLocale, 'pal.openMusicImmersive'),
+              subtitle: currentMusicTrack.title,
+              keywords: 'lyrics immersive music 歌词 全屏 沉浸 音乐',
+              icon: Maximize2,
+              run: closeAnd(() => openMusicImmersive()),
+            },
+          ]
+        : []),
       ...(activeBook
         ? [
             {
@@ -163,6 +211,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }[] = [
       { id: 'shelf', zh: '前往：我的书架', en: 'Go to: Bookshelf', kw: 'shelf 书架 首页', icon: BookOpen },
       { id: 'player', zh: '前往：沉浸播放页', en: 'Go to: Immersive Player', kw: 'player 沉浸 播放', icon: Disc3 },
+      { id: 'music', zh: '前往：音乐与音源（本地 / Navidrome / M3U）', en: 'Go to: Music & Sources', kw: 'music navidrome subsonic m3u lrc 音乐 音源 歌词 电台', icon: Music },
       { id: 'discover', zh: '前往：公版书库（中文古籍 / LibriVox）', en: 'Go to: Public Domain Catalog', kw: 'discover public domain 公版 书库 古籍 librivox', icon: Compass },
       { id: 'import', zh: '前往：导入 / 网页速听 / NAS 书源', en: 'Go to: Import / Web / NAS', kw: 'import nas audiobookshelf opds rss 导入 书源', icon: FolderPlus },
       { id: 'voices', zh: '前往：AI 音色工坊 & 发音词典', en: 'Go to: AI Voice Workshop & Lexicon', kw: 'voice tts pronunciation 音色 发音 词典 多音字', icon: AudioWaveform },
@@ -198,19 +247,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       run: closeAnd(() => updateSettings({ theme: th.id })),
     }));
 
-    return [...quickActions, ...bookItems, ...navItems, ...themeItems];
+    return [...quickActions, ...bookItems, ...musicItems, ...navItems, ...themeItems];
   }, [
     activeBook,
     books,
+    currentMusicTrack,
     isEn,
+    isMusicPlaying,
     isPlaying,
+    musicTracks,
     onClose,
     onOpenAbout,
     onOpenPreferences,
     onOpenUpdate,
+    openMusicImmersive,
     playBook,
+    playMusicTrack,
+    resolvedLocale,
     setActiveTab,
     setOpenQuickNoteModal,
+    toggleMusicPlayPause,
     togglePlay,
     updateSettings,
   ]);
@@ -258,8 +314,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   if (!open) return null;
 
   const groupLabel: Record<PaletteAction['group'], string> = isEn
-    ? { actions: 'Quick Actions', books: 'Library Books', nav: 'Navigation', themes: 'Themes' }
-    : { actions: '快捷操作', books: '我的书架', nav: '功能模块', themes: '外观主题' };
+    ? {
+        actions: 'Quick Actions',
+        books: 'Library Books',
+        music: 'Music',
+        nav: 'Navigation',
+        themes: 'Themes',
+      }
+    : {
+        actions: '快捷操作',
+        books: '我的书架',
+        music: '音乐曲目',
+        nav: '功能模块',
+        themes: '外观主题',
+      };
 
   return (
     <div
@@ -288,9 +356,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              translate(resolvedLocale, 'pal.searchBooksViewsThemesOr')
-            }
+            placeholder={translate(resolvedLocale, 'pal.searchBooksViewsThemesOr')}
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -340,7 +406,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   </div>
                   <span
                     className="text-[10px] px-2 py-0.5 rounded-md shrink-0"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                    style={
+                      item.group === 'music'
+                        ? {
+                            backgroundColor: 'var(--brand-coral-soft)',
+                            color: 'var(--brand-coral)',
+                          }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }
+                    }
                   >
                     {groupLabel[item.group]}
                   </span>

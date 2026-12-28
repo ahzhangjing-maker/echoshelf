@@ -52,6 +52,7 @@ export const MiniPlayer: React.FC = () => {
     togglePlayPause: toggleMusicPlayPause,
     playNext: playNextMusic,
     playPrev: playPrevMusic,
+    openImmersive: openMusicImmersive,
   } = useMusicPlayer();
 
   // Persistent Global Music MiniPlayer when music is active/playing outside the Music view
@@ -83,7 +84,7 @@ export const MiniPlayer: React.FC = () => {
             className="h-full transition-all duration-300"
             style={{
               width: `${musicProgress}%`,
-              backgroundColor: '#FF622E',
+              backgroundColor: 'var(--brand-coral)',
             }}
           />
         </div>
@@ -91,37 +92,44 @@ export const MiniPlayer: React.FC = () => {
         <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
           <button
             type="button"
+            onClick={openMusicImmersive}
+            title={t('music.immersiveOpen')}
+            aria-label={t('music.immersiveOpen')}
+            className="relative shrink-0 cursor-pointer hover:scale-105 transition-transform"
+          >
+            {currentMusicTrack.coverUrl ? (
+              <img
+                src={currentMusicTrack.coverUrl}
+                alt={currentMusicTrack.title}
+                className="w-10 h-10 rounded-xl object-cover border"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              />
+            ) : (
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                <Disc3 className={`w-5 h-5 ${isMusicPlaying ? 'animate-spin' : ''}`} />
+              </div>
+            )}
+            {isMusicPlaying && (
+              <div
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center gap-[2px] text-white shadow"
+                style={{ backgroundColor: 'var(--brand-coral)' }}
+              >
+                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-1" />
+                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-2" />
+                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-3" />
+              </div>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('music')}
             title={t('music.openMusicView')}
             className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
           >
-            <div className="relative shrink-0">
-              {currentMusicTrack.coverUrl ? (
-                <img
-                  src={currentMusicTrack.coverUrl}
-                  alt={currentMusicTrack.title}
-                  className="w-10 h-10 rounded-xl object-cover border"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                />
-              ) : (
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                >
-                  <Disc3 className={`w-5 h-5 ${isMusicPlaying ? 'animate-spin' : ''}`} />
-                </div>
-              )}
-              {isMusicPlaying && (
-                <div
-                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center gap-[2px] text-white shadow"
-                  style={{ backgroundColor: '#FF622E' }}
-                >
-                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-1" />
-                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-2" />
-                  <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-3" />
-                </div>
-              )}
-            </div>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -168,7 +176,7 @@ export const MiniPlayer: React.FC = () => {
               onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
               aria-label={musicFav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
               className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: musicFav ? '#FF622E' : 'var(--text-secondary)' }}
+              style={{ color: musicFav ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
             >
               <Heart className={`w-4 h-4 ${musicFav ? 'fill-current' : ''}`} />
             </button>
@@ -209,10 +217,10 @@ export const MiniPlayer: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setActiveTab('music')}
-              title={t('music.openMusicView')}
-              aria-label={t('music.openMusicView')}
-              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              onClick={openMusicImmersive}
+              title={t('music.immersiveOpen')}
+              aria-label={t('music.immersiveOpen')}
+              className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
               <Maximize2 className="w-4 h-4" />

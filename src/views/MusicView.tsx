@@ -29,7 +29,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { ImmersiveMusicModal } from '../components/ImmersiveMusicModal';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import {
@@ -64,6 +63,7 @@ export const MusicView: React.FC = () => {
     muted,
     repeatMode,
     sleepRemainingSec,
+    openImmersive,
     cycleSleepTimer,
     playTrack,
     enqueueNext,
@@ -91,7 +91,6 @@ export const MusicView: React.FC = () => {
   const [subsonicPass, setSubsonicPass] = useState('');
   const [inlinePayload, setInlinePayload] = useState('');
   const [busy, setBusy] = useState(false);
-  const [showImmersive, setShowImmersive] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
@@ -608,7 +607,7 @@ export const MusicView: React.FC = () => {
             <div className="lg:col-span-5 flex items-center gap-3.5 min-w-0">
               <button
                 type="button"
-                onClick={() => setShowImmersive(true)}
+                onClick={openImmersive}
                 title={t('music.immersiveOpen')}
                 aria-label={t('music.immersiveOpen')}
                 className="relative shrink-0 cursor-pointer group"
@@ -1095,7 +1094,6 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
-      <ImmersiveMusicModal open={showImmersive} onClose={() => setShowImmersive(false)} />
     </div>
   );
 };

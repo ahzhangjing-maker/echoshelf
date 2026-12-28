@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { sourceRegistry } from '../sources/registry';
 import type { CatalogBookItem } from '../sources/types';
@@ -162,7 +163,7 @@ export const DiscoverView: React.FC = () => {
           className="flex flex-col sm:flex-row gap-2.5"
         >
           <div
-            className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border flex-1"
+            className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
             style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
           >
             <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -178,6 +179,17 @@ export const DiscoverView: React.FC = () => {
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => void handleSearch('')}
+                aria-label={translate(resolvedLocale, 'discover.reset')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           <button
             type="submit"
@@ -261,7 +273,7 @@ export const DiscoverView: React.FC = () => {
             return (
               <article
                 key={item.id}
-                className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',

@@ -651,12 +651,24 @@ export const MusicView: React.FC = () => {
       {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar */}
       {currentTrack && (
         <div
-          className="rounded-2xl border p-4 space-y-3"
+          className="relative overflow-hidden rounded-2xl border p-4 space-y-3"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
+            borderColor: isPlaying
+              ? 'color-mix(in srgb, var(--brand-coral) 38%, var(--border-subtle))'
+              : 'var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
           }}
         >
+          {isPlaying && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[2px]"
+              style={{
+                background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+              }}
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
             <div className="lg:col-span-5 flex items-center gap-3.5 min-w-0">
               <button
@@ -1071,23 +1083,33 @@ export const MusicView: React.FC = () => {
               </button>
             </div>
           )}
-        <div className="relative flex-1 sm:w-64">
-          <Search
-            className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
-            style={{ color: 'var(--text-muted)' }}
-          />
+        <div
+          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 sm:w-64 transition-colors focus-within:border-[var(--accent)]"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('music.searchPlaceholder')}
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
+            className="bg-transparent text-xs outline-none w-full"
+            style={{ color: 'var(--text-primary)' }}
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label={t('shelf.cancel')}
+              className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
         </div>
       </div>
@@ -1127,7 +1149,7 @@ export const MusicView: React.FC = () => {
                   className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                 >
                   <span
-                    className="w-6 text-xs text-center font-tabular shrink-0 font-semibold"
+                    className="w-6 text-xs flex items-center justify-center font-tabular shrink-0 font-semibold"
                     style={{
                       color: active
                         ? isPlaying
@@ -1136,7 +1158,15 @@ export const MusicView: React.FC = () => {
                         : 'var(--text-muted)',
                     }}
                   >
-                    {active && isPlaying ? '▶' : idx + 1}
+                    {active && isPlaying ? (
+                      <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                        <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
+                        <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
+                        <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
+                      </span>
+                    ) : (
+                      idx + 1
+                    )}
                   </span>
                   <div className="min-w-0">
                     <div

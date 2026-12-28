@@ -421,6 +421,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label={translate(resolvedLocale, 'shelf.cancel')}
+              className="p-1 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
           <kbd
             className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono border shrink-0"
             style={{
@@ -459,7 +470,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   data-selected={isSelected ? 'true' : undefined}
                   onMouseEnter={() => setSelectedIdx(idx)}
                   onClick={item.run}
-                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
+                  className="relative w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
                   style={
                     isSelected
                       ? isMusicItem
@@ -471,6 +482,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
                   }
                 >
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
+                      style={{
+                        backgroundColor: isMusicItem ? 'var(--brand-coral)' : 'var(--accent)',
+                      }}
+                    />
+                  )}
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
                     <div className="min-w-0">
@@ -482,19 +502,32 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       )}
                     </div>
                   </div>
-                  <span
-                    className="text-[10px] px-2 py-0.5 rounded-md shrink-0"
-                    style={
-                      isMusicItem
-                        ? {
-                            backgroundColor: 'var(--brand-coral-soft)',
-                            color: 'var(--brand-coral)',
-                          }
-                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }
-                    }
-                  >
-                    {groupLabel[item.group]}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className="text-[10px] px-2 py-0.5 rounded-md"
+                      style={
+                        isMusicItem
+                          ? {
+                              backgroundColor: 'var(--brand-coral-soft)',
+                              color: 'var(--brand-coral)',
+                            }
+                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }
+                      }
+                    >
+                      {groupLabel[item.group]}
+                    </span>
+                    {isSelected && (
+                      <kbd
+                        className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        ↵
+                      </kbd>
+                    )}
+                  </div>
                 </button>
               );
             })

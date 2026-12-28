@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import {
   ArrowDown,
@@ -28,7 +29,6 @@ interface ChapterEditorModalProps {
 
 export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, onClose }) => {
   const { updateBookChapters, resolvedLocale, showToast } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
 
   const [draftChapters, setDraftChapters] = useState<BookChapter[]>(() =>
     book ? book.chapters.map((c) => ({ ...c })) : []
@@ -121,9 +121,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
     }
     updateBookChapters(book.id, () => finalChapters);
     showToast(
-      isEn
-        ? `Saved ${finalChapters.length} chapters for "${book.title}"`
-        : `已保存《${book.title}》的 ${finalChapters.length} 个章节目录`,
+      translate(resolvedLocale, 'chapEd.savedChaptersFor', { p0: finalChapters.length, p1: book.title }),
       'success'
     );
     onClose();
@@ -134,7 +132,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
       className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Edit Book Chapters' : '编辑书籍章节目录'}
+      aria-label={translate(resolvedLocale, 'chapEd.editBookChapters')}
       onClick={onClose}
     >
       <div
@@ -155,19 +153,17 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
             <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
               <ListOrdered className="w-5 h-5 text-[var(--accent)] shrink-0" />
               <span className="truncate">
-                {isEn ? `Chapter Manager · ${book.title}` : `章节目录编辑器 · 《${book.title}》`}
+                {translate(resolvedLocale, 'chapEd.chapterManager', { p0: book.title })}
               </span>
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {isEn
-                ? `${draftChapters.length} chapters — rename, reorder, merge adjacent chapters, delete frontmatter, or edit text.`
-                : `当前共 ${draftChapters.length} 章 · 支持重命名、上下排序、与下一章合并、删除广告/序言页及修改文稿。`}
+              {translate(resolvedLocale, 'chapEd.chaptersRenameReorderMergeAdjacent', { p0: draftChapters.length })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEn ? 'Close' : '关闭'}
+            aria-label={translate(resolvedLocale, 'chapEd.close')}
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -202,7 +198,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                     onChange={(e) =>
                       setDraftChapters((prev) => renameBookChapter(prev, idx, e.target.value))
                     }
-                    aria-label={isEn ? `Chapter ${idx + 1} title` : `第 ${idx + 1} 章标题`}
+                    aria-label={translate(resolvedLocale, 'chapEd.chapterTitle', { p0: idx + 1 })}
                     className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-medium outline-none"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
@@ -222,7 +218,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       type="button"
                       disabled={idx === 0}
                       onClick={() => setDraftChapters((prev) => moveBookChapter(prev, idx, 'up'))}
-                      title={isEn ? 'Move up' : '上移一章'}
+                      title={translate(resolvedLocale, 'chapEd.moveUp')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -232,7 +228,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       type="button"
                       disabled={idx === draftChapters.length - 1}
                       onClick={() => setDraftChapters((prev) => moveBookChapter(prev, idx, 'down'))}
-                      title={isEn ? 'Move down' : '下移一章'}
+                      title={translate(resolvedLocale, 'chapEd.moveDown')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -242,7 +238,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       type="button"
                       disabled={idx >= draftChapters.length - 1}
                       onClick={() => void handleMergeNext(idx)}
-                      title={isEn ? 'Merge with next chapter' : '与下一章合并'}
+                      title={translate(resolvedLocale, 'chapEd.mergeWithNextChapter')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -254,7 +250,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                         onClick={() =>
                           isEditingText ? setEditingTextIndex(null) : void openTextEditor(idx)
                         }
-                        title={isEn ? 'Edit chapter text' : '编辑本章文稿'}
+                        title={translate(resolvedLocale, 'chapEd.editChapterText')}
                         className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                         style={{
                           color: isEditingText ? 'var(--accent)' : 'var(--text-secondary)',
@@ -270,7 +266,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                         setDraftChapters((prev) => deleteBookChapter(prev, idx));
                         if (editingTextIndex === idx) setEditingTextIndex(null);
                       }}
-                      title={isEn ? 'Delete chapter' : '删除本章'}
+                      title={translate(resolvedLocale, 'chapEd.deleteChapter')}
                       className="p-1.5 rounded-lg hover:bg-red-500/10 text-red-500 disabled:opacity-30 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -283,7 +279,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                     <textarea
                       rows={6}
                       disabled={isLoadingText}
-                      value={isLoadingText ? (isEn ? 'Loading chapter text...' : '正在读取文稿...') : editingTextValue}
+                      value={isLoadingText ? (translate(resolvedLocale, 'chapEd.loadingChapterText')) : editingTextValue}
                       onChange={(e) => setEditingTextValue(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border text-xs leading-relaxed outline-none resize-y font-serif-editorial"
                       style={{
@@ -302,7 +298,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                           color: 'var(--text-secondary)',
                         }}
                       >
-                        {isEn ? 'Cancel' : '取消'}
+                        {translate(resolvedLocale, 'chapEd.cancel')}
                       </button>
                       <button
                         type="button"
@@ -310,7 +306,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                         className="px-3 py-1 rounded-lg text-xs font-medium text-white cursor-pointer"
                         style={{ backgroundColor: 'var(--accent)' }}
                       >
-                        {isEn ? 'Apply Text Edit' : '暂存本章修改'}
+                        {translate(resolvedLocale, 'chapEd.applyTextEdit')}
                       </button>
                     </div>
                   </div>
@@ -326,9 +322,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? 'Changes take effect after clicking Save Chapters.'
-              : '点击右侧「保存章节变更」后生效，自动保护当前播放进度不越界。'}
+            {translate(resolvedLocale, 'chapEd.changesTakeEffectAfterClicking')}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -337,7 +331,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
               className="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
             >
-              {isEn ? 'Cancel' : '取消'}
+              {translate(resolvedLocale, 'chapEd.cancel')}
             </button>
             <button
               type="button"
@@ -346,7 +340,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Save className="w-4 h-4" />
-              <span>{isEn ? 'Save Chapters' : '保存章节变更'}</span>
+              <span>{translate(resolvedLocale, 'chapEd.saveChapters')}</span>
             </button>
           </div>
         </div>

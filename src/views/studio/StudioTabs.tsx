@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { Download, Sparkles, Wand2 } from 'lucide-react';
 
 export type StudioTab = 'clean' | 'synthesize' | 'export';
@@ -12,9 +13,9 @@ interface StudioTabsProps {
 /** Three-step pipeline switcher: clean text → batch synthesize → export MP3/M4B. */
 export const StudioTabs: React.FC<StudioTabsProps> = ({ studioTab, onSelect, isEn }) => {
   const items: { id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'clean', label: isEn ? '1. Text Cleaning' : '1. 文本清洗与分章校对', icon: Wand2 },
-    { id: 'synthesize', label: isEn ? '2. Batch Synthesis' : '2. 批量语音合成与缓存', icon: Sparkles },
-    { id: 'export', label: isEn ? '3. MP3 / M4B Export' : '3. MP3 / M4B 打包导出', icon: Download },
+    { id: 'clean', label: translate(isEn ? 'en' : 'zh', 'studioTabs.1TextCleaning'), icon: Wand2 },
+    { id: 'synthesize', label: translate(isEn ? 'en' : 'zh', 'studioTabs.2BatchSynthesis'), icon: Sparkles },
+    { id: 'export', label: translate(isEn ? 'en' : 'zh', 'studioTabs.3Mp3M4bExport'), icon: Download },
   ];
   return (
     <div className="flex flex-wrap gap-2">

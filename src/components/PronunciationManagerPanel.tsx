@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useMemo, useState } from 'react';
 import { BookMarked, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -11,7 +12,6 @@ import {
 
 export const PronunciationManagerPanel: React.FC = () => {
   const { books, settings, updateSettings, showToast, resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   const rules = settings.pronunciationRules ?? [];
 
   const [pattern, setPattern] = useState('');
@@ -36,7 +36,7 @@ export const PronunciationManagerPanel: React.FC = () => {
     e.preventDefault();
     const check = validatePronunciationRule(pattern, isRegex);
     if (!check.valid) {
-      showToast(check.error || (isEn ? 'Invalid pattern' : '匹配词条无效'), 'warning');
+      showToast(check.error || (translate(resolvedLocale, 'pron.invalidPattern')), 'warning');
       return;
     }
     const nextRule = createPronunciationRule({
@@ -49,7 +49,7 @@ export const PronunciationManagerPanel: React.FC = () => {
     updateSettings({ pronunciationRules: [nextRule, ...rules] });
     setPattern('');
     setReplacement('');
-    showToast(isEn ? 'Pronunciation rule added' : '已添加发音纠错词条', 'success');
+    showToast(translate(resolvedLocale, 'pron.pronunciationRuleAdded'), 'success');
   };
 
   const handleImportExamples = () => {
@@ -58,12 +58,12 @@ export const PronunciationManagerPanel: React.FC = () => {
       (ex) => !existingKeys.has(`${ex.scope}:${ex.pattern}`)
     ).map((ex) => createPronunciationRule(ex));
     if (toAdd.length === 0) {
-      showToast(isEn ? 'Example rules already added' : '示例词条已存在', 'info');
+      showToast(translate(resolvedLocale, 'pron.exampleRulesAlreadyAdded'), 'info');
       return;
     }
     updateSettings({ pronunciationRules: [...toAdd, ...rules] });
     showToast(
-      isEn ? `Added ${toAdd.length} starter pronunciation examples` : `已导入 ${toAdd.length} 条常见多音字 / 术语纠错示例`,
+      translate(resolvedLocale, 'pron.addedStarterPronunciationExamples', { p0: toAdd.length }),
       'success'
     );
   };
@@ -82,15 +82,11 @@ export const PronunciationManagerPanel: React.FC = () => {
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-[var(--accent)]" />
             <span>
-              {isEn
-                ? 'TTS Pronunciation & Polyphone Dictionary'
-                : 'TTS 发音词典与多音字纠错'}
+              {translate(resolvedLocale, 'pron.ttsPronunciationPolyphoneDictionary')}
             </span>
           </h3>
           <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Fix mispronounced character names, polyphones, or technical terms across all TTS engines and Audiobook Studio without altering displayed text.'
-              : '纠正人名、生僻词、中文多音字或英文专有名词读音。仅替换送入语音引擎的发音文本，屏幕高亮正文保持 100% 原字不变。'}
+            {translate(resolvedLocale, 'pron.fixMispronouncedCharacterNamesPolyphones')}
           </p>
         </div>
         <button
@@ -100,7 +96,7 @@ export const PronunciationManagerPanel: React.FC = () => {
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span>{isEn ? 'Load Examples' : '导入常见示例'}</span>
+          <span>{translate(resolvedLocale, 'pron.loadExamples')}</span>
         </button>
       </div>
 
@@ -110,7 +106,7 @@ export const PronunciationManagerPanel: React.FC = () => {
           type="text"
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
-          placeholder={isEn ? 'Original text / regex (e.g. Tauri)' : '原文词条或正则（如：长老 / 重生）'}
+          placeholder={translate(resolvedLocale, 'pron.originalTextRegexEG')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -122,7 +118,7 @@ export const PronunciationManagerPanel: React.FC = () => {
           type="text"
           value={replacement}
           onChange={(e) => setReplacement(e.target.value)}
-          placeholder={isEn ? 'Spoken as (e.g. Tow-ree)' : '朗读为（如：掌老 / 虫生）'}
+          placeholder={translate(resolvedLocale, 'pron.spokenAsEGTow')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -140,10 +136,10 @@ export const PronunciationManagerPanel: React.FC = () => {
             color: 'var(--text-primary)',
           }}
         >
-          <option value="global">{isEn ? 'Scope: All Books (Global)' : '生效范围：全局所有书'}</option>
+          <option value="global">{translate(resolvedLocale, 'pron.scopeAllBooksGlobal')}</option>
           {books.map((b) => (
             <option key={b.id} value={b.id}>
-              {isEn ? `Book: ${b.title}` : `仅本书：《${b.title}》`}
+              {translate(resolvedLocale, 'pron.book', { p0: b.title })}
             </option>
           ))}
         </select>
@@ -155,7 +151,7 @@ export const PronunciationManagerPanel: React.FC = () => {
               onChange={(e) => setIsRegex(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>{isEn ? 'Regex' : '正则'}</span>
+            <span>{translate(resolvedLocale, 'pron.regex')}</span>
           </label>
           <button
             type="submit"
@@ -163,7 +159,7 @@ export const PronunciationManagerPanel: React.FC = () => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Add' : '添加'}</span>
+            <span>{translate(resolvedLocale, 'pron.add')}</span>
           </button>
         </div>
       </form>
@@ -175,12 +171,10 @@ export const PronunciationManagerPanel: React.FC = () => {
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-            {isEn ? 'Live Spoken Preview' : '实时发音替换预览'}
+            {translate(resolvedLocale, 'pron.liveSpokenPreview')}
           </span>
           <span style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? `${rules.filter((r) => r.enabled).length} active rules`
-              : `已启用 ${rules.filter((r) => r.enabled).length} 条规则`}
+            {translate(resolvedLocale, 'pron.activeRules', { p0: rules.filter((r) => r.enabled).length })}
           </span>
         </div>
         <input
@@ -195,7 +189,7 @@ export const PronunciationManagerPanel: React.FC = () => {
           }}
         />
         <div className="text-xs leading-relaxed">
-          <span style={{ color: 'var(--text-muted)' }}>{isEn ? 'Sent to TTS → ' : '送入 TTS → '}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{translate(resolvedLocale, 'pron.sentToTts')}</span>
           <span className="font-medium" style={{ color: 'var(--accent)' }}>
             {previewSpoken}
           </span>
@@ -208,8 +202,8 @@ export const PronunciationManagerPanel: React.FC = () => {
           {rules.map((r) => {
             const bookName =
               r.scope === 'global'
-                ? isEn ? 'Global' : '全局'
-                : books.find((b) => b.id === r.scope)?.title || (isEn ? 'Book' : '单书');
+                ? translate(resolvedLocale, 'pron.global')
+                : books.find((b) => b.id === r.scope)?.title || (translate(resolvedLocale, 'pron.book2'));
             return (
               <div
                 key={r.id}
@@ -238,7 +232,7 @@ export const PronunciationManagerPanel: React.FC = () => {
                   </code>
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
                   <span className="font-semibold" style={{ color: 'var(--accent)' }}>
-                    {r.replacement || (isEn ? '(silence)' : '（静音跳过）')}
+                    {r.replacement || (translate(resolvedLocale, 'pron.silence'))}
                   </span>
                   {r.isRegex && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] font-mono">
@@ -256,7 +250,7 @@ export const PronunciationManagerPanel: React.FC = () => {
                       pronunciationRules: rules.filter((item) => item.id !== r.id),
                     })
                   }
-                  aria-label={isEn ? 'Delete rule' : '删除规则'}
+                  aria-label={translate(resolvedLocale, 'pron.deleteRule')}
                   className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                   style={{ color: 'var(--text-muted)' }}
                 >

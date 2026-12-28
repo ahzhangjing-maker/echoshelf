@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import {
   BookOpen,
   Compass,
@@ -27,7 +28,6 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   onReplayOnboarding,
 }) => {
   const { resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   if (!open) return null;
 
   return (
@@ -35,7 +35,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       className="fixed inset-0 z-[72] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'About EchoShelf' : '关于 EchoShelf 回声'}
+      aria-label={translate(resolvedLocale, 'about.aboutEchoshelf')}
       onClick={onClose}
     >
       <div
@@ -50,7 +50,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label={isEn ? 'Close About Dialog' : '关闭关于弹窗'}
+          aria-label={translate(resolvedLocale, 'about.closeAboutDialog')}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -65,17 +65,15 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               EchoShelf <span style={{ color: 'var(--accent)' }}>回声</span>
             </h2>
             <p className="text-xs font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {isEn
-                ? 'Open-source AI Audiobook Workspace'
-                : '开源 AI 有声阅读工作台 · Open-source AI Audiobook Workspace'}
+              {translate(resolvedLocale, 'about.openSourceAiAudiobookWorkspace')}
             </p>
           </div>
           <div className="space-y-0.5 pt-0.5">
             <p className="font-serif-editorial text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-              {isEn ? 'Every book deserves a voice.' : '让每一本书，都被听见。'}
+              {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
             </p>
             <p className="text-xs italic" style={{ color: 'var(--text-muted)' }}>
-              {isEn ? '让每一本书，都被听见。' : 'Every book deserves a voice.'}
+              {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
             </p>
           </div>
           <span
@@ -96,10 +94,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
             <span>
-              <strong>{isEn ? 'Local-First & Zero Telemetry: ' : '本地优先与零遥测隐私保护：'}</strong>
-              {isEn
-                ? 'No sign-in required, zero automatic uploads of books, audio, or notes. Upgrades preserve all local library data seamlessly.'
-                : '不强制登录、不默认上传你的本地书籍、音频、书签或笔记；升级新版完整保留全部本地数据。'}
+              <strong>{translate(resolvedLocale, 'about.localFirstZeroTelemetry')}</strong>
+              {translate(resolvedLocale, 'about.noSignInRequiredZero')}
             </span>
           </div>
           <div
@@ -108,10 +104,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <Scale className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
             <span>
-              <strong>{isEn ? 'Free & Open-Source Architecture: ' : '免费开源与可扩展架构：'}</strong>
-              {isEn
-                ? 'Built with React, TypeScript, Tauri, and Capacitor under the MIT License. Paid APIs remain strictly optional.'
-                : '基于 React + TypeScript + Tauri + Capacitor 构建，遵循 MIT 开源协议，付费 API 仅作可选扩展。'}
+              <strong>{translate(resolvedLocale, 'about.freeOpenSourceArchitecture')}</strong>
+              {translate(resolvedLocale, 'about.builtWithReactTypescriptTauri')}
             </span>
           </div>
         </div>
@@ -128,7 +122,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Check Updates' : '检查软件更新'}</span>
+            <span>{translate(resolvedLocale, 'about.checkUpdates')}</span>
           </button>
           <button
             type="button"
@@ -140,7 +134,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           >
             <Compass className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Quick Tour' : '新手亮点导览'}</span>
+            <span>{translate(resolvedLocale, 'about.quickTour')}</span>
           </button>
         </div>
 
@@ -155,7 +149,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
           >
             <GithubMark className="w-3.5 h-3.5" />
-            <span>{isEn ? 'GitHub Repository' : 'GitHub 开源仓库'}</span>
+            <span>{translate(resolvedLocale, 'about.githubRepository')}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
           <a
@@ -165,7 +159,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Brand Guidelines' : '品牌规范'}</span>
+            <span>{translate(resolvedLocale, 'about.brandGuidelines')}</span>
           </a>
         </div>
       </div>

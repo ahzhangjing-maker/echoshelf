@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, X } from 'lucide-react';
 import {
@@ -63,9 +64,9 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       a.download = `EchoShelf-${safeName}-quote.png`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showToast(isEn ? 'Quote card PNG downloaded!' : '金句海报 PNG 已保存到本地', 'success');
+      showToast(translate(resolvedLocale, 'quote.quoteCardPngDownloaded'), 'success');
     } catch {
-      showToast(isEn ? 'Failed to export quote card' : '生成海报失败，请重试', 'error');
+      showToast(translate(resolvedLocale, 'quote.failedToExportQuoteCard'), 'error');
     }
   };
 
@@ -80,7 +81,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       if (navigator.clipboard && 'ClipboardItem' in window) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         setCopied(true);
-        showToast(isEn ? 'Quote card image copied to clipboard!' : '海报图片已复制到剪贴板，可直接粘贴分享', 'success');
+        showToast(translate(resolvedLocale, 'quote.quoteCardImageCopiedTo'), 'success');
         window.setTimeout(() => setCopied(false), 2200);
       } else {
         await handleDownload();
@@ -95,7 +96,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       className="fixed inset-0 z-[76] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Generate Shareable Quote Card' : '生成精美金句海报'}
+      aria-label={translate(resolvedLocale, 'quote.generateShareableQuoteCard')}
       onClick={onClose}
     >
       <div
@@ -110,7 +111,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
         <button
           type="button"
           onClick={onClose}
-          aria-label={isEn ? 'Close' : '关闭'}
+          aria-label={translate(resolvedLocale, 'chapEd.close')}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -130,7 +131,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
             />
           ) : (
             <div className="py-24 text-xs" style={{ color: 'var(--text-muted)' }}>
-              {isEn ? 'Rendering poster...' : '正在渲染高清海报...'}
+              {translate(resolvedLocale, 'quote.renderingPoster')}
             </div>
           )}
         </div>
@@ -142,17 +143,17 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
               <ImageIcon className="w-5 h-5" style={{ color: 'var(--accent)' }} />
               <div>
                 <h2 className="font-serif-editorial text-lg font-bold leading-tight">
-                  {isEn ? 'Shareable Quote Card' : '生成精美金句海报'}
+                  {translate(resolvedLocale, 'quote.shareableQuoteCard')}
                 </h2>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {isEn ? '1080×1350 offline PNG · Ready for X, WeChat & RedNote' : '1080×1350 高清离线生成 · 适合朋友圈、小红书与 X 分享'}
+                  {translate(resolvedLocale, 'quote.10801350OfflinePngReady')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                {isEn ? 'Poster Theme' : '选择海报主题'}
+                {translate(resolvedLocale, 'quote.posterTheme')}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {THEME_CHIPS.map((ch) => (
@@ -187,7 +188,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
 
             {payload.note?.trim() && (
               <label className="flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
-                <span>{isEn ? 'Include personal note on poster' : '在海报中显示个人批注'}</span>
+                <span>{translate(resolvedLocale, 'quote.includePersonalNoteOnPoster')}</span>
                 <input
                   type="checkbox"
                   checked={showNote}
@@ -213,7 +214,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-4 h-4" />
-              <span>{isEn ? 'Save HD PNG (1080×1350)' : '保存高清 PNG 海报'}</span>
+              <span>{translate(resolvedLocale, 'quote.saveHdPng10801350')}</span>
             </button>
             <button
               type="button"
@@ -222,7 +223,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? (isEn ? 'Copied!' : '已复制图片') : isEn ? 'Copy Image to Clipboard' : '复制图片到剪贴板'}</span>
+              <span>{copied ? (translate(resolvedLocale, 'quote.copied')) : translate(resolvedLocale, 'quote.copyImageToClipboard')}</span>
             </button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { Bookmark, Share2, Trash2 } from 'lucide-react';
 import type { BookmarkNote } from '../../types/book';
 import { formatTime } from '../../utils/format';
@@ -20,19 +21,16 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
   onDeleteNote,
   onShareNote,
 }) => {
-  const isEn = locale === 'en';
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       {notes.length === 0 ? (
         <div className="text-center py-16">
           <Bookmark className="w-10 h-10 mx-auto mb-3 opacity-35" style={{ color: 'var(--text-muted)' }} />
           <p className="text-sm font-medium mb-1">
-            {isEn ? 'No bookmarks or notes for this book yet' : '这本书还没有书签或笔记'}
+            {translate(locale, 'pNotes.noBookmarksOrNotesFor')}
           </p>
           <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? 'Press B or click Bookmark anytime to capture timestamps and quotes'
-              : '随时按键盘 B 键或点击「记一笔」，自动记录当前时间戳与朗读金句'}
+            {translate(locale, 'pNotes.pressBOrClickBookmark')}
           </p>
           <button
             type="button"
@@ -40,7 +38,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
             className="px-4 py-2 rounded-xl text-xs font-medium text-white cursor-pointer"
             style={{ backgroundColor: 'var(--accent)' }}
           >
-            {isEn ? 'Add First Bookmark' : '立即添加第一条书签'}
+            {translate(locale, 'pNotes.addFirstBookmark')}
           </button>
         </div>
       ) : (
@@ -60,9 +58,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
                 {note.chapterTitle} ·{' '}
                 {note.mode === 'audio'
                   ? formatTime(note.positionSec)
-                  : isEn
-                    ? `Line ${note.sentenceIndex + 1}`
-                    : `第 ${note.sentenceIndex + 1} 句`}
+                  : translate(locale, 'pNotes.line', { p0: note.sentenceIndex + 1 })}
               </button>
               <div className="flex items-center gap-1">
                 <button
@@ -70,7 +66,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
                   onClick={() => onShareNote(note)}
                   className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
-                  title={isEn ? 'Share as Quote Card PNG' : '生成精美金句海报'}
+                  title={translate(locale, 'pNotes.shareAsQuoteCardPng')}
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
@@ -79,7 +75,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
                   onClick={() => onDeleteNote(note.id)}
                   className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
-                  title={isEn ? 'Delete' : '删除'}
+                  title={translate(locale, 'pNotes.delete')}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

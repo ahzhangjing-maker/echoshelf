@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import {
   Compass,
@@ -59,11 +60,12 @@ const SHORTCUT_FIELDS: { key: keyof KeyboardShortcutMap; zh: string; en: string 
 ];
 
 function formatKeyLabel(codeOrKey: string, isEn = false): string {
-  if (codeOrKey === 'Space') return isEn ? 'Space' : '空格 Space';
-  if (codeOrKey === 'ArrowLeft') return isEn ? 'Left ←' : '左方向键 ←';
-  if (codeOrKey === 'ArrowRight') return isEn ? 'Right →' : '右方向键 →';
-  if (codeOrKey === 'ArrowUp') return isEn ? 'Up ↑' : '上方向键 ↑';
-  if (codeOrKey === 'ArrowDown') return isEn ? 'Down ↓' : '下方向键 ↓';
+  const locale = isEn ? 'en' : 'zh';
+  if (codeOrKey === 'Space') return translate(locale, 'pref.space');
+  if (codeOrKey === 'ArrowLeft') return translate(locale, 'pref.left');
+  if (codeOrKey === 'ArrowRight') return translate(locale, 'pref.right');
+  if (codeOrKey === 'ArrowUp') return translate(locale, 'pref.up');
+  if (codeOrKey === 'ArrowDown') return translate(locale, 'pref.down');
   return codeOrKey.toUpperCase();
 }
 
@@ -179,7 +181,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <section className="space-y-2.5">
           <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
             <Sun className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Reading Theme' : '阅读主题'}</span>
+            <span>{translate(resolvedLocale, 'pref.readingTheme')}</span>
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {THEME_OPTIONS.map((opt) => {
@@ -214,7 +216,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
               <Palette className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Accent Color' : '主题强调色'}</span>
+              <span>{translate(resolvedLocale, 'pref.accentColor')}</span>
             </h3>
             {settings.customAccentHex && (
               <button
@@ -225,7 +227,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 className="text-xs hover:underline cursor-pointer"
                 style={{ color: 'var(--accent)' }}
               >
-                {isEn ? 'Reset Terracotta' : '恢复暖陶橙'}
+                {translate(resolvedLocale, 'pref.resetTerracotta')}
               </button>
             )}
           </div>
@@ -266,9 +268,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 value={settings.customAccentHex || '#C45D35'}
                 onChange={(e) => updateSettings({ customAccentHex: e.target.value })}
                 className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0"
-                aria-label={isEn ? 'Custom Accent Color' : '自定义强调色'}
+                aria-label={translate(resolvedLocale, 'pref.customAccentColor')}
               />
-              <span>{isEn ? 'Custom Hex' : '自定义色值'}</span>
+              <span>{translate(resolvedLocale, 'pref.customHex')}</span>
             </label>
           </div>
         </section>
@@ -277,7 +279,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <section className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
             <Sliders className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Playback & Ergonomics' : '播放与缓存策略'}</span>
+            <span>{translate(resolvedLocale, 'pref.playbackErgonomics')}</span>
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div
@@ -285,9 +287,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div>
-                <div className="text-xs font-semibold">{isEn ? 'Skip Back' : '快退步长'}</div>
+                <div className="text-xs font-semibold">{translate(resolvedLocale, 'pref.skipBack')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {isEn ? 'Seconds per rewind' : '每次回退秒数'}
+                  {translate(resolvedLocale, 'pref.secondsPerRewind')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -314,9 +316,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div>
-                <div className="text-xs font-semibold">{isEn ? 'Skip Forward' : '快进步长'}</div>
+                <div className="text-xs font-semibold">{translate(resolvedLocale, 'pref.skipForward')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {isEn ? 'Seconds per jump' : '每次前进秒数'}
+                  {translate(resolvedLocale, 'pref.secondsPerJump')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -343,10 +345,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div>
                 <div className="text-xs font-semibold">
-                  {isEn ? 'Sleep Timer Fade-Out' : '睡眠定时淡出时长'}
+                  {translate(resolvedLocale, 'pref.sleepTimerFadeOut')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {isEn ? 'Gentle volume taper before pause' : '定时结束前平滑降低音量'}
+                  {translate(resolvedLocale, 'pref.gentleVolumeTaperBeforePause')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -362,7 +364,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
-                    {sec === 0 ? (isEn ? 'Off' : '关闭') : `${sec}s`}
+                    {sec === 0 ? (translate(resolvedLocale, 'pref.off')) : `${sec}s`}
                   </button>
                 ))}
               </div>
@@ -374,10 +376,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div>
                 <div className="text-xs font-semibold">
-                  {isEn ? 'Smart Rewind' : '久停智能回退'}
+                  {translate(resolvedLocale, 'pref.smartRewind')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {isEn ? 'Auto-rewind after ≥5m pause' : '暂停超 5 分钟续播自动回退'}
+                  {translate(resolvedLocale, 'pref.autoRewindAfter5mPause')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -393,7 +395,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
-                    {sec === 0 ? (isEn ? 'Off' : '关闭') : `${sec}s`}
+                    {sec === 0 ? (translate(resolvedLocale, 'pref.off')) : `${sec}s`}
                   </button>
                 ))}
               </div>
@@ -406,12 +408,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           >
             <div>
               <div className="text-xs font-semibold">
-                {isEn ? 'Preload Next Chapter Audio' : '预加载下一章音频'}
+                {translate(resolvedLocale, 'pref.preloadNextChapterAudio')}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {isEn
-                  ? 'Seamless chapter transitions with reduced buffering delay'
-                  : '听完当前章自动无缝切换至下一章，减少网络缓冲等待'}
+                {translate(resolvedLocale, 'pref.seamlessChapterTransitionsWithReduced')}
               </div>
             </div>
             <input
@@ -428,12 +428,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           >
             <div>
               <div className="text-xs font-semibold">
-                {isEn ? 'Auto-Check Updates on Startup' : '启动时自动检查更新'}
+                {translate(resolvedLocale, 'pref.autoCheckUpdatesOnStartup')}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {isEn
-                  ? 'Check for a newer version automatically after launch (turn off for strict offline use)'
-                  : '启动约 3.5 秒后自动检查新版本；关闭后仅在你手动点击版本号时检查，适合纯离线环境'}
+                {translate(resolvedLocale, 'pref.checkForANewerVersion')}
               </div>
             </div>
             <input
@@ -453,7 +451,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ color: 'var(--text-muted)' }}
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Desktop System Tray & Background' : '桌面端系统托盘与后台常驻'}</span>
+              <span>{translate(resolvedLocale, 'pref.desktopSystemTrayBackground')}</span>
             </h3>
             <label
               className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
@@ -461,12 +459,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div>
                 <div className="text-xs font-semibold">
-                  {isEn ? 'Minimize to System Tray on Close' : '关闭窗口时最小化到右下角系统托盘'}
+                  {translate(resolvedLocale, 'pref.minimizeToSystemTrayOn')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {isEn
-                    ? 'Keep listening in the background; control via tray menu or media keys / Ctrl+Alt+Space'
-                    : '点击右上角关闭按钮时不中断听书，可在托盘右键播控，或按系统媒体键 / Ctrl+Alt+Space 全局暂停与续播'}
+                  {translate(resolvedLocale, 'pref.keepListeningInTheBackground')}
                 </div>
               </div>
               <input
@@ -484,7 +480,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Power className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Quit EchoShelf Completely' : '完全退出 EchoShelf'}</span>
+                <span>{translate(resolvedLocale, 'pref.quitEchoshelfCompletely')}</span>
               </button>
             </div>
           </section>
@@ -495,19 +491,19 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
               <Keyboard className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Keyboard Shortcuts (Click to Rebind)' : '全局快捷键（点击右侧按键自定义）'}</span>
+              <span>{translate(resolvedLocale, 'pref.keyboardShortcutsClickToRebind')}</span>
             </h3>
             <button
               type="button"
               onClick={() => {
                 updateSettings({ shortcuts: { ...DEFAULT_SETTINGS.shortcuts } });
-                showToast(isEn ? 'Shortcuts reset to defaults' : '已恢复默认快捷键配置', 'info');
+                showToast(translate(resolvedLocale, 'pref.shortcutsResetToDefaults'), 'info');
               }}
               className="inline-flex items-center gap-1 text-xs cursor-pointer hover:underline"
               style={{ color: 'var(--text-secondary)' }}
             >
               <RotateCcw className="w-3 h-3" />
-              <span>{isEn ? 'Reset Defaults' : '恢复默认'}</span>
+              <span>{translate(resolvedLocale, 'pref.resetDefaults')}</span>
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -534,9 +530,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     }
                   >
                     {isRecording
-                      ? isEn
-                        ? 'Press key...'
-                        : '请按键...'
+                      ? translate(resolvedLocale, 'pref.pressKey')
                       : formatKeyLabel(settings.shortcuts[item.key], isEn)}
                   </button>
                 </div>
@@ -551,7 +545,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <span style={{ color: 'var(--text-muted)' }}>
-              {isEn ? 'Want a quick tour of EchoShelf?' : '想重新了解 EchoShelf 核心玩法？'}
+              {translate(resolvedLocale, 'pref.wantAQuickTourOf')}
             </span>
             <button
               type="button"
@@ -563,7 +557,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Replay Quick Tour' : '重新打开 30 秒新手引导'}</span>
+              <span>{translate(resolvedLocale, 'pref.replayQuickTour')}</span>
             </button>
           </div>
         )}

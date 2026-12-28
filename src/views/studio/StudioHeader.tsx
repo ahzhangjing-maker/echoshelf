@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { Wrench } from 'lucide-react';
 import type { Book } from '../../types/book';
 
@@ -15,17 +16,15 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({ isEn, book, books, o
   <div>
     <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
       <Wrench className="w-6 h-6 text-[var(--accent)]" />
-      <span>{isEn ? 'Audiobook Production Studio' : '有声书制作工坊'}</span>
+      <span>{translate(isEn ? 'en' : 'zh', 'studioHdr.audiobookProductionStudio')}</span>
     </h2>
     <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-      {isEn
-        ? 'Clean chapter text, batch-synthesize speech with pause/resume/cache, and export tagged MP3 / M4B packages with cover art & chapters.'
-        : '章节文本清洗、批量语音合成（暂停/恢复/重试/缓存）与带封面及章节元数据的 MP3 / M4B 制作包导出。'}
+      {translate(isEn ? 'en' : 'zh', 'studioHdr.cleanChapterTextBatchSynthesize')}
     </p>
   </div>
   <div className="flex items-center gap-2">
     <label className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
-      {isEn ? 'Target Book:' : '目标书籍：'}
+      {translate(isEn ? 'en' : 'zh', 'studioHdr.targetBook')}
     </label>
     <select
       value={book.id}
@@ -39,9 +38,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({ isEn, book, books, o
     >
       {books.map((b) => (
         <option key={b.id} value={b.id}>
-          {isEn
-            ? `${b.title} (${b.chapters.length} ch)`
-            : `《${b.title}》（${b.chapters.length} 章）`}
+          {translate(isEn ? 'en' : 'zh', 'studioHdr.ch', { p0: b.title, p1: b.chapters.length })}
         </option>
       ))}
     </select>

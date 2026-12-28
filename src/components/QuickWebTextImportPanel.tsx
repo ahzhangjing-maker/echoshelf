@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useState } from 'react';
 import { ClipboardPaste, FileText, Globe, Loader2, Play } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -24,7 +25,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
     e.preventDefault();
     const url = sanitizeRemoteHttpUrl(articleUrl);
     if (!url) {
-      showToast(isEn ? 'Please enter a valid http(s):// URL' : '请输入以 http:// 或 https:// 开头的网页链接', 'warning');
+      showToast(translate(resolvedLocale, 'webtext.pleaseEnterAValidHttp'), 'warning');
       return;
     }
     setFetchingUrl(true);
@@ -45,21 +46,19 @@ export const QuickWebTextImportPanel: React.FC = () => {
       setLastFetchedUrl(url);
       setIsMarkdown(false);
       showToast(
-        isEn
-          ? `Extracted "${extracted.title}" (${extracted.textContent.length} chars) — ready to listen!`
-          : `已提取《${extracted.title}》（${extracted.textContent.length.toLocaleString()} 字），可检查后一键听书`,
+        translate(resolvedLocale, 'webtext.extractedReady', {
+          title: extracted.title,
+          chars: extracted.textContent.length,
+          charsFormatted: extracted.textContent.length.toLocaleString(),
+        }),
         'success'
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showToast(
         isDesktop
-          ? isEn
-            ? `Fetch failed: ${msg}. You can copy & paste the article below instead.`
-            : `网页抓取失败：${msg}。你也可以直接复制正文粘贴到下方速听。`
-          : isEn
-            ? 'Blocked by website CORS in browser. Use EchoShelf Desktop for CORS-free URL fetch, or paste text below.'
-            : '网页受浏览器 CORS 跨域限制，推荐使用 EchoShelf 桌面版无跨域直抓，或直接复制正文粘贴到下方速听。',
+          ? translate(resolvedLocale, 'webtext.fetchFailedYouCanCopy', { p0: msg })
+          : translate(resolvedLocale, 'webtext.blockedByWebsiteCorsIn'),
         'warning'
       );
     } finally {
@@ -71,18 +70,24 @@ export const QuickWebTextImportPanel: React.FC = () => {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) {
-        showToast(isEn ? 'Clipboard is empty' : '剪贴板为空', 'info');
+        showToast(translate(resolvedLocale, 'webtext.clipboardIsEmpty'), 'info');
         return;
       }
       if (/^https?:\/\/\S+$/i.test(text.trim())) {
         setArticleUrl(text.trim());
-        showToast(isEn ? 'Detected URL from clipboard — click Extract!' : '检测到剪贴板网页链接，已填入上方地址栏', 'info');
+        showToast(translate(resolvedLocale, 'webtext.detectedUrlFromClipboardClick'), 'info');
       } else {
         setRawText(text);
-        showToast(isEn ? `Pasted ${text.length} chars from clipboard` : `已从剪贴板粘贴 ${text.length.toLocaleString()} 字`, 'success');
+        showToast(
+          translate(resolvedLocale, 'webtext.pastedChars', {
+            chars: text.length,
+            charsFormatted: text.length.toLocaleString(),
+          }),
+          'success'
+        );
       }
     } catch {
-      showToast(isEn ? 'Browser blocked clipboard access; press Ctrl/Cmd+V directly' : '请直接在下方文本框按 Ctrl/Cmd+V 粘贴', 'info');
+      showToast(translate(resolvedLocale, 'webtext.browserBlockedClipboardAccessPress'), 'info');
     }
   };
 
@@ -123,7 +128,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
           <div>
             <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
               <Globe className="w-4 h-4 text-[var(--accent)]" />
-              <span>{isEn ? 'Web Article URL to Audiobook' : '网页文章链接一键转有声书'}</span>
+              <span>{translate(resolvedLocale, 'webtext.webArticleUrlToAudiobook')}</span>
             </h3>
             <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
               {isEn
@@ -142,7 +147,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Paste from Clipboard' : '读取剪贴板'}</span>
+            <span>{translate(resolvedLocale, 'webtext.pasteFromClipboard')}</span>
           </button>
         </div>
 
@@ -166,7 +171,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {fetchingUrl ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-            <span>{fetchingUrl ? (isEn ? 'Extracting...' : '提取正文中...') : isEn ? 'Extract Article' : '抓取纯净正文'}</span>
+            <span>{fetchingUrl ? (translate(resolvedLocale, 'webtext.extracting')) : translate(resolvedLocale, 'webtext.extractArticle')}</span>
           </button>
         </div>
       </form>
@@ -184,12 +189,10 @@ export const QuickWebTextImportPanel: React.FC = () => {
         <div>
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
             <FileText className="w-4 h-4 text-[var(--accent)]" />
-            <span>{isEn ? 'Paste Text / Markdown to Listen Immediately' : '粘贴文章 / Markdown 笔记立即开听'}</span>
+            <span>{translate(resolvedLocale, 'webtext.pasteTextMarkdownToListen')}</span>
           </h3>
           <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Paste newsletters, study notes, or essays; long articles (>4,500 chars) are automatically split into chapters.'
-              : '支持任意长文、微信公众号复制内容、论文笔记或 Markdown（超 4,500 字自动智能分章）。'}
+            {translate(resolvedLocale, 'webtext.pasteNewslettersStudyNotesOr')}
           </p>
         </div>
 
@@ -198,7 +201,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={isEn ? 'Title (optional — auto-inferred from first line)' : '文章标题（留空则自动取首行）'}
+            placeholder={translate(resolvedLocale, 'webtext.titleOptionalAutoInferredFrom')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -210,7 +213,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             type="text"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            placeholder={isEn ? 'Author / Source (optional)' : '作者或来源网站（可选）'}
+            placeholder={translate(resolvedLocale, 'webtext.authorSourceOptional')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -225,9 +228,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
           placeholder={
-            isEn
-              ? 'Paste your article, newsletter, or Markdown notes here...'
-              : '在此粘贴你想听的文章正文、研究笔记或 Markdown 内容...'
+            translate(resolvedLocale, 'webtext.pasteYourArticleNewsletterOr')
           }
           className="w-full p-3.5 rounded-2xl border text-sm leading-relaxed outline-none resize-y"
           style={{
@@ -245,12 +246,12 @@ export const QuickWebTextImportPanel: React.FC = () => {
               onChange={(e) => setIsMarkdown(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>{isEn ? 'Clean Markdown syntax (#, **, links) for natural speech' : '自动清洗 Markdown 符号（#、**、链接）以获得自然朗读'}</span>
+            <span>{translate(resolvedLocale, 'webtext.cleanMarkdownSyntaxLinksFor')}</span>
           </label>
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-              {rawText.trim().length.toLocaleString()} {isEn ? 'chars' : '字'}
+              {rawText.trim().length.toLocaleString()} {translate(resolvedLocale, 'webtext.chars')}
             </span>
             <button
               type="submit"
@@ -259,7 +260,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>{isEn ? 'Add & Listen Now' : '加入书架并立即听书'}</span>
+              <span>{translate(resolvedLocale, 'webtext.addListenNow')}</span>
             </button>
           </div>
         </div>

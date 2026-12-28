@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -43,7 +44,6 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
   onSelectChapter,
   onCacheChapter,
 }) => {
-  const isEn = locale === 'en';
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       <div
@@ -62,9 +62,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
             value={chapterQuery}
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder={
-              isEn
-                ? `Filter chapters (${book.chapters.length} total)...`
-                : `搜索目录（共 ${book.chapters.length} 章）...`
+              translate(locale, 'pChapters.filterChaptersTotal', { p0: book.chapters.length })
             }
             className="bg-transparent text-xs outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
@@ -81,7 +79,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
           }}
         >
           <ArrowUpDown className="w-3.5 h-3.5" />
-          <span>{chapterDesc ? (isEn ? 'Desc' : '倒序') : isEn ? 'Asc' : '正序'}</span>
+          <span>{chapterDesc ? (translate(locale, 'pChapters.desc')) : translate(locale, 'pChapters.asc')}</span>
         </button>
         <button
           type="button"
@@ -90,13 +88,13 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
           style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
         >
           <Crosshair className="w-3.5 h-3.5" />
-          <span>{isEn ? 'Locate' : '定位当前'}</span>
+          <span>{translate(locale, 'pChapters.locate')}</span>
         </button>
       </div>
 
       {visibleChapters.length === 0 ? (
         <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          {isEn ? `No chapters matching "${chapterQuery}"` : `未找到包含 “${chapterQuery}” 的章节`}
+          {translate(locale, 'pChapters.noChaptersMatching', { p0: chapterQuery })}
         </div>
       ) : (
         <div className="space-y-2">
@@ -138,15 +136,15 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
                       {ch.title}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {ch.durationSec ? formatDurationHuman(ch.durationSec) : isEn ? 'Play' : '点击收听'}
+                      {ch.durationSec ? formatDurationHuman(ch.durationSec) : translate(locale, 'pChapters.play')}
                       {ch.localFilePath || ch.audioUrl || ch.localBlobKey || ch.cachedAudioKey
-                        ? isEn ? ' · Audio' : ' · 音频'
+                        ? translate(locale, 'pChapters.audio')
                         : ''}
-                      {ch.textContent || ch.hasStoredText ? (isEn ? ' · Text' : ' · 文稿') : ''}
+                      {ch.textContent || ch.hasStoredText ? (translate(locale, 'pChapters.text')) : ''}
                       {ch.localFilePath
-                        ? isEn ? ' · Direct Disk' : ' · 硬盘直读'
+                        ? translate(locale, 'pChapters.directDisk')
                         : isCached
-                          ? isEn ? ' · Offline' : ' · 已离线'
+                          ? translate(locale, 'pChapters.offline')
                           : ''}
                     </div>
                   </div>
@@ -158,7 +156,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
                       type="button"
                       disabled={cachingChapterKey === tag}
                       onClick={() => onCacheChapter(idx)}
-                      title={isEn ? 'Cache chapter offline' : '离线缓存本章音频'}
+                      title={translate(locale, 'pChapters.cacheChapterOffline')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
                       style={{ color: 'var(--text-muted)' }}
                     >

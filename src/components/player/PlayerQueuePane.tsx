@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { ArrowDown, ArrowUp, ListOrdered, Trash2 } from 'lucide-react';
 import type { Book, PlayQueueItem } from '../../types/book';
 import { BookCover } from '../BookCover';
@@ -22,14 +23,11 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
   onRemoveItem,
   onClearQueue,
 }) => {
-  const isEn = locale === 'en';
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       <div className="flex items-center justify-between">
         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          {isEn
-            ? 'Queued books play automatically after the current book finishes'
-            : '当前书目播完后将自动按顺序续播队列中的书籍'}
+          {translate(locale, 'pQueue.queuedBooksPlayAutomaticallyAfter')}
         </div>
         {playQueue.length > 0 && (
           <button
@@ -38,7 +36,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
             className="text-xs px-2.5 py-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
-            {isEn ? 'Clear Queue' : '清空队列'}
+            {translate(locale, 'pQueue.clearQueue')}
           </button>
         )}
       </div>
@@ -46,11 +44,9 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
       {playQueue.length === 0 ? (
         <div className="text-center py-14">
           <ListOrdered className="w-10 h-10 mx-auto mb-3 opacity-35" style={{ color: 'var(--text-muted)' }} />
-          <p className="text-sm font-medium mb-1">{isEn ? 'Play Queue is Empty' : '播放队列为空'}</p>
+          <p className="text-sm font-medium mb-1">{translate(locale, 'pQueue.playQueueIsEmpty')}</p>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? 'Click "Add to Queue" on any book card in your Bookshelf'
-              : '在「我的书架」任意书籍卡片上点击「加入队列」即可排入连播清单'}
+            {translate(locale, 'pQueue.clickAddToQueueOn')}
           </p>
         </div>
       ) : (
@@ -86,7 +82,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
                     {qBook.title}
                   </div>
                   <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                    {qCh ? qCh.title : isEn ? `Chapter ${item.chapterIndex + 1}` : `第 ${item.chapterIndex + 1} 章`}
+                    {qCh ? qCh.title : translate(locale, 'pQueue.chapter', { p0: item.chapterIndex + 1 })}
                   </div>
                 </button>
                 <div className="flex items-center gap-1 shrink-0">
@@ -94,7 +90,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => onMoveItem(item.id, 'up')}
-                    aria-label={isEn ? 'Move up' : '上移'}
+                    aria-label={translate(locale, 'pQueue.moveUp')}
                     className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >
@@ -104,7 +100,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
                     type="button"
                     disabled={idx === playQueue.length - 1}
                     onClick={() => onMoveItem(item.id, 'down')}
-                    aria-label={isEn ? 'Move down' : '下移'}
+                    aria-label={translate(locale, 'pQueue.moveDown')}
                     className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >
@@ -113,7 +109,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
                   <button
                     type="button"
                     onClick={() => onRemoveItem(item.id)}
-                    aria-label={isEn ? 'Remove' : '移出队列'}
+                    aria-label={translate(locale, 'pQueue.remove')}
                     className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >

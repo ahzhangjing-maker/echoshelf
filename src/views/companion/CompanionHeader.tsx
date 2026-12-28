@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { Brain, Settings2 } from 'lucide-react';
 import type { Book, PlayerSettings } from '../../types/book';
 
@@ -24,12 +25,10 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
   <div>
     <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
       <Brain className="w-6 h-6 text-[var(--accent)]" />
-      <span>{isEn ? 'AI Reading Companion' : 'AI 智能伴读'}</span>
+      <span>{translate(isEn ? 'en' : 'zh', 'compHdr.aiReadingCompanion')}</span>
     </h2>
     <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-      {isEn
-        ? 'Built-in 100% offline extractive analysis (zero API) or connect local Ollama / LM Studio / OpenAI-compatible LLMs. Strictly distinguishes verbatim quotes from AI synthesis.'
-        : '默认内置 100% 离线原文抽取分析（零 API），也可接入本地 Ollama / LM Studio 或兼容大模型；所有结果严格区分「📖 原文引用」与「✨ AI 生成」。'}
+      {translate(isEn ? 'en' : 'zh', 'compHdr.builtIn100OfflineExtractive')}
     </p>
   </div>
 
@@ -46,7 +45,7 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
     >
       {books.map((b) => (
         <option key={b.id} value={b.id}>
-          {isEn ? b.title : `《${b.title}》`}
+          {translate(isEn ? 'en' : 'zh', 'fmt.bookTitle', { name: b.title })}
         </option>
       ))}
     </select>
@@ -73,10 +72,8 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
       <Settings2 className="w-3.5 h-3.5" />
       <span>
         {settings.aiConfig.provider === 'openai-compat'
-          ? `${isEn ? 'LLM: ' : '大模型：'}${settings.aiConfig.model}`
-          : isEn
-            ? 'Mode: Offline Extractive'
-            : '当前：纯离线模式'}
+          ? `${translate(isEn ? 'en' : 'zh', 'compHdr.llm')}${settings.aiConfig.model}`
+          : translate(isEn ? 'en' : 'zh', 'compHdr.modeOfflineExtractive')}
       </span>
     </button>
   </div>

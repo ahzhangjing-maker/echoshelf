@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useRef, useState } from 'react';
 import { FolderUp, Loader2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -73,9 +74,7 @@ export const GlobalDropOverlay: React.FC = () => {
 
       if (audioFiles.length === 0 && ebookFiles.length === 0) {
         showToast(
-          isEn
-            ? 'Unsupported file type. Drop MP3/M4B/M4A/WAV/FLAC or TXT/EPUB/PDF/DOCX/MOBI.'
-            : '不支持的文件格式。支持拖放 MP3/M4B/M4A/WAV/FLAC 或 TXT/EPUB/PDF/DOCX/MOBI。',
+          translate(resolvedLocale, 'drop.unsupportedFileTypeDropMp3'),
           'warning'
         );
         return;
@@ -85,9 +84,7 @@ export const GlobalDropOverlay: React.FC = () => {
         let importedCount = 0;
         if (audioFiles.length > 0) {
           setBusyText(
-            isEn
-              ? `Importing ${audioFiles.length} audio file(s)...`
-              : `正在导入 ${audioFiles.length} 个音频文件...`
+            translate(resolvedLocale, 'drop.importingAudioFileS', { p0: audioFiles.length })
           );
           const book = await importLocalAudioFiles(audioFiles);
           addBook(book, ebookFiles.length === 0);
@@ -97,7 +94,7 @@ export const GlobalDropOverlay: React.FC = () => {
         for (let i = 0; i < ebookFiles.length; i++) {
           const f = ebookFiles[i];
           const lower = f.name.toLowerCase();
-          setBusyText(isEn ? `Parsing ${f.name}...` : `正在解析 ${f.name}...`);
+          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: f.name }));
           let book: Book | null = null;
           if (lower.endsWith('.txt')) book = await importTxtFile(f);
           else if (lower.endsWith('.epub')) book = await importEpubFile(f);
@@ -112,9 +109,7 @@ export const GlobalDropOverlay: React.FC = () => {
 
         if (importedCount > 0) {
           showToast(
-            isEn
-              ? `Imported ${importedCount} book(s) via drag & drop!`
-              : `已通过全局拖放成功导入 ${importedCount} 本书籍`,
+            translate(resolvedLocale, 'drop.importedBookSViaDrag', { p0: importedCount }),
             'success'
           );
         }
@@ -122,7 +117,7 @@ export const GlobalDropOverlay: React.FC = () => {
         showToast(
           err instanceof Error
             ? err.message
-            : isEn ? 'Failed to import dropped files' : '拖放导入失败，请检查文件是否完整或受 DRM 保护',
+            : translate(resolvedLocale, 'drop.failedToImportDroppedFiles'),
           'error'
         );
       } finally {
@@ -167,13 +162,11 @@ export const GlobalDropOverlay: React.FC = () => {
         <h3 className="font-serif-editorial text-lg font-bold flex items-center justify-center gap-2">
           {!busyText && <FolderUp className="w-5 h-5 text-[var(--accent)]" />}
           <span>
-            {busyText || (isEn ? 'Drop to Import into EchoShelf' : '松开鼠标，立即导入到 EchoShelf')}
+            {busyText || (translate(resolvedLocale, 'drop.dropToImportIntoEchoshelf'))}
           </span>
         </h3>
         <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {isEn
-            ? 'Supports MP3 / M4B (native chapters) / M4A / WAV / FLAC / TXT / EPUB / PDF / DOCX / DRM-free MOBI'
-            : '支持 MP3 / M4B（自动拆章）/ M4A / WAV / FLAC / TXT / EPUB / PDF / DOCX / 无 DRM MOBI'}
+          {translate(resolvedLocale, 'drop.supportsMp3M4bNativeChapters')}
         </p>
       </div>
     </div>

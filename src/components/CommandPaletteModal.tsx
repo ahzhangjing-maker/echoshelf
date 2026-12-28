@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioWaveform,
@@ -100,8 +101,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               id: 'act:toggle-play',
               group: 'actions' as const,
               title: isPlaying
-                ? isEn ? `Pause "${activeBook.title}"` : `暂停播放《${activeBook.title}》`
-                : isEn ? `Resume "${activeBook.title}"` : `继续播放《${activeBook.title}》`,
+                ? translate(resolvedLocale, 'pal.pause', { p0: activeBook.title })
+                : translate(resolvedLocale, 'pal.resume', { p0: activeBook.title }),
               subtitle: 'Space',
               keywords: 'play pause 播放 暂停 续播',
               icon: isPlaying ? Pause : Play,
@@ -110,7 +111,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             {
               id: 'act:quick-note',
               group: 'actions' as const,
-              title: isEn ? 'Add Quick Bookmark / Note' : '快捷添加听书书签 / 笔记',
+              title: translate(resolvedLocale, 'pal.addQuickBookmarkNote'),
               subtitle: 'B',
               keywords: 'bookmark note 书签 笔记 记一笔',
               icon: BookmarkPlus,
@@ -121,8 +122,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {
         id: 'act:web-quick-listen',
         group: 'actions',
-        title: isEn ? 'Quick Listen: Web URL or Pasted Text' : '网页文章 URL / 粘贴文本一键速听',
-        subtitle: isEn ? 'Import' : '导入 / 书源',
+        title: translate(resolvedLocale, 'pal.quickListenWebUrlOr'),
+        subtitle: translate(resolvedLocale, 'pal.import'),
         keywords: 'url web article paste text 网页 文章 剪贴板 速听',
         icon: Link2,
         run: closeAnd(() => setActiveTab('import')),
@@ -130,7 +131,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {
         id: 'act:prefs',
         group: 'actions',
-        title: isEn ? 'Open Preferences & Shortcuts' : '打开外观、语言、听感与快捷键设置',
+        title: translate(resolvedLocale, 'pal.openPreferencesShortcuts'),
         keywords: 'settings preferences shortcuts language 设置 偏好 快捷键',
         icon: SlidersHorizontal,
         run: closeAnd(onOpenPreferences),
@@ -138,7 +139,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {
         id: 'act:update',
         group: 'actions',
-        title: isEn ? 'Check for App Updates' : '检查软件更新',
+        title: translate(resolvedLocale, 'pal.checkForAppUpdates'),
         keywords: 'update upgrade version 更新 检查新版',
         icon: RefreshCw,
         run: closeAnd(onOpenUpdate),
@@ -146,7 +147,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {
         id: 'act:about',
         group: 'actions',
-        title: isEn ? 'About EchoShelf' : '关于 EchoShelf 回声',
+        title: translate(resolvedLocale, 'about.aboutEchoshelf'),
         keywords: 'about version license 关于 品牌',
         icon: Info,
         run: closeAnd(onOpenAbout),
@@ -265,7 +266,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       className="fixed inset-0 z-[80] flex items-start justify-center pt-[10vh] p-4 bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Command Palette' : '全局命令面板'}
+      aria-label={translate(resolvedLocale, 'pal.commandPalette')}
       onClick={onClose}
     >
       <div
@@ -288,9 +289,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              isEn
-                ? 'Search books, views, themes, or actions...'
-                : '搜索书名、模块、主题或快捷指令...'
+              translate(resolvedLocale, 'pal.searchBooksViewsThemesOr')
             }
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
@@ -298,7 +297,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEn ? 'Close' : '关闭'}
+            aria-label={translate(resolvedLocale, 'chapEd.close')}
             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -309,7 +308,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         <div className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              {isEn ? `No results for "${query}"` : `未找到与 “${query}” 匹配的书籍或命令`}
+              {translate(resolvedLocale, 'pal.noResultsFor', { p0: query })}
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -359,7 +358,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             color: 'var(--text-muted)',
           }}
         >
-          <span>{isEn ? '↑↓ Navigate · Enter Execute · Esc Close' : '↑↓ 切换 · Enter 执行 · Esc 关闭'}</span>
+          <span>{translate(resolvedLocale, 'pal.navigateEnterExecuteEscClose')}</span>
           <span className="font-mono">Ctrl / ⌘ + K</span>
         </div>
       </div>

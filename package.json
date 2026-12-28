@@ -16,6 +16,9 @@
   "engines": {
     "node": ">=24.0.0"
   },
+  "overrides": {
+    "glob": "^15.0.17"
+  },
   "keywords": [
     "audiobook",
     "tts",

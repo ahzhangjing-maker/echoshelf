@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useMemo, useState } from 'react';
 import {
   Bookmark,
@@ -16,7 +17,6 @@ import { QuoteCardModal, type QuoteCardPayload } from '../components/QuoteCardMo
 
 export const NotesView: React.FC = () => {
   const { notes, books, deleteNote, jumpToNote, showToast, resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   const [selectedBookId, setSelectedBookId] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [quoteCard, setQuoteCard] = useState<QuoteCardPayload | null>(null);
@@ -37,7 +37,7 @@ export const NotesView: React.FC = () => {
 
   const handleExportMarkdown = async () => {
     if (filteredNotes.length === 0) {
-      showToast(isEn ? 'No bookmarks to export yet' : '当前没有可导出的书签笔记');
+      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
       return;
     }
     const md = exportNotesToMarkdown(filteredNotes);
@@ -46,40 +46,30 @@ export const NotesView: React.FC = () => {
     if (result === 'cancelled') return;
     if (result === 'copied') {
       showToast(
-        isEn
-          ? `Copied ${filteredNotes.length} Markdown notes to clipboard`
-          : `已将 ${filteredNotes.length} 条 Markdown 笔记复制到剪贴板`
+        translate(resolvedLocale, 'notes.copiedMarkdownNotesToClipboard', { p0: filteredNotes.length })
       );
     } else if (result === 'shared') {
       showToast(
-        isEn
-          ? `Shared ${filteredNotes.length} notes`
-          : `已通过系统分享导出 ${filteredNotes.length} 条笔记`
+        translate(resolvedLocale, 'notes.sharedNotes', { p0: filteredNotes.length })
       );
     } else {
       showToast(
-        isEn
-          ? `Exported ${filteredNotes.length} notes as Markdown`
-          : `已导出 ${filteredNotes.length} 条听书笔记为 Markdown`
+        translate(resolvedLocale, 'notes.exportedNotesAsMarkdown', { p0: filteredNotes.length })
       );
     }
   };
 
   const handleCopyMarkdown = async () => {
     if (filteredNotes.length === 0) {
-      showToast(isEn ? 'No bookmarks to copy yet' : '当前没有可复制的书签笔记');
+      showToast(translate(resolvedLocale, 'notes.noBookmarksToCopyYet'));
       return;
     }
     const md = exportNotesToMarkdown(filteredNotes);
     const ok = await copyTextToClipboard(md);
     showToast(
       ok
-        ? isEn
-          ? `Copied ${filteredNotes.length} Markdown notes`
-          : `已复制 ${filteredNotes.length} 条 Markdown 笔记到剪贴板`
-        : isEn
-          ? 'Copy failed, please retry'
-          : '复制失败，请重试'
+        ? translate(resolvedLocale, 'notes.copiedMarkdownNotes', { p0: filteredNotes.length })
+        : translate(resolvedLocale, 'notes.copyFailedPleaseRetry')
     );
   };
 
@@ -89,12 +79,10 @@ export const NotesView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-serif-editorial text-2xl font-bold">
-            {isEn ? 'Bookmarks & Listening Notes' : '听书书签与灵感笔记'}
+            {translate(resolvedLocale, 'notes.bookmarksListeningNotes')}
           </h2>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Jump straight back to any audio timestamp or sentence, generate shareable Quote Cards, or export Markdown to Obsidian / Notion.'
-              : '点击任意条目的时间/句号即可回跳至原声或朗读原句，支持一键生成精美金句海报或导出 Markdown 同步至 Obsidian / Notion。'}
+            {translate(resolvedLocale, 'notes.jumpStraightBackToAny')}
           </p>
         </div>
 
@@ -106,7 +94,7 @@ export const NotesView: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           >
             <Copy className="w-4 h-4" />
-            <span>{isEn ? 'Copy Markdown' : '复制 Markdown'}</span>
+            <span>{translate(resolvedLocale, 'notes.copyMarkdown')}</span>
           </button>
           <button
             type="button"
@@ -116,9 +104,7 @@ export const NotesView: React.FC = () => {
           >
             <Download className="w-4 h-4" />
             <span>
-              {isEn
-                ? `Export Markdown (${filteredNotes.length})`
-                : `导出 Markdown (${filteredNotes.length})`}
+              {translate(resolvedLocale, 'notes.exportMarkdown', { p0: filteredNotes.length })}
             </span>
           </button>
         </div>
@@ -137,14 +123,14 @@ export const NotesView: React.FC = () => {
           }}
         >
           <option value="all">
-            {isEn ? `All Books (${notes.length})` : `全部书籍（${notes.length} 条）`}
+            {translate(resolvedLocale, 'notes.allBooks', { p0: notes.length })}
           </option>
           {books.map((b) => {
             const count = notes.filter((n) => n.bookId === b.id).length;
             if (count === 0) return null;
             return (
               <option key={b.id} value={b.id}>
-                {isEn ? `${b.title} (${count})` : `《${b.title}》（${count}）`}
+                {translate(resolvedLocale, 'notes.label', { p0: b.title, p1: count })}
               </option>
             );
           })}
@@ -160,7 +146,7 @@ export const NotesView: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              isEn ? 'Search quotes, personal notes, or #tags...' : '搜索金句摘录、个人批注或 #标签...'
+              translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')
             }
             className="bg-transparent text-sm outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
@@ -176,12 +162,10 @@ export const NotesView: React.FC = () => {
         >
           <Bookmark className="w-10 h-10 mx-auto opacity-30" />
           <p className="font-medium text-sm">
-            {isEn ? 'No bookmarks saved yet' : '还没有保存的听书书签'}
+            {translate(resolvedLocale, 'notes.noBookmarksSavedYet')}
           </p>
           <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? 'Press B while listening, click the bookmark button in the mini player, or hover any sentence in the transcript to save quotes.'
-              : '在听书过程中，随时点击迷你播放条的书签按钮、按键盘快捷键 B，或在文稿区悬停单句点击收藏即可沉淀您的听书知识库。'}
+            {translate(resolvedLocale, 'notes.pressBWhileListeningClick')}
           </p>
         </div>
       ) : (
@@ -201,7 +185,7 @@ export const NotesView: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-serif-editorial font-bold text-sm truncate">
-                      {isEn ? note.bookTitle : `《${note.bookTitle}》`}
+                      {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
                     </span>
                     <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
                       · {note.chapterTitle}
@@ -222,10 +206,10 @@ export const NotesView: React.FC = () => {
                       }
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
                       style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                      title={isEn ? 'Create Shareable Quote Card PNG' : '生成精美金句海报'}
+                      title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
                     >
                       <Share2 className="w-3 h-3" />
-                      <span className="hidden sm:inline">{isEn ? 'Poster' : '金句海报'}</span>
+                      <span className="hidden sm:inline">{translate(resolvedLocale, 'notes.poster')}</span>
                     </button>
                     <button
                       type="button"
@@ -237,9 +221,7 @@ export const NotesView: React.FC = () => {
                       <span>
                         {note.mode === 'audio'
                           ? formatTime(note.positionSec)
-                          : isEn
-                            ? `Line ${note.sentenceIndex + 1}`
-                            : `第 ${note.sentenceIndex + 1} 句`}
+                          : translate(resolvedLocale, 'pNotes.line', { p0: note.sentenceIndex + 1 })}
                       </span>
                     </button>
                     <button
@@ -247,7 +229,7 @@ export const NotesView: React.FC = () => {
                       onClick={() => deleteNote(note.id)}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
-                      title={isEn ? 'Delete' : '删除'}
+                      title={translate(resolvedLocale, 'pNotes.delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -285,7 +267,7 @@ export const NotesView: React.FC = () => {
                     )}
                   </div>
                   <span className="font-tabular">
-                    {new Date(note.createdAt).toLocaleString(isEn ? 'en-US' : 'zh-CN')}
+                    {new Date(note.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
                   </span>
                 </div>
               </article>

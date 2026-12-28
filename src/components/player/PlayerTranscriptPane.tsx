@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../../i18n/index';
 import { BookmarkPlus, FileText, Share2 } from 'lucide-react';
 import type { PlaybackMode, TranscriptFontSize } from '../../types/book';
 
@@ -46,19 +47,16 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
   onBookmarkSentence,
   onShareQuote,
 }) => {
-  const isEn = locale === 'en';
 
   if (sentences.length === 0) {
     return (
       <div className="h-full flex flex-col items-center justify-center text-center py-16 px-6">
         <FileText className="w-10 h-10 mb-3 opacity-35" style={{ color: 'var(--text-muted)' }} />
         <p className="font-medium text-sm mb-1">
-          {isEn ? 'No synced transcript for this chapter' : '当前章节暂无同步文稿'}
+          {translate(locale, 'pTranscript.noSyncedTranscriptForThis')}
         </p>
         <p className="text-xs max-w-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {isEn
-            ? 'Listen directly and add timestamped bookmarks anytime; import TXT/EPUB/PDF/DOCX/MOBI or web articles for sentence-synced highlighting.'
-            : '纯音频有声书可直接聆听并随时打时间戳书签；导入 TXT / EPUB / PDF / DOCX / MOBI 或网页文章可享逐句同步高亮。'}
+          {translate(locale, 'pTranscript.listenDirectlyAndAddTimestamped')}
         </p>
       </div>
     );
@@ -71,9 +69,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         <span>
-          {isEn
-            ? 'Click any sentence to jump · Hover to bookmark or create quote card'
-            : '点击任意句子跳转朗读 · 悬停右侧一键摘录书签或生成金句海报'}
+          {translate(locale, 'pTranscript.clickAnySentenceToJump')}
         </span>
         <div className="flex items-center gap-2 font-tabular">
           {isWindowed ? (
@@ -83,12 +79,10 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
               className="text-[11px] font-medium hover:underline cursor-pointer"
               style={{ color: 'var(--accent)' }}
             >
-              {isEn
-                ? `Windowed (${winStart + 1}–${winEnd}/${sentences.length}) · Expand all`
-                : `已智能分窗 (${winStart + 1}~${winEnd}/${sentences.length}) · 展开全文`}
+              {translate(locale, 'pTranscript.windowedExpandAll', { p0: winStart + 1, p1: winEnd, p2: sentences.length })}
             </button>
           ) : (
-            <span>{isEn ? `${sentences.length} sentences` : `共 ${sentences.length} 句`}</span>
+            <span>{translate(locale, 'pTranscript.sentences', { p0: sentences.length })}</span>
           )}
         </div>
       </div>
@@ -100,9 +94,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
           className="w-full py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
         >
-          {isEn
-            ? `↑ Load earlier paragraphs (${winStart} above)`
-            : `↑ 加载更早段落（前方还有 ${winStart} 句）`}
+          {translate(locale, 'pTranscript.loadEarlierParagraphsAbove', { p0: winStart })}
         </button>
       )}
 
@@ -146,7 +138,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
                   e.stopPropagation();
                   onShareQuote(sentence);
                 }}
-                title={isEn ? 'Create Quote Card PNG' : '生成精美金句海报'}
+                title={translate(locale, 'pTranscript.createQuoteCardPng')}
                 className="p-1.5 rounded-lg cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
@@ -162,7 +154,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
                   e.stopPropagation();
                   onBookmarkSentence(sentence);
                 }}
-                title={isEn ? 'Save sentence as bookmark' : '收藏此句为书签'}
+                title={translate(locale, 'pTranscript.saveSentenceAsBookmark')}
                 className="p-1.5 rounded-lg cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
@@ -184,9 +176,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
           className="w-full py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
         >
-          {isEn
-            ? `↓ Load following paragraphs (${sentences.length - winEnd} below)`
-            : `↓ 加载后续段落（下方还有 ${sentences.length - winEnd} 句）`}
+          {translate(locale, 'pTranscript.loadFollowingParagraphsBelow', { p0: sentences.length - winEnd })}
         </button>
       )}
     </div>

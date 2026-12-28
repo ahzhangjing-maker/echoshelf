@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import {
   Check,
@@ -63,9 +64,7 @@ export const DiscoverView: React.FC = () => {
       setItems(res);
     } catch {
       showToast(
-        isEn
-          ? 'Catalog search timed out; showing curated public-domain picks'
-          : '在线检索超时，已展示内置精选公版书目'
+        translate(resolvedLocale, 'discover.catalogSearchTimedOutShowing')
       );
     } finally {
       setIsSearching(false);
@@ -82,9 +81,7 @@ export const DiscoverView: React.FC = () => {
       showToast(
         err instanceof Error
           ? err.message
-          : isEn
-            ? 'Failed to resolve chapters, please retry'
-            : '解析公版书章节失败，请稍后重试'
+          : translate(resolvedLocale, 'discover.failedToResolveChaptersPlease')
       );
     } finally {
       setResolvingId(null);
@@ -109,22 +106,16 @@ export const DiscoverView: React.FC = () => {
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] mb-1">
               <ShieldCheck className="w-4 h-4" />
               <span>
-                {isEn
-                  ? '100% Legal Public Domain Library (CC0)'
-                  : '100% 合法公版开放书库 · Public Domain'}
+                {translate(resolvedLocale, 'discover.100LegalPublicDomainLibrary')}
               </span>
             </div>
             <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold">
-              {isEn ? 'Discover Free Public-Domain Classics' : '发现免费公版有声书与古籍名篇'}
+              {translate(resolvedLocale, 'discover.discoverFreePublicDomainClassics')}
             </h2>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
               {isZhCatalog
-                ? isEn
-                  ? 'Curated classical Chinese public-domain texts ready for instant 1-click free neural TTS playback.'
-                  : '精选合法中文公版古籍与宋词散文名篇，免下载大文件，加入书架即刻享受免费神经人声朗读与原文同步高亮。'
-                : isEn
-                  ? 'Connected to LibriVox & Internet Archive public-domain audiobooks — 1-click multi-chapter streaming.'
-                  : '直连 LibriVox / Internet Archive 开放目录，所有书籍均为免费公版（CC0），一键解析真实多章节原声音频流加入书架。'}
+                ? translate(resolvedLocale, 'discover.curatedClassicalChinesePublicDomain')
+                : translate(resolvedLocale, 'discover.connectedToLibrivoxInternetArchive')}
             </p>
           </div>
 
@@ -133,8 +124,8 @@ export const DiscoverView: React.FC = () => {
               {providers.map((p) => {
                 const label =
                   p.id === 'zh-public-domain'
-                    ? isEn ? 'Chinese Classics (TTS)' : '中文公版古籍'
-                    : isEn ? 'LibriVox (English Audio)' : 'LibriVox 英文有声';
+                    ? translate(resolvedLocale, 'discover.chineseClassicsTts')
+                    : translate(resolvedLocale, 'discover.librivoxEnglishAudio');
                 return (
                   <button
                     key={p.id}
@@ -174,12 +165,8 @@ export const DiscoverView: React.FC = () => {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 isZhCatalog
-                  ? isEn
-                    ? 'Search curated Chinese classics (e.g. Su Shi, Tang poetry)...'
-                    : '搜索中文公版古籍书名、作者或标签（如 苏轼、唐诗、庄子）...'
-                  : isEn
-                    ? 'Search thousands of free LibriVox audiobooks (e.g. Sherlock, Tolstoy)...'
-                    : '输入英文书名或作者检索数万本 LibriVox 公版有声书（如 Sherlock、Tolstoy）...'
+                  ? translate(resolvedLocale, 'discover.searchCuratedChineseClassicsE')
+                  : translate(resolvedLocale, 'discover.searchThousandsOfFreeLibrivox')
               }
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
@@ -192,14 +179,14 @@ export const DiscoverView: React.FC = () => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-            <span>{isEn ? 'Search Catalog' : '检索公版库'}</span>
+            <span>{translate(resolvedLocale, 'discover.searchCatalog')}</span>
           </button>
         </form>
 
         {/* Quick keyword pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs mr-1" style={{ color: 'var(--text-muted)' }}>
-            {isEn ? 'Popular:' : '热门探索：'}
+            {translate(resolvedLocale, 'discover.popular')}
           </span>
           {quickKeywords.map((kw) => (
             <button
@@ -219,7 +206,7 @@ export const DiscoverView: React.FC = () => {
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer"
               style={{ color: 'var(--accent)' }}
             >
-              {isEn ? 'Reset' : '恢复精选'}
+              {translate(resolvedLocale, 'discover.reset')}
             </button>
           )}
         </div>
@@ -230,7 +217,7 @@ export const DiscoverView: React.FC = () => {
         <div className="py-16 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            {isEn ? 'Loading public-domain catalog...' : '正在检索公版书目...'}
+            {translate(resolvedLocale, 'discover.loadingPublicDomainCatalog')}
           </p>
         </div>
       ) : items.length === 0 ? (
@@ -239,16 +226,12 @@ export const DiscoverView: React.FC = () => {
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
           <p className="font-medium text-sm">
-            {isEn ? 'No matching public-domain titles found' : '没有找到匹配的公版书目'}
+            {translate(resolvedLocale, 'discover.noMatchingPublicDomainTitles')}
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
             {isZhCatalog
-              ? isEn
-                ? 'Try switching to LibriVox for English audiobooks.'
-                : '可尝试更换关键词或切换至「LibriVox 英文有声」检索海外经典。'
-              : isEn
-                ? 'Try searching by English author or title keywords.'
-                : 'LibriVox 公版库以英文经典为主，建议使用英文作者名或书名检索。'}
+              ? translate(resolvedLocale, 'discover.trySwitchingToLibrivoxFor')
+              : translate(resolvedLocale, 'discover.trySearchingByEnglishAuthor')}
           </p>
         </div>
       ) : (
@@ -291,7 +274,7 @@ export const DiscoverView: React.FC = () => {
                         href={item.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        title={isEn ? 'View source on Internet Archive' : '在 Internet Archive 查看原始公版条目'}
+                        title={translate(resolvedLocale, 'discover.viewSourceOnInternetArchive')}
                         className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
                         style={{ color: 'var(--text-muted)' }}
                       >
@@ -334,17 +317,17 @@ export const DiscoverView: React.FC = () => {
                       {isResolving ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>{isEn ? 'Loading...' : '解析章节中...'}</span>
+                          <span>{translate(resolvedLocale, 'discover.loading')}</span>
                         </>
                       ) : alreadyAdded ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'In Library' : '已在书架（再次添加）'}</span>
+                          <span>{translate(resolvedLocale, 'discover.inLibrary')}</span>
                         </>
                       ) : (
                         <>
                           <Plus className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Add & Listen' : '加入书架并收听'}</span>
+                          <span>{translate(resolvedLocale, 'discover.addListen')}</span>
                         </>
                       )}
                     </button>

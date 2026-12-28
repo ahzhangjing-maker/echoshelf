@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useRef, useState } from 'react';
 import { FolderHeart, ImagePlus, ListOrdered, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
 import type { Book, CopyrightStatus } from '../types/book';
@@ -23,7 +24,6 @@ const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
   const { updateBookMeta, voicePresets, collections, createCollection, resolvedLocale, showToast } =
     useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
@@ -123,7 +123,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       >
         <div className="flex items-center justify-between">
           <h3 className="font-serif-editorial text-lg font-bold">
-            {isEn ? 'Edit Book Details, Cover & Voice' : '编辑书籍信息、封面与绑定音色'}
+            {translate(resolvedLocale, 'editBook.editBookDetailsCoverVoice')}
           </h3>
           <button
             type="button"
@@ -448,7 +448,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              {isEn ? 'Skip Intro (seconds per chapter)' : '跳过片头（秒 · Skip Intro）'}
+              {translate(resolvedLocale, 'editBook.skipIntroSecondsPerChapter')}
             </label>
             <input
               type="number"
@@ -466,7 +466,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
           </div>
           <div>
             <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              {isEn ? 'Skip Outro (seconds before end)' : '跳过片尾（秒 · Skip Outro）'}
+              {translate(resolvedLocale, 'editBook.skipOutroSecondsBeforeEnd')}
             </label>
             <input
               type="number"
@@ -486,7 +486,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
         <div>
           <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn ? 'Description' : '简介'}
+            {translate(resolvedLocale, 'editBook.description')}
           </label>
           <textarea
             rows={3}
@@ -513,9 +513,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
           >
             <ListOrdered className="w-4 h-4" />
             <span>
-              {isEn
-                ? `Manage Chapters (${book.chapters.length})`
-                : `编辑章节目录（${book.chapters.length} 章）`}
+              {translate(resolvedLocale, 'editBook.manageChapters', { p0: book.chapters.length })}
             </span>
           </button>
           <div className="flex items-center gap-2">
@@ -525,7 +523,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               className="px-4 py-2 rounded-xl text-sm font-medium cursor-pointer"
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
             >
-              {isEn ? 'Cancel' : '取消'}
+              {translate(resolvedLocale, 'chapEd.cancel')}
             </button>
             <button
               type="submit"
@@ -533,7 +531,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Save className="w-4 h-4" />
-              <span>{isEn ? 'Save Changes' : '保存修改'}</span>
+              <span>{translate(resolvedLocale, 'editBook.saveChanges')}</span>
             </button>
           </div>
         </div>

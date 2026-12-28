@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
@@ -59,7 +60,6 @@ export const StatsView: React.FC = () => {
     resolvedLocale,
     showToast,
   } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
@@ -235,31 +235,27 @@ export const StatsView: React.FC = () => {
 
   const metricCards = [
     {
-      label: isEn ? 'Listened Today' : '今日已收听',
+      label: translate(resolvedLocale, 'stats.listenedToday'),
       value: summary.todaySeconds >= 60
         ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
-        : isEn
-          ? `${summary.todaySeconds}s`
-          : `${summary.todaySeconds} 秒`,
+        : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
       icon: Clock,
     },
     {
-      label: isEn ? 'Total Listening' : '累计听书时长',
+      label: translate(resolvedLocale, 'stats.totalListening'),
       value: summary.totalSeconds >= 60
         ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
-        : isEn
-          ? `${summary.totalSeconds}s`
-          : `${summary.totalSeconds} 秒`,
+        : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
       icon: Award,
     },
     {
-      label: isEn ? 'Current Streak' : '连续收听天数',
-      value: isEn ? `${summary.streak} days` : `${summary.streak} 天`,
+      label: translate(resolvedLocale, 'stats.currentStreak'),
+      value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
       icon: Flame,
     },
     {
-      label: isEn ? 'Library / Notes' : '书架藏书 / 笔记',
-      value: isEn ? `${books.length} books · ${notes.length} notes` : `${books.length} 本 · ${notes.length} 条`,
+      label: translate(resolvedLocale, 'stats.libraryNotes'),
+      value: translate(resolvedLocale, 'stats.booksNotes', { p0: books.length, p1: notes.length }),
       icon: BookOpenCheck,
     },
   ];
@@ -268,12 +264,10 @@ export const StatsView: React.FC = () => {
     <div className="space-y-6 pb-32 max-w-4xl">
       <div>
         <h2 className="font-serif-editorial text-2xl font-bold">
-          {isEn ? 'Listening Stats & Local Data' : '收听统计与足迹'}
+          {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
         </h2>
         <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          {isEn
-            ? 'All listening history, backups, and media stay strictly local by default—privacy-first with optional WebDAV sync.'
-            : '所有收听记录均存储在本地浏览器中，尊重隐私，持续陪伴你的阅读节奏。'}
+          {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
         </p>
       </div>
 
@@ -628,12 +622,10 @@ export const StatsView: React.FC = () => {
                 />
                 <span>
                   <strong className="block font-semibold">
-                    {isEn ? 'Silent Background Auto-Sync' : '开启后台定时静默自动同步'}
+                    {translate(resolvedLocale, 'stats.silentBackgroundAutoSync')}
                   </strong>
                   <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {isEn
-                      ? 'Automatically pushes sanitized progress & notes at your chosen interval and when switching away.'
-                      : '按设定周期及切出应用时自动上传脱敏书目进度与笔记，绝不打断正在播放的音频。'}
+                    {translate(resolvedLocale, 'stats.automaticallyPushesSanitizedProgressNotes')}
                   </span>
                 </span>
               </label>

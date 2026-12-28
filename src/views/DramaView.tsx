@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudRain,
@@ -35,7 +36,6 @@ import { exportTextFile } from '../utils/exportHelper';
 export const DramaView: React.FC = () => {
   const { books, activeBook, activeChapterIndex, settings, resolvedLocale, showToast } =
     useEchoShelf();
-  const isEn = resolvedLocale === 'en';
 
   const [selectedBookId, setSelectedBookId] = useState(activeBook?.id ?? books[0]?.id ?? '');
   const [chapterIdx, setChapterIdx] = useState(activeChapterIndex || 0);
@@ -343,9 +343,7 @@ export const DramaView: React.FC = () => {
     return (
       <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
         <p className="font-medium">
-          {isEn
-            ? 'Import or select a book with text chapters first.'
-            : '请先在书架导入或选择一本包含文稿的书籍。'}
+          {translate(resolvedLocale, 'drama.importOrSelectABook')}
         </p>
       </div>
     );
@@ -358,12 +356,10 @@ export const DramaView: React.FC = () => {
         <div>
           <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
             <Drama className="w-6 h-6 text-[var(--accent)]" />
-            <span>{isEn ? 'AI Radio Drama Stage' : 'AI 广播剧演播台'}</span>
+            <span>{translate(resolvedLocale, 'drama.aiRadioDramaStage')}</span>
           </h2>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Auto-detects narration and dialogue characters, assigns unique voices & pitch per role, supports manual overrides and offline ambient soundscape mixing.'
-              : '自动识别小说旁白与人物对话、为每个角色分配独立音色与音调，支持演播前手动修正角色归属与离线背景音效混音。'}
+            {translate(resolvedLocale, 'drama.autoDetectsNarrationAndDialogue')}
           </p>
         </div>
 
@@ -432,9 +428,7 @@ export const DramaView: React.FC = () => {
             >
               <Play className="w-4 h-4 fill-current" />
               <span>
-                {isEn
-                  ? `Play Multi-Role Drama (${lines.length} lines)`
-                  : `开始多角色交替演播（${lines.length} 句）`}
+                {translate(resolvedLocale, 'drama.playMultiRoleDramaLines', { p0: lines.length })}
               </span>
             </button>
           ) : (
@@ -447,7 +441,7 @@ export const DramaView: React.FC = () => {
               >
                 {isPausedDrama ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                 <span>
-                  {isPausedDrama ? (isEn ? 'Resume' : '继续演播') : isEn ? 'Pause' : '暂停'}
+                  {isPausedDrama ? (translate(resolvedLocale, 'drama.resume')) : translate(resolvedLocale, 'drama.pause')}
                 </span>
               </button>
               <button
@@ -457,7 +451,7 @@ export const DramaView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>{isEn ? 'Stop' : '停止'}</span>
+                <span>{translate(resolvedLocale, 'drama.stop')}</span>
               </button>
             </>
           )}
@@ -469,7 +463,7 @@ export const DramaView: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Export Script JSON' : '导出剧本 JSON'}</span>
+            <span>{translate(resolvedLocale, 'drama.exportScriptJson')}</span>
           </button>
           {isRenderingAudio ? (
             <button

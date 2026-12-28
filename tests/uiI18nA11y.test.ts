@@ -38,6 +38,26 @@ describe('P2-11 English mode has no hardcoded Chinese residuals', () => {
     expect(translate('zh', 'player.chapterOf', { current: 2, total: 9 })).toBe('第 2 / 9 章');
     expect(translate('en', 'player.voiceBound', { name: 'Xiaoxiao' })).toContain('Xiaoxiao');
   });
+
+  it('no view or component hardcodes bilingual prose in isEn ternaries', () => {
+    const files: string[] = [];
+    const collect = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) collect(full);
+        else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.includes('.test.')) files.push(full);
+      }
+    };
+    collect(path.join(root, 'src'));
+    for (const file of files) {
+      const src = fs.readFileSync(file, 'utf8');
+      // Structured data lookups (`isEn ? item.en : item.zh`) and locale conversions
+      // (`isEn ? 'en' : 'zh'`) remain allowed; hardcoded prose does not.
+      expect(src, path.relative(root, file)).not.toMatch(
+        /isEn\s*\?\s*(?:(['"])(?!(?:en|zh)\1).{3,}\1|`)/
+      );
+    }
+  });
 });
 
 describe('P2-10 accessibility structure', () => {

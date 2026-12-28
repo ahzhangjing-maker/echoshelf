@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -338,9 +339,7 @@ export const CompanionView: React.FC = () => {
             color: 'var(--text-secondary)',
           }}
         >
-          {isEn
-            ? `This book has ${book.chapters.length} chapters. Whole-book offline analysis loads the first ${COMPANION_CHAPTER_LOAD_LIMIT} chapters; chapter summaries still load any selected chapter on demand.`
-            : `本书共 ${book.chapters.length} 章，全书离线分析仅加载前 ${COMPANION_CHAPTER_LOAD_LIMIT} 章；选中任意章节时会按需加载该章全文用于单章总结。`}
+          {translate(resolvedLocale, 'ui.thisBookHasChaptersWhole', { p0: book.chapters.length, p1: COMPANION_CHAPTER_LOAD_LIMIT })}
         </div>
       )}
 

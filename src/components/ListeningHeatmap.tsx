@@ -1,4 +1,5 @@
 import type React from 'react';
+import { translate } from '../i18n/index';
 import { useMemo, useState } from 'react';
 import { CalendarDays, Flame, Trophy } from 'lucide-react';
 import type { DailyListeningStat } from '../types/book';
@@ -59,12 +60,10 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
         <div>
           <h3 className="font-semibold text-base flex items-center gap-2">
             <CalendarDays className="w-4 h-4 text-[var(--accent)]" />
-            <span>{isEn ? '52-Week Listening Heatmap' : '年度 52 周听书热力图'}</span>
+            <span>{translate(locale, 'heat.52WeekListeningHeatmap')}</span>
           </h3>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {isEn
-              ? `${data.activeDays} active days · ${data.totalMinutes} min listened across the past year`
-              : `过去一年共收听 ${data.activeDays} 天 · 累计 ${data.totalMinutes} 分钟`}
+            {translate(locale, 'heat.activeDaysMinListenedAcross', { p0: data.activeDays, p1: data.totalMinutes })}
           </p>
         </div>
 
@@ -75,9 +74,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
           >
             <Flame className="w-3 h-3 text-[var(--accent)]" />
             <span>
-              {isEn
-                ? `Best streak: ${data.longestStreak}d`
-                : `最长连续 ${data.longestStreak} 天`}
+              {translate(locale, 'heat.bestStreakD', { p0: data.longestStreak })}
             </span>
           </span>
           {data.peakDay && (
@@ -87,9 +84,10 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
             >
               <Trophy className="w-3 h-3" />
               <span>
-                {isEn
-                  ? `Peak: ${data.peakDay.minutes}m (${data.peakDay.date})`
-                  : `单日最高 ${data.peakDay.minutes} 分钟`}
+                {translate(locale, 'heat.peakDay', {
+                  minutes: data.peakDay.minutes,
+                  date: data.peakDay.date,
+                })}
               </span>
             </span>
           )}
@@ -102,7 +100,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           className="w-full min-w-[680px] h-auto"
           role="img"
-          aria-label={isEn ? '52-week listening activity heatmap' : '过去 52 周听书热力图'}
+          aria-label={translate(locale, 'heat.52WeekListeningActivityHeatmap')}
         >
           {/* Month markers */}
           {data.monthMarkers.map((m) => (
@@ -162,12 +160,8 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
                   <title>
                     {cell.date}:{' '}
                     {cell.seconds > 0
-                      ? isEn
-                        ? `${cell.minutes} min`
-                        : `${cell.minutes} 分钟`
-                      : isEn
-                        ? 'No listening'
-                        : '无收听记录'}
+                      ? translate(locale, 'heat.min', { p0: cell.minutes })
+                      : translate(locale, 'heat.noListening')}
                   </title>
                 </rect>
               );
@@ -183,24 +177,18 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
             <span className="font-medium font-tabular">
               {hovered.date} ·{' '}
               {hovered.seconds > 0
-                ? isEn
-                  ? `${hovered.minutes} min (${hovered.chaptersCompleted} ch completed)`
-                  : `收听 ${hovered.minutes} 分钟（完听 ${hovered.chaptersCompleted} 章）`
-                : isEn
-                  ? 'Rest day (0 min)'
-                  : '休息日（未收听）'}
+                ? translate(locale, 'heat.minChCompleted', { p0: hovered.minutes, p1: hovered.chaptersCompleted })
+                : translate(locale, 'heat.restDay0Min')}
             </span>
           ) : (
             <span style={{ color: 'var(--text-muted)' }}>
-              {isEn
-                ? 'Hover or tap any square to inspect daily listening duration'
-                : '悬停或点击任意色块可查看当日详细听书时长'}
+              {translate(locale, 'heat.hoverOrTapAnySquare')}
             </span>
           )}
         </div>
 
         <div className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-          <span>{isEn ? 'Less' : '少'}</span>
+          <span>{translate(locale, 'heat.less')}</span>
           {([0, 1, 2, 3, 4] as const).map((lv) => (
             <span
               key={lv}
@@ -208,7 +196,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
               style={{ backgroundColor: LEVEL_COLORS[lv] }}
             />
           ))}
-          <span>{isEn ? 'More' : '多'}</span>
+          <span>{translate(locale, 'heat.more')}</span>
         </div>
       </div>
     </section>

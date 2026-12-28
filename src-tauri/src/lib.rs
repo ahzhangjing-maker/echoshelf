@@ -423,7 +423,7 @@ pub fn run() {
         // 2. Remember window size & position across sessions
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
-                .denylist(["mini-bar"])
+                .with_denylist(["mini-bar"])
                 .build(),
         );
     }

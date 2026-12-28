@@ -27,15 +27,22 @@ Every official release on GitHub Releases includes:
 
 EchoShelf is local-first and keeps everything on your device:
 
-- API keys (OpenAI-compatible TTS / LLM), WebDAV passwords and Audiobookshelf tokens are stored
+- **Desktop builds (Tauri)**: API keys (OpenAI-compatible TTS / LLM), WebDAV passwords and
+  Audiobookshelf tokens are stored in the operating system's credential store — macOS Keychain,
+  Windows Credential Manager, or Linux Secret Service — via a whitelisted native bridge
+  (`keychain_get_secret` / `keychain_set_secret`). They are **never** written to `localStorage`
+  in plaintext; legacy plaintext values are migrated to the OS keychain on first launch and
+  removed from `localStorage` only after the migration succeeds.
+- **Web / PWA / mobile builds**: these platforms have no OS keychain bridge, so credentials stay
   in the app's own `localStorage` on this device. They are **never** sent anywhere except the
   endpoint you configured.
 - Exported backups, WebDAV sync snapshots and shareable library exports are sanitized: API keys,
   WebDAV passwords, Audiobookshelf tokens and credential-bearing URLs are stripped before export.
 - Any script running inside the app origin (for example a malicious browser extension, or an XSS
-  bug) could read `localStorage`. To limit that risk the desktop build ships a strict CSP, the
-  hosted Web build injects a CSP meta tag, and all remote content (RSS/OPDS/EPUB) is parsed with
-  inert DOM parsers. Do not use shared/public computers for accounts holding sensitive keys.
+  bug) could read `localStorage` on Web/PWA/mobile builds. To limit that risk the desktop build
+  ships a strict CSP, the hosted Web build injects a CSP meta tag, and all remote content
+  (RSS/OPDS/EPUB) is parsed with inert DOM parsers. Do not use shared/public computers for
+  accounts holding sensitive keys.
 
 ## Native Bridge Hardening / 原生桥安全边界
 

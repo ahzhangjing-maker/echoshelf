@@ -13,7 +13,9 @@ import type {
 import {
   createLibraryBackup,
   type EchoShelfBackupPayload,
+  applySettingsSecrets,
   loadInitialSnapshot,
+  migrateDesktopSecrets,
   onStorageWriteError,
   saveActiveBookId,
   saveBooks,
@@ -33,6 +35,7 @@ import {
   computeBookPercent,
 } from './playbackStatsHelpers';
 import { generateId, getTodayDateKey } from '../utils/format';
+import { syncKeychainSecrets } from '../utils/secretStorage';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import type { ToastCenter } from './useToastCenter';
 
@@ -131,6 +134,30 @@ export function useLibraryStore(toast: ToastCenter) {
   }, [history]);
   useEffect(() => {
     schedulePersist('settings', () => saveSettings(settings), 400);
+  }, [settings]);
+
+  // Desktop credentials are stored in the OS keychain. Hydrate (and migrate any legacy
+  // plaintext localStorage secrets) once on mount before syncing keychain changes.
+  const secretsReadyRef = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    void migrateDesktopSecrets(settingsRef.current).then((secrets) => {
+      if (cancelled) return;
+      secretsReadyRef.current = true;
+      if (!secrets) return;
+      setSettings((prev) => applySettingsSecrets(prev, secrets));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const previousSettingsRef = useRef<PlayerSettings>(settings);
+  useEffect(() => {
+    const prev = previousSettingsRef.current;
+    previousSettingsRef.current = settings;
+    if (!secretsReadyRef.current) return;
+    void syncKeychainSecrets(prev, settings);
   }, [settings]);
   useEffect(() => saveActiveBookId(activeBookId), [activeBookId]);
   useEffect(() => {

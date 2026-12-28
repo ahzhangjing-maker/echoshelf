@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config';
 // so storage tests (fake-indexeddb + Node Blob) keep the default node environment.
 export default defineConfig({
   test: {
+    // Playwright browser specs live in e2e/ and are run by `npm run test:e2e`.
+    exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**'],
     // Deflate-heavy zip-bomb fixtures take a few seconds under v8 coverage instrumentation.
     testTimeout: 20_000,
     coverage: {

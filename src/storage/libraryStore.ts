@@ -32,6 +32,17 @@ import {
   KEY_COLLECTIONS,
 } from './migrations';
 import { sanitizeBookForExport } from '../sources/audiobookshelfProvider';
+import { isTauriDesktop } from '../utils/nativeFetch';
+import {
+  applySettingsSecrets,
+  emptySecretMap,
+  extractSettingsSecrets,
+  readKeychainSecrets,
+  SECRET_KEYS,
+  stripSettingsSecrets,
+  type SecretMap,
+  writeKeychainSecret,
+} from '../utils/secretStorage';
 
 export const DEFAULT_COLLECTIONS: string[] = ['通勤必听', '睡前经典', '精读收藏'];
 
@@ -430,8 +441,56 @@ export function loadSettings(): PlayerSettings {
 }
 
 export function saveSettings(settings: PlayerSettings): void {
-  safeWrite(KEY_SETTINGS, settings);
+  // Desktop builds keep secrets in the OS keychain; never persist them in plaintext localStorage.
+  safeWrite(KEY_SETTINGS, isTauriDesktop() ? stripSettingsSecrets(settings) : settings);
 }
+
+/**
+ * One-time migration of legacy plaintext credentials from `localStorage` into the
+ * desktop OS keychain. Secrets are only removed from localStorage after every legacy
+ * value has been written successfully, so a failed keychain write never loses data.
+ *
+ * Returns the merged secrets (keychain + in-memory values) when the desktop bridge is
+ * available, or null on Web/PWA/mobile and when the keychain is unavailable.
+ */
+export async function migrateDesktopSecrets(
+  inMemorySettings?: Partial<PlayerSettings>
+): Promise<SecretMap | null> {
+  const keychainSecrets = await readKeychainSecrets();
+  if (!keychainSecrets) return null;
+
+  let raw: Partial<PlayerSettings> = {};
+  try {
+    const rawJson = localStorage.getItem(KEY_SETTINGS);
+    if (rawJson) raw = JSON.parse(rawJson) as Partial<PlayerSettings>;
+  } catch {
+    raw = {};
+  }
+
+  const legacySecrets = extractSettingsSecrets(raw);
+  let migratedAll = true;
+  for (const key of SECRET_KEYS) {
+    const legacy = legacySecrets[key];
+    if (!legacy || keychainSecrets[key]) continue;
+    const ok = await writeKeychainSecret(key, legacy);
+    if (ok) keychainSecrets[key] = legacy;
+    else migratedAll = false;
+  }
+
+  if (migratedAll && SECRET_KEYS.some((key) => legacySecrets[key] !== '')) {
+    safeWrite(KEY_SETTINGS, stripSettingsSecrets(raw));
+  }
+
+  const memorySecrets = extractSettingsSecrets(inMemorySettings ?? {});
+  const merged = emptySecretMap();
+  for (const key of SECRET_KEYS) {
+    // Legacy plaintext is the last-resort fallback so an unavailable keychain never loses data.
+    merged[key] = keychainSecrets[key] || memorySecrets[key] || legacySecrets[key];
+  }
+  return merged;
+}
+
+export { applySettingsSecrets };
 
 export function loadPlayQueue(): PlayQueueItem[] {
   ensureMigrated();

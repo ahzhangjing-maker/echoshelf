@@ -33,3 +33,5 @@ tauri-plugin-window-state = "2"
 tauri-plugin-global-shortcut = "2"
 msedge-tts = { version = "0.4", default-features = false, features = ["tokio-runtime"] }
 tokio = { version = "1", features = ["time"] }
+# OS credential store: macOS Keychain, Windows Credential Manager, Linux Secret Service (zbus, pure Rust).
+keyring = "4"

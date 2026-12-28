@@ -696,6 +696,73 @@ fn write_text_file(
         .map_err(|e| format!("写入导出文件失败: {e}"))
 }
 
+/// Service name under which EchoShelf stores credentials in the OS keychain.
+const KEYCHAIN_SERVICE: &str = "io.github.ahzhangjing.echoshelf";
+
+/// Only these credential slots may be read/written through the keychain bridge.
+const KEYCHAIN_ALLOWED_KEYS: [&str; 4] = [
+    "tts.compatApiKey",
+    "ai.apiKey",
+    "webdav.password",
+    "abs.apiToken",
+];
+
+fn ensure_keychain_key_allowed(key: &str) -> Result<(), String> {
+    if KEYCHAIN_ALLOWED_KEYS.contains(&key) {
+        Ok(())
+    } else {
+        Err("不允许的凭据键名".to_string())
+    }
+}
+
+/// Read a credential from the OS keychain (macOS Keychain / Windows Credential Manager /
+/// Linux Secret Service). Returns `Ok(None)` when no entry exists yet.
+#[tauri::command]
+fn keychain_get_secret(key: String) -> Result<Option<String>, String> {
+    ensure_keychain_key_allowed(&key)?;
+    #[cfg(desktop)]
+    {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+            .map_err(|e| format!("系统凭据库不可用: {e}"))?;
+        match entry.get_password() {
+            Ok(value) => Ok(Some(value)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(format!("读取系统凭据失败: {e}")),
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = key;
+        Err("系统凭据库仅在桌面客户端可用".to_string())
+    }
+}
+
+/// Store (or delete, when `value` is empty) a credential in the OS keychain.
+#[tauri::command]
+fn keychain_set_secret(key: String, value: String) -> Result<(), String> {
+    ensure_keychain_key_allowed(&key)?;
+    #[cfg(desktop)]
+    {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+            .map_err(|e| format!("系统凭据库不可用: {e}"))?;
+        if value.is_empty() {
+            match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(e) => Err(format!("删除系统凭据失败: {e}")),
+            }
+        } else {
+            entry
+                .set_password(&value)
+                .map_err(|e| format!("写入系统凭据失败: {e}"))
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (key, value);
+        Err("系统凭据库仅在桌面客户端可用".to_string())
+    }
+}
+
 #[cfg(desktop)]
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -749,6 +816,8 @@ pub fn run() {
             read_local_file_range,
             pick_save_file_path,
             write_text_file,
+            keychain_get_secret,
+            keychain_set_secret,
         ])
         .setup(|app| {
             #[cfg(desktop)]

@@ -24,6 +24,8 @@ yarn-error.log*
 pnpm-debug.log*
 coverage/
 .vitest/
+test-results/
+playwright-report/
 
 # Native build artifacts
 src-tauri/target/

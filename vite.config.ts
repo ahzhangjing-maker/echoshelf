@@ -65,7 +65,7 @@ export default defineConfig(({ mode }) => {
           short_name: 'EchoShelf',
           description:
             '开源 AI 有声阅读工作台 · 让每一本书，都被听见。Every book deserves a voice.',
-          theme_color: '#C45D35',
+          theme_color: '#4F46E5',
           background_color: '#F7F3EB',
           display: 'standalone',
           orientation: 'portrait-primary',

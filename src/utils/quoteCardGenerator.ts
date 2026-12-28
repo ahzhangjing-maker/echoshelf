@@ -34,11 +34,11 @@ const CARD_THEMES: Record<QuoteCardTheme, ThemeStyle> = {
     bgOuter: '#EFE9DD',
     bgCard: '#FFFCF7',
     border: 'rgba(37, 35, 33, 0.10)',
-    quoteMark: 'rgba(196, 93, 53, 0.22)',
+    quoteMark: 'rgba(79, 70, 229, 0.22)',
     textPrimary: '#252321',
     textSecondary: '#5B564F',
     textMuted: '#827D75',
-    accent: '#C45D35',
+    accent: '#4F46E5',
     divider: 'rgba(37, 35, 33, 0.09)',
     noteBg: '#F7F3EB',
   },
@@ -58,11 +58,11 @@ const CARD_THEMES: Record<QuoteCardTheme, ThemeStyle> = {
     bgOuter: '#101215',
     bgCard: '#17191D',
     border: 'rgba(247, 243, 235, 0.10)',
-    quoteMark: 'rgba(232, 148, 89, 0.28)',
+    quoteMark: 'rgba(96, 165, 250, 0.28)',
     textPrimary: '#F7F3EB',
     textSecondary: '#C5C0B7',
     textMuted: '#8E8980',
-    accent: '#E89459',
+    accent: '#60A5FA',
     divider: 'rgba(247, 243, 235, 0.10)',
     noteBg: '#23262B',
   },
@@ -143,49 +143,27 @@ function drawSchemeBLogo(ctx: CanvasRenderingContext2D, x: number, y: number, si
   const scale = size / 128;
   ctx.scale(scale, scale);
 
-  const grad = ctx.createLinearGradient(0, 0, 128, 128);
-  grad.addColorStop(0, '#E88649');
-  grad.addColorStop(1, '#B44426');
-  roundRectPath(ctx, 3, 3, 122, 122, 27);
-  ctx.fillStyle = grad;
+  roundRectPath(ctx, 0, 0, 128, 128, 28);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  ctx.strokeStyle = '#FFF7E8';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  const grad = ctx.createLinearGradient(14, 108, 114, 20);
+  grad.addColorStop(0, '#8B5CF6');
+  grad.addColorStop(0.45, '#6366F1');
+  grad.addColorStop(1, '#38BDF8');
+  ctx.fillStyle = grad;
 
-  // Open book outline
-  ctx.lineWidth = 6.2;
-  ctx.beginPath();
-  ctx.moveTo(18, 33.5);
-  ctx.bezierCurveTo(34, 28, 51, 31.5, 64, 42.5);
-  ctx.bezierCurveTo(77, 31.5, 94, 28, 110, 33.5);
-  ctx.lineTo(110, 91);
-  ctx.bezierCurveTo(94, 86.5, 77, 89.5, 64, 102);
-  ctx.bezierCurveTo(51, 89.5, 34, 86.5, 18, 91);
-  ctx.closePath();
-  ctx.stroke();
-
-  // Spine
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.moveTo(64, 42.5);
-  ctx.lineTo(64, 102);
-  ctx.stroke();
-
-  // Integrated acoustic waveform
-  ctx.lineWidth = 5.4;
-  ctx.beginPath();
-  ctx.moveTo(25.5, 63.5);
-  ctx.lineTo(35.5, 63.5);
-  ctx.lineTo(44, 48.5);
-  ctx.lineTo(53.5, 78);
-  ctx.lineTo(64, 53.5);
-  ctx.lineTo(74.5, 78);
-  ctx.lineTo(84, 48.5);
-  ctx.lineTo(92.5, 63.5);
-  ctx.lineTo(102.5, 63.5);
-  ctx.stroke();
+  const bars = [
+    [13.95, 42.5, 14.5, 43],
+    [35.35, 30.5, 14.5, 67],
+    [56.75, 20.5, 14.5, 87],
+    [78.15, 30.5, 14.5, 67],
+    [99.55, 42.5, 14.5, 43],
+  ];
+  for (const [bx, by, bw, bh] of bars) {
+    roundRectPath(ctx, bx, by, bw, bh, 7.25);
+    ctx.fill();
+  }
 
   ctx.restore();
 }

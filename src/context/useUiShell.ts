@@ -116,7 +116,7 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        resolvedTheme === 'vinyl' ? '#17191D' : resolvedTheme === 'sepia' ? '#345448' : '#C45D35'
+        resolvedTheme === 'vinyl' ? '#17191D' : resolvedTheme === 'sepia' ? '#345448' : '#4F46E5'
       );
     }
 

@@ -23,7 +23,7 @@ interface QuoteCardModalProps {
 }
 
 const THEME_CHIPS: { id: QuoteCardTheme; labelZh: string; labelEn: string; swatch: string }[] = [
-  { id: 'paper', labelZh: '纸墨暖橙', labelEn: 'Paper', swatch: '#C45D35' },
+  { id: 'paper', labelZh: '纸墨清蓝', labelEn: 'Paper', swatch: '#4F46E5' },
   { id: 'forest', labelZh: '护眼森绿', labelEn: 'Forest', swatch: '#345448' },
   { id: 'night', labelZh: '深夜暗黑', labelEn: 'Midnight', swatch: '#17191D' },
 ];

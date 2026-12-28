@@ -1,0 +1,7 @@
+services:
+  echoshelf:
+    build: .
+    container_name: echoshelf
+    ports:
+      - "${ECHOSHELF_PORT:-8080}:80"
+    restart: unless-stopped

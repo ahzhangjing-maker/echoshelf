@@ -20,9 +20,10 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
 
     const expectedUiHex = [
-      '#C45D35',
-      '#A34128',
-      '#E89459',
+      '#4F46E5',
+      '#4338CA',
+      '#6366F1',
+      '#38BDF8',
       '#F7F3EB',
       '#FFFCF7',
       '#252321',
@@ -36,9 +37,9 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(css.toUpperCase()).toContain(hex);
     }
     expect(tokens.brand.fullName).toBe('EchoShelf · 回声');
-    expect(tokens.logo.gradientStart).toBe('#E88649');
-    expect(tokens.logo.gradientEnd).toBe('#B44426');
-    expect(tokens.logo.foreground).toBe('#FFF7E8');
+    expect(tokens.logo.gradientStart).toBe('#8B5CF6');
+    expect(tokens.logo.gradientEnd).toBe('#38BDF8');
+    expect(tokens.logo.foreground).toBe('#FFFFFF');
     expect(tokens.logo.canvasFillRatio).toBeGreaterThanOrEqual(0.94);
     expect(tokens.logo.subjectWidthRatio).toBeGreaterThanOrEqual(0.78);
     expect(tokens.logo.subjectWidthRatio).toBeLessThanOrEqual(0.82);
@@ -68,11 +69,11 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(text).toContain('<svg');
     }
 
-    // Main logo matches confirmed Scheme B colors (#E88649, #B44426, #FFF7E8)
+    // Main logo matches 5-bar blue-indigo waveform gradient (#8B5CF6, #6366F1, #38BDF8)
     const mainLogo = fs.readFileSync(path.join(ROOT, 'assets/brand/logo.svg'), 'utf8');
-    expect(mainLogo).toContain('#E88649');
-    expect(mainLogo).toContain('#B44426');
-    expect(mainLogo).toContain('#FFF7E8');
+    expect(mainLogo).toContain('#8B5CF6');
+    expect(mainLogo).toContain('#6366F1');
+    expect(mainLogo).toContain('#38BDF8');
 
     // Deprecated legacy concept drafts cleaned up
     expect(fs.existsSync(path.join(ROOT, 'assets/brand/concepts'))).toBe(false);
@@ -154,8 +155,8 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     expect(fs.existsSync(path.join(ROOT, 'public/home/index.html'))).toBe(true);
   });
 
-  it('has zero broken local asset or doc links in README.md, README.en.md & BRAND_GUIDELINES.md', () => {
-    const docs = ['README.md', 'README.en.md', 'BRAND_GUIDELINES.md'];
+  it('has zero broken local asset or doc links in README.md, README.zh-CN.md & BRAND_GUIDELINES.md', () => {
+    const docs = ['README.md', 'README.zh-CN.md', 'BRAND_GUIDELINES.md'];
     const mdLinkRe = /(?:\]\(|src=")(\.?\/?[^)#"]+)(?:#[^)"]*)?(?:\)|")/g;
     for (const doc of docs) {
       const text = fs.readFileSync(path.join(ROOT, doc), 'utf8');

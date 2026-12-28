@@ -6,9 +6,10 @@
    ========================================================================== */
 :root {
   /* Core Brand Palette */
-  --brand-orange: #C45D35;
-  --brand-terracotta-deep: #A34128;
-  --brand-apricot: #E89459;
+  --brand-blue: #4F46E5;
+  --brand-indigo: #6366F1;
+  --brand-blue-deep: #4338CA;
+  --brand-sky: #38BDF8;
   --brand-paper: #F7F3EB;
   --brand-ivory: #FFFCF7;
   --brand-ink: #252321;
@@ -37,11 +38,11 @@
   --text-primary: #252321;
   --text-secondary: #5B564F;
   --text-muted: #827D75;
-  --accent: #C45D35;
-  --accent-hover: #A34128;
-  --accent-light: #E89459;
-  --accent-soft: rgba(196, 93, 53, 0.11);
-  --accent-ring: rgba(196, 93, 53, 0.28);
+  --accent: #4F46E5;
+  --accent-hover: #4338CA;
+  --accent-light: #6366F1;
+  --accent-soft: rgba(79, 70, 229, 0.11);
+  --accent-ring: rgba(79, 70, 229, 0.28);
   --success: #345448;
   --warning: #B8741E;
   --danger: #C53D3D;
@@ -83,11 +84,11 @@
   --text-primary: #F7F3EB;
   --text-secondary: #C5C0B7;
   --text-muted: #8E8980;
-  --accent: #E89459;
-  --accent-hover: #F0A672;
-  --accent-light: #F3B88B;
-  --accent-soft: rgba(232, 148, 89, 0.16);
-  --accent-ring: rgba(232, 148, 89, 0.34);
+  --accent: #60A5FA;
+  --accent-hover: #93C5FD;
+  --accent-light: #38BDF8;
+  --accent-soft: rgba(96, 165, 250, 0.16);
+  --accent-ring: rgba(96, 165, 250, 0.34);
   --success: #52B788;
   --warning: #E09F3E;
   --danger: #E06363;
@@ -95,7 +96,7 @@
   --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.56);
 }
 
-/* Custom Accent Presets (preserving Brand Warm Orange #C45D35 as default) */
+/* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
 [data-accent="forest"] {
   --accent: #345448;
   --accent-hover: #264036;

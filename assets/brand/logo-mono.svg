@@ -1,14 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
   <!-- Monochrome brand mark inheriting CSS currentColor -->
-  <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path
-      d="M14 30.5 C31.5 24.5 50 28.5 64 40.5 C78 28.5 96.5 24.5 114 30.5 V94 C96.5 89 78 92 64 105.5 C50 92 31.5 89 14 94 Z"
-      stroke-width="6.8"
-    />
-    <path d="M64 40.5 V105.5" stroke-width="5.6"/>
-    <path
-      d="M22.5 63.5 H33.5 L42.5 47.5 L53 79.5 L64 53 L75 79.5 L85.5 47.5 L94.5 63.5 H105.5"
-      stroke-width="6"
-    />
-  </g>
+  <rect x="13.95" y="42.50" width="14.50" height="43.00" rx="7.25" fill="currentColor"/>
+  <rect x="35.35" y="30.50" width="14.50" height="67.00" rx="7.25" fill="currentColor"/>
+  <rect x="56.75" y="20.50" width="14.50" height="87.00" rx="7.25" fill="currentColor"/>
+  <rect x="78.15" y="30.50" width="14.50" height="67.00" rx="7.25" fill="currentColor"/>
+  <rect x="99.55" y="42.50" width="14.50" height="43.00" rx="7.25" fill="currentColor"/>
 </svg>

@@ -1,22 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="es-mask-b" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#E88649"/>
-      <stop offset="100%" stop-color="#B44426"/>
-    </linearGradient>
+  <linearGradient id="es-wave" gradientUnits="userSpaceOnUse" x1="14" y1="108" x2="114" y2="20">
+    <stop offset="0%" stop-color="#8B5CF6"/>
+    <stop offset="45%" stop-color="#6366F1"/>
+    <stop offset="100%" stop-color="#38BDF8"/>
+  </linearGradient>
   </defs>
-  <!-- Full-bleed background for PWA maskable & Apple Touch Icon -->
-  <rect x="0" y="0" width="128" height="128" fill="url(#es-mask-b)"/>
-  <!-- Centered within 80% maskable safe zone -->
-  <g transform="translate(64 64) scale(0.84) translate(-64 -64)">
-    <path
-      d="M18 33.5 C34 28 51 31.5 64 42.5 C77 31.5 94 28 110 33.5 V91 C94 86.5 77 89.5 64 102 C51 89.5 34 86.5 18 91 Z"
-      stroke="#FFF7E8" stroke-width="6.4" stroke-linejoin="round" stroke-linecap="round"
-    />
-    <path d="M64 42.5 V102" stroke="#FFF7E8" stroke-width="5.4" stroke-linecap="round"/>
-    <path
-      d="M25.5 63.5 H35.5 L44 48.5 L53.5 78 L64 53.5 L74.5 78 L84 48.5 L92.5 63.5 H102.5"
-      stroke="#FFF7E8" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"
-    />
-  </g>
+  <rect width="128" height="128" fill="#FFFFFF"/>
+  <rect x="13.95" y="47.23" width="11.31" height="33.54" rx="5.66" fill="url(#es-wave)"/>
+  <rect x="35.35" y="37.87" width="11.31" height="52.26" rx="5.66" fill="url(#es-wave)"/>
+  <rect x="56.75" y="30.07" width="11.31" height="67.86" rx="5.66" fill="url(#es-wave)"/>
+  <rect x="78.15" y="37.87" width="11.31" height="52.26" rx="5.66" fill="url(#es-wave)"/>
+  <rect x="99.55" y="47.23" width="11.31" height="33.54" rx="5.66" fill="url(#es-wave)"/>
 </svg>

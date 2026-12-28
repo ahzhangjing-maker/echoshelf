@@ -36,13 +36,13 @@ const THEME_OPTIONS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'system', zh: '跟随系统', en: 'System', descZh: '自动切换浅/深色', descEn: 'Match OS appearance', icon: Monitor },
-  { id: 'paper', zh: '纸墨浅色', en: 'Paper Ink', descZh: '温暖宣纸与暖橙调', descEn: 'Warm paper & terracotta', icon: Sun },
+  { id: 'paper', zh: '纸墨浅色', en: 'Paper Ink', descZh: '温暖宣纸与声波蓝', descEn: 'Warm paper & wave blue', icon: Sun },
   { id: 'sepia', zh: '护眼森绿', en: 'Forest Eye-Care', descZh: '森林绿低蓝光舒缓', descEn: 'Calm low-glare sage', icon: ScrollText },
   { id: 'vinyl', zh: '夜读深夜', en: 'Midnight', descZh: '深夜黑低眩光沉浸', descEn: 'Deep charcoal dark mode', icon: Moon },
 ];
 
 const ACCENT_PRESETS: { id: AccentPresetId; zh: string; en: string; color: string }[] = [
-  { id: 'terracotta', zh: '品牌暖橙（默认）', en: 'Terracotta (Default)', color: '#C45D35' },
+  { id: 'terracotta', zh: '品牌声波蓝（默认）', en: 'Wave Blue (Default)', color: '#4F46E5' },
   { id: 'forest', zh: '森林绿', en: 'Forest', color: '#345448' },
   { id: 'indigo', zh: '靛青蓝', en: 'Indigo', color: '#3B5BDB' },
   { id: 'plum', zh: '暮梅紫', en: 'Plum', color: '#8B4367' },
@@ -265,7 +265,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <input
                 type="color"
-                value={settings.customAccentHex || '#C45D35'}
+                value={settings.customAccentHex || '#4F46E5'}
                 onChange={(e) => updateSettings({ customAccentHex: e.target.value })}
                 className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0"
                 aria-label={translate(resolvedLocale, 'pref.customAccentColor')}

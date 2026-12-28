@@ -8,6 +8,7 @@ import {
   ListMusic,
   Loader2,
   Maximize2,
+  Moon,
   Music,
   Pause,
   Play,
@@ -56,6 +57,8 @@ export const MusicView: React.FC = () => {
     duration,
     volume,
     repeatMode,
+    sleepRemainingSec,
+    cycleSleepTimer,
     playTrack,
     togglePlayPause,
     playNext,
@@ -641,7 +644,22 @@ export const MusicView: React.FC = () => {
               >
                 <SkipForward className="w-4 h-4" />
               </button>
-              <div className="hidden sm:flex items-center gap-1.5 ml-2">
+              <button
+                type="button"
+                onClick={cycleSleepTimer}
+                title={t('music.sleepTimer')}
+                aria-label={t('music.sleepTimer')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={
+                  sleepRemainingSec !== null
+                    ? { backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)', fontWeight: 600 }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <Moon className="w-3.5 h-3.5" />
+                {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
+              </button>
+              <div className="hidden sm:flex items-center gap-1.5 ml-1">
                 <Volume2 className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
                 <input
                   type="range"

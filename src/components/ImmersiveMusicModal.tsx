@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import {
   Disc3,
   Heart,
+  Moon,
   Pause,
   Play,
   Repeat,
@@ -32,6 +33,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     duration,
     volume,
     repeatMode,
+    sleepRemainingSec,
+    cycleSleepTimer,
     isFavorite,
     toggleFavorite,
     togglePlayPause,
@@ -225,7 +228,22 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
             >
               <SkipForward className="w-5 h-5" />
             </button>
-            <div className="hidden sm:flex items-center gap-2 ml-2">
+            <button
+              type="button"
+              onClick={cycleSleepTimer}
+              title={t('music.sleepTimer')}
+              aria-label={t('music.sleepTimer')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={
+                sleepRemainingSec !== null
+                  ? { backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)', fontWeight: 600 }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <Moon className="w-4 h-4" />
+              {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
+            </button>
+            <div className="hidden sm:flex items-center gap-2 ml-1">
               <Volume2 className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="range"

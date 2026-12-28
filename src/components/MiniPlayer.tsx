@@ -46,6 +46,7 @@ export const MiniPlayer: React.FC = () => {
     isPlaying: isMusicPlaying,
     currentTime: musicCurrentTime,
     duration: musicDuration,
+    sleepRemainingSec: musicSleepRemainingSec,
     isFavorite: isMusicFavorite,
     toggleFavorite: toggleMusicFavorite,
     togglePlayPause: toggleMusicPlayPause,
@@ -130,12 +131,24 @@ export const MiniPlayer: React.FC = () => {
                 <span
                   className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
                   style={{
-                    backgroundColor: 'rgba(255, 98, 46, 0.14)',
-                    color: '#FF622E',
+                    backgroundColor: 'var(--brand-coral-soft)',
+                    color: 'var(--brand-coral)',
                   }}
                 >
                   {t('nav.musicShort')}
                 </span>
+                {musicSleepRemainingSec !== null && (
+                  <span
+                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Moon className="w-2.5 h-2.5" />
+                    <span>{formatTime(musicSleepRemainingSec)}</span>
+                  </span>
+                )}
               </div>
               <div
                 className="text-xs truncate mt-0.5 font-tabular"

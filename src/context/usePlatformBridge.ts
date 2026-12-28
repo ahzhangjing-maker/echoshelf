@@ -271,6 +271,8 @@ export function usePlatformBridge(
         }
         return;
       }
+      // Let MusicPlayerContext handle transport shortcuts when on the Music view
+      if (activeTab === 'music') return;
       const sc = settingsRef.current.shortcuts;
       if (matchesShortcut(e, sc.togglePlay)) {
         e.preventDefault();

@@ -19,6 +19,7 @@ import {
 import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
+const SLEEP_PRESET_MINUTES = [15, 30, 45, 60] as const;
 
 function loadSavedFavoriteIds(): string[] {
   try {
@@ -54,6 +55,9 @@ export interface MusicPlayerContextValue {
   duration: number;
   volume: number;
   repeatMode: MusicRepeatMode;
+  sleepRemainingSec: number | null;
+  cycleSleepTimer: () => void;
+  setSleepMinutes: (minutes: number | null) => void;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
   togglePlayPause: (fallbackQueue?: MusicTrack[]) => void;
   pauseMusic: () => void;
@@ -68,7 +72,7 @@ export interface MusicPlayerContextValue {
 const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 
 export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
+  const { activeTab, isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
 
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
@@ -82,6 +86,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.9);
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>('list');
+  const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
   useEffect(() => {
     saveMusicSources(sources);
@@ -122,6 +127,55 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     audioRef.current?.pause();
     setIsPlaying(false);
   }, []);
+
+  const setSleepMinutes = useCallback(
+    (minutes: number | null) => {
+      if (!minutes || minutes <= 0) {
+        setSleepRemainingSec(null);
+        if (audioRef.current) audioRef.current.volume = volume;
+        showToast(t('music.sleepOff'), 'info');
+        return;
+      }
+      setSleepRemainingSec(minutes * 60);
+      showToast(t('music.sleepSet', { min: minutes }), 'info');
+    },
+    [showToast, t, volume]
+  );
+
+  const cycleSleepTimer = useCallback(() => {
+    if (sleepRemainingSec === null) {
+      setSleepMinutes(SLEEP_PRESET_MINUTES[0]);
+      return;
+    }
+    const curMin = Math.ceil(sleepRemainingSec / 60);
+    const next = SLEEP_PRESET_MINUTES.find((m) => m > curMin);
+    setSleepMinutes(next ?? null);
+  }, [setSleepMinutes, sleepRemainingSec]);
+
+  // Smooth fade-out countdown for Music Sleep Timer
+  useEffect(() => {
+    if (sleepRemainingSec === null) return;
+    if (!isPlaying) return;
+    const timer = window.setInterval(() => {
+      setSleepRemainingSec((prev) => {
+        if (prev === null) return null;
+        const next = prev - 1;
+        if (next <= 0) {
+          audioRef.current?.pause();
+          if (audioRef.current) audioRef.current.volume = volume;
+          setIsPlaying(false);
+          showToast(t('music.sleepDone'), 'info');
+          return null;
+        }
+        // Smooth 8-second linear volume fade-out before pausing
+        if (next <= 8 && audioRef.current) {
+          audioRef.current.volume = Math.max(0.02, volume * (next / 8));
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, sleepRemainingSec, showToast, t, volume]);
 
   const playTrack = useCallback(
     (track: MusicTrack, queue?: MusicTrack[]) => {
@@ -171,13 +225,14 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (isBookPlaying) {
           pauseBook();
         }
+        el.volume = volume;
         void el
           .play()
           .then(() => setIsPlaying(true))
           .catch(() => showToast(t('music.playError'), 'error'));
       }
     },
-    [currentTrack, isBookPlaying, isPlaying, pauseBook, playTrack, showToast, t, tracks]
+    [currentTrack, isBookPlaying, isPlaying, pauseBook, playTrack, showToast, t, tracks, volume]
   );
 
   const getActiveQueue = useCallback(() => {
@@ -239,10 +294,43 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setCurrentTrackId(null);
         setCurrentTime(0);
         setDuration(0);
+        setSleepRemainingSec(null);
       }
     },
     [currentTrack?.sourceId]
   );
+
+  // Keyboard shortcuts when viewing the Music workspace (Space = Play/Pause, Arrows = Seek, Shift+Arrows = Prev/Next)
+  useEffect(() => {
+    if (activeTab !== 'music') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        if (e.shiftKey) playNext();
+        else seekTo(currentTime + 5);
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        if (e.shiftKey) playPrev();
+        else seekTo(Math.max(0, currentTime - 5));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, currentTime, playNext, playPrev, seekTo, togglePlayPause]);
 
   // Wire OS / Bluetooth / car MediaSession controls when music is actively playing
   useEffect(() => {
@@ -293,6 +381,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       duration,
       volume,
       repeatMode,
+      sleepRemainingSec,
+      cycleSleepTimer,
+      setSleepMinutes,
       playTrack,
       togglePlayPause,
       pauseMusic,
@@ -316,6 +407,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       duration,
       volume,
       repeatMode,
+      sleepRemainingSec,
+      cycleSleepTimer,
+      setSleepMinutes,
       playTrack,
       togglePlayPause,
       pauseMusic,

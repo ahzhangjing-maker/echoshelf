@@ -143,13 +143,10 @@ export async function listenDesktopTrayActions(
 
 export async function pickDesktopFolder(): Promise<string | null> {
   if (!isTauriDesktop()) return null;
-  const { open } = await import('@tauri-apps/plugin-dialog');
-  const selected = await open({
-    directory: true,
-    multiple: false,
-    title: '选择本地有声书 / 电子书文件夹（零拷贝扫描）',
-  });
-  return typeof selected === 'string' ? selected : null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  // Rust opens the native folder picker and records the chosen folder as an authorized root
+  // so `scan_local_folder` / `read_local_file_bytes` only ever touch user-selected directories.
+  return invoke<string | null>('pick_and_authorize_folder');
 }
 
 export async function scanDesktopFolder(dirPath: string): Promise<ScannedLocalFile[]> {

@@ -21,6 +21,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useListeningStats } from '../context/ListeningStatsContext';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
 import {
@@ -43,9 +44,8 @@ import {
 } from '../utils/format';
 
 export const StatsView: React.FC = () => {
+  const { dailyStats, history } = useListeningStats();
   const {
-    dailyStats,
-    history,
     books,
     notes,
     settings,

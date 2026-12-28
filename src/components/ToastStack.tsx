@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
-import { useEchoShelf } from '../context/EchoShelfContext';
+import { useToastState } from '../context/ToastContext';
 import type { ToastLevel } from '../types/book';
 
 const LEVEL_STYLES: Record<
@@ -14,7 +14,7 @@ const LEVEL_STYLES: Record<
 };
 
 export const ToastStack: React.FC = () => {
-  const { toasts, dismissToast } = useEchoShelf();
+  const { toasts, dismissToast } = useToastState();
 
   if (toasts.length === 0) return null;
 

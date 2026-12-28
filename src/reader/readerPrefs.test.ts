@@ -4,11 +4,14 @@ import {
   clampReaderFontSize,
   clampReaderLineHeight,
   computeCharsPerPage,
+  consumePendingReaderJump,
   estimateReadingMinutes,
+  exportAllHighlightsToMarkdown,
   exportHighlightsToMarkdown,
   exportReaderBackupSlice,
   findSpokenParagraphIndex,
   hasReadableText,
+  loadAllHighlights,
   loadBookHighlights,
   loadReaderPosition,
   loadReaderPrefs,
@@ -16,6 +19,7 @@ import {
   restoreReaderBackupSlice,
   saveReaderPosition,
   saveReaderPrefs,
+  setPendingReaderJump,
   splitChapterParagraphs,
   updateHighlightNote,
   upsertParagraphHighlight,
@@ -218,5 +222,53 @@ describe('readerPrefs helpers', () => {
     expect(findSpokenParagraphIndex(paras, '尾声总结全文。')).toBe(2);
     expect(findSpokenParagraphIndex(paras, '')).toBe(-1);
     expect(findSpokenParagraphIndex(paras, '不存在的句子')).toBe(-1);
+  });
+
+  it('aggregates & exports highlights across books and consumes one-shot reader jumps', () => {
+    upsertParagraphHighlight({
+      bookId: 'b-a',
+      chapterIndex: 0,
+      paragraphIndex: 1,
+      text: '甲书金句',
+      color: 'yellow',
+      note: '想法一',
+    });
+    upsertParagraphHighlight({
+      bookId: 'b-b',
+      chapterIndex: 1,
+      paragraphIndex: 3,
+      text: '乙书摘录',
+      color: 'blue',
+    });
+    const all = loadAllHighlights();
+    expect(all).toHaveLength(2);
+    const md = exportAllHighlightsToMarkdown(
+      [
+        { id: 'b-a', title: '甲书', author: '作者A', chapters: [{ id: 'c1', title: '卷一' }] },
+        {
+          id: 'b-b',
+          title: '乙书',
+          author: '作者B',
+          chapters: [
+            { id: 'c1', title: '序' },
+            { id: 'c2', title: '卷二' },
+          ],
+        },
+      ] as unknown as Book[],
+      all,
+      'zh'
+    );
+    expect(md).toContain('# 《甲书》');
+    expect(md).toContain('# 《乙书》');
+    expect(md).toContain('---');
+
+    setPendingReaderJump({ bookId: 'b-b', chapterIndex: 1, paragraphIndex: 3 });
+    expect(consumePendingReaderJump('b-a')).toBeNull();
+    expect(consumePendingReaderJump('b-b')).toEqual({
+      bookId: 'b-b',
+      chapterIndex: 1,
+      paragraphIndex: 3,
+    });
+    expect(consumePendingReaderJump('b-b')).toBeNull();
   });
 });

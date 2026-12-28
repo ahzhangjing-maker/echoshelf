@@ -586,3 +586,63 @@ export function findSpokenParagraphIndex(
   const shortProbe = cleaned.slice(0, Math.min(14, cleaned.length));
   return paragraphs.findIndex((p) => p.includes(shortProbe) || cleaned.includes(p.slice(0, 18)));
 }
+
+/**
+ * Load all reading highlights across every book, newest first.
+ */
+export function loadAllHighlights(): ReaderHighlight[] {
+  const map = readAllHighlightsMap();
+  const all: ReaderHighlight[] = [];
+  for (const list of Object.values(map)) {
+    if (Array.isArray(list)) {
+      all.push(...list);
+    }
+  }
+  return all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+/**
+ * Export highlights across multiple books into a single clean Markdown document.
+ */
+export function exportAllHighlightsToMarkdown(
+  books: Pick<Book, 'id' | 'title' | 'author' | 'chapters'>[],
+  highlights: ReaderHighlight[],
+  locale: 'zh' | 'en' = 'zh'
+): string {
+  const bookMap = new Map(books.map((b) => [b.id, b]));
+  const byBook = new Map<string, ReaderHighlight[]>();
+  for (const hl of highlights) {
+    const list = byBook.get(hl.bookId) ?? [];
+    list.push(hl);
+    byBook.set(hl.bookId, list);
+  }
+  const sections: string[] = [];
+  for (const [bookId, list] of byBook.entries()) {
+    const matched = bookMap.get(bookId) ?? {
+      title: bookId,
+      author: '',
+      chapters: [],
+    };
+    sections.push(exportHighlightsToMarkdown(matched, list, locale).trimEnd());
+  }
+  return sections.length > 0 ? `${sections.join('\n\n---\n\n')}\n` : '';
+}
+
+export interface PendingReaderJump {
+  bookId: string;
+  chapterIndex: number;
+  paragraphIndex: number;
+}
+
+let pendingReaderJump: PendingReaderJump | null = null;
+
+export function setPendingReaderJump(target: PendingReaderJump): void {
+  pendingReaderJump = target;
+}
+
+export function consumePendingReaderJump(bookId: string): PendingReaderJump | null {
+  if (!pendingReaderJump || pendingReaderJump.bookId !== bookId) return null;
+  const target = pendingReaderJump;
+  pendingReaderJump = null;
+  return target;
+}

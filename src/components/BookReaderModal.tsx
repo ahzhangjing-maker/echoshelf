@@ -38,6 +38,7 @@ import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import {
   clampReaderFontSize,
   computeCharsPerPage,
+  consumePendingReaderJump,
   estimateReadingMinutes,
   exportHighlightsToMarkdown,
   findSpokenParagraphIndex,
@@ -207,14 +208,21 @@ export const BookReaderModal: React.FC = () => {
   // Initialize chapter, saved position & highlights when opening a book
   useEffect(() => {
     if (!book) return;
+    const jump = consumePendingReaderJump(book.id);
     const saved = loadReaderPosition(book.id);
     const maxIdx = Math.max(0, book.chapters.length - 1);
-    const initialIdx = saved
-      ? Math.min(maxIdx, saved.chapterIndex)
-      : Math.min(maxIdx, book.progress.chapterIndex || 0);
+    const initialIdx = jump
+      ? Math.min(maxIdx, jump.chapterIndex)
+      : saved
+        ? Math.min(maxIdx, saved.chapterIndex)
+        : Math.min(maxIdx, book.progress.chapterIndex || 0);
     setChapterIndex(initialIdx);
-    pendingScrollRatioRef.current = saved && saved.chapterIndex === initialIdx ? saved.scrollRatio : 0;
-    pendingJumpParaRef.current = null;
+    pendingScrollRatioRef.current = jump
+      ? 0
+      : saved && saved.chapterIndex === initialIdx
+        ? saved.scrollRatio
+        : 0;
+    pendingJumpParaRef.current = jump ? jump.paragraphIndex : null;
     pendingEndPageRef.current = false;
     setScrollRatio(pendingScrollRatioRef.current ?? 0);
     setPageIndex(0);
@@ -267,6 +275,25 @@ export const BookReaderModal: React.FC = () => {
     if (!isThisBookSpeaking) return -1;
     return findSpokenParagraphIndex(paragraphs, sentences[currentSentenceIndex]);
   }, [currentSentenceIndex, isThisBookSpeaking, paragraphs, sentences]);
+
+  // Auto-follow TTS chapter changes when active playback crosses a chapter boundary
+  useEffect(() => {
+    if (
+      !autoFollow ||
+      !book ||
+      activeBook?.id !== book.id ||
+      !isPlaying ||
+      mode !== 'tts' ||
+      activeChapterIndex === chapterIndex
+    ) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(book.chapters.length - 1, activeChapterIndex));
+    pendingScrollRatioRef.current = 0;
+    pendingJumpParaRef.current = null;
+    pendingEndPageRef.current = false;
+    setChapterIndex(clamped);
+  }, [activeBook?.id, activeChapterIndex, autoFollow, book, chapterIndex, isPlaying, mode]);
 
   // Auto-follow live TTS reading position in both scroll & paged modes
   useEffect(() => {
@@ -1920,16 +1947,44 @@ export const BookReaderModal: React.FC = () => {
           className="px-4 sm:px-6 py-2 border-t flex items-center justify-between gap-3 text-xs shrink-0"
           style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
         >
-          <div className="flex items-center gap-3 font-tabular" style={{ color: tokens.muted }}>
+          <div className="flex items-center gap-2.5 sm:gap-3 font-tabular min-w-0 flex-1" style={{ color: tokens.muted }}>
             {prefs.viewMode === 'paged' && pages.length > 0 ? (
-              <span>
+              <span className="shrink-0">
                 {t('reader.pageCounter', { current: pageIndex + 1, total: pages.length })}
               </span>
             ) : (
-              <span>{t('reader.chapterProgress', { pct: chapterPct })}</span>
+              <span className="shrink-0">{t('reader.chapterProgress', { pct: chapterPct })}</span>
             )}
-            <span>·</span>
-            <span>{t('reader.bookProgress', { pct: bookPct })}</span>
+            <input
+              type="range"
+              min={0}
+              max={prefs.viewMode === 'paged' ? Math.max(0, pages.length - 1) : 100}
+              value={prefs.viewMode === 'paged' ? pageIndex : chapterPct}
+              aria-label={t('reader.progressScrubberAria')}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (prefs.viewMode === 'paged') {
+                  const nextPage = Math.max(0, Math.min(Math.max(0, pages.length - 1), val));
+                  setPageIndex(nextPage);
+                  const ratio = pages.length > 1 ? nextPage / (pages.length - 1) : 1;
+                  saveReaderPosition(book.id, chapterIndex, ratio);
+                  syncReadingProgress(book.id, chapterIndex, ratio, 0);
+                } else {
+                  const ratio = Math.max(0, Math.min(1, val / 100));
+                  setScrollRatio(ratio);
+                  const el = scrollContainerRef.current;
+                  if (el) {
+                    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+                    el.scrollTop = Math.round(maxScroll * ratio);
+                  }
+                  saveReaderPosition(book.id, chapterIndex, ratio);
+                  syncReadingProgress(book.id, chapterIndex, ratio, 0);
+                }
+              }}
+              className="hidden md:block w-28 lg:w-44 h-1.5 rounded-full accent-[var(--accent)] cursor-pointer"
+            />
+            <span className="hidden sm:inline shrink-0">·</span>
+            <span className="hidden sm:inline shrink-0">{t('reader.bookProgress', { pct: bookPct })}</span>
           </div>
 
           <div className="flex items-center gap-1.5">

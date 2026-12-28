@@ -568,3 +568,21 @@ export function hasReadableText(book: Book | null | undefined): boolean {
     (ch) => Boolean(ch.textContent && ch.textContent.trim().length > 0) || Boolean(ch.hasStoredText)
   );
 }
+
+/**
+ * Locate which reading paragraph contains the currently spoken TTS sentence.
+ * Returns -1 when no confident match is found.
+ */
+export function findSpokenParagraphIndex(
+  paragraphs: string[],
+  sentence: string | undefined
+): number {
+  if (!sentence || paragraphs.length === 0) return -1;
+  const cleaned = sentence.replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 2) return -1;
+  const probe = cleaned.slice(0, Math.min(28, cleaned.length));
+  const exactIdx = paragraphs.findIndex((p) => p.includes(cleaned) || p.includes(probe));
+  if (exactIdx >= 0) return exactIdx;
+  const shortProbe = cleaned.slice(0, Math.min(14, cleaned.length));
+  return paragraphs.findIndex((p) => p.includes(shortProbe) || cleaned.includes(p.slice(0, 18)));
+}

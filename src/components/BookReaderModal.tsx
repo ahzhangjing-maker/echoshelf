@@ -8,14 +8,17 @@ import {
   ChevronRight,
   Download,
   Eraser,
+  Gauge,
   Headphones,
   Highlighter,
   List,
   Loader2,
+  LocateFixed,
   Maximize2,
   MessageSquarePlus,
   Minimize2,
   Minus,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -28,14 +31,16 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
-import { splitIntoSentences } from '../utils/format';
+import { formatTime, splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import {
   clampReaderFontSize,
   computeCharsPerPage,
   estimateReadingMinutes,
   exportHighlightsToMarkdown,
+  findSpokenParagraphIndex,
   HIGHLIGHT_PALETTE,
   type HighlightColor,
   loadBookHighlights,
@@ -132,6 +137,11 @@ export const BookReaderModal: React.FC = () => {
   const {
     books,
     activeBook,
+    activeChapterIndex,
+    mode,
+    sentences,
+    settings,
+    sleepTimer,
     isPlaying,
     resolvedLocale,
     readerBookId,
@@ -139,11 +149,14 @@ export const BookReaderModal: React.FC = () => {
     openImmersivePlayer,
     playBook,
     togglePlay,
+    updateSettings,
+    setSleepTimer,
     addNote,
     syncReadingProgress,
     showToast,
     t,
   } = useEchoShelf();
+  const { currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
 
   const book = useMemo(
     () => (readerBookId ? books.find((b) => b.id === readerBookId) ?? null : null),
@@ -165,6 +178,7 @@ export const BookReaderModal: React.FC = () => {
   const [searchHits, setSearchHits] = useState<ReaderSearchHit[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [autoFollow, setAutoFollow] = useState(true);
   const [selectedParaIdx, setSelectedParaIdx] = useState<number | null>(null);
   const [editingNoteParaIdx, setEditingNoteParaIdx] = useState<number | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -172,6 +186,8 @@ export const BookReaderModal: React.FC = () => {
   const [quotePayload, setQuotePayload] = useState<QuoteCardPayload | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const paragraphRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const pendingScrollRatioRef = useRef<number | null>(null);
   const pendingJumpParaRef = useRef<number | null>(null);
@@ -239,6 +255,34 @@ export const BookReaderModal: React.FC = () => {
     }
     setPageIndex((prev) => Math.max(0, Math.min(pages.length - 1, prev)));
   }, [pages.length]);
+
+  const isThisBookSpeaking =
+    Boolean(book) &&
+    activeBook?.id === book?.id &&
+    isPlaying &&
+    activeChapterIndex === chapterIndex &&
+    mode === 'tts';
+
+  const spokenParaIdx = useMemo(() => {
+    if (!isThisBookSpeaking) return -1;
+    return findSpokenParagraphIndex(paragraphs, sentences[currentSentenceIndex]);
+  }, [currentSentenceIndex, isThisBookSpeaking, paragraphs, sentences]);
+
+  // Auto-follow live TTS reading position in both scroll & paged modes
+  useEffect(() => {
+    if (!autoFollow || spokenParaIdx < 0) return;
+    if (prefs.viewMode === 'paged') {
+      const targetPage = pages.findIndex((p) => p.items.some((it) => it.idx === spokenParaIdx));
+      if (targetPage >= 0 && targetPage !== pageIndex) {
+        setPageIndex(targetPage);
+      }
+    } else {
+      paragraphRefs.current[spokenParaIdx]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [autoFollow, pageIndex, pages, prefs.viewMode, spokenParaIdx]);
 
   const effectiveRatio = useMemo(() => {
     if (prefs.viewMode === 'paged') {
@@ -482,6 +526,37 @@ export const BookReaderModal: React.FC = () => {
         return;
       }
       if (inInput) return;
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        setChromeHidden((prev) => {
+          const next = !prev;
+          if (next) {
+            setShowSettings(false);
+            setShowDrawer(false);
+          }
+          return next;
+        });
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        setChromeHidden(false);
+        setShowSettings(false);
+        setDrawerTab('search');
+        setShowDrawer(true);
+        window.setTimeout(() => searchInputRef.current?.focus(), 30);
+        return;
+      }
+      if (e.key === '[') {
+        e.preventDefault();
+        updatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize - 1) });
+        return;
+      }
+      if (e.key === ']') {
+        e.preventDefault();
+        updatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize + 1) });
+        return;
+      }
       if (prefs.viewMode === 'paged') {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -511,10 +586,12 @@ export const BookReaderModal: React.FC = () => {
     goNextPage,
     goPrevPage,
     goToChapter,
+    prefs.fontSize,
     prefs.viewMode,
     quotePayload,
     showDrawer,
     showSettings,
+    updatePrefs,
   ]);
 
   // Cleanup position save timer
@@ -1307,6 +1384,7 @@ export const BookReaderModal: React.FC = () => {
                   >
                     <Search className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.muted }} />
                     <input
+                      ref={searchInputRef}
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -1427,6 +1505,24 @@ export const BookReaderModal: React.FC = () => {
         <div
           ref={scrollContainerRef}
           onScroll={prefs.viewMode === 'scroll' ? handleScroll : undefined}
+          onTouchStart={(e) => {
+            if (prefs.viewMode !== 'paged' || e.touches.length !== 1) return;
+            touchStartRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            if (!start || prefs.viewMode !== 'paged' || e.changedTouches.length !== 1) return;
+            const dx = e.changedTouches[0].clientX - start.x;
+            const dy = e.changedTouches[0].clientY - start.y;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              if (dx < 0) goNextPage();
+              else goPrevPage();
+            }
+          }}
           onClick={(e) => {
             if (showSettings) {
               setShowSettings(false);
@@ -1506,6 +1602,7 @@ export const BookReaderModal: React.FC = () => {
                 {activeItems.map(({ idx, text: para }) => {
                   const selected = selectedParaIdx === idx;
                   const editingNote = editingNoteParaIdx === idx;
+                  const isSpoken = spokenParaIdx === idx;
                   const hl = chapterHighlightMap.get(idx);
                   const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
                   return (
@@ -1516,6 +1613,15 @@ export const BookReaderModal: React.FC = () => {
                       }}
                       className="group"
                     >
+                      {isSpoken && (
+                        <div
+                          className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-full text-[10px] font-sans font-medium"
+                          style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent)' }}
+                        >
+                          <Volume2 className="w-3 h-3 animate-pulse" />
+                          <span>{t('reader.speakingNow')}</span>
+                        </div>
+                      )}
                       <p
                         onClick={() => {
                           setSelectedParaIdx(selected ? null : idx);
@@ -1527,10 +1633,14 @@ export const BookReaderModal: React.FC = () => {
                             ? isNight
                               ? hlPal.nightBg
                               : hlPal.lightBg
-                            : selected
+                            : isSpoken || selected
                               ? tokens.accentSoft
                               : 'transparent',
-                          borderLeft: hlPal ? `3px solid ${hlPal.border}` : undefined,
+                          borderLeft: isSpoken
+                            ? '3px solid var(--accent)'
+                            : hlPal
+                              ? `3px solid ${hlPal.border}`
+                              : undefined,
                           textIndent: para.length > 40 ? '2em' : undefined,
                         }}
                       >
@@ -1822,39 +1932,127 @@ export const BookReaderModal: React.FC = () => {
             <span>{t('reader.bookProgress', { pct: bookPct })}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (isThisBookPlaying) {
-                togglePlay();
-              } else {
-                playBook(book.id, {
-                  chapterIndex,
-                  mode: 'tts',
-                  autoPlay: true,
-                  expandPlayer: false,
-                });
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors"
-            style={
-              isThisBookPlaying
-                ? { backgroundColor: 'var(--brand-coral)', color: '#fff' }
-                : { backgroundColor: 'var(--accent)', color: '#fff' }
-            }
-          >
-            {isThisBookPlaying ? (
-              <>
-                <Pause className="w-3.5 h-3.5 fill-current" />
-                <span>{t('reader.pauseListen')}</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{t('reader.listenHere')}</span>
-              </>
+          <div className="flex items-center gap-1.5">
+            {isThisBookSpeaking && (
+              <button
+                type="button"
+                onClick={() => setAutoFollow((prev) => !prev)}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium cursor-pointer border transition-colors"
+                style={
+                  autoFollow
+                    ? {
+                        backgroundColor: tokens.accentSoft,
+                        borderColor: 'var(--accent)',
+                        color: 'var(--accent)',
+                      }
+                    : {
+                        backgroundColor: tokens.bg,
+                        borderColor: tokens.border,
+                        color: tokens.muted,
+                      }
+                }
+              >
+                <LocateFixed className="w-3 h-3" />
+                <span>{autoFollow ? t('reader.autoFollowOn') : t('reader.autoFollowOff')}</span>
+              </button>
             )}
-          </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const speeds = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
+                const cur = settings.ttsRate || 1.0;
+                const idx = speeds.findIndex((s) => Math.abs(s - cur) < 0.05);
+                const next = speeds[(idx + 1) % speeds.length];
+                updateSettings({ ttsRate: next });
+              }}
+              title={t('reader.speedTitle')}
+              aria-label={t('reader.speedTitle')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-medium cursor-pointer border transition-colors"
+              style={{
+                backgroundColor: tokens.bg,
+                borderColor: tokens.border,
+                color: tokens.text,
+              }}
+            >
+              <Gauge className="w-3 h-3" style={{ color: tokens.muted }} />
+              <span>{(settings.ttsRate || 1).toFixed(2).replace(/\.00$/, '')}x</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const presets: (number | null)[] = [15, 30, 45, 60, null];
+                const cur = sleepTimer.type === 'minutes' ? sleepTimer.totalMinutes : null;
+                const idx = presets.indexOf(cur);
+                const next = presets[(idx + 1) % presets.length];
+                if (next === null) {
+                  setSleepTimer({ type: 'off' });
+                } else {
+                  setSleepTimer({
+                    type: 'minutes',
+                    totalMinutes: next,
+                    endsAt: Date.now() + next * 60_000,
+                  });
+                }
+              }}
+              title={t('reader.sleepTitle')}
+              aria-label={t('reader.sleepTitle')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-mono font-medium cursor-pointer border transition-colors"
+              style={
+                sleepTimer.type !== 'off'
+                  ? {
+                      backgroundColor: tokens.accentSoft,
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent)',
+                    }
+                  : {
+                      backgroundColor: tokens.bg,
+                      borderColor: tokens.border,
+                      color: tokens.muted,
+                    }
+              }
+            >
+              <Moon className="w-3 h-3" />
+              {sleepRemainingSec !== null && sleepRemainingSec > 0 && (
+                <span>{formatTime(sleepRemainingSec)}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isThisBookPlaying) {
+                  togglePlay();
+                } else {
+                  playBook(book.id, {
+                    chapterIndex,
+                    mode: 'tts',
+                    autoPlay: true,
+                    expandPlayer: false,
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors"
+              style={
+                isThisBookPlaying
+                  ? { backgroundColor: 'var(--brand-coral)', color: '#fff' }
+                  : { backgroundColor: 'var(--accent)', color: '#fff' }
+              }
+            >
+              {isThisBookPlaying ? (
+                <>
+                  <Pause className="w-3.5 h-3.5 fill-current" />
+                  <span>{t('reader.pauseListen')}</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{t('reader.listenHere')}</span>
+                </>
+              )}
+            </button>
+          </div>
         </footer>
       )}
 

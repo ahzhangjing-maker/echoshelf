@@ -7,6 +7,7 @@ import {
   estimateReadingMinutes,
   exportHighlightsToMarkdown,
   exportReaderBackupSlice,
+  findSpokenParagraphIndex,
   hasReadableText,
   loadBookHighlights,
   loadReaderPosition,
@@ -205,5 +206,17 @@ describe('readerPrefs helpers', () => {
     };
     restoreReaderBackupSlice(incoming, 'merge');
     expect(loadBookHighlights('book-1')).toHaveLength(2);
+  });
+
+  it('maps currently spoken TTS sentence to the matching reading paragraph', () => {
+    const paras = [
+      '第一章开篇，微风拂过书页。',
+      '真正的沉浸阅读，是眼睛与耳朵同频共振。人们在字里行间找到共鸣。',
+      '尾声总结全文。',
+    ];
+    expect(findSpokenParagraphIndex(paras, '真正的沉浸阅读，是眼睛与耳朵同频共振。')).toBe(1);
+    expect(findSpokenParagraphIndex(paras, '尾声总结全文。')).toBe(2);
+    expect(findSpokenParagraphIndex(paras, '')).toBe(-1);
+    expect(findSpokenParagraphIndex(paras, '不存在的句子')).toBe(-1);
   });
 });

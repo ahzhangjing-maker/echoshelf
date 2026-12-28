@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FolderUp, Loader2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BrandLogo } from './BrandLogo';
@@ -8,6 +9,7 @@ import {
   importLocalAudioFiles,
   importTxtFile,
 } from '../parsers/localImport';
+import type { Book } from '../types/book';
 import {
   importDocxFile,
   importMobiFile,
@@ -96,7 +98,7 @@ export const GlobalDropOverlay: React.FC = () => {
           const f = ebookFiles[i];
           const lower = f.name.toLowerCase();
           setBusyText(isEn ? `Parsing ${f.name}...` : `正在解析 ${f.name}...`);
-          let book;
+          let book: Book | null = null;
           if (lower.endsWith('.txt')) book = await importTxtFile(f);
           else if (lower.endsWith('.epub')) book = await importEpubFile(f);
           else if (lower.endsWith('.docx')) book = await importDocxFile(f);

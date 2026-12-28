@@ -1,27 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  AudioWaveform,
-  BookMarked,
-  Check,
-  CheckCircle2,
   Copy,
   Loader2,
   Play,
   Plus,
   Radar,
-  RefreshCw,
   Search,
   Server,
   ShieldAlert,
   Sparkles,
   Square,
-  Trash2,
   Volume2,
-  Wand2,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { PronunciationManagerPanel } from '../components/PronunciationManagerPanel';
+import { VoicePresetBindingPanel } from './voice/VoicePresetBindingPanel';
+import { VoiceWorkshopHeader } from './voice/VoiceWorkshopHeader';
 import type { TTSEngineId, VoicePreset } from '../types/book';
 import {
   COMPAT_TTS_PRESETS,
@@ -174,7 +170,9 @@ export const VoiceWorkshopView: React.FC = () => {
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    voices.forEach((v) => set.add(v.category));
+    voices.forEach((v) => {
+      set.add(v.category);
+    });
     return ['all', ...Array.from(set)];
   }, [voices]);
 
@@ -355,60 +353,14 @@ export const VoiceWorkshopView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
-            <AudioWaveform className="w-6 h-6 text-[var(--accent)]" />
-            <span>{isEn ? 'AI Voice Workshop' : 'AI 音色工坊'}</span>
-          </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Unified orchestration for desktop built-in neural voices, system speech, local open-source Kokoro/Piper, and OpenAI-compatible TTS with pronunciation lexicon & auto-failover.'
-              : '统一调度系统语音、本地免费开源神经语音（Kokoro / Piper / Edge-TTS 代理）与可选兼容接口；支持音色试听、预设管理、按书绑定与故障自动降级。'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={handleAutoPickNaturalVoice}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>{isEn ? 'Auto-Pick Best Voice' : '一键优选自然人声'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={isProbingLocal}
-            onClick={() => void handleAutoProbeLocalServices()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {isProbingLocal ? (
-              <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
-            ) : (
-              <Radar className="w-4 h-4 text-[var(--accent)]" />
-            )}
-            <span>{isEn ? 'Scan Local AI Services' : '探测本机 AI 服务'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={isCheckingHealth}
-            onClick={() => void runHealthAndVoicesRefresh()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <RefreshCw className={`w-4 h-4 ${isCheckingHealth ? 'animate-spin' : ''}`} />
-            <span>{isEn ? 'Check Health' : '检测引擎状态'}</span>
-          </button>
-        </div>
-      </div>
+      <VoiceWorkshopHeader
+        isEn={isEn}
+        isProbingLocal={isProbingLocal}
+        isCheckingHealth={isCheckingHealth}
+        onAutoPickNaturalVoice={() => void handleAutoPickNaturalVoice()}
+        onAutoProbeLocalServices={() => void handleAutoProbeLocalServices()}
+        onRefreshHealthAndVoices={() => void runHealthAndVoicesRefresh()}
+      />
 
       {/* Auto-Discovered Local Open-Source AI Services Banner */}
       {hasProbedLocal && (
@@ -1115,133 +1067,14 @@ export const VoiceWorkshopView: React.FC = () => {
       </div>
 
       {/* 4. Saved Voice Presets & Per-Book Voice Binding */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section
-          className="lg:col-span-6 rounded-3xl border p-5 space-y-3"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <h3 className="font-semibold text-base flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <span>我的音色预设（{voicePresets.length}）</span>
-          </h3>
-          <div className="space-y-2">
-            {voicePresets.map((preset) => {
-              const isCurrent = settings.activeVoicePresetId === preset.id;
-              return (
-                <div
-                  key={preset.id}
-                  className="p-3 rounded-2xl border flex items-center justify-between gap-2"
-                  style={{
-                    backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
-                    borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-xs sm:text-sm truncate">
-                        {preset.name}
-                      </span>
-                      {isCurrent && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                      )}
-                    </div>
-                    <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
-                      {preset.engineId === 'openai-compat' ? '神经/兼容引擎' : '系统语音'} ·{' '}
-                      {preset.rate}x · 音调 {preset.pitch}
-                      {preset.emotion ? ` · ${preset.emotion}` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => applyVoicePreset(preset.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
-                      style={
-                        isCurrent
-                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                          : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }
-                      }
-                    >
-                      {isCurrent && <Check className="w-3 h-3" />}
-                      <span>{isCurrent ? '已启用' : '全局启用'}</span>
-                    </button>
-                    {!preset.builtIn && (
-                      <button
-                        type="button"
-                        onClick={() => deleteVoicePreset(preset.id)}
-                        aria-label="删除预设"
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Per-Book Voice Binding */}
-        <section
-          className="lg:col-span-6 rounded-3xl border p-5 space-y-3"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <div>
-            <h3 className="font-semibold text-base flex items-center gap-2">
-              <BookMarked className="w-4 h-4 text-[var(--accent)]" />
-              <span>按书籍绑定专属音色</span>
-            </h3>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              为不同题材书籍指定独立音色与语速，打开该书时自动切换。
-            </p>
-          </div>
-          <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-            {books.map((book) => (
-              <div
-                key={book.id}
-                className="p-3 rounded-2xl border flex items-center justify-between gap-3"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-xs sm:text-sm truncate">{book.title}</div>
-                  <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {book.author} · {book.chapters.length} 章
-                  </div>
-                </div>
-                <select
-                  value={book.boundVoicePresetId ?? ''}
-                  onChange={(e) => bindVoicePresetToBook(book.id, e.target.value || undefined)}
-                  aria-label={`为《${book.title}》绑定音色`}
-                  className="px-2.5 py-1.5 rounded-xl border text-xs outline-none max-w-[165px]"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <option value="">跟随全局默认</option>
-                  {voicePresets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
+      <VoicePresetBindingPanel
+        voicePresets={voicePresets}
+        settings={settings}
+        books={books}
+        applyVoicePreset={applyVoicePreset}
+        deleteVoicePreset={deleteVoicePreset}
+        bindVoicePresetToBook={bindVoicePresetToBook}
+      />
 
       {/* Pronunciation & Polyphone Correction Dictionary */}
       <PronunciationManagerPanel />

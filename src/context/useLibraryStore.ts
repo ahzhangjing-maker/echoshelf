@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Book,
@@ -25,6 +26,7 @@ import {
   saveVoicePresets,
 } from '../storage/libraryStore';
 import { chapterTextKey, getChapterText } from '../storage/mediaDb';
+import { flushScheduledPersists, schedulePersist } from '../storage/persistScheduler';
 import {
   accumulateDailyStat,
   appendListeningHistory,
@@ -108,16 +110,37 @@ export function useLibraryStore(toast: ToastCenter) {
   const collectionsRef = useRef<string[]>(collections);
   collectionsRef.current = collections;
 
-  // Persist core collections
-  useEffect(() => saveBooks(books), [books]);
-  useEffect(() => saveCollections(collections), [collections]);
-  useEffect(() => saveNotes(notes), [notes]);
-  useEffect(() => saveDailyStats(dailyStats), [dailyStats]);
-  useEffect(() => saveHistory(history), [history]);
-  useEffect(() => saveSettings(settings), [settings]);
+  // Persist core collections. High-frequency slices (progress ticks every 3s, listening
+  // stats every 5s) go through the coalescing scheduler so we never serialize the whole
+  // library to localStorage on every tick; page hide/unload flushes anything pending.
+  const HIGH_FREQ_PERSIST_DELAY_MS = 5000;
+  useEffect(() => {
+    schedulePersist('books', () => saveBooks(books), HIGH_FREQ_PERSIST_DELAY_MS);
+  }, [books]);
+  useEffect(() => {
+    schedulePersist('collections', () => saveCollections(collections), 400);
+  }, [collections]);
+  useEffect(() => {
+    schedulePersist('notes', () => saveNotes(notes), 400);
+  }, [notes]);
+  useEffect(() => {
+    schedulePersist('dailyStats', () => saveDailyStats(dailyStats), HIGH_FREQ_PERSIST_DELAY_MS);
+  }, [dailyStats]);
+  useEffect(() => {
+    schedulePersist('history', () => saveHistory(history), HIGH_FREQ_PERSIST_DELAY_MS);
+  }, [history]);
+  useEffect(() => {
+    schedulePersist('settings', () => saveSettings(settings), 400);
+  }, [settings]);
   useEffect(() => saveActiveBookId(activeBookId), [activeBookId]);
-  useEffect(() => savePlayQueue(playQueue), [playQueue]);
-  useEffect(() => saveVoicePresets(voicePresets), [voicePresets]);
+  useEffect(() => {
+    schedulePersist('playQueue', () => savePlayQueue(playQueue), 400);
+  }, [playQueue]);
+  useEffect(() => {
+    schedulePersist('voicePresets', () => saveVoicePresets(voicePresets), 400);
+  }, [voicePresets]);
+  // Flush pending debounced writes when the provider unmounts.
+  useEffect(() => () => flushScheduledPersists(), []);
 
   const recordListeningDelta = useCallback(
     (deltaSec: number, completedChapter = false) => {
@@ -154,9 +177,16 @@ export function useLibraryStore(toast: ToastCenter) {
             totalSent,
             completed.size
           );
+          // Progress ticks arrive every ~3s. Rewriting `lastPlayedAt` on every tick would
+          // force needless object churn (and downstream re-renders); refreshing it at most
+          // once a minute — plus whenever a chapter completes — keeps "recently played"
+          // ordering accurate without touching every tick.
+          const now = Date.now();
+          const touchLastPlayed =
+            typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
           return {
             ...book,
-            lastPlayedAt: Date.now(),
+            lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
             progress: {
               chapterIndex: chIndex,
               positionSec: Math.round(posSec),
@@ -190,11 +220,11 @@ export function useLibraryStore(toast: ToastCenter) {
       if (!clean) return;
       // Read current collections via ref so toasts fire OUTSIDE the state updater.
       if (collectionsRef.current.includes(clean)) {
-        showToast(`书单「${clean}」已存在`, 'warning');
+        showToast(bi(`书单「${clean}」已存在`, `Collection "${clean}" already exists`), 'warning');
         return;
       }
       setCollections((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
-      showToast(`已新建书单「${clean}」`, 'success');
+      showToast(bi(`已新建书单「${clean}」`, `Created collection "${clean}"`), 'success');
     },
     [showToast]
   );
@@ -209,7 +239,7 @@ export function useLibraryStore(toast: ToastCenter) {
             : b
         )
       );
-      showToast(`已删除书单「${name}」`, 'info');
+      showToast(bi(`已删除书单「${name}」`, `Deleted collection "${name}"`), 'info');
     },
     [showToast]
   );
@@ -245,7 +275,13 @@ export function useLibraryStore(toast: ToastCenter) {
           return { ...b, collections: [...cur, collectionName] };
         })
       );
-      showToast(`已将 ${bookIds.length} 本书加入书单「${collectionName}」`, 'success');
+      showToast(
+        bi(
+          `已将 ${bookIds.length} 本书加入书单「${collectionName}」`,
+          `Added ${bookIds.length} book(s) to "${collectionName}"`
+        ),
+        'success'
+      );
     },
     [showToast]
   );
@@ -258,7 +294,9 @@ export function useLibraryStore(toast: ToastCenter) {
         prev.map((b) => (idSet.has(b.id) ? { ...b, isFavorite: favorite } : b))
       );
       showToast(
-        favorite ? `已收藏 ${bookIds.length} 本书` : `已取消 ${bookIds.length} 本书的收藏`,
+        favorite
+          ? bi(`已收藏 ${bookIds.length} 本书`, `Favorited ${bookIds.length} book(s)`)
+          : bi(`已取消 ${bookIds.length} 本书的收藏`, `Unfavorited ${bookIds.length} book(s)`),
         'success'
       );
     },
@@ -303,7 +341,7 @@ export function useLibraryStore(toast: ToastCenter) {
           prev.map((n) => (n.bookId === bookId ? { ...n, bookTitle: nextTitle } : n))
         );
       }
-      showToast('已更新书籍信息', 'success');
+      showToast(bi('已更新书籍信息', 'Book details updated'), 'success');
     },
     [showToast]
   );
@@ -321,7 +359,7 @@ export function useLibraryStore(toast: ToastCenter) {
         addedAt: Date.now(),
       };
       setPlayQueue((prev) => [...prev, item]);
-      showToast(`已将《${book.title}》加入播放队列`, 'success');
+      showToast(bi(`已将《${book.title}》加入播放队列`, `Added "${book.title}" to the play queue`), 'success');
     },
     [showToast]
   );
@@ -338,7 +376,7 @@ export function useLibraryStore(toast: ToastCenter) {
         addedAt: Date.now(),
       };
       setPlayQueue((prev) => [item, ...prev]);
-      showToast(`已将《${book.title}》设为下一首播放`, 'success');
+      showToast(bi(`已将《${book.title}》设为下一首播放`, `"${book.title}" will play next`), 'success');
     },
     [showToast]
   );
@@ -362,7 +400,7 @@ export function useLibraryStore(toast: ToastCenter) {
 
   const clearQueue = useCallback(() => {
     setPlayQueue([]);
-    showToast('已清空播放队列', 'info');
+    showToast(bi('已清空播放队列', 'Play queue cleared'), 'info');
   }, [showToast]);
 
   // Voice Presets actions
@@ -372,7 +410,7 @@ export function useLibraryStore(toast: ToastCenter) {
         const exists = prev.some((p) => p.id === preset.id);
         return exists ? prev.map((p) => (p.id === preset.id ? preset : p)) : [preset, ...prev];
       });
-      showToast(`已保存音色预设「${preset.name}」`, 'success');
+      showToast(bi(`已保存音色预设「${preset.name}」`, `Saved voice preset "${preset.name}"`), 'success');
     },
     [showToast]
   );
@@ -385,7 +423,7 @@ export function useLibraryStore(toast: ToastCenter) {
           b.boundVoicePresetId === presetId ? { ...b, boundVoicePresetId: undefined } : b
         )
       );
-      showToast('已删除该音色预设', 'info');
+      showToast(bi('已删除该音色预设', 'Voice preset deleted'), 'info');
     },
     [showToast]
   );
@@ -413,7 +451,7 @@ export function useLibraryStore(toast: ToastCenter) {
               : settingsRef.current.ttsConfig.desktopNeuralVoice,
         },
       });
-      showToast(`已启用音色预设「${preset.name}」`, 'success');
+      showToast(bi(`已启用音色预设「${preset.name}」`, `Activated voice preset "${preset.name}"`), 'success');
     },
     [showToast, updateSettings]
   );
@@ -428,8 +466,11 @@ export function useLibraryStore(toast: ToastCenter) {
       if (book) {
         showToast(
           preset
-            ? `已将《${book.title}》绑定到音色预设「${preset.name}」`
-            : `已取消《${book.title}》的专属音色绑定`,
+            ? bi(
+                `已将《${book.title}》绑定到音色预设「${preset.name}」`,
+                `Bound "${book.title}" to voice preset "${preset.name}"`
+              )
+            : bi(`已取消《${book.title}》的专属音色绑定`, `Removed voice preset binding for "${book.title}"`),
           'success'
         );
       }
@@ -484,7 +525,7 @@ export function useLibraryStore(toast: ToastCenter) {
       if (toAdd.length === 0) return prev;
       return [...toAdd, ...prev];
     });
-    showToast('已恢复内置公版经典示范书', 'success');
+    showToast(bi('已恢复内置公版经典示范书', 'Built-in public-domain demo books restored'), 'success');
   }, [showToast]);
 
   const toggleFavorite = useCallback((bookId: string) => {
@@ -496,7 +537,7 @@ export function useLibraryStore(toast: ToastCenter) {
   const deleteNote = useCallback(
     (noteId: string) => {
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
-      showToast('已删除该条笔记', 'info');
+      showToast(bi('已删除该条笔记', 'Note deleted'), 'info');
     },
     [showToast]
   );

@@ -2,6 +2,27 @@
 
 All notable changes to **EchoShelf · 回声** are documented in this file.
 
+## [Unreleased]
+
+### Security Hardening
+- **Native bridge path authorization (`src-tauri/src/lib.rs`)**: `read_local_file_range` now canonicalizes the path and enforces the same `AuthorizedDirs` check as `read_local_file_bytes`; `write_text_file` only accepts paths returned by the new `pick_save_file_path` dialog command (one-time authorization); `native_http_request` blocks redirects that bounce a public request to loopback / RFC1918 / link-local / CGNAT / IPv6 ULA targets.
+- **SSRF guard for remote catalogs (`src/utils/remoteUrlSafety.ts`, `rssParser.ts`, `opdsProvider.ts`)**: links embedded in a public RSS/OPDS feed that point at local or private hosts are stripped; self-hosted local feeds may still link to local resources. `sanitizeBookForExport` now also strips credential-bearing `sourceUrl` values.
+- **CSP**: hosted Web/PWA builds inject a CSP meta tag; the Tauri CSP replaces `script-src 'unsafe-inline'` with the SHA-256 hash of the inline theme bootstrap script.
+- **Docs**: `SECURITY.md` documents credential storage and the native bridge authorization boundaries.
+
+### Performance
+- **Coalesced localStorage persistence (`src/storage/persistScheduler.ts`)**: high-frequency slices (books progress, listening stats, history) are debounced to at most one write per 5s with the latest snapshot, flushed on `pagehide` / `visibilitychange` / unmount; settings and other low-frequency slices debounce at 400ms.
+- **Playback render churn**: `lastPlayedAt` is refreshed at most once per minute (plus on chapter completion); the audio event effect and the Media Session / Android notification effects no longer depend on the whole `activeBook` / `activeChapter` objects (ref-backed / primitive deps).
+- **PWA precache (`vite.config.ts`)**: `mjs` added to precache globs (pdf.js worker), while the on-demand PDF engine and worker (~1.7MB) are excluded from install-time precache and cached on first use — precache drops from ~2.0MB to ~1.58MB.
+
+### Engineering
+- **Biome linter** (`biome.json`, `npm run lint` / `npm run format`) wired into CI; Node version pinned to 24 via `.nvmrc` + `engines`; `package.json` gains `repository` / `homepage` / `bugs`; Vite dev server binds to localhost unless `VITE_HOST` is set; workflows read the Node version from `.nvmrc`; `cargo clippy -- -D warnings` enforced.
+- **Coverage thresholds** via `@vitest/coverage-v8` (`npm run coverage`) plus new tests for the persistence scheduler, library store (sanitization, backup round-trip, quota errors), bilingual helper and feed SSRF guards (209 tests total).
+- **i18n**: context hooks route their toast/error strings through a new `bi(zh, en)` helper that follows the resolved UI locale.
+- **Component splits**: `BookshelfView` → `views/bookshelf/BookCards.tsx`; `ImportSourcesView` → `views/import/ImportSourceTabs.tsx`; `PlayerWorkspace` → `components/player/PlayerTopBar.tsx`; `VoiceWorkshopView` → `views/voice/*`; `CompanionView` → `views/companion/*`; `StudioView` → `views/studio/*`; `StatsView` → `views/stats/StatsOverview.tsx`.
+
+---
+
 ## [2.5.0] - 2026-12-26
 
 ### Native iOS AVSpeechSynthesizer, 52-Week Listening Heatmap, Chapter Editor, Background WebDAV Auto-Sync, Official Landing Page, Homebrew Tap & AltStore Source

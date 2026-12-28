@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 import { BookMarked, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import {

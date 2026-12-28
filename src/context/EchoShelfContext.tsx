@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import type React from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { PlaybackProgressContext, type PlaybackProgressValue } from './PlaybackProgressContext';
 import { ToastStateContext } from './ToastContext';
 import { ListeningStatsContext } from './ListeningStatsContext';

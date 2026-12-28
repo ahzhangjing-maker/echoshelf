@@ -1,22 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
-  Brain,
   CheckCircle2,
   Copy,
   Download,
-  FileText,
-  Lightbulb,
   Loader2,
-  MessageSquareQuote,
-  Network,
   Send,
-  Settings2,
   Sparkles,
   Wifi,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { CompanionHeader } from './companion/CompanionHeader';
+import { CompanionTabs, type CompanionTab } from './companion/CompanionTabs';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
 import {
   analyzeCharactersOffline,
@@ -36,7 +33,6 @@ import {
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { clampCompanionPrompt } from '../ai/promptLimits';
 
-type CompanionTab = 'summary' | 'characters' | 'takeaways' | 'qa' | 'notes';
 
 /** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
 export const COMPANION_CHAPTER_LOAD_LIMIT = 40;
@@ -321,67 +317,15 @@ export const CompanionView: React.FC = () => {
   return (
     <div className="space-y-5 max-w-6xl">
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
-            <Brain className="w-6 h-6 text-[var(--accent)]" />
-            <span>{isEn ? 'AI Reading Companion' : 'AI 智能伴读'}</span>
-          </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Built-in 100% offline extractive analysis (zero API) or connect local Ollama / LM Studio / OpenAI-compatible LLMs. Strictly distinguishes verbatim quotes from AI synthesis.'
-              : '默认内置 100% 离线原文抽取分析（零 API），也可接入本地 Ollama / LM Studio 或兼容大模型；所有结果严格区分「📖 原文引用」与「✨ AI 生成」。'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={book.id}
-            onChange={(e) => setSelectedBookId(e.target.value)}
-            className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[200px]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>
-                {isEn ? b.title : `《${b.title}》`}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setShowModelConfig((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer"
-            style={{
-              backgroundColor:
-                settings.aiConfig.provider === 'openai-compat'
-                  ? 'var(--accent-soft)'
-                  : 'var(--bg-surface)',
-              borderColor:
-                settings.aiConfig.provider === 'openai-compat'
-                  ? 'var(--accent)'
-                  : 'var(--border-subtle)',
-              color:
-                settings.aiConfig.provider === 'openai-compat'
-                  ? 'var(--accent)'
-                  : 'var(--text-primary)',
-            }}
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-            <span>
-              {settings.aiConfig.provider === 'openai-compat'
-                ? `${isEn ? 'LLM: ' : '大模型：'}${settings.aiConfig.model}`
-                : isEn
-                  ? 'Mode: Offline Extractive'
-                  : '当前：纯离线模式'}
-            </span>
-          </button>
-        </div>
-      </div>
+      {/* Header & Controls */}
+      <CompanionHeader
+        isEn={isEn}
+        book={book}
+        books={books}
+        onSelectBook={setSelectedBookId}
+        settings={settings}
+        onToggleModelConfig={() => setShowModelConfig((v) => !v)}
+      />
 
       {/* Explicit notice when the book exceeds the eager offline-analysis window */}
       {book.chapters.length > COMPANION_CHAPTER_LOAD_LIMIT && (
@@ -547,36 +491,13 @@ export const CompanionView: React.FC = () => {
       )}
 
       {/* Companion Function Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { id: 'summary', label: '章节与全文总结', icon: FileText },
-            { id: 'characters', label: `人物关系图谱 (${characterGraph.nodes.length})`, icon: Network },
-            { id: 'takeaways', label: '核心观点提取', icon: Lightbulb },
-            { id: 'qa', label: '原文溯源问答', icon: MessageSquareQuote },
-            { id: 'notes', label: `笔记整理 (${bookNotes.length})`, icon: BookOpen },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-              style={
-                active
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-              }
-            >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Companion Function Tabs */}
+      <CompanionTabs
+        tab={tab}
+        onSelect={setTab}
+        characterCount={characterGraph.nodes.length}
+        noteCount={bookNotes.length}
+      />
 
       {isLoadingBookText ? (
         <div className="py-16 flex flex-col items-center gap-3">

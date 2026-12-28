@@ -72,7 +72,9 @@ export async function listAllUnifiedVoices(
 }
 
 export function stopAllTtsAuditions(): void {
-  Object.values(ALL_TTS_ADAPTERS).forEach((a) => a.stopAudition());
+  Object.values(ALL_TTS_ADAPTERS).forEach((a) => {
+    a.stopAudition();
+  });
 }
 
 /**

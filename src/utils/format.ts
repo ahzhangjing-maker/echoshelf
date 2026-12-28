@@ -86,7 +86,7 @@ export function splitIntoSentences(text: string): string[] {
   for (const para of paragraphs) {
     // Split on Chinese sentence-ending punctuation or English sentence boundaries
     const rawParts = para
-      .split(/(?<=[。！？；!?])|(?<=\.)\s+(?=[A-Z“"‘'(\[])/g)
+      .split(/(?<=[。！？；!?])|(?<=\.)\s+(?=[A-Z“"‘'([])/g)
       .map((s) => s.trim())
       .filter(Boolean);
 

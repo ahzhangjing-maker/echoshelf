@@ -13,7 +13,9 @@ function box(type: string, payload: Uint8Array): Uint8Array {
 function u32(...values: number[]): Uint8Array {
   const out = new Uint8Array(values.length * 4);
   const view = new DataView(out.buffer);
-  values.forEach((v, i) => view.setUint32(i * 4, v, false));
+  values.forEach((v, i) => {
+    view.setUint32(i * 4, v, false);
+  });
   return out;
 }
 

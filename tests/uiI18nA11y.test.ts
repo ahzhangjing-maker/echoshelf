@@ -43,15 +43,18 @@ describe('P2-11 English mode has no hardcoded Chinese residuals', () => {
 describe('P2-10 accessibility structure', () => {
   it('bookshelf cards use semantic <button> targets and aria-labels instead of clickable div/h3', () => {
     const shelf = read('src/views/BookshelfView.tsx');
+    const cards = read('src/views/bookshelf/BookCards.tsx');
     expect(shelf).not.toMatch(/<h3[^>]*\n\s*onClick=/);
     expect(shelf).not.toMatch(/<div\s+onClick=/);
-    expect(shelf).toContain("t('shelf.playAria'");
-    expect(shelf).toContain("aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}");
+    expect(cards).not.toMatch(/<h3[^>]*\n\s*onClick=/);
+    expect(cards).not.toMatch(/<div\s+onClick=/);
+    expect(cards).toContain("t('shelf.playAria'");
+    expect(cards).toContain("aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}");
   });
 
   it('list-view action buttons expose aria-labels', () => {
-    const shelf = read('src/views/BookshelfView.tsx');
-    const listPart = shelf.slice(shelf.indexOf('<div className="space-y-2.5">'));
+    const cards = read('src/views/bookshelf/BookCards.tsx');
+    const listPart = cards.slice(cards.indexOf('export const BookListRow'));
     expect(listPart).toContain("aria-label={t('shelf.addQueueAria'");
     expect(listPart).toContain("aria-label={t('shelf.editAria'");
     expect(listPart).toContain("aria-label={t('shelf.listenBookAria'");

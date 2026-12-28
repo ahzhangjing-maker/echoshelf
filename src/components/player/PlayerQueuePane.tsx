@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { ArrowDown, ArrowUp, ListOrdered, Trash2 } from 'lucide-react';
 import type { Book, PlayQueueItem } from '../../types/book';
 import { BookCover } from '../BookCover';

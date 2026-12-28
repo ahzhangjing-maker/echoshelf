@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { PlayerWorkspace } from './PlayerWorkspace';
 

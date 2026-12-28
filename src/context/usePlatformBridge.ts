@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useRef } from 'react';
 import {
   emitMiniBarState,
@@ -190,7 +191,16 @@ export function usePlatformBridge(
       subtitle: `${activeChapter.title} · ${activeBook.author}`,
       isPlaying,
     });
-  }, [activeBook, activeChapter, isPlaying]);
+    // Depend on the displayed fields instead of the whole book/chapter objects, which are
+    // replaced on every ~3s progress tick and would re-post the notification constantly.
+  }, [
+    activeBook?.id,
+    activeBook?.title,
+    activeBook?.author,
+    activeChapter?.id,
+    activeChapter?.title,
+    isPlaying,
+  ]);
 
   // Media Session API integration (lock-screen & hardware media keys)
   useEffect(() => {
@@ -225,8 +235,12 @@ export function usePlatformBridge(
     navigator.mediaSession.setActionHandler('previoustrack', () => prevChapter());
     navigator.mediaSession.setActionHandler('nexttrack', () => nextChapter());
   }, [
-    activeBook,
-    activeChapter,
+    activeBook?.id,
+    activeBook?.title,
+    activeBook?.author,
+    activeBook?.coverUrl,
+    activeChapter?.id,
+    activeChapter?.title,
     isPlaying,
     nextChapter,
     pause,
@@ -277,13 +291,13 @@ export function usePlatformBridge(
         const cur = settingsRef.current[key];
         const next = Math.min(mode === 'audio' ? 3 : 2.5, Math.round((cur + 0.25) * 100) / 100);
         updateSettings({ [key]: next });
-        showToast(`语速/倍速：${next}x`, 'info');
+        showToast(bi(`语速/倍速：${next}x`, `Speed: ${next}x`), 'info');
       } else if (matchesShortcut(e, sc.speedDown)) {
         const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
         const cur = settingsRef.current[key];
         const next = Math.max(0.5, Math.round((cur - 0.25) * 100) / 100);
         updateSettings({ [key]: next });
-        showToast(`语速/倍速：${next}x`, 'info');
+        showToast(bi(`语速/倍速：${next}x`, `Speed: ${next}x`), 'info');
       } else if (matchesShortcut(e, sc.toggleImmersive)) {
         if (activeBook) {
           e.preventDefault();

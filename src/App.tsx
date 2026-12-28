@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import type React from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   AudioWaveform,
   BarChart3,

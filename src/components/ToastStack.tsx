@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useToastState } from '../context/ToastContext';
 import type { ToastLevel } from '../types/book';

@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useRef } from 'react';
 import type { Book, BookChapter, PlaybackMode } from '../types/book';
 import { chapterTextKey, getAudioBlob, getChapterText } from '../storage/mediaDb';
@@ -32,6 +33,12 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     pushHistoryEntry,
   } = store;
   const { showToast } = ui;
+
+  // The audio event effect below must not depend on `activeBook` (a new object is produced
+  // on every progress tick, which would tear down and re-register the listeners every 3s).
+  // Handlers read the latest book snapshot through this ref instead.
+  const activeBookRef = useRef<Book | null>(activeBook);
+  activeBookRef.current = activeBook;
   const {
     audioRef,
     audioProcessorRef,
@@ -260,7 +267,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
               try {
                 src = await convertDesktopFileToSrc(chapter.localFilePath);
               } catch {
-                setPlayerError('无法读取本地硬盘路径音频，请确认文件未被移动或删除。');
+                setPlayerError(bi('无法读取本地硬盘路径音频，请确认文件未被移动或删除。', 'Cannot read the local audio file — check that it has not been moved or deleted.'));
               }
             } else {
               const blobKey = chapter.localBlobKey || chapter.cachedAudioKey;
@@ -272,7 +279,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
                   activeObjectUrlRef.current = objUrl;
                   src = objUrl;
                 } else if (!chapter.audioUrl) {
-                  setPlayerError('本地音频缓存已丢失，请重新导入或重新合成该章节音频。');
+                  setPlayerError(bi('本地音频缓存已丢失，请重新导入或重新合成该章节音频。', 'Cached local audio is missing — re-import or re-synthesize this chapter.'));
                 }
               }
             }
@@ -361,8 +368,14 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
               setIsPlaying(false);
               setPlayerError(
                 hasTxt
-                  ? '音频流加载受限或需手动触发播放，您可点击播放重试，或切换为「TTS 文稿朗读」模式。'
-                  : '音频加载失败或网络受限，请检查网络后重试。'
+                  ? bi(
+                      '音频流加载受限或需手动触发播放，您可点击播放重试，或切换为「TTS 文稿朗读」模式。',
+                      'Audio playback is blocked or needs a manual tap — press play to retry, or switch to TTS reading.'
+                    )
+                  : bi(
+                      '音频加载失败或网络受限，请检查网络后重试。',
+                      'Failed to load audio or the network is unavailable — check your connection and retry.'
+                    )
               );
             }
           }
@@ -374,8 +387,8 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
         if (token === loadTokenRef.current) {
           setPlayerError(
             err instanceof Error && err.message
-              ? `章节资源加载失败：${err.message}`
-              : '章节资源加载失败，请稍后重试。'
+              ? bi(`章节资源加载失败：${err.message}`, `Failed to load chapter resources: ${err.message}`)
+              : bi('章节资源加载失败，请稍后重试。', 'Failed to load chapter resources, please try again later.')
           );
         }
       } finally {
@@ -414,7 +427,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       setSleepTimerState({ type: 'off' });
       setSleepRemainingSec(null);
       stopAllEngines();
-      showToast('本章已播完，睡眠定时器已自动暂停播放', 'info');
+      showToast(bi('本章已播完，睡眠定时器已自动暂停播放', 'Chapter finished — sleep timer paused playback'), 'info');
       return;
     }
 
@@ -442,7 +455,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
         );
         setActiveBookId(queuedBook.id);
         setActiveChapterIndex(targetCh);
-        showToast(`队列续播：《${queuedBook.title}》`, 'info');
+        showToast(bi(`队列续播：《${queuedBook.title}》`, `Up next from queue: "${queuedBook.title}"`), 'info');
         autoContinueAtRef.current = Date.now();
         void loadChapterResources(queuedBook, targetCh, queuedBook.progress.mode, {
           positionSec: targetCh === queuedBook.progress.chapterIndex ? queuedBook.progress.positionSec : 0,
@@ -455,7 +468,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     }
 
     stopAllEngines();
-    showToast(`《${book.title}》全部章节已收听完毕`, 'success');
+    showToast(bi(`《${book.title}》全部章节已收听完毕`, `Finished all chapters of "${book.title}"`), 'success');
   };
 
   // Wire audio element events (with automatic exponential backoff retry for remote streams)
@@ -465,7 +478,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
 
     // Reset the 3s progress-save throttle only when the active chapter actually changes,
     // so high-frequency timeupdate ticks no longer re-arm it on every listener re-registration.
-    const chapterIdentity = `${activeBook?.id ?? ''}:${activeChapterIndex}`;
+    const chapterIdentity = `${activeBookRef.current?.id ?? ''}:${activeChapterIndex}`;
     if (chapterIdentity !== activeChapterIdentityRef.current) {
       activeChapterIdentityRef.current = chapterIdentity;
       lastSavedSecRef.current = 0;
@@ -473,6 +486,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
 
     const onTimeUpdate = () => {
       const bounds = activeChapterBoundsRef.current;
+      const book = activeBookRef.current;
       const absT = audio.currentTime;
       const relT = Math.max(0, absT - bounds.startSec);
       const rawDur = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -492,12 +506,12 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       }
 
       // Single-file M4B embedded chapter end boundary check + Per-book Skip Outro check
-      const skipBounds = activeBook
+      const skipBounds = book
         ? computeChapterSkipBounds({
             chapterStartSec: bounds.startSec,
             chapterDurationSec: chDur,
-            skipIntroSec: activeBook.skipIntroSec,
-            skipOutroSec: activeBook.skipOutroSec,
+            skipIntroSec: book.skipIntroSec,
+            skipOutroSec: book.skipOutroSec,
           })
         : { effectiveStartSec: bounds.startSec, outroTriggerSec: null };
 
@@ -509,8 +523,8 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
 
       if ((hitM4bEnd || hitSkipOutro) && !m4bChapterEndFiredRef.current) {
         m4bChapterEndFiredRef.current = true;
-        if (activeBook) {
-          handleChapterEndedRef.current(activeBook, activeChapterIndex, 'audio');
+        if (book) {
+          handleChapterEndedRef.current(book, activeChapterIndex, 'audio');
         }
         return;
       }
@@ -528,10 +542,10 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
         setCurrentSentenceIndex(approxIdx);
       }
 
-      if (activeBook && Math.abs(relT - lastSavedSecRef.current) >= 3) {
+      if (book && Math.abs(relT - lastSavedSecRef.current) >= 3) {
         lastSavedSecRef.current = relT;
         persistProgress(
-          activeBook.id,
+          book.id,
           activeChapterIndex,
           'audio',
           relT,
@@ -543,8 +557,9 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     };
 
     const onEnded = () => {
-      if (activeBook) {
-        handleChapterEndedRef.current(activeBook, activeChapterIndex, 'audio');
+      const book = activeBookRef.current;
+      if (book) {
+        handleChapterEndedRef.current(book, activeChapterIndex, 'audio');
       }
     };
 
@@ -557,7 +572,12 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
         const attempt = retryCountRef.current;
         const delayMs = attempt * 1200;
         const resumeAt = audio.currentTime || currentTimeRef.current;
-        setPlayerError(`网络音频流中断，${(delayMs / 1000).toFixed(1)} 秒后自动重连（第 ${attempt}/${maxRetries} 次）...`);
+        setPlayerError(
+          bi(
+            `网络音频流中断，${(delayMs / 1000).toFixed(1)} 秒后自动重连（第 ${attempt}/${maxRetries} 次）...`,
+            `Audio stream interrupted — reconnecting in ${(delayMs / 1000).toFixed(1)}s (attempt ${attempt}/${maxRetries})...`
+          )
+        );
         if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = window.setTimeout(() => {
           retryTimerRef.current = null;
@@ -593,8 +613,14 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       setIsPlaying(false);
       setPlayerError(
         canUseTts
-          ? '音频流多次重连失败（可能受网络环境影响），可点击上方切换「TTS 文本朗读」继续听书。'
-          : '音频播放失败，请检查网络连接、音频缓存或稍后重试。'
+          ? bi(
+              '音频流多次重连失败（可能受网络环境影响），可点击上方切换「TTS 文本朗读」继续听书。',
+              'Audio stream failed after several retries — switch to TTS reading to keep listening.'
+            )
+          : bi(
+              '音频播放失败，请检查网络连接、音频缓存或稍后重试。',
+              'Audio playback failed — check your connection, cached audio, or try again later.'
+            )
       );
     };
 
@@ -607,7 +633,6 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       audio.removeEventListener('error', onError);
     };
   }, [
-    activeBook,
     activeChapterIndex,
     audioElVersion,
     canUseTts,

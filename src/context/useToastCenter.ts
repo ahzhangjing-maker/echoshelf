@@ -34,7 +34,9 @@ export function useToastCenter() {
   useEffect(() => {
     const timers = toastTimersRef.current;
     return () => {
-      timers.forEach((t) => window.clearTimeout(t));
+      timers.forEach((t) => {
+        window.clearTimeout(t);
+      });
       timers.clear();
     };
   }, []);

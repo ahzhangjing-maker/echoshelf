@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpenCheck,
@@ -23,6 +24,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
+import { StatsOverview } from './stats/StatsOverview';
 import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -276,135 +278,13 @@ export const StatsView: React.FC = () => {
       </div>
 
       {/* KPI Metric Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {metricCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className="rounded-2xl border p-4 space-y-2"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {card.label}
-                </span>
-                <Icon className="w-4 h-4 text-[var(--accent)]" />
-              </div>
-              <div className="text-lg sm:text-xl font-bold tracking-tight">{card.value}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 7-Day Listening Bar Chart (Pure Adaptive SVG) */}
-      <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-        }}
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-semibold text-base">近 7 天收听趋势（分钟）</h3>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              开始播放音频或 TTS 朗读时每 5 秒自动记录真实收听时长
-            </p>
-          </div>
-          <span
-            className="text-xs px-2.5 py-1 rounded-full"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-          >
-            已完成 {summary.totalChapters} 章
-          </span>
-        </div>
-
-        <div className="w-full overflow-x-auto">
-          <svg
-            viewBox="0 0 560 190"
-            className="w-full min-w-[360px] h-48"
-            role="img"
-            aria-label="近 7 天收听时长柱状图"
-          >
-            {/* Horizontal grid lines */}
-            {[0, 0.5, 1].map((ratio, i) => {
-              const y = 148 - ratio * 116;
-              return (
-                <g key={i}>
-                  <line
-                    x1="28"
-                    y1={y}
-                    x2="540"
-                    y2={y}
-                    stroke="var(--border-subtle)"
-                    strokeDasharray={ratio === 0 ? undefined : '4 4'}
-                  />
-                </g>
-              );
-            })}
-
-            {last7Days.map((day, idx) => {
-              const barW = 42;
-              const gap = 30;
-              const x = 44 + idx * (barW + gap);
-              const barH = Math.max(
-                day.seconds > 0 ? 8 : 4,
-                Math.round((day.minutes / maxMinutes) * 114)
-              );
-              const y = 148 - barH;
-              const isToday = idx === last7Days.length - 1;
-
-              return (
-                <g key={day.date}>
-                  <rect
-                    x={x}
-                    y={y}
-                    width={barW}
-                    height={barH}
-                    rx={8}
-                    fill={
-                      day.seconds > 0
-                        ? isToday
-                          ? 'var(--accent)'
-                          : 'color-mix(in srgb, var(--accent) 62%, var(--bg-subtle))'
-                        : 'var(--bg-subtle)'
-                    }
-                  />
-                  <text
-                    x={x + barW / 2}
-                    y={y - 7}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fill="var(--text-secondary)"
-                  >
-                    {day.seconds > 0
-                      ? day.minutes >= 1
-                        ? `${day.minutes}m`
-                        : `${day.seconds}s`
-                      : '0'}
-                  </text>
-                  <text
-                    x={x + barW / 2}
-                    y={170}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight={isToday ? '600' : '400'}
-                    fill={isToday ? 'var(--accent)' : 'var(--text-muted)'}
-                  >
-                    {isToday ? '今日' : day.label}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      </section>
+      {/* KPI Metric Grid & 7-Day Trend */}
+      <StatsOverview
+        metricCards={metricCards}
+        last7Days={last7Days}
+        maxMinutes={maxMinutes}
+        totalChapters={summary.totalChapters}
+      />
 
       {/* 52-Week Listening Heatmap Calendar */}
       <ListeningHeatmap dailyStats={dailyStats} locale={resolvedLocale} />

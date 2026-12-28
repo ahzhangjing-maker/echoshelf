@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Book, SleepTimerMode } from '../types/book';
 import type { AbLoopState } from './contextTypes';
@@ -371,7 +372,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
         resetFade();
         setSleepTimerState({ type: 'off' });
         setSleepRemainingSec(null);
-        showToast('睡眠定时已到，已平滑淡出并暂停播放，晚安', 'info');
+        showToast(bi('睡眠定时已到，已平滑淡出并暂停播放，晚安', 'Sleep timer finished — faded out and paused. Good night.'), 'info');
       }
     };
     tick();

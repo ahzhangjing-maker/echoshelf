@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { FolderHeart, ImagePlus, ListOrdered, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
 import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';

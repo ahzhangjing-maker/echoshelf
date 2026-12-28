@@ -1,6 +1,6 @@
 import type { Book } from '../types/book';
 import { nativeFetch } from '../utils/nativeFetch';
-import { buildScopedAuthHeaders, sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
+import { buildScopedAuthHeaders, sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
 import { importEpubFile, importLocalAudioFiles, importTxtFile } from '../parsers/localImport';
 import { importMobiFile, importPdfFile } from '../parsers/ebookParsers';
 
@@ -50,7 +50,8 @@ export const OPDS_PUBLIC_PRESETS: OpdsPresetCatalog[] = [
 
 function resolveHref(baseUrl: string, href: string): string | undefined {
   try {
-    return sanitizeRemoteHttpUrl(new URL(href, baseUrl).toString());
+    // Links inside a public catalog must never resolve to localhost / LAN targets.
+    return sanitizeUrlFromFeed(new URL(href, baseUrl).toString(), baseUrl);
   } catch {
     return undefined;
   }

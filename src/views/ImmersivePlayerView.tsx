@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { BookOpen, Headphones } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { PlayerWorkspace } from '../components/PlayerWorkspace';

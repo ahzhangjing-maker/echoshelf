@@ -3,6 +3,7 @@ import type { ActiveTab, PlayerSettings } from '../types/book';
 import type { ToastCenter } from './useToastCenter';
 import type { I18nKey, ResolvedLocale } from '../i18n';
 import { resolveLocale, translate } from '../i18n';
+import { setRuntimeLocale } from '../i18n/bilingual';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { toggleDesktopMiniBar } from '../utils/desktopBridge';
 
@@ -70,6 +71,8 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
 
   useEffect(() => {
     document.documentElement.lang = resolvedLocale === 'en' ? 'en' : 'zh-CN';
+    // Keep the non-React `bi()` helper in sync so hook-level toasts follow the UI language.
+    setRuntimeLocale(resolvedLocale);
   }, [resolvedLocale]);
 
   const toggleFloatingMiniBar = useCallback(async () => {

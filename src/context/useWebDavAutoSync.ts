@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useEffect, useRef } from 'react';
 import { computeWebDavBackoffMs, shouldTriggerAutoWebDavSync } from './backupHelpers';
 import { uploadBackupToWebDav } from '../sync/webdavSync';
@@ -73,8 +74,14 @@ export function useWebDavAutoSync(store: LibraryStore, ui: UiShell) {
         const failures = autoWebDavFailureCountRef.current;
         autoWebDavNextAllowedAtRef.current = Date.now() + computeWebDavBackoffMs(failures);
         if (failures === 1 && !disposed) {
-          const msg = err instanceof Error && err.message ? err.message : '未知错误';
-          showToast(`WebDAV 自动同步失败：${msg}（将自动退避重试）`, 'warning');
+          const msg = err instanceof Error && err.message ? err.message : bi('未知错误', 'Unknown error');
+          showToast(
+            bi(
+              `WebDAV 自动同步失败：${msg}（将自动退避重试）`,
+              `WebDAV auto-sync failed: ${msg} (will retry with backoff)`
+            ),
+            'warning'
+          );
         }
       } finally {
         autoWebDavBusyRef.current = false;

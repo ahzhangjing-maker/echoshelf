@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudRain,
   Download,
@@ -119,7 +120,9 @@ export const DramaView: React.FC = () => {
 
   const roleMap = useMemo(() => {
     const map = new Map<string, DramaRoleCast>();
-    roles.forEach((r) => map.set(r.role, r));
+    roles.forEach((r) => {
+      map.set(r.role, r);
+    });
     return map;
   }, [roles]);
 
@@ -240,7 +243,9 @@ export const DramaView: React.FC = () => {
     setLines(updated);
     // Recount role line counts outside the state updater (no side effects inside render phase).
     const counts = new Map<string, number>();
-    updated.forEach((l) => counts.set(l.role, (counts.get(l.role) ?? 0) + 1));
+    updated.forEach((l) => {
+      counts.set(l.role, (counts.get(l.role) ?? 0) + 1);
+    });
     setRoles((prevRoles) =>
       prevRoles.map((r) => ({ ...r, lineCount: counts.get(r.role) ?? 0 }))
     );

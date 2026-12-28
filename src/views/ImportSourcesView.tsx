@@ -1,10 +1,9 @@
-import React, { useRef, useState } from 'react';
+import type React from 'react';
+import { useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
-  Blocks,
   BookDown,
-  CheckCircle2,
   Code2,
   Download,
   FileAudio,
@@ -12,9 +11,7 @@ import {
   FolderOpen,
   FolderSearch,
   FolderUp,
-  Globe,
   HardDrive,
-  Info,
   Library,
   Loader2,
   Rss,
@@ -31,7 +28,6 @@ import {
   importTxtFile,
 } from '../parsers/localImport';
 import {
-  EBOOK_FORMAT_MATRIX,
   importDocxFile,
   importMobiFile,
   importPdfFile,
@@ -65,8 +61,12 @@ import {
 } from '../sources/customJsonProvider';
 import { sourceRegistry } from '../sources/registry';
 import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
-
-type ImportMode = 'local' | 'web' | 'abs' | 'opds' | 'rss' | 'plugins';
+import {
+  ImportCapabilityMatrix,
+  ImportErrorBanner,
+  type ImportMode,
+  ImportSourceTabs,
+} from './import/ImportSourceTabs';
 
 export const ImportSourcesView: React.FC = () => {
   const { addBook, settings, updateSettings, showToast, setActiveTab, t } = useEchoShelf();
@@ -229,7 +229,9 @@ export const ImportSourcesView: React.FC = () => {
         setImportError('所选文件夹内未解析到可入库的音频或电子书文件。');
         return;
       }
-      res.books.forEach((book, idx) => addBook(book, idx === 0));
+      res.books.forEach((book, idx) => {
+        addBook(book, idx === 0);
+      });
       showToast(`零拷贝扫描完成：已入库 ${res.books.length} 本书籍`, 'success');
       setActiveTab('shelf');
     } catch (err) {
@@ -385,122 +387,16 @@ export const ImportSourcesView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-4xl">
       {/* Section Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setTab('local');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'local'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <FolderUp className="w-4 h-4" />
-          <span>{t('import.tabLocal')}</span>
-        </button>
+      <ImportSourceTabs
+        tab={tab}
+        onSelect={(next) => {
+          setTab(next);
+          setImportError(null);
+        }}
+        t={t}
+      />
 
-        <button
-          type="button"
-          onClick={() => {
-            setTab('web');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'web'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <Globe className="w-4 h-4" />
-          <span>{t('import.tabWeb')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setTab('abs');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'abs'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <Server className="w-4 h-4" />
-          <span>{t('import.tabAbs')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setTab('opds');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'opds'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <Library className="w-4 h-4" />
-          <span>{t('import.tabOpds')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setTab('rss');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'rss'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <Rss className="w-4 h-4" />
-          <span>{t('import.tabRss')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setTab('plugins');
-            setImportError(null);
-          }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            tab === 'plugins'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-          }
-        >
-          <Blocks className="w-4 h-4" />
-          <span>{t('import.tabJson')}</span>
-        </button>
-      </div>
-
-      {importError && (
-        <div
-          role="alert"
-          className="p-4 rounded-2xl border text-sm"
-          style={{
-            backgroundColor: 'rgba(200, 90, 50, 0.1)',
-            borderColor: 'rgba(200, 90, 50, 0.35)',
-          }}
-        >
-          {importError}
-        </div>
-      )}
+      <ImportErrorBanner message={importError} />
 
       {/* TAB 1b: Web Article URL & Quick Text */}
       {tab === 'web' && <QuickWebTextImportPanel />}
@@ -706,49 +602,7 @@ export const ImportSourcesView: React.FC = () => {
             </div>
           </div>
 
-          {/* Transparent Format Capability Matrix */}
-          <section
-            className="rounded-3xl border p-5 sm:p-6 space-y-3"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <Info className="w-4 h-4 text-[var(--accent)]" />
-              <h3 className="font-semibold text-sm">电子书格式实际解析能力与支持边界说明</h3>
-            </div>
-            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {EBOOK_FORMAT_MATRIX.map((row) => (
-                <div
-                  key={row.ext}
-                  className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 text-xs"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="flex items-center gap-2 shrink-0 sm:w-52">
-                    <span className="font-bold font-mono">{row.ext}</span>
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
-                      style={
-                        row.level === 'full'
-                          ? { backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }
-                          : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-                      }
-                    >
-                      {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}
-                      {row.level === 'full' ? '完整支持' : '基础支持'}
-                    </span>
-                  </div>
-                  <div className="flex-1 space-y-0.5">
-                    <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {row.label}
-                    </div>
-                    <div style={{ color: 'var(--text-muted)' }}>{row.details}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <ImportCapabilityMatrix />
         </div>
       )}
 

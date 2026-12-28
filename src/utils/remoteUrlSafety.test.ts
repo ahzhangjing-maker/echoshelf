@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildScopedAuthHeaders,
   encodeBasicAuthToken,
+  isLocalOrPrivateHostname,
+  isLocalOrPrivateUrl,
   isSameOriginAuthTarget,
   sanitizeRemoteHttpUrl,
+  sanitizeUrlFromFeed,
 } from './remoteUrlSafety';
 
 afterEach(() => {
@@ -64,5 +67,52 @@ describe('remoteUrlSafety', () => {
       Uint8Array.from(atob(token), (c) => c.charCodeAt(0))
     );
     expect(decoded).toBe('用户:密码');
+  });
+
+  it('detects loopback / private / link-local / ULA hosts', () => {
+    for (const host of [
+      'localhost',
+      'api.localhost',
+      'printer.local',
+      'metadata.internal',
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.1.10',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '::1',
+      '::',
+      'fd00::1',
+      'fe80::1',
+      '::ffff:127.0.0.1',
+    ]) {
+      expect(isLocalOrPrivateHostname(host), host).toBe(true);
+    }
+    for (const host of ['example.com', '8.8.8.8', '172.32.0.1', 'cdn.example.org', '::ffff:8.8.8.8']) {
+      expect(isLocalOrPrivateHostname(host), host).toBe(false);
+    }
+    expect(isLocalOrPrivateUrl('https://example.com/feed.xml')).toBe(false);
+    expect(isLocalOrPrivateUrl('http://127.0.0.1:8880/audio.mp3')).toBe(true);
+    expect(isLocalOrPrivateUrl('not a url')).toBe(false);
+  });
+
+  it('strips local targets embedded in public feeds but allows self-hosted local feeds', () => {
+    // Public feed → localhost / LAN / cloud metadata links are rejected (SSRF guard).
+    expect(sanitizeUrlFromFeed('http://127.0.0.1:8080/admin', 'https://feeds.example.com/rss.xml')).toBeUndefined();
+    expect(sanitizeUrlFromFeed('http://192.168.1.1/status', 'https://feeds.example.com/rss.xml')).toBeUndefined();
+    expect(sanitizeUrlFromFeed('http://169.254.169.254/latest/meta-data/', 'https://feeds.example.com/rss.xml')).toBeUndefined();
+    // Normal public links are kept.
+    expect(sanitizeUrlFromFeed('https://cdn.example.com/ep1.mp3', 'https://feeds.example.com/rss.xml')).toBe(
+      'https://cdn.example.com/ep1.mp3'
+    );
+    // A feed served from a LAN / localhost address may link to sibling local resources.
+    expect(sanitizeUrlFromFeed('http://192.168.1.10:8080/books/1.epub', 'http://192.168.1.10:8080/opds')).toBe(
+      'http://192.168.1.10:8080/books/1.epub'
+    );
+    // Explicit opt-out still works for directly configured URLs.
+    expect(sanitizeRemoteHttpUrl('http://127.0.0.1:8080/feed.xml', { allowLocal: false })).toBeUndefined();
   });
 });

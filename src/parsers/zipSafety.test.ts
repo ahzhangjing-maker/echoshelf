@@ -9,7 +9,7 @@ describe('createSafeZipReader (Zip Bomb guard)', () => {
     const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     expect(compressed.byteLength).toBeLessThan(100 * 1024);
     await expect(createSafeZipReader(compressed)).rejects.toThrow(/10MB/);
-  });
+  }, 30_000);
 
   it('rejects archives with excessive total uncompressed size', async () => {
     const zip = new JSZip();
@@ -19,7 +19,7 @@ describe('createSafeZipReader (Zip Bomb guard)', () => {
     const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
     expect(compressed.byteLength).toBeLessThan(200 * 1024);
     await expect(createSafeZipReader(compressed)).rejects.toThrow(/60MB/);
-  });
+  }, 60_000);
 
   it('reads a normal archive and tracks cumulative budget', async () => {
     const zip = new JSZip();

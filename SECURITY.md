@@ -22,3 +22,28 @@ Every official release on GitHub Releases includes:
 - `SHA256SUMS.txt` checksums for all downloadable packages
 - GitHub Artifact Build Provenance Attestations (`gh attestation verify <file> --owner ahzhangjing-maker`)
 - Ed25519 updater signatures verified automatically by desktop clients (`latest.json`)
+
+## Credential Storage / 凭据存储说明
+
+EchoShelf is local-first and keeps everything on your device:
+
+- API keys (OpenAI-compatible TTS / LLM), WebDAV passwords and Audiobookshelf tokens are stored
+  in the app's own `localStorage` on this device. They are **never** sent anywhere except the
+  endpoint you configured.
+- Exported backups, WebDAV sync snapshots and shareable library exports are sanitized: API keys,
+  WebDAV passwords, Audiobookshelf tokens and credential-bearing URLs are stripped before export.
+- Any script running inside the app origin (for example a malicious browser extension, or an XSS
+  bug) could read `localStorage`. To limit that risk the desktop build ships a strict CSP, the
+  hosted Web build injects a CSP meta tag, and all remote content (RSS/OPDS/EPUB) is parsed with
+  inert DOM parsers. Do not use shared/public computers for accounts holding sensitive keys.
+
+## Native Bridge Hardening / 原生桥安全边界
+
+- `scan_local_folder`, `read_local_file_bytes` and `read_local_file_range` only read files inside
+  folders the user explicitly picked through the native folder dialog (canonicalized path check).
+- `write_text_file` only writes to the exact path returned by the native save dialog
+  (`pick_save_file_path`); the authorization is consumed after a single write.
+- `native_http_request` refuses redirects that bounce a public request to loopback, RFC1918,
+  link-local, CGNAT or IPv6 ULA addresses. Catalog links (RSS/OPDS) embedded in a public feed are
+  likewise rejected when they point at local or private hosts; only feeds served from a local
+  address may link to local resources.

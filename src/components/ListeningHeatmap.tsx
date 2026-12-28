@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 import { CalendarDays, Flame, Trophy } from 'lucide-react';
 import type { DailyListeningStat } from '../types/book';
 import {

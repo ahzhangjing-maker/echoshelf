@@ -4,16 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   nativeFetch: vi.fn(),
   isTauri: false,
-  dialogSave: vi.fn(),
   invoke: vi.fn(),
 }));
 
 vi.mock('./nativeFetch', () => ({
   nativeFetch: (...args: unknown[]) => mocks.nativeFetch(...args),
   isTauriDesktop: () => mocks.isTauri,
-}));
-vi.mock('@tauri-apps/plugin-dialog', () => ({
-  save: (...args: unknown[]) => mocks.dialogSave(...args),
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => mocks.invoke(...args),
@@ -130,7 +126,6 @@ describe('P2-06 export helper', () => {
   beforeEach(() => {
     mocks.nativeFetch.mockReset();
     mocks.isTauri = false;
-    mocks.dialogSave.mockReset();
     mocks.invoke.mockReset();
     delete (window as unknown as Record<string, unknown>).Capacitor;
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
@@ -172,10 +167,12 @@ describe('P2-06 export helper', () => {
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
-  it('Tauri desktop uses native save dialog + write_text_file and never touches the clipboard', async () => {
+  it('Tauri desktop asks Rust for an authorized save path, then writes via write_text_file', async () => {
     mocks.isTauri = true;
-    mocks.dialogSave.mockResolvedValue('/tmp/notes.md');
-    mocks.invoke.mockResolvedValue(undefined);
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'pick_save_file_path') return '/tmp/notes.md';
+      return undefined;
+    });
     const writeText = vi.fn();
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -185,20 +182,24 @@ describe('P2-06 export helper', () => {
     const result = await exportTextFile('notes.md', '# hello', 'text/markdown');
 
     expect(result).toBe('saved');
-    expect(mocks.dialogSave).toHaveBeenCalledTimes(1);
-    expect(mocks.invoke).toHaveBeenCalledWith('write_text_file', {
+    expect(mocks.invoke).toHaveBeenNthCalledWith(1, 'pick_save_file_path', {
+      defaultName: 'notes.md',
+    });
+    expect(mocks.invoke).toHaveBeenNthCalledWith(2, 'write_text_file', {
       filePath: '/tmp/notes.md',
       content: '# hello',
     });
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it('Tauri desktop save dialog cancel returns cancelled', async () => {
+  it('Tauri desktop save dialog cancel returns cancelled without writing', async () => {
     mocks.isTauri = true;
-    mocks.dialogSave.mockResolvedValue(null);
+    mocks.invoke.mockReset();
+    mocks.invoke.mockResolvedValue(null);
     const result = await exportTextFile('notes.md', '# hello', 'text/markdown');
     expect(result).toBe('cancelled');
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).toHaveBeenCalledWith('pick_save_file_path', { defaultName: 'notes.md' });
   });
 });
 

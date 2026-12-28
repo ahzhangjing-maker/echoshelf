@@ -485,7 +485,9 @@ function extractReadableTextFromXhtml(
   const htmlDoc = parseError ? parser.parseFromString(xhtml, 'text/html') : doc;
 
   // Remove script/style/nav noise
-  htmlDoc.querySelectorAll('script, style, nav').forEach((el) => el.remove());
+  htmlDoc.querySelectorAll('script, style, nav').forEach((el) => {
+    el.remove();
+  });
 
   const hEl = htmlDoc.querySelector('h1, h2, h3');
   const titleEl = htmlDoc.querySelector('title');
@@ -580,7 +582,9 @@ export async function importEpubFile(
     if (zip.file(navPath)) {
       const navBaseDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/')) : '';
       const navMap = parseNavXhtmlToc(await zip.readText(navPath), navBaseDir);
-      navMap.forEach((label, key) => tocTitles.set(key, label));
+      navMap.forEach((label, key) => {
+        tocTitles.set(key, label);
+      });
     }
   }
 

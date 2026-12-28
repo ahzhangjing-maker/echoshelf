@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -6,15 +7,11 @@ import {
   Download,
   FileAudio,
   FolderArchive,
-  HardDrive,
   Loader2,
   Pause,
   Play,
   RotateCcw,
   Save,
-  Sparkles,
-  Wand2,
-  Wrench,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { isTauriDesktop } from '../utils/nativeFetch';
@@ -32,16 +29,9 @@ import {
 } from '../studio/audiobookBuilder';
 import { COMPAT_TTS_PRESETS } from '../tts/adapters';
 import { copyTextToClipboard } from '../utils/exportHelper';
-import { formatDurationHuman } from '../utils/format';
-
-type StudioTab = 'clean' | 'synthesize' | 'export';
-
-interface ChapterJobState {
-  status: 'idle' | 'queued' | 'running' | 'done' | 'failed';
-  chunkDone: number;
-  chunkTotal: number;
-  error?: string;
-}
+import { StudioChapterList, type ChapterJobState } from './studio/StudioChapterList';
+import { StudioHeader } from './studio/StudioHeader';
+import { StudioTabs, type StudioTab } from './studio/StudioTabs';
 
 export const StudioView: React.FC = () => {
   const {
@@ -373,179 +363,27 @@ export const StudioView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-6xl">
       {/* Header + Book Picker */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
-            <Wrench className="w-6 h-6 text-[var(--accent)]" />
-            <span>{isEn ? 'Audiobook Production Studio' : '有声书制作工坊'}</span>
-          </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {isEn
-              ? 'Clean chapter text, batch-synthesize speech with pause/resume/cache, and export tagged MP3 / M4B packages with cover art & chapters.'
-              : '章节文本清洗、批量语音合成（暂停/恢复/重试/缓存）与带封面及章节元数据的 MP3 / M4B 制作包导出。'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
-            {isEn ? 'Target Book:' : '目标书籍：'}
-          </label>
-          <select
-            value={book.id}
-            onChange={(e) => setSelectedBookId(e.target.value)}
-            className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium outline-none max-w-[240px]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>
-                {isEn
-                  ? `${b.title} (${b.chapters.length} ch)`
-                  : `《${b.title}》（${b.chapters.length} 章）`}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {/* Header + Book Picker */}
+      <StudioHeader isEn={isEn} book={book} books={books} onSelectBook={setSelectedBookId} />
 
       {/* Mode Switch Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            {
-              id: 'clean',
-              label: isEn ? '1. Text Cleaning' : '1. 文本清洗与分章校对',
-              icon: Wand2,
-            },
-            {
-              id: 'synthesize',
-              label: isEn ? '2. Batch Synthesis' : '2. 批量语音合成与缓存',
-              icon: Sparkles,
-            },
-            {
-              id: 'export',
-              label: isEn ? '3. MP3 / M4B Export' : '3. MP3 / M4B 打包导出',
-              icon: Download,
-            },
-          ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          const active = studioTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setStudioTab(t.id)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-              style={
-                active
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-              }
-            >
-              <Icon className="w-4 h-4" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Mode Switch Tabs */}
+      <StudioTabs studioTab={studioTab} onSelect={setStudioTab} isEn={isEn} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Column: Chapter Selector */}
-        <section
-          className="lg:col-span-4 rounded-3xl border p-4 space-y-3 flex flex-col"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold">
-              选择参与处理的章节（{selectedIndices.length}/{book.chapters.length}）
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedIndices(book.chapters.map((_, i) => i))}
-                className="hover:underline cursor-pointer"
-                style={{ color: 'var(--accent)' }}
-              >
-                全选
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIndices([])}
-                className="hover:underline cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                清空
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
-            {book.chapters.map((ch, idx) => {
-              const checked = selectedIndices.includes(idx);
-              const hasAudio = Boolean(ch.localBlobKey || ch.cachedAudioKey || ch.audioUrl);
-              const job = jobMap[idx];
-              return (
-                <div
-                  key={ch.id}
-                  className="p-2.5 rounded-xl border flex items-center gap-2.5 text-xs"
-                  style={{
-                    backgroundColor:
-                      studioTab === 'clean' && previewChapterIdx === idx
-                        ? 'var(--accent-soft)'
-                        : 'var(--bg-app)',
-                    borderColor:
-                      studioTab === 'clean' && previewChapterIdx === idx
-                        ? 'var(--accent)'
-                        : 'var(--border-subtle)',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleIndex(idx)}
-                    className="accent-[var(--accent)] cursor-pointer shrink-0"
-                    aria-label={`选择 ${ch.title}`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPreviewChapterIdx(idx)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div className="font-medium truncate">
-                      {idx + 1}. {ch.title}
-                    </div>
-                    <div className="text-[10px] mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                      <span>{ch.durationSec ? formatDurationHuman(ch.durationSec) : '待测'}</span>
-                      {hasAudio && (
-                        <span className="inline-flex items-center gap-0.5 text-[var(--success)]">
-                          <HardDrive className="w-2.5 h-2.5" />
-                          有音频
-                        </span>
-                      )}
-                      {job?.status === 'running' && (
-                        <span className="text-[var(--accent)]">
-                          合成中 {job.chunkDone}/{job.chunkTotal}
-                        </span>
-                      )}
-                      {job?.status === 'done' && (
-                        <span className="text-[var(--success)]">✓ 已缓存</span>
-                      )}
-                      {job?.status === 'failed' && (
-                        <span className="text-[var(--danger)]">失败</span>
-                      )}
-                    </div>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        {/* Left Column: Chapter Selector */}
+        <StudioChapterList
+          book={book}
+          selectedIndices={selectedIndices}
+          onToggleIndex={toggleIndex}
+          onSelectAll={() => setSelectedIndices(book.chapters.map((_, i) => i))}
+          onClear={() => setSelectedIndices([])}
+          studioTab={studioTab}
+          previewChapterIdx={previewChapterIdx}
+          onPreview={setPreviewChapterIdx}
+          jobMap={jobMap}
+        />
 
         {/* Right Column: Active Studio Tab */}
         <section

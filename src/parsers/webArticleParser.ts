@@ -91,8 +91,11 @@ function stripNoiseBlocks(html: string): string {
       }
     };
     removeComments(doc);
-    doc.body.querySelectorAll('script,style,noscript,iframe,svg,canvas,template,nav,header,footer,aside,form,button')
-      .forEach((el) => el.remove());
+    doc.body
+      .querySelectorAll('script,style,noscript,iframe,svg,canvas,template,nav,header,footer,aside,form,button')
+      .forEach((el) => {
+        el.remove();
+      });
     return doc.body.innerHTML;
   }
 

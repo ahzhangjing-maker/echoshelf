@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback } from 'react';
 import type { Book, BookChapter, BookmarkNote } from '../types/book';
 import {
@@ -184,7 +185,7 @@ export function useLibraryActions(
       const targetBook = booksRef.current.find((b) => b.id === bookId);
       const chapter = targetBook?.chapters[chapterIndex];
       if (!targetBook || !chapter || !chapter.audioUrl) {
-        showToast('当前章节不支持远程离线缓存', 'warning');
+        showToast(bi('当前章节不支持远程离线缓存', 'This chapter has no remote audio to cache offline'), 'warning');
         return false;
       }
       const cacheTag = `${bookId}:${chapterIndex}`;
@@ -193,13 +194,22 @@ export function useLibraryActions(
         const res = await nativeFetch(chapter.audioUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
-        if (blob.size < 1024) throw new Error('下载内容为空');
+        if (blob.size < 1024) throw new Error(bi('下载内容为空', 'Downloaded content is empty'));
         await attachChapterAudioBlob(bookId, chapterIndex, blob);
-        showToast(`已离线缓存「${chapter.title}」（${(blob.size / 1024 / 1024).toFixed(1)} MB）`, 'success');
+        showToast(
+          bi(
+            `已离线缓存「${chapter.title}」（${(blob.size / 1024 / 1024).toFixed(1)} MB）`,
+            `Cached "${chapter.title}" offline (${(blob.size / 1024 / 1024).toFixed(1)} MB)`
+          ),
+          'success'
+        );
         return true;
       } catch (err) {
         showToast(
-          `离线缓存失败：${err instanceof Error ? err.message : '音频源不支持跨域抓取'}`,
+          bi(
+            `离线缓存失败：${err instanceof Error ? err.message : '音频源不支持跨域抓取'}`,
+            `Offline cache failed: ${err instanceof Error ? err.message : 'audio source does not allow cross-origin fetch'}`
+          ),
           'error'
         );
         return false;
@@ -244,7 +254,7 @@ export function useLibraryActions(
       setBooks((prev) => prev.filter((b) => !idSet.has(b.id)));
       setNotes((prev) => prev.filter((n) => !idSet.has(n.bookId)));
       setPlayQueue((prev) => prev.filter((q) => !idSet.has(q.bookId)));
-      showToast(`已批量移出 ${targets.length} 本书籍`, 'info');
+      showToast(bi(`已批量移出 ${targets.length} 本书籍`, `Removed ${targets.length} book(s) from the shelf`), 'info');
     },
     [
       activeBookId,
@@ -265,7 +275,7 @@ export function useLibraryActions(
   const addBook = useCallback(
     (book: Book, autoPlay = false) => {
       setBooks((prev) => [{ ...book, updatedAt: book.updatedAt ?? Date.now() }, ...prev]);
-      showToast(`已将《${book.title}》加入书架`, 'success');
+      showToast(bi(`已将《${book.title}》加入书架`, `Added "${book.title}" to your shelf`), 'success');
       if (autoPlay) {
         setActiveBookId(book.id);
         setActiveChapterIndex(0);
@@ -345,7 +355,13 @@ export function useLibraryActions(
         }
         // Old library media that the restored snapshot no longer references must not linger in IDB.
         void cleanupOrphanedMedia(payload.books).catch(() => {});
-        showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
+        showToast(
+          bi(
+            `已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`,
+            `Restored ${payload.books.length} book(s) and ${payload.notes.length} note(s) (replaced)`
+          ),
+          'success'
+        );
         return;
       }
 
@@ -359,7 +375,13 @@ export function useLibraryActions(
       if (payload.collections && payload.collections.length > 0) {
         setCollections((prev) => Array.from(new Set([...prev, ...payload.collections!])));
       }
-      showToast(`已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
+      showToast(
+        bi(
+          `已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`,
+          `Merged ${payload.books.length} book(s) and ${payload.notes.length} note(s)`
+        ),
+        'success'
+      );
     },
     [
       clearActiveMedia,
@@ -412,7 +434,7 @@ export function useLibraryActions(
       setBooks((prev) => prev.filter((b) => b.id !== bookId));
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
       setPlayQueue((prev) => prev.filter((q) => q.bookId !== bookId));
-      showToast(`已从书架移除《${target.title}》`, 'info');
+      showToast(bi(`已从书架移除《${target.title}》`, `Removed "${target.title}" from your shelf`), 'info');
     },
     [
       activeBookId,
@@ -453,7 +475,7 @@ export function useLibraryActions(
         createdAt: Date.now(),
       };
       setNotes((prev) => [newNote, ...prev]);
-      showToast('已保存书签与听书笔记', 'success');
+      showToast(bi('已保存书签与听书笔记', 'Bookmark and note saved'), 'success');
       return newNote;
     },
     [

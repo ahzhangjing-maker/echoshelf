@@ -334,7 +334,7 @@ export async function importPdfFile(
         // outline optional
       }
 
-      let chaptersFromOutline: { title: string; text: string }[] = [];
+      const chaptersFromOutline: { title: string; text: string }[] = [];
       if (outlineSections.length >= 2) {
         outlineSections.sort((a, b) => a.pageIndex - b.pageIndex);
         // Merge bookmarks pointing to the same page so they never create empty duplicate chapters
@@ -639,7 +639,9 @@ export async function importMobiFile(
   const rawHtml = decoder.decode(merged);
   const domParser = new DOMParser();
   const htmlDoc = domParser.parseFromString(rawHtml, 'text/html');
-  htmlDoc.querySelectorAll('script, style').forEach((el) => el.remove());
+  htmlDoc.querySelectorAll('script, style').forEach((el) => {
+    el.remove();
+  });
 
   const blocks = Array.from(htmlDoc.querySelectorAll('p, h1, h2, h3, h4, div, blockquote'));
   const lines: string[] = [];

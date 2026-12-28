@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, X } from 'lucide-react';
 import {
   renderQuoteCardPngBlob,

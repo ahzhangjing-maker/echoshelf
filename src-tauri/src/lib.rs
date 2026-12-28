@@ -16,6 +16,10 @@ struct MediaHotkeysEnabledState(AtomicBool);
 /// Native scan / file-read commands refuse any path outside these canonical roots.
 struct AuthorizedDirs(Mutex<Vec<PathBuf>>);
 
+/// Exact file paths explicitly chosen by the user through the native save dialog.
+/// `write_text_file` refuses any path that did not come from that dialog.
+struct AuthorizedWritePaths(Mutex<Vec<PathBuf>>);
+
 /// Hard cap for `native_http_request` response bodies before base64 IPC encoding.
 const MAX_NATIVE_HTTP_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 /// Hard cap for `read_local_file_bytes` (base64-encoded over IPC into the WebView).
@@ -276,6 +280,53 @@ fn set_media_hotkeys_enabled(
     Ok(())
 }
 
+/// True for loopback / private / link-local / unspecified / multicast hosts.
+/// Used to stop remote-origin requests (and their redirects) from reaching local services (SSRF).
+fn is_local_or_private_host(url: &reqwest::Url) -> bool {
+    use std::net::IpAddr;
+
+    let Some(raw_host) = url.host_str() else {
+        return true;
+    };
+    let host = raw_host
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+    {
+        return true;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+        }
+        Ok(IpAddr::V6(v6)) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                || v6
+                    .to_ipv4_mapped()
+                    .map(|v4| {
+                        v4.is_loopback()
+                            || v4.is_private()
+                            || v4.is_link_local()
+                            || v4.is_unspecified()
+                    })
+                    .unwrap_or(false)
+        }
+        Err(_) => false,
+    }
+}
+
 /// CORS-free native HTTP client for Desktop (enables Audiobookshelf, OPDS, WebDAV, Ollama, TTS & RSS seamlessly).
 #[tauri::command]
 async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
@@ -284,9 +335,24 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
         return Err("仅支持 http/https 网络请求".to_string());
     }
 
+    let parsed_url = reqwest::Url::parse(&req.url).map_err(|e| format!("无效的请求地址: {e}"))?;
+    let origin_is_local = is_local_or_private_host(&parsed_url);
+    // A request that starts at a public host must never be bounced to localhost / RFC1918 /
+    // link-local addresses by a redirect (malicious RSS/OPDS feeds pointing at local services).
+    let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() >= 8 {
+            return attempt.error("重定向次数过多");
+        }
+        if !origin_is_local && is_local_or_private_host(attempt.url()) {
+            return attempt.error("已拒绝从远程地址重定向到本机或内网地址");
+        }
+        attempt.follow()
+    });
+
     let timeout = Duration::from_millis(req.timeout_ms.unwrap_or(25_000).clamp(1_000, 180_000));
     let client = reqwest::Client::builder()
         .timeout(timeout)
+        .redirect(redirect_policy)
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
 
@@ -510,15 +576,30 @@ fn read_local_file_bytes(
 /// Read a bounded byte range from a local file (used to locate head/tail `moov` atoms
 /// in large M4B files without loading the entire file into WebView memory).
 #[tauri::command]
-fn read_local_file_range(file_path: String, offset: u64, length: usize) -> Result<String, String> {
+fn read_local_file_range(
+    file_path: String,
+    offset: u64,
+    length: usize,
+    state: State<'_, AuthorizedDirs>,
+) -> Result<String, String> {
     use std::fs::File;
     use std::io::{Read, Seek, SeekFrom};
+
+    // Same authorization boundary as `read_local_file_bytes`: only files inside
+    // folders the user picked through the native dialog can be read.
+    let canonical = Path::new(&file_path)
+        .canonicalize()
+        .map_err(|e| format!("无法读取本地文件: {e}"))?;
+    if !canonical.is_file() {
+        return Err("目标路径不是可读取的文件".to_string());
+    }
+    ensure_within_authorized_dirs(&state, &canonical)?;
 
     let cap = length.min(24 * 1024 * 1024);
     if cap == 0 {
         return Err("请求读取长度无效".to_string());
     }
-    let mut file = File::open(&file_path).map_err(|e| format!("无法读取本地文件: {e}"))?;
+    let mut file = File::open(&canonical).map_err(|e| format!("无法读取本地文件: {e}"))?;
     let file_len = file.metadata().map_err(|e| format!("无法获取文件大小: {e}"))?.len();
     if offset > file_len {
         return Err("请求偏移超出文件大小".to_string());
@@ -534,11 +615,85 @@ fn read_local_file_range(file_path: String, offset: u64, length: usize) -> Resul
     Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
 }
 
-/// Write exported text content (Markdown/JSON/notes) to a user-chosen path
-/// obtained from the native save dialog.
+/// Open the native save dialog and remember the chosen destination path as the only
+/// place `write_text_file` is allowed to write to (one-time authorization).
 #[tauri::command]
-fn write_text_file(file_path: String, content: String) -> Result<(), String> {
-    std::fs::write(&file_path, content.as_bytes()).map_err(|e| format!("写入导出文件失败: {e}"))
+async fn pick_save_file_path(
+    app: tauri::AppHandle,
+    default_name: String,
+    state: State<'_, AuthorizedWritePaths>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("导出文件")
+        .set_file_name(&default_name)
+        .blocking_save_file();
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let raw = file_path
+        .into_path()
+        .map_err(|e| format!("无效的保存路径: {e}"))?;
+    let parent = raw
+        .parent()
+        .ok_or_else(|| "无效的保存路径".to_string())?
+        .canonicalize()
+        .map_err(|e| format!("保存目录不存在或无法访问: {e}"))?;
+    let file_name = raw
+        .file_name()
+        .ok_or_else(|| "无效的文件名".to_string())?;
+    let canonical = parent.join(file_name);
+
+    let mut paths = state
+        .0
+        .lock()
+        .map_err(|_| "授权写入路径状态不可用".to_string())?;
+    if !paths.iter().any(|p| p == &canonical) {
+        paths.push(canonical.clone());
+    }
+    Ok(Some(canonical.to_string_lossy().to_string()))
+}
+
+/// Write exported text content (Markdown/JSON/notes) to a path previously returned by
+/// `pick_save_file_path`. The authorization is consumed after a single write.
+#[tauri::command]
+fn write_text_file(
+    file_path: String,
+    content: String,
+    state: State<'_, AuthorizedWritePaths>,
+) -> Result<(), String> {
+    let requested = Path::new(&file_path);
+    let normalized = if requested.exists() {
+        requested
+            .canonicalize()
+            .map_err(|e| format!("无效的导出路径: {e}"))?
+    } else {
+        let parent = requested
+            .parent()
+            .ok_or_else(|| "无效的导出路径".to_string())?
+            .canonicalize()
+            .map_err(|e| format!("导出目录不存在或无法访问: {e}"))?;
+        let name = requested
+            .file_name()
+            .ok_or_else(|| "无效的导出文件名".to_string())?;
+        parent.join(name)
+    };
+
+    let mut paths = state
+        .0
+        .lock()
+        .map_err(|_| "授权写入路径状态不可用".to_string())?;
+    let Some(idx) = paths.iter().position(|p| p == &normalized) else {
+        return Err("该路径未经保存对话框授权，已拒绝写入。".to_string());
+    };
+    paths.remove(idx);
+    drop(paths);
+
+    std::fs::write(&normalized, content.as_bytes())
+        .map_err(|e| format!("写入导出文件失败: {e}"))
 }
 
 #[cfg(desktop)]
@@ -572,6 +727,7 @@ pub fn run() {
     builder = builder
         .manage(CloseToTrayState(AtomicBool::new(true)))
         .manage(AuthorizedDirs(Mutex::new(Vec::new())))
+        .manage(AuthorizedWritePaths(Mutex::new(Vec::new())))
         .manage(MediaHotkeysEnabledState(AtomicBool::new(false)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -591,6 +747,7 @@ pub fn run() {
             scan_local_folder,
             read_local_file_bytes,
             read_local_file_range,
+            pick_save_file_path,
             write_text_file,
         ])
         .setup(|app| {

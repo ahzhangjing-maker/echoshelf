@@ -1,7 +1,7 @@
 import type { Book, BookChapter } from '../types/book';
 import { generateId, pickCoverPalette } from '../utils/format';
 import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
-import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
+import { sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
 
 function parseItunesDuration(raw?: string | null): number {
   if (!raw) return 0;
@@ -69,7 +69,9 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
   const itunesImage = getItunesImageHref(channel);
   const standardImage = channel.querySelector('image > url')?.textContent?.trim();
   const coverUrl =
-    sanitizeRemoteHttpUrl(itunesImage) || sanitizeRemoteHttpUrl(standardImage) || undefined;
+    sanitizeUrlFromFeed(itunesImage, sourceUrl) ||
+    sanitizeUrlFromFeed(standardImage, sourceUrl) ||
+    undefined;
 
   const items = Array.from(channel.querySelectorAll('item'));
   const bookId = generateId('rss');
@@ -77,7 +79,8 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
 
   items.forEach((item) => {
     const enclosure = item.querySelector('enclosure');
-    const audioUrl = sanitizeRemoteHttpUrl(enclosure?.getAttribute('url')?.trim());
+    // Public feeds may not point episode audio at localhost / LAN addresses (SSRF guard).
+    const audioUrl = sanitizeUrlFromFeed(enclosure?.getAttribute('url')?.trim(), sourceUrl);
     if (!audioUrl) return;
 
     const epTitle = getXmlTagText(item, ['title']) || `第 ${chapters.length + 1} 集`;

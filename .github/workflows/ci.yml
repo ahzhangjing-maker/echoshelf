@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -25,11 +25,14 @@ jobs:
       - name: Version consistency
         run: npm run check:versions
 
+      - name: Lint (Biome)
+        run: npm run lint
+
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
+      - name: Unit tests with coverage thresholds
+        run: npm run coverage
 
       - name: Dependency audit
         run: npm audit --audit-level=high --registry=https://registry.npmjs.org
@@ -67,4 +70,4 @@ jobs:
 
       - name: Clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings

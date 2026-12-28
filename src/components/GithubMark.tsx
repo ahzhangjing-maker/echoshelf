@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 
 /**
  * GitHub mark SVG icon. lucide-react v1 removed brand icons (`Github`),

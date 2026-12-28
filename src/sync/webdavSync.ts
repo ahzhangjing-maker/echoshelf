@@ -65,7 +65,9 @@ function buildAuthHeaders(config: WebDAVConfig): Record<string, string> {
     const raw = `${config.username}:${config.password}`;
     const bytes = new TextEncoder().encode(raw);
     let bin = '';
-    bytes.forEach((b) => (bin += String.fromCharCode(b)));
+    bytes.forEach((b) => {
+      bin += String.fromCharCode(b);
+    });
     headers.Authorization = `Basic ${btoa(bin)}`;
   }
   return headers;

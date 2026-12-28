@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { useCallback } from 'react';
 import type { PlaybackMode, SleepTimerMode } from '../types/book';
 import { computeSmartRewindTarget } from '../utils/audioPlaybackHelpers';
@@ -114,7 +115,7 @@ export function usePlaybackControls(
           }
           return;
         }
-        setPlayerError('当前章节没有音频流。');
+        setPlayerError(bi('当前章节没有音频流。', 'This chapter has no audio stream.'));
         return;
       }
       const token = loadTokenRef.current;
@@ -131,7 +132,7 @@ export function usePlaybackControls(
         if (rewind.shouldRewind) {
           audio.currentTime = rewind.targetSec;
           setCurrentTime(Math.max(0, rewind.targetSec - activeChapterBoundsRef.current.startSec));
-          showToast(`久停续播：已自动智能回退 ${rewind.rewoundBySec} 秒`, 'info');
+          showToast(bi(`久停续播：已自动智能回退 ${rewind.rewoundBySec} 秒`, `Welcome back — rewound ${rewind.rewoundBySec}s`), 'info');
         }
         audio.volume = settingsRef.current.volume;
         audio.defaultPlaybackRate = settingsRef.current.playbackRate;
@@ -150,14 +151,20 @@ export function usePlaybackControls(
           setIsPlaying(false);
           setPlayerError(
             canUseTts
-              ? '无法播放远程音频流，建议切换至「TTS 文稿朗读」模式体验。'
-              : '音频播放被浏览器拦截或加载失败，请再试一次。'
+              ? bi(
+                  '无法播放远程音频流，建议切换至「TTS 文稿朗读」模式体验。',
+                  'Cannot play the remote audio stream — try switching to TTS reading.'
+                )
+              : bi(
+                  '音频播放被浏览器拦截或加载失败，请再试一次。',
+                  'Playback was blocked or failed to load — please try again.'
+                )
           );
         }
       }
     } else {
       if (sentences.length === 0) {
-        setPlayerError('当前章节暂无文本可供 TTS 朗读。');
+        setPlayerError(bi('当前章节暂无文本可供 TTS 朗读。', 'This chapter has no text available for TTS.'));
         return;
       }
       startTtsFrom(
@@ -326,7 +333,7 @@ export function usePlaybackControls(
     if (activeChapterIndex + 1 < activeBook.chapters.length) {
       selectChapter(activeChapterIndex + 1, isPlaying);
     } else {
-      showToast('已经是最后一章了', 'info');
+      showToast(bi('已经是最后一章了', 'This is already the last chapter'), 'info');
     }
   }, [activeBook, activeChapterIndex, isPlaying, selectChapter, showToast]);
 
@@ -335,7 +342,7 @@ export function usePlaybackControls(
     if (activeChapterIndex > 0) {
       selectChapter(activeChapterIndex - 1, isPlaying);
     } else {
-      showToast('已经是第一章了', 'info');
+      showToast(bi('已经是第一章了', 'This is already the first chapter'), 'info');
     }
   }, [activeBook, activeChapterIndex, isPlaying, selectChapter, showToast]);
 
@@ -343,11 +350,11 @@ export function usePlaybackControls(
     (targetMode: PlaybackMode) => {
       if (!activeBook || !activeChapter || targetMode === mode) return;
       if (targetMode === 'audio' && !canUseAudio) {
-        showToast('当前章节仅包含文稿，无法切换到原声音频', 'warning');
+        showToast(bi('当前章节仅包含文稿，无法切换到原声音频', 'This chapter only has text — no original audio to switch to'), 'warning');
         return;
       }
       if (targetMode === 'tts' && !canUseTts) {
-        showToast('当前章节没有文稿文本，无法切换到 TTS 朗读', 'warning');
+        showToast(bi('当前章节没有文稿文本，无法切换到 TTS 朗读', 'This chapter has no text — cannot switch to TTS reading'), 'warning');
         return;
       }
       const wasPlaying = isPlaying;
@@ -379,9 +386,14 @@ export function usePlaybackControls(
   const setSleepTimer = useCallback(
     (timer: SleepTimerMode) => {
       setSleepTimerState(timer);
-      if (timer.type === 'off') showToast('已关闭睡眠定时', 'info');
-      else if (timer.type === 'end-of-chapter') showToast('已设置：播完本章后自动暂停', 'success');
-      else showToast(`已设置睡眠定时：${timer.totalMinutes} 分钟后暂停`, 'success');
+      if (timer.type === 'off') showToast(bi('已关闭睡眠定时', 'Sleep timer off'), 'info');
+      else if (timer.type === 'end-of-chapter')
+        showToast(bi('已设置：播完本章后自动暂停', 'Sleep timer set: pause after this chapter'), 'success');
+      else
+        showToast(
+          bi(`已设置睡眠定时：${timer.totalMinutes} 分钟后暂停`, `Sleep timer set: pause in ${timer.totalMinutes} min`),
+          'success'
+        );
     },
     [showToast]
   );
@@ -391,11 +403,20 @@ export function usePlaybackControls(
     if (mode === 'audio') {
       const pt = Math.max(0, Math.round(currentTimeRef.current * 10) / 10);
       setAbLoop({ a: pt, b: null, active: false });
-      showToast(`已设 A 点（${formatTime(pt)}），请继续播放到终点后点击「设 B 点」`, 'info');
+      showToast(
+        bi(
+          `已设 A 点（${formatTime(pt)}），请继续播放到终点后点击「设 B 点」`,
+          `Point A set (${formatTime(pt)}) — play to the end point and set B`
+        ),
+        'info'
+      );
     } else {
       setAbLoop({ a: currentSentenceIndexRef.current, b: null, active: false });
       showToast(
-        `已设 A 点（第 ${currentSentenceIndexRef.current + 1} 句），请定位到结束句后点击「设 B 点」`,
+        bi(
+          `已设 A 点（第 ${currentSentenceIndexRef.current + 1} 句），请定位到结束句后点击「设 B 点」`,
+          `Point A set (sentence ${currentSentenceIndexRef.current + 1}) — move to the end sentence and set B`
+        ),
         'info'
       );
     }
@@ -404,27 +425,36 @@ export function usePlaybackControls(
   const setLoopPointB = useCallback(() => {
     const cur = abLoopRef.current;
     if (cur.a === null) {
-      showToast('请先点击「设 A 点」确定复读起点', 'warning');
+      showToast(bi('请先点击「设 A 点」确定复读起点', 'Set point A first to mark the loop start'), 'warning');
       return;
     }
     if (mode === 'audio') {
       const pt = Math.max(0, Math.round(currentTimeRef.current * 10) / 10);
       if (pt <= cur.a + 0.5) {
-        showToast('B 点必须晚于 A 点至少 0.5 秒', 'warning');
+        showToast(bi('B 点必须晚于 A 点至少 0.5 秒', 'Point B must be at least 0.5s after point A'), 'warning');
         return;
       }
       setAbLoop({ a: cur.a, b: pt, active: true });
       seekAudio(cur.a);
-      showToast(`已开启 A-B 复读（${formatTime(cur.a)} → ${formatTime(pt)}）`, 'success');
+      showToast(
+        bi(
+          `已开启 A-B 复读（${formatTime(cur.a)} → ${formatTime(pt)}）`,
+          `A-B loop on (${formatTime(cur.a)} → ${formatTime(pt)})`
+        ),
+        'success'
+      );
     } else {
       if (currentSentenceIndexRef.current < cur.a) {
-        showToast('B 点句号需大于或等于 A 点', 'warning');
+        showToast(bi('B 点句号需大于或等于 A 点', 'Point B must be at or after point A'), 'warning');
         return;
       }
       setAbLoop({ a: cur.a, b: currentSentenceIndexRef.current, active: true });
       jumpToSentence(cur.a, isPlaying);
       showToast(
-        `已开启 A-B 句段复读（第 ${cur.a + 1} ~ ${currentSentenceIndexRef.current + 1} 句）`,
+        bi(
+          `已开启 A-B 句段复读（第 ${cur.a + 1} ~ ${currentSentenceIndexRef.current + 1} 句）`,
+          `A-B sentence loop on (sentences ${cur.a + 1}–${currentSentenceIndexRef.current + 1})`
+        ),
         'success'
       );
     }
@@ -432,7 +462,7 @@ export function usePlaybackControls(
 
   const clearAbLoop = useCallback(() => {
     setAbLoop({ a: null, b: null, active: false });
-    showToast('已取消 A-B 复读区间', 'info');
+    showToast(bi('已取消 A-B 复读区间', 'A-B loop cleared'), 'info');
   }, [showToast]);
 
   return {

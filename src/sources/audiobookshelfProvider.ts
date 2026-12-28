@@ -28,14 +28,17 @@ export function stripUrlSecrets(url: string | undefined): string | undefined {
  */
 export function sanitizeBookForExport(book: Book): Book {
   const coverUrl = stripUrlSecrets(book.coverUrl);
+  const sourceUrl = stripUrlSecrets(book.sourceUrl);
   const chapters: BookChapter[] = book.chapters.map((ch) => {
     if (!ch.audioUrl) return ch;
     const audioUrl = stripUrlSecrets(ch.audioUrl);
     return audioUrl === ch.audioUrl ? ch : { ...ch, audioUrl };
   });
-  return coverUrl === book.coverUrl && chapters.every((c, i) => c === book.chapters[i])
+  return coverUrl === book.coverUrl &&
+    sourceUrl === book.sourceUrl &&
+    chapters.every((c, i) => c === book.chapters[i])
     ? book
-    : { ...book, coverUrl, chapters };
+    : { ...book, coverUrl, sourceUrl, chapters };
 }
 
 /**

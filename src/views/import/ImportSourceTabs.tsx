@@ -1,0 +1,108 @@
+import type React from 'react';
+import { Blocks, CheckCircle2, FolderUp, Globe, Info, Library, Rss, Server } from 'lucide-react';
+import type { I18nKey } from '../../i18n';
+import { EBOOK_FORMAT_MATRIX } from '../../parsers/ebookParsers';
+
+export type ImportMode = 'local' | 'web' | 'abs' | 'opds' | 'rss' | 'plugins';
+
+const IMPORT_TABS: {
+  id: ImportMode;
+  labelKey: I18nKey;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'local', labelKey: 'import.tabLocal', icon: FolderUp },
+  { id: 'web', labelKey: 'import.tabWeb', icon: Globe },
+  { id: 'abs', labelKey: 'import.tabAbs', icon: Server },
+  { id: 'opds', labelKey: 'import.tabOpds', icon: Library },
+  { id: 'rss', labelKey: 'import.tabRss', icon: Rss },
+  { id: 'plugins', labelKey: 'import.tabJson', icon: Blocks },
+];
+
+/** Source selector tabs at the top of the import page. */
+export const ImportSourceTabs: React.FC<{
+  tab: ImportMode;
+  onSelect: (tab: ImportMode) => void;
+  t: (key: I18nKey) => string;
+}> = ({ tab, onSelect, t }) => (
+  <div className="flex flex-wrap items-center gap-2">
+    {IMPORT_TABS.map(({ id, labelKey, icon: Icon }) => (
+      <button
+        key={id}
+        type="button"
+        onClick={() => onSelect(id)}
+        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
+        style={
+          tab === id
+            ? { backgroundColor: 'var(--accent)', color: '#fff' }
+            : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
+        }
+      >
+        <Icon className="w-4 h-4" />
+        <span>{t(labelKey)}</span>
+      </button>
+    ))}
+  </div>
+);
+
+/** Inline alert shown when the last import attempt failed. */
+export const ImportErrorBanner: React.FC<{ message: string | null }> = ({ message }) => {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="p-4 rounded-2xl border text-sm"
+      style={{
+        backgroundColor: 'rgba(200, 90, 50, 0.1)',
+        borderColor: 'rgba(200, 90, 50, 0.35)',
+      }}
+    >
+      {message}
+    </div>
+  );
+};
+
+/** Static capability matrix explaining how each ebook format is parsed. */
+export const ImportCapabilityMatrix: React.FC = () => (
+<section
+  className="rounded-3xl border p-5 sm:p-6 space-y-3"
+  style={{
+    backgroundColor: 'var(--bg-surface)',
+    borderColor: 'var(--border-subtle)',
+  }}
+>
+  <div className="flex items-center gap-2">
+    <Info className="w-4 h-4 text-[var(--accent)]" />
+    <h3 className="font-semibold text-sm">电子书格式实际解析能力与支持边界说明</h3>
+  </div>
+  <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+    {EBOOK_FORMAT_MATRIX.map((row) => (
+      <div
+        key={row.ext}
+        className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 text-xs"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="flex items-center gap-2 shrink-0 sm:w-52">
+          <span className="font-bold font-mono">{row.ext}</span>
+          <span
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
+            style={
+              row.level === 'full'
+                ? { backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }
+                : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+            }
+          >
+            {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}
+            {row.level === 'full' ? '完整支持' : '基础支持'}
+          </span>
+        </div>
+        <div className="flex-1 space-y-0.5">
+          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+            {row.label}
+          </div>
+          <div style={{ color: 'var(--text-muted)' }}>{row.details}</div>
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+);

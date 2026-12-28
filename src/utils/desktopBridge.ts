@@ -173,13 +173,13 @@ export async function saveDesktopTextFile(
   content: string
 ): Promise<'saved' | 'cancelled'> {
   if (!isTauriDesktop()) throw new Error('saveDesktopTextFile is only available on desktop');
-  const { save } = await import('@tauri-apps/plugin-dialog');
-  const selected = await save({
-    title: '导出文件',
-    defaultPath: defaultFileName,
+  const { invoke } = await import('@tauri-apps/api/core');
+  // Rust opens the native save dialog and records the chosen file as the only path
+  // `write_text_file` may write to, so the write command cannot target arbitrary files.
+  const selected = await invoke<string | null>('pick_save_file_path', {
+    defaultName: defaultFileName,
   });
   if (!selected) return 'cancelled';
-  const { invoke } = await import('@tauri-apps/api/core');
   await invoke('write_text_file', { filePath: selected, content });
   return 'saved';
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Bookmark, Share2, Trash2 } from 'lucide-react';
 import type { BookmarkNote } from '../../types/book';
 import { formatTime } from '../../utils/format';

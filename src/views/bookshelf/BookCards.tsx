@@ -1,0 +1,435 @@
+import type React from 'react';
+import {
+  CheckSquare,
+  Heart,
+  ListPlus,
+  Pencil,
+  Play,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import { BookCover, getBookModeBadge } from '../../components/BookCover';
+import type { Book, CopyrightStatus } from '../../types/book';
+import type { I18nKey, ResolvedLocale } from '../../i18n';
+import { formatDurationHuman, formatRelativeTime } from '../../utils/format';
+
+type TranslateFn = (key: I18nKey, params?: Record<string, string | number>) => string;
+
+const COPYRIGHT_BADGE: Record<CopyrightStatus, { key: I18nKey; tone: string }> = {
+  'public-domain': { key: 'shelf.license.publicDomain', tone: 'var(--success)' },
+  'cc-licensed': { key: 'shelf.license.cc', tone: 'var(--success)' },
+  'personal-local': { key: 'shelf.license.personal', tone: 'var(--text-muted)' },
+  'custom-source': { key: 'shelf.license.custom', tone: 'var(--text-muted)' },
+};
+
+interface BookCardBaseProps {
+  book: Book;
+  isCurrent: boolean;
+  t: TranslateFn;
+  locale: ResolvedLocale;
+  onPlay: (bookId: string) => void;
+  onEnqueue: (bookId: string) => void;
+  onEdit: (book: Book) => void;
+  onToggleFavorite: (bookId: string) => void;
+  confirmDeleteId: string | null;
+  onRequestDelete: (bookId: string) => void;
+  onConfirmDelete: (bookId: string) => void;
+  onCancelDelete: () => void;
+}
+
+export interface BookGridCardProps extends BookCardBaseProps {
+  batchMode: boolean;
+  isSelected: boolean;
+  onToggleSelect: (bookId: string) => void;
+}
+
+/** Grid card for one book: cover, progress, and quick actions (favorite / edit / queue / delete). */
+export const BookGridCard: React.FC<BookGridCardProps> = ({
+  book,
+  isCurrent,
+  isSelected,
+  batchMode,
+  t,
+  locale,
+  onPlay,
+  onEnqueue,
+  onEdit,
+  onToggleFavorite,
+  onToggleSelect,
+  confirmDeleteId,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}) => {
+  const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
+  return (
+            <article
+key={book.id}
+className="group book-card-hover rounded-2xl border p-3 flex flex-col relative"
+style={{
+  backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
+  borderColor:
+    isSelected || isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+  boxShadow: 'var(--shadow-card)',
+}}
+            >
+{batchMode && (
+  <button
+    type="button"
+    onClick={() => onToggleSelect(book.id)}
+    aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}
+    className="absolute top-2 left-2 z-20 w-7 h-7 rounded-lg flex items-center justify-center shadow cursor-pointer"
+    style={{
+      backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg-surface)',
+      color: isSelected ? '#fff' : 'var(--text-secondary)',
+    }}
+  >
+    {isSelected ? (
+      <CheckSquare className="w-4 h-4" />
+    ) : (
+      <Square className="w-4 h-4" />
+    )}
+  </button>
+)}
+<button
+  type="button"
+  onClick={() =>
+    batchMode
+      ? onToggleSelect(book.id)
+      : onPlay(book.id)
+  }
+  aria-label={
+    batchMode
+      ? isSelected
+        ? t('shelf.unselectBook')
+        : t('shelf.selectBook')
+      : t('shelf.playAria', { title: book.title })
+  }
+  className="relative cursor-pointer block w-full text-left"
+>
+  <BookCover
+    title={book.title}
+    author={book.author}
+    coverUrl={book.coverUrl}
+    palette={book.coverPalette}
+    modeBadge={getBookModeBadge(book)}
+    locale={locale}
+  />
+  {/* Hover Play Overlay */}
+  <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+    <div
+      className="w-11 h-11 rounded-full flex items-center justify-center text-white opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all shadow-lg"
+      style={{ backgroundColor: 'var(--accent)' }}
+    >
+      <Play className="w-5 h-5 fill-current ml-0.5" />
+    </div>
+  </div>
+</button>
+
+<div className="mt-2.5 flex-1 flex flex-col">
+  <h3 className="font-semibold text-sm leading-snug line-clamp-2">
+    <button
+      type="button"
+      onClick={() => onPlay(book.id)}
+      className="text-left cursor-pointer hover:text-[var(--accent)] transition-colors"
+    >
+      {book.title}
+    </button>
+  </h3>
+  <div className="flex items-center justify-between gap-1.5 mt-1">
+    <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+      {book.author}
+    </p>
+    {cr && (
+      <span
+        className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+        style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
+      >
+        {t(cr.key)}
+      </span>
+    )}
+  </div>
+  {book.collections && book.collections.length > 0 && (
+    <div className="flex flex-wrap gap-1 mt-1.5">
+      {book.collections.slice(0, 2).map((col) => (
+        <span
+          key={col}
+          className="text-[10px] px-1.5 py-0.5 rounded-full"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            color: 'var(--accent)',
+          }}
+        >
+          {col}
+        </span>
+      ))}
+    </div>
+  )}
+
+  {/* Mini Progress Bar */}
+  <div className="mt-auto pt-2.5 space-y-2">
+    <div
+      className="flex items-center justify-between text-[11px]"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      <span>
+        {t('shelf.chaptersUnit', { n: book.chapters.length })} ·{' '}
+        {formatDurationHuman(book.totalDurationSec, locale)}
+      </span>
+      <span>{book.progress.percent}%</span>
+    </div>
+    <div
+      className="h-1.5 w-full rounded-full overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-subtle)' }}
+    >
+      <div
+        className="h-full rounded-full"
+        style={{
+          width: `${book.progress.percent}%`,
+          backgroundColor: 'var(--accent)',
+        }}
+      />
+    </div>
+
+    <div className="flex items-center justify-between pt-0.5">
+      <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+        {formatRelativeTime(book.lastPlayedAt, locale)}
+      </span>
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() => onEnqueue(book.id)}
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+          title={t('shelf.addQueueTitle')}
+          aria-label={t('shelf.addQueueAria', { title: book.title })}
+        >
+          <ListPlus className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onEdit(book)}
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+          title={t('shelf.editTitle')}
+          aria-label={t('shelf.editAria', { title: book.title })}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(book.id)}
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+          style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
+          title={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+          aria-label={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+        >
+          <Heart
+            className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`}
+          />
+        </button>
+        {confirmDeleteId === book.id ? (
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onConfirmDelete(book.id)}
+              className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-600 text-white cursor-pointer"
+            >
+              {t('shelf.confirm')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onCancelDelete()}
+              className="px-1.5 py-0.5 rounded text-[10px] cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {t('shelf.cancel')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onRequestDelete(book.id)}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+            title={t('shelf.removeTitle')}
+            aria-label={t('shelf.removeAria', { title: book.title })}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+</div>
+            </article>
+  );
+};
+
+export type BookListRowProps = BookCardBaseProps;
+
+/** Compact list row for one book (same actions as the grid card). */
+export const BookListRow: React.FC<BookListRowProps> = ({
+  book,
+  isCurrent,
+  t,
+  locale,
+  onPlay,
+  onEnqueue,
+  onEdit,
+  onToggleFavorite,
+  confirmDeleteId,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}) => {
+  const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
+  return (
+            <article
+key={book.id}
+className="rounded-2xl border p-3.5 flex items-center gap-4 transition-colors"
+style={{
+  backgroundColor: 'var(--bg-surface)',
+  borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+}}
+            >
+<BookCover
+  title={book.title}
+  author={book.author}
+  coverUrl={book.coverUrl}
+  palette={book.coverPalette}
+  size="sm"
+/>
+<div className="flex-1 min-w-0">
+  <div className="flex items-center gap-2 flex-wrap">
+    <h3 className="font-semibold text-sm sm:text-base truncate">
+      <button
+        type="button"
+        onClick={() => onPlay(book.id)}
+        className="text-left cursor-pointer hover:text-[var(--accent)]"
+      >
+        {book.title}
+      </button>
+    </h3>
+    <span
+      className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
+      style={{
+        backgroundColor: 'var(--bg-elevated)',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      {t('shelf.chaptersUnit', { n: book.chapters.length })}
+    </span>
+    {cr && (
+      <span
+        className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
+        style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
+      >
+        {t(cr.key)}
+      </span>
+    )}
+  </div>
+  <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+    {book.author} · {formatDurationHuman(book.totalDurationSec, locale)} ·{' '}
+    {t('shelf.lastPlayed')}
+    {formatRelativeTime(book.lastPlayedAt, locale)}
+  </p>
+  <div className="mt-2 flex items-center gap-3 max-w-sm">
+    <div
+      className="flex-1 h-1.5 rounded-full overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-subtle)' }}
+    >
+      <div
+        className="h-full rounded-full"
+        style={{
+          width: `${book.progress.percent}%`,
+          backgroundColor: 'var(--accent)',
+        }}
+      />
+    </div>
+    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+      {book.progress.percent}%
+    </span>
+  </div>
+</div>
+<div className="flex items-center gap-1 shrink-0">
+  <button
+    type="button"
+    onClick={() => onEnqueue(book.id)}
+    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+    style={{ color: 'var(--text-muted)' }}
+    title={t('shelf.addQueueTitle')}
+    aria-label={t('shelf.addQueueAria', { title: book.title })}
+  >
+    <ListPlus className="w-4 h-4" />
+  </button>
+  <button
+    type="button"
+    onClick={() => onEdit(book)}
+    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+    style={{ color: 'var(--text-muted)' }}
+    title={t('shelf.editInfoTitle')}
+    aria-label={t('shelf.editAria', { title: book.title })}
+  >
+    <Pencil className="w-4 h-4" />
+  </button>
+  <button
+    type="button"
+    onClick={() => onToggleFavorite(book.id)}
+    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+    style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
+    title={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+    aria-label={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+  >
+    <Heart className={`w-4 h-4 ${book.isFavorite ? 'fill-current' : ''}`} />
+  </button>
+  {confirmDeleteId === book.id ? (
+    <div className="inline-flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => onConfirmDelete(book.id)}
+        className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white cursor-pointer"
+      >
+        {t('shelf.confirmDelete')}
+      </button>
+      <button
+        type="button"
+        onClick={() => onCancelDelete()}
+        className="px-2 py-1.5 rounded-lg text-xs cursor-pointer"
+        style={{
+          backgroundColor: 'var(--bg-elevated)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        {t('shelf.cancel')}
+      </button>
+    </div>
+  ) : (
+    <button
+      type="button"
+      onClick={() => onRequestDelete(book.id)}
+      className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+      style={{ color: 'var(--text-muted)' }}
+      title={t('shelf.removeTitle')}
+      aria-label={t('shelf.removeAria', { title: book.title })}
+    >
+      <Trash2 className="w-4 h-4" />
+    </button>
+  )}
+  <button
+    type="button"
+    onClick={() => onPlay(book.id)}
+    aria-label={t('shelf.listenBookAria', { title: book.title })}
+    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-white cursor-pointer"
+    style={{ backgroundColor: 'var(--accent)' }}
+  >
+    <Play className="w-3.5 h-3.5 fill-current" />
+    <span className="hidden sm:inline">{t('shelf.listen')}</span>
+  </button>
+</div>
+            </article>
+  );
+};

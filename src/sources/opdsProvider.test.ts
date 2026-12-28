@@ -63,6 +63,44 @@ describe('OPDS URL safety & credential scoping', () => {
     expect(feed.entries[0].coverUrl).toBeUndefined();
   });
 
+  it('rejects localhost / LAN targets embedded in a public OPDS feed (SSRF guard)', () => {
+    const feed = parseOpdsFeed(
+      JSON.stringify({
+        metadata: { title: 'Public Catalog' },
+        publications: [
+          {
+            metadata: { identifier: 'b1', title: 'Book 1' },
+            links: [
+              { rel: 'http://opds-spec.org/acquisition', href: 'http://127.0.0.1:8080/admin', type: 'application/epub+zip' },
+              { rel: 'http://opds-spec.org/acquisition', href: 'http://169.254.169.254/latest/meta-data/', type: 'application/epub+zip' },
+              { rel: 'http://opds-spec.org/acquisition', href: 'https://cdn.example.org/ok.epub', type: 'application/epub+zip' },
+            ],
+            images: [{ href: 'http://192.168.1.1/secret.png' }],
+          },
+        ],
+      }),
+      'https://catalog.example.com/opds'
+    );
+    expect(feed.entries[0].acquisitions.map((a) => a.href)).toEqual(['https://cdn.example.org/ok.epub']);
+    expect(feed.entries[0].coverUrl).toBeUndefined();
+  });
+
+  it('allows local links when the catalog itself is self-hosted on a local address', () => {
+    const feed = parseOpdsFeed(
+      JSON.stringify({
+        metadata: { title: 'LAN Calibre' },
+        publications: [
+          {
+            metadata: { identifier: 'b1', title: 'Book 1' },
+            links: [{ rel: 'http://opds-spec.org/acquisition', href: '/download/1.epub', type: 'application/epub+zip' }],
+          },
+        ],
+      }),
+      'http://192.168.1.10:8083/opds'
+    );
+    expect(feed.entries[0].acquisitions[0].href).toBe('http://192.168.1.10:8083/download/1.epub');
+  });
+
   it('does not forward Basic Auth to cross-origin OPDS subdirectories', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ metadata: { title: 'Sub' } }), { status: 200 }));
     await fetchOpdsCatalog(
@@ -71,7 +109,7 @@ describe('OPDS URL safety & credential scoping', () => {
       'https://catalog.example.com/opds'
     );
     const [, init] = fetchMock.mock.calls[0];
-    expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect((init?.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
   });
 
   it('does not forward Basic Auth to cross-origin download links', async () => {
@@ -85,7 +123,7 @@ describe('OPDS URL safety & credential scoping', () => {
       )
     ).rejects.toThrow();
     const [, init] = fetchMock.mock.calls[0];
-    expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect((init?.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
   });
 
   it('does forward Basic Auth to same-origin HTTPS download links', async () => {
@@ -99,6 +137,6 @@ describe('OPDS URL safety & credential scoping', () => {
       )
     ).rejects.toThrow();
     const [, init] = fetchMock.mock.calls[0];
-    expect((init?.headers as Record<string, string>).Authorization).toMatch(/^Basic /);
+    expect((init?.headers as Record<string, string> | undefined)?.Authorization).toMatch(/^Basic /);
   });
 });

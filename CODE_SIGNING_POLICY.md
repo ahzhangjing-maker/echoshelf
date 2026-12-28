@@ -1,8 +1,8 @@
 # Code Signing Policy / 代码签名策略
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+EchoShelf has applied to the [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/) free open-source code signing program. Approval is pending; until it is approved and activated, official Windows installers are unsigned open-source builds.
 
-> 免费代码签名由 [SignPath.io](https://signpath.io/) 提供，代码签名证书由 [SignPath Foundation](https://signpath.org/) 颁发。
+> EchoShelf 已申请 [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/) 免费开源代码签名计划。申请尚未获批启用，在此之前官方 Windows 安装包为未签名开源构建。
 
 ---
 

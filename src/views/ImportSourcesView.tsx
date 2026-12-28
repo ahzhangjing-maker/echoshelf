@@ -51,7 +51,7 @@ import {
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { formatDurationHuman } from '../utils/format';
 import {
-  fetchAndParseRssUrl,
+  fetchAndParseRssBooks,
   parseRssXmlToBook,
   SAMPLE_RSS_XML,
 } from '../sources/rssParser';
@@ -354,12 +354,14 @@ export const ImportSourcesView: React.FC = () => {
     setImportError(null);
     setIsImporting(true);
     try {
-      const book =
+      const books =
         rssInputMode === 'url'
-          ? await fetchAndParseRssUrl(rssUrl)
-          : parseRssXmlToBook(rssXml);
-      book.copyrightStatus = 'custom-source';
-      addBook(book, true);
+          ? await fetchAndParseRssBooks(rssUrl)
+          : [parseRssXmlToBook(rssXml)];
+      books.forEach((book, idx) => {
+        book.copyrightStatus = 'custom-source';
+        addBook(book, idx === 0);
+      });
       setRssUrl('');
       setRssXml('');
       setActiveTab('shelf');

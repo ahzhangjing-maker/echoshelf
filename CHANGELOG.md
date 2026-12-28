@@ -4,6 +4,9 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+### Fixes
+- **LibriVox catalog RSS import (`src/sources/rssParser.ts`, `src/views/ImportSourcesView.tsx`)**: `https://librivox.org/rss/latest_releases` lists project pages instead of `<enclosure>` audio; RSS import now resolves up to 3 project pages to their real `librivox.org/rss/<id>` audio feeds and imports each as a book. Also accepts `<media:content>` audio when `<enclosure>` is absent, with SSRF sanitization on every resolved URL.
+
 ### Security Hardening
 - **Native bridge path authorization (`src-tauri/src/lib.rs`)**: `read_local_file_range` now canonicalizes the path and enforces the same `AuthorizedDirs` check as `read_local_file_bytes`; `write_text_file` only accepts paths returned by the new `pick_save_file_path` dialog command (one-time authorization); `native_http_request` blocks redirects that bounce a public request to loopback / RFC1918 / link-local / CGNAT / IPv6 ULA targets.
 - **SSRF guard for remote catalogs (`src/utils/remoteUrlSafety.ts`, `rssParser.ts`, `opdsProvider.ts`)**: links embedded in a public RSS/OPDS feed that point at local or private hosts are stripped; self-hosted local feeds may still link to local resources. `sanitizeBookForExport` now also strips credential-bearing `sourceUrl` values.

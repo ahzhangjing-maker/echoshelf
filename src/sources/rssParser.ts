@@ -44,10 +44,28 @@ function getItunesImageHref(parent: Element): string | undefined {
   return href || undefined;
 }
 
+function extractItemAudioUrl(item: Element, sourceUrl?: string): string | undefined {
+  const enclosure =
+    item.querySelector('enclosure') ?? item.getElementsByTagNameNS('*', 'enclosure')[0];
+  const rawEnclosure = enclosure?.getAttribute('url')?.trim();
+  if (rawEnclosure) return sanitizeUrlFromFeed(rawEnclosure, sourceUrl);
+
+  // Some RSS feeds publish audio via <media:content> instead of <enclosure>.
+  const mediaContent = Array.from(item.getElementsByTagName('*')).find((el) => {
+    if (el.localName !== 'content') return false;
+    const type = el.getAttribute('type') || '';
+    const url = el.getAttribute('url') || '';
+    return /^audio\//i.test(type) || /\.(mp3|m4b|m4a|ogg|opus|wav|flac)(\?|$)/i.test(url);
+  });
+  const rawMedia = mediaContent?.getAttribute('url')?.trim();
+  return rawMedia ? sanitizeUrlFromFeed(rawMedia, sourceUrl) : undefined;
+}
+
 /**
  * Parse a standard Podcast / Audiobook RSS 2.0 XML string into an EchoShelf Book.
+ * Returns null when the XML is valid but contains no playable audio entries.
  */
-export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
+export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book | null {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlText, 'application/xml');
   if (doc.querySelector('parsererror')) {
@@ -78,9 +96,8 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
   const chapters: BookChapter[] = [];
 
   items.forEach((item) => {
-    const enclosure = item.querySelector('enclosure');
     // Public feeds may not point episode audio at localhost / LAN addresses (SSRF guard).
-    const audioUrl = sanitizeUrlFromFeed(enclosure?.getAttribute('url')?.trim(), sourceUrl);
+    const audioUrl = extractItemAudioUrl(item, sourceUrl);
     if (!audioUrl) return;
 
     const epTitle = getXmlTagText(item, ['title']) || `第 ${chapters.length + 1} 集`;
@@ -98,9 +115,7 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
     });
   });
 
-  if (chapters.length === 0) {
-    throw new Error('该 RSS 源中没有找到可播放的音频条目（缺少 <enclosure url="...">）。');
-  }
+  if (chapters.length === 0) return null;
 
   // Many podcasts list newest episodes first; keep RSS order or let user browse naturally
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
@@ -133,18 +148,20 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
   };
 }
 
-/**
- * Fetch remote RSS feed (requires CORS-enabled feed server).
- */
-export async function fetchAndParseRssUrl(url: string): Promise<Book> {
-  const cleaned = sanitizeRemoteHttpUrl(url);
-  if (!cleaned) {
-    throw new Error('请输入以 http:// 或 https:// 开头的 RSS 订阅链接。');
+export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
+  const book = tryParseRssXmlToBook(xmlText, sourceUrl);
+  if (!book) {
+    throw new Error('该 RSS 源中没有找到可播放的音频条目（缺少 <enclosure url="..."> 或 audio media:content）。');
   }
+  return book;
+}
 
+const LIBRIVOX_CATALOG_MAX_BOOKS = 3;
+
+async function fetchRssResponse(url: string): Promise<Response> {
   let response: Response;
   try {
-    response = await nativeFetch(cleaned, { timeoutMs: 15000 });
+    response = await nativeFetch(url, { timeoutMs: 15000 });
   } catch {
     // Tauri desktop goes through the native HTTP client (no browser CORS), so
     // a fetch failure there is a real network/timeout problem — don't tell
@@ -162,9 +179,78 @@ export async function fetchAndParseRssUrl(url: string): Promise<Book> {
   if (!response.ok) {
     throw new Error(`RSS 请求失败（HTTP ${response.status}）`);
   }
+  return response;
+}
 
-  const xmlText = await response.text();
-  return parseRssXmlToBook(xmlText, cleaned);
+/**
+ * LibriVox `latest_releases` is a project catalog: each <item> links to a LibriVox
+ * project page rather than carrying <enclosure> audio. Resolve a bounded number of
+ * project pages to their real `https://librivox.org/rss/<id>` audio feeds.
+ */
+async function expandLibrivoxCatalog(xmlText: string, feedUrl: string): Promise<Book[]> {
+  let host = '';
+  try {
+    host = new URL(feedUrl).hostname.toLowerCase();
+  } catch {
+    return [];
+  }
+  if (host !== 'librivox.org' && host !== 'www.librivox.org') return [];
+
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) return [];
+  const links = Array.from(doc.querySelectorAll('channel > item > link'))
+    .map((el) => sanitizeUrlFromFeed(el.textContent?.trim(), feedUrl))
+    .filter((url): url is string => Boolean(url && /^https?:\/\/[^/]*librivox\.org\//i.test(url)));
+  const projectUrls = Array.from(new Set(links)).slice(0, LIBRIVOX_CATALOG_MAX_BOOKS);
+  if (projectUrls.length === 0) return [];
+
+  const books: Book[] = [];
+  for (const projectUrl of projectUrls) {
+    try {
+      const html = await (await fetchRssResponse(projectUrl)).text();
+      const projectRss = (html.match(/https?:\/\/librivox\.org\/rss\/\d+/g) ?? [])
+        .map((raw) => sanitizeUrlFromFeed(raw, projectUrl))
+        .find((url): url is string => Boolean(url));
+      if (!projectRss) continue;
+      const book = tryParseRssXmlToBook(
+        await (await fetchRssResponse(projectRss)).text(),
+        projectRss
+      );
+      if (book) books.push(book);
+    } catch {
+      // Skip an individual unavailable project and keep expanding the rest.
+    }
+  }
+  return books;
+}
+
+/**
+ * Fetch a remote RSS feed and return one or more playable books. Regular podcast /
+ * audiobook feeds yield a single book; catalog-style feeds (e.g. LibriVox new
+ * releases) are expanded into their underlying per-project audio RSS feeds.
+ */
+export async function fetchAndParseRssBooks(url: string): Promise<Book[]> {
+  const cleaned = sanitizeRemoteHttpUrl(url);
+  if (!cleaned) {
+    throw new Error('请输入以 http:// 或 https:// 开头的 RSS 订阅链接。');
+  }
+
+  const xmlText = await (await fetchRssResponse(cleaned)).text();
+  const direct = tryParseRssXmlToBook(xmlText, cleaned);
+  if (direct) return [direct];
+
+  const expanded = await expandLibrivoxCatalog(xmlText, cleaned);
+  if (expanded.length > 0) return expanded;
+
+  throw new Error('该 RSS 源中没有找到可播放的音频条目（缺少 <enclosure url="..."> 或 audio media:content）。');
+}
+
+/**
+ * Fetch remote RSS feed (requires CORS-enabled feed server).
+ */
+export async function fetchAndParseRssUrl(url: string): Promise<Book> {
+  const books = await fetchAndParseRssBooks(url);
+  return books[0];
 }
 
 export const SAMPLE_RSS_XML = `<?xml version="1.0" encoding="UTF-8"?>

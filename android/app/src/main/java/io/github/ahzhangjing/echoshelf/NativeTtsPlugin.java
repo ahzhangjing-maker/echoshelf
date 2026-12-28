@@ -63,6 +63,9 @@ public class NativeTtsPlugin extends Plugin {
                 .build();
         tts = new TextToSpeech(getContext(), status -> {
             if (status == TextToSpeech.SUCCESS) {
+                // TextToSpeech's 3-arg constructor takes an engine package name (String),
+                // so apply AudioAttributes after initialization instead.
+                tts.setAudioAttributes(attrs);
                 isReady = true;
                 attachProgressListener();
                 ArrayDeque<Runnable> tasks;
@@ -80,7 +83,7 @@ public class NativeTtsPlugin extends Plugin {
                 err.put("error", "init_failed");
                 notifyListeners("utteranceError", err);
             }
-        }, attrs);
+        });
     }
 
     private boolean requestAudioFocus() {

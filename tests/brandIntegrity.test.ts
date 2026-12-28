@@ -129,6 +129,7 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     const iosCapView = fs.readFileSync(path.join(ROOT, 'ios/App/App/CapacitorView.swift'), 'utf8');
     expect(iosPbx).toContain('PRODUCT_BUNDLE_IDENTIFIER = io.github.ahzhangjing.echoshelf');
     expect(iosPbx).toContain('MARKETING_VERSION = 2.5.1');
+    expect(iosPbx).toContain('MediaSessionBridge.swift in Sources');
     expect(iosPlist).toContain('<string>audio</string>');
     expect(iosCapView).toContain('AVSpeechSynthesizer');
     expect(iosCapView).toContain('NativeTtsPlugin');

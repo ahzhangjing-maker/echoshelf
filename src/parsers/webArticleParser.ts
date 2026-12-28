@@ -1,6 +1,59 @@
 import type { Book, BookChapter } from '../types/book';
 import { estimateTextDurationSec, generateId, pickCoverPalette } from '../utils/format';
+import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 import { splitTextIntoChapters } from './localImport';
+
+export const MAX_HTML_INPUT_CHARS = 5 * 1024 * 1024;
+
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  ldquo: '“',
+  rdquo: '”',
+  lsquo: '‘',
+  rsquo: '’',
+  laquo: '«',
+  raquo: '»',
+  middot: '·',
+  bull: '•',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  times: '×',
+  divide: '÷',
+  deg: '°',
+  sect: '§',
+  para: '¶',
+  euro: '€',
+  pound: '£',
+  yen: '¥',
+  cent: '¢',
+};
+
+function decodeNumericEntity(code: number): string {
+  if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return '';
+  // Reject UTF-16 surrogate range (0xD800..0xDFFF) — lone surrogates break TTS/JSON
+  if (code >= 0xd800 && code <= 0xdfff) return '';
+  if (code < 0x20 && code !== 9 && code !== 10 && code !== 13) return '';
+  return String.fromCodePoint(code);
+}
+
+/** Single-pass HTML entity decoder: never double-decodes `&amp;lt;`. */
+export function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (full, body: string) => {
+    const token = body.toLowerCase();
+    if (token.startsWith('#x')) return decodeNumericEntity(parseInt(token.slice(2), 16));
+    if (token.startsWith('#')) return decodeNumericEntity(Number(token.slice(1)));
+    return NAMED_HTML_ENTITIES[token] ?? full;
+  });
+}
 
 export interface ExtractedWebArticle {
   title: string;
@@ -9,24 +62,6 @@ export interface ExtractedWebArticle {
   textContent: string;
   sourceUrl: string;
   excerpt: string;
-}
-
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, code) => {
-      const n = Number(code);
-      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
-      const n = parseInt(hex, 16);
-      return Number.isFinite(n) && n > 0 && n < 0x10ffff ? String.fromCodePoint(n) : '';
-    });
 }
 
 function extractMeta(html: string, attrName: string, attrValue: string): string {
@@ -43,6 +78,25 @@ function extractMeta(html: string, attrName: string, attrValue: string): string 
 }
 
 function stripNoiseBlocks(html: string): string {
+  // Prefer an inert DOM tree: handles nested / unclosed tags without regex backtracking
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const removeComments = (node: Node) => {
+      for (const child of Array.from(node.childNodes)) {
+        if (child.nodeType === 8) {
+          child.remove();
+        } else {
+          removeComments(child);
+        }
+      }
+    };
+    removeComments(doc);
+    doc.body.querySelectorAll('script,style,noscript,iframe,svg,canvas,template,nav,header,footer,aside,form,button')
+      .forEach((el) => el.remove());
+    return doc.body.innerHTML;
+  }
+
+  // Node fallback: linear time, bounded input already enforced at entry
   return html
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|noscript|iframe|svg|canvas|template|nav|header|footer|aside|form|button)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n');
@@ -65,6 +119,10 @@ function htmlToCleanParagraphs(fragment: string): string[] {
  * Works identically in browser, Tauri WebView, and Node Vitest without external DOM dependencies.
  */
 export function extractArticleFromHtml(html: string, sourceUrl: string): ExtractedWebArticle {
+  if (html.length > MAX_HTML_INPUT_CHARS) {
+    throw new Error('网页 HTML 体积超过 5MB 安全上限，已拒绝解析。');
+  }
+  const safeSourceUrl = sanitizeRemoteHttpUrl(sourceUrl) || '';
   const hostname = (() => {
     try {
       return new URL(sourceUrl).hostname.replace(/^www\./, '');
@@ -137,7 +195,7 @@ export function extractArticleFromHtml(html: string, sourceUrl: string): Extract
     author,
     siteName,
     textContent,
-    sourceUrl,
+    sourceUrl: safeSourceUrl,
     excerpt,
   };
 }
@@ -173,11 +231,12 @@ export function buildQuickTextBook(params: {
     throw new Error('正文内容过短，请粘贴至少 10 个字以上的文章或笔记内容。');
   }
 
+  const safeSourceUrl = sanitizeRemoteHttpUrl(params.sourceUrl);
   const safeTitle =
     params.title.trim() ||
     cleaned.split(/\n+/)[0].slice(0, 28).trim() ||
     '速听文章';
-  const safeAuthor = params.author?.trim() || (params.sourceUrl ? '网页摘录' : '文本速听');
+  const safeAuthor = params.author?.trim() || (safeSourceUrl ? '网页摘录' : '文本速听');
   const isCjk = /[\u4e00-\u9fff]/.test(cleaned);
   const lang = isCjk ? 'zh-CN' : 'en-US';
 
@@ -200,14 +259,14 @@ export function buildQuickTextBook(params: {
     id: generateId('article'),
     title: safeTitle,
     author: safeAuthor,
-    description: params.sourceUrl
-      ? `来自网页 ${params.sourceUrl} 的速听文稿，共 ${cleaned.length.toLocaleString()} 字。`
+    description: safeSourceUrl
+      ? `来自网页 ${safeSourceUrl} 的速听文稿，共 ${cleaned.length.toLocaleString()} 字。`
       : `通过「文本速听」快速导入，共 ${cleaned.length.toLocaleString()} 字。`,
     language: lang,
-    tags: params.sourceUrl ? ['网页速听', '文章'] : ['文本速听', '笔记'],
+    tags: safeSourceUrl ? ['网页速听', '文章'] : ['文本速听', '笔记'],
     sourceKind: 'local-txt',
     copyrightStatus: 'personal-local',
-    sourceUrl: params.sourceUrl,
+    sourceUrl: safeSourceUrl,
     coverPalette: pickCoverPalette(safeTitle + safeAuthor),
     chapters,
     totalDurationSec,

@@ -6,6 +6,7 @@ import {
   pickCoverPalette,
 } from '../utils/format';
 import { splitTextIntoChapters } from './localImport';
+import { createSafeZipReader } from './zipSafety';
 
 export interface FormatSupportSpec {
   ext: string;
@@ -60,18 +61,50 @@ function stripExt(name: string): string {
   return name.replace(/\.[^.]+$/, '').trim();
 }
 
+function trimLineEndSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  return end === line.length ? line : line.slice(0, end);
+}
+
+function isStandalonePageNumber(line: string): boolean {
+  let i = 0;
+  const end = line.length;
+  const skipSpaces = () => {
+    while (i < end && (line[i] === ' ' || line[i] === '\t')) i++;
+  };
+  const skipDash = () => {
+    const c = line[i];
+    if (c === '-' || c === '—' || c === '–') i++;
+  };
+  skipSpaces();
+  skipDash();
+  skipSpaces();
+  const digitStart = i;
+  while (i < end && line[i] >= '0' && line[i] <= '9') i++;
+  if (i - digitStart < 1 || i - digitStart > 4) return false;
+  skipSpaces();
+  skipDash();
+  skipSpaces();
+  return i === end;
+}
+
 /**
  * Clean common ebook extraction artifacts (duplicate spaces, standalone page numbers, soft hyphens).
+ * Uses a linear-time per-line check for page numbers so very long whitespace lines cannot trigger ReDoS.
  */
 export function cleanExtractedEbookText(raw: string): string {
-  return raw
+  const normalized = raw
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .replace(/\u00AD/g, '') // soft hyphen
-    .replace(/\uFEFF/g, '') // BOM
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^\s*[-—–]?\s*\d{1,4}\s*[-—–]?\s*$/gm, '') // standalone page number lines
+    .replace(/\uFEFF/g, ''); // BOM
+
+  // Line-wise linear-time processing avoids V8 quadratic backtracking on long whitespace runs
+  return normalized
+    .split('\n')
+    .map((line) => (isStandalonePageNumber(line) ? '' : trimLineEndSpaces(line)))
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -84,10 +117,8 @@ export async function importDocxFile(
   file: File,
   metaOverride?: { title?: string; author?: string }
 ): Promise<Book> {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(file);
-  const docEntry = zip.file('word/document.xml');
-  if (!docEntry) {
+  const reader = await createSafeZipReader(file);
+  if (!reader.file('word/document.xml')) {
     throw new Error('无效的 DOCX 文件：缺少 word/document.xml');
   }
 
@@ -96,9 +127,8 @@ export async function importDocxFile(
   // Optional core metadata
   let coreTitle = '';
   let coreAuthor = '';
-  const coreEntry = zip.file('docProps/core.xml');
-  if (coreEntry) {
-    const coreDoc = parser.parseFromString(await coreEntry.async('text'), 'application/xml');
+  if (reader.file('docProps/core.xml')) {
+    const coreDoc = parser.parseFromString(await reader.readText('docProps/core.xml'), 'application/xml');
     coreTitle = coreDoc.getElementsByTagName('dc:title')[0]?.textContent?.trim() || '';
     coreAuthor = coreDoc.getElementsByTagName('dc:creator')[0]?.textContent?.trim() || '';
   }
@@ -106,7 +136,7 @@ export async function importDocxFile(
   const title = metaOverride?.title?.trim() || coreTitle || stripExt(file.name);
   const author = metaOverride?.author?.trim() || coreAuthor || 'DOCX 本地导入';
 
-  const xmlText = await docEntry.async('text');
+  const xmlText = await reader.readText('word/document.xml');
   const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
   const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
 
@@ -189,6 +219,8 @@ export async function importDocxFile(
   };
 }
 
+export const PDF_MAX_PAGES = 3000;
+
 /**
  * Pure client-side PDF parser using lazy-loaded pdfjs-dist with local bundled worker.
  * Clearly detects scanned image-only PDFs rather than silently producing empty books.
@@ -205,98 +237,152 @@ export async function importPdfFile(
   pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
 
   const buf = await file.arrayBuffer();
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buf) });
-  const pdf = await loadingTask.promise;
 
-  let pdfTitle = '';
-  let pdfAuthor = '';
-  try {
-    const meta = await pdf.getMetadata();
-    const info = meta.info as Record<string, unknown> | undefined;
-    if (info && typeof info.Title === 'string') pdfTitle = info.Title.trim();
-    if (info && typeof info.Author === 'string') pdfAuthor = info.Author.trim();
-  } catch {
-    // metadata optional
-  }
+  const { title, author, totalPages, combinedText, rawChapters } = await (async () => {
+    const loadingTask = pdfjs.getDocument({
+      data: new Uint8Array(buf),
+      isEvalSupported: false,
+    } as Parameters<typeof pdfjs.getDocument>[0]);
+    try {
+      const pdf = await loadingTask.promise;
 
-  const title = metaOverride?.title?.trim() || pdfTitle || stripExt(file.name);
-  const author = metaOverride?.author?.trim() || pdfAuthor || 'PDF 本地导入';
-  const totalPages = pdf.numPages;
-
-  const pageTexts: string[] = [];
-  for (let p = 1; p <= totalPages; p++) {
-    onProgress?.(p, totalPages);
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    let lastY: number | null = null;
-    let pageOut = '';
-    for (const item of content.items) {
-      if (!('str' in item)) continue;
-      const str = item.str;
-      const y = Array.isArray(item.transform) ? item.transform[5] : null;
-      if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
-        pageOut += '\n';
-      } else if (pageOut && !pageOut.endsWith(' ') && !pageOut.endsWith('\n') && str && !str.startsWith(' ')) {
-        // Add space for Latin words while keeping CJK seamless
-        if (/[A-Za-z0-9]$/.test(pageOut) && /^[A-Za-z0-9]/.test(str)) {
-          pageOut += ' ';
-        }
+      let pdfTitle = '';
+      let pdfAuthor = '';
+      try {
+        const meta = await pdf.getMetadata();
+        const info = meta.info as Record<string, unknown> | undefined;
+        if (info && typeof info.Title === 'string') pdfTitle = info.Title.trim();
+        if (info && typeof info.Author === 'string') pdfAuthor = info.Author.trim();
+      } catch {
+        // metadata optional
       }
-      pageOut += str;
-      lastY = y;
-    }
-    pageTexts.push(cleanExtractedEbookText(pageOut));
-  }
 
-  const combinedText = cleanExtractedEbookText(pageTexts.filter(Boolean).join('\n\n'));
-  if (combinedText.length < 40) {
-    throw new Error(
-      '未能从该 PDF 提取出有效文字（它可能是纯扫描图片版 PDF）。请先通过 OCR 工具转换为可搜索文字版 PDF、TXT 或 EPUB 后再导入。'
-    );
-  }
+      const docTitle = metaOverride?.title?.trim() || pdfTitle || stripExt(file.name);
+      const docAuthor = metaOverride?.author?.trim() || pdfAuthor || 'PDF 本地导入';
+      const numPages = pdf.numPages;
+      if (numPages > PDF_MAX_PAGES) {
+        throw new Error(`PDF 页数超过安全上限（${PDF_MAX_PAGES} 页），请拆分后再导入。`);
+      }
 
-  // Try using PDF outline bookmarks for chapter boundaries if available
-  const outlineSections: { title: string; pageIndex: number }[] = [];
-  try {
-    const outline = await pdf.getOutline();
-    if (outline && outline.length > 0) {
-      for (const node of outline) {
-        if (!node.title || !node.dest) continue;
+      const pageTexts: string[] = [];
+      for (let p = 1; p <= numPages; p++) {
+        onProgress?.(p, numPages);
+        const page = await pdf.getPage(p);
         try {
-          const dest =
-            typeof node.dest === 'string' ? await pdf.getDestination(node.dest) : node.dest;
-          if (Array.isArray(dest) && dest[0]) {
-            const pageIdx = await pdf.getPageIndex(dest[0] as Parameters<typeof pdf.getPageIndex>[0]);
-            outlineSections.push({ title: node.title.trim(), pageIndex: pageIdx });
+          const content = await page.getTextContent();
+          let lastY: number | null = null;
+          let pageOut = '';
+          for (const item of content.items) {
+            if (!('str' in item)) continue;
+            const str = item.str;
+            const y = Array.isArray(item.transform) ? item.transform[5] : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+              pageOut += '\n';
+            } else if (pageOut && !pageOut.endsWith(' ') && !pageOut.endsWith('\n') && str && !str.startsWith(' ')) {
+              if (/[A-Za-z0-9]$/.test(pageOut) && /^[A-Za-z0-9]/.test(str)) {
+                pageOut += ' ';
+              }
+            }
+            pageOut += str;
+            lastY = y;
           }
-        } catch {
-          // ignore unresolvable outline dest
+          pageTexts.push(cleanExtractedEbookText(pageOut));
+        } finally {
+          await page.cleanup?.();
         }
       }
-    }
-  } catch {
-    // outline optional
-  }
 
-  let rawChapters: { title: string; text: string }[] = [];
-  if (outlineSections.length >= 2) {
-    outlineSections.sort((a, b) => a.pageIndex - b.pageIndex);
-    for (let i = 0; i < outlineSections.length; i++) {
-      const start = outlineSections[i].pageIndex;
-      const end =
-        i + 1 < outlineSections.length ? outlineSections[i + 1].pageIndex : totalPages;
-      const body = cleanExtractedEbookText(
-        pageTexts.slice(start, Math.max(start + 1, end)).filter(Boolean).join('\n\n')
-      );
-      if (body.length > 10) {
-        rawChapters.push({ title: outlineSections[i].title, text: body });
+      const textAll = cleanExtractedEbookText(pageTexts.filter(Boolean).join('\n\n'));
+      if (textAll.length < 40) {
+        throw new Error(
+          '未能从该 PDF 提取出有效文字（它可能是纯扫描图片版 PDF）。请先通过 OCR 工具转换为可搜索文字版 PDF、TXT 或 EPUB 后再导入。'
+        );
       }
-    }
-  }
 
-  if (rawChapters.length === 0) {
-    rawChapters = splitTextIntoChapters(combinedText, title);
-  }
+      // Try using PDF outline bookmarks for chapter boundaries if available
+      const outlineSections: { title: string; pageIndex: number }[] = [];
+      try {
+        const outline = await pdf.getOutline();
+        if (outline && outline.length > 0) {
+          for (const node of outline) {
+            if (!node.title || !node.dest) continue;
+            try {
+              const dest =
+                typeof node.dest === 'string' ? await pdf.getDestination(node.dest) : node.dest;
+              if (Array.isArray(dest) && dest[0]) {
+                const pageIdx = await pdf.getPageIndex(
+                  dest[0] as Parameters<typeof pdf.getPageIndex>[0]
+                );
+                if (pageIdx >= 0 && pageIdx < numPages) {
+                  outlineSections.push({ title: node.title.trim(), pageIndex: pageIdx });
+                }
+              }
+            } catch {
+              // ignore unresolvable outline dest
+            }
+          }
+        }
+      } catch {
+        // outline optional
+      }
+
+      let chaptersFromOutline: { title: string; text: string }[] = [];
+      if (outlineSections.length >= 2) {
+        outlineSections.sort((a, b) => a.pageIndex - b.pageIndex);
+        // Merge bookmarks pointing to the same page so they never create empty duplicate chapters
+        const boundaries: { title: string; pageIndex: number }[] = [];
+        for (const section of outlineSections) {
+          const last = boundaries[boundaries.length - 1];
+          if (last && last.pageIndex === section.pageIndex) {
+            if (section.title && !last.title.includes(section.title)) {
+              last.title = `${last.title} / ${section.title}`;
+            }
+          } else {
+            boundaries.push({ ...section });
+          }
+        }
+        if (boundaries.length >= 2) {
+          // Preserve preface pages before the first bookmark
+          if (boundaries[0].pageIndex > 0) {
+            const preface = cleanExtractedEbookText(
+              pageTexts.slice(0, boundaries[0].pageIndex).filter(Boolean).join('\n\n')
+            );
+            if (preface.length > 10) chaptersFromOutline.push({ title: '前言', text: preface });
+          }
+          for (let i = 0; i < boundaries.length; i++) {
+            const start = boundaries[i].pageIndex;
+            const end =
+              i + 1 < boundaries.length ? boundaries[i + 1].pageIndex : numPages;
+            const body = cleanExtractedEbookText(
+              pageTexts.slice(start, Math.max(start + 1, end)).filter(Boolean).join('\n\n')
+            );
+            if (body.length > 10) {
+              chaptersFromOutline.push({ title: boundaries[i].title, text: body });
+            }
+          }
+        }
+      }
+
+      return {
+        title: docTitle,
+        author: docAuthor,
+        totalPages: numPages,
+        combinedText: textAll,
+        rawChapters:
+          chaptersFromOutline.length > 0
+            ? chaptersFromOutline
+            : splitTextIntoChapters(textAll, docTitle),
+      };
+    } catch (err) {
+      if (err instanceof Error && (err.name === 'PasswordException' || /password/i.test(err.message))) {
+        throw new Error('该 PDF 已设置打开密码，请解除密码后再导入。');
+      }
+      throw err;
+    } finally {
+      // Always release the worker/document, including on early throws
+      await loadingTask.destroy().catch(() => {});
+    }
+  })();
 
   const lang = /[\u4e00-\u9fff]/.test(combinedText.slice(0, 1000)) ? 'zh-CN' : 'en-US';
   const bookId = generateId('pdf');
@@ -345,7 +431,14 @@ export async function importPdfFile(
 /**
  * PalmDOC LZ77 decompressor used by standard DRM-free MOBI files (compression = 2).
  */
-export function decompressPalmDoc(input: Uint8Array): Uint8Array {
+export const MOBI_MAX_RECORD_OUTPUT_BYTES = 64 * 1024;
+export const MOBI_MAX_TOTAL_TEXT_BYTES = 50 * 1024 * 1024;
+
+export function decompressPalmDoc(
+  input: Uint8Array,
+  maxOutputBytes = MOBI_MAX_RECORD_OUTPUT_BYTES
+): Uint8Array {
+  const cap = Math.max(1, maxOutputBytes);
   const out: number[] = [];
   let i = 0;
   while (i < input.length) {
@@ -355,6 +448,7 @@ export function decompressPalmDoc(input: Uint8Array): Uint8Array {
     } else if (byte >= 1 && byte <= 8) {
       for (let k = 0; k < byte && i < input.length; k++) {
         out.push(input[i++]);
+        if (out.length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
       }
     } else if (byte <= 0x7f) {
       out.push(byte);
@@ -369,10 +463,12 @@ export function decompressPalmDoc(input: Uint8Array): Uint8Array {
       const distance = combined >> 3;
       const length = (combined & 0x07) + 3;
       if (distance === 0 || distance > out.length) continue;
+      if (out.length + length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
       for (let k = 0; k < length; k++) {
         out.push(out[out.length - distance]);
       }
     }
+    if (out.length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
   }
   return new Uint8Array(out);
 }
@@ -397,15 +493,26 @@ export async function importMobiFile(
   if (numRecords < 2) {
     throw new Error('无效的 MOBI 文件：记录数不足。');
   }
+  const recordTableEnd = 78 + numRecords * 8;
+  if (recordTableEnd > bytes.length) {
+    throw new Error('无效的 MOBI 文件：记录表越界或文件被截断。');
+  }
 
   const offsets: number[] = [];
   for (let i = 0; i < numRecords; i++) {
-    offsets.push(view.getUint32(78 + i * 8, false));
+    const off = view.getUint32(78 + i * 8, false);
+    if (off < recordTableEnd || off > bytes.length || (i > 0 && off < offsets[i - 1])) {
+      throw new Error('无效的 MOBI 文件：记录偏移越界或顺序重叠。');
+    }
+    offsets.push(off);
   }
   offsets.push(bytes.length);
 
   const rec0Start = offsets[0];
   const rec0End = offsets[1];
+  if (rec0End - rec0Start < 132) {
+    throw new Error('无效的 MOBI 文件：首记录长度不足（缺少 MOBI 头）。');
+  }
   const rec0 = new DataView(buf, rec0Start, rec0End - rec0Start);
 
   const compression = rec0.getUint16(0, false);
@@ -451,6 +558,9 @@ export async function importMobiFile(
       const exthSig = new TextDecoder('ascii').decode(bytes.slice(exthStart, exthStart + 4));
       if (exthSig === 'EXTH') {
         const exthCount = view.getUint32(exthStart + 8, false);
+        if (exthCount > 1024) {
+          throw new Error('无效的 MOBI 文件：EXTH 元数据记录数量异常。');
+        }
         let cursor = exthStart + 12;
         for (let r = 0; r < exthCount && cursor + 8 <= rec0End; r++) {
           const recType = view.getUint32(cursor, false);
@@ -468,6 +578,7 @@ export async function importMobiFile(
   // Decompress text records (1 .. textRecordCount)
   const chunks: Uint8Array[] = [];
   const maxRec = Math.min(textRecordCount, numRecords - 1);
+  let totalLen = 0;
   for (let r = 1; r <= maxRec; r++) {
     let recSlice = bytes.slice(offsets[r], offsets[r + 1]);
     // Trim trailing extra data entries if flagged
@@ -477,11 +588,16 @@ export async function importMobiFile(
         if ((extraDataFlags & (1 << bit)) !== 0 && end > 0) {
           let size = 0;
           let shift = 0;
-          while (end > 0) {
+          let varintBytes = 0;
+          while (end > 0 && varintBytes < 4) {
             const b = recSlice[--end];
             size |= (b & 0x7f) << shift;
             shift += 7;
+            varintBytes++;
             if ((b & 0x80) !== 0) break;
+          }
+          if (size < 0 || size > recSlice.length + 1) {
+            throw new Error('无效的 MOBI 文件：尾部扩展数据长度异常。');
           }
           end = Math.max(0, end - Math.max(0, size - 1));
         }
@@ -492,10 +608,19 @@ export async function importMobiFile(
       }
       recSlice = recSlice.slice(0, end);
     }
-    chunks.push(compression === 2 ? decompressPalmDoc(recSlice) : recSlice);
+    if (compression === 2 && recSlice.length > MOBI_MAX_RECORD_OUTPUT_BYTES) {
+      throw new Error('无效的 MOBI 文件：单条压缩记录过大，已拒绝解压。');
+    }
+    const decoded =
+      compression === 2
+        ? decompressPalmDoc(recSlice, Math.min(MOBI_MAX_RECORD_OUTPUT_BYTES, MOBI_MAX_TOTAL_TEXT_BYTES - totalLen))
+        : recSlice;
+    totalLen += decoded.length;
+    if (totalLen > MOBI_MAX_TOTAL_TEXT_BYTES) {
+      throw new Error('MOBI 解压后正文超过 50MB 安全上限，已中止导入。');
+    }
+    chunks.push(decoded);
   }
-
-  const totalLen = chunks.reduce((s, c) => s + c.length, 0);
   const merged = new Uint8Array(totalLen);
   let pos = 0;
   for (const c of chunks) {

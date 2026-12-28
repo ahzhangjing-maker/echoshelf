@@ -1,5 +1,6 @@
 import type { Book } from '../types/book';
 import { nativeFetch } from '../utils/nativeFetch';
+import { buildScopedAuthHeaders, sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 import { importEpubFile, importLocalAudioFiles, importTxtFile } from '../parsers/localImport';
 import { importMobiFile, importPdfFile } from '../parsers/ebookParsers';
 
@@ -47,11 +48,11 @@ export const OPDS_PUBLIC_PRESETS: OpdsPresetCatalog[] = [
   },
 ];
 
-function resolveHref(baseUrl: string, href: string): string {
+function resolveHref(baseUrl: string, href: string): string | undefined {
   try {
-    return new URL(href, baseUrl).toString();
+    return sanitizeRemoteHttpUrl(new URL(href, baseUrl).toString());
   } catch {
-    return href;
+    return undefined;
   }
 }
 
@@ -82,11 +83,13 @@ function isSupportedAcquisition(mime: string, href: string): boolean {
  * (Calibre-Web, Kavita, Komga, Standard Ebooks, Project Gutenberg).
  */
 export function parseOpdsFeed(rawText: string, feedUrl: string): OpdsFeed {
+  const safeFeedUrl = sanitizeRemoteHttpUrl(feedUrl);
+  if (!safeFeedUrl) throw new Error('OPDS 目录地址必须使用 http:// 或 https:// 协议');
   const trimmed = rawText.trim();
   if (trimmed.startsWith('{')) {
-    return parseOpds2Json(trimmed, feedUrl);
+    return parseOpds2Json(trimmed, safeFeedUrl);
   }
-  return parseOpds1AtomXml(trimmed, feedUrl);
+  return parseOpds1AtomXml(trimmed, safeFeedUrl);
 }
 
 function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
@@ -108,13 +111,14 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
   const entries: OpdsEntry[] = [];
 
   for (const nav of data.navigation ?? []) {
-    if (!nav.href) continue;
+    const navHref = nav.href ? resolveHref(feedUrl, nav.href) : undefined;
+    if (!navHref) continue;
     entries.push({
-      id: `nav:${nav.href}`,
+      id: `nav:${navHref}`,
       title: nav.title || '子目录',
       author: 'OPDS 分类目录',
       summary: '',
-      navigationHref: resolveHref(feedUrl, nav.href),
+      navigationHref: navHref,
       acquisitions: [],
     });
   }
@@ -132,6 +136,8 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
     const acquisitions: OpdsAcquisitionLink[] = [];
     for (const l of pub.links ?? []) {
       if (!l.href) continue;
+      const resolved = resolveHref(feedUrl, l.href);
+      if (!resolved) continue;
       const relStr = Array.isArray(l.rel) ? l.rel.join(' ') : l.rel || '';
       const mime = l.type || '';
       if (
@@ -139,7 +145,7 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
         isSupportedAcquisition(mime, l.href)
       ) {
         acquisitions.push({
-          href: resolveHref(feedUrl, l.href),
+          href: resolved,
           type: mime,
           label: formatLabelFromMime(mime, l.href),
         });
@@ -212,6 +218,7 @@ function parseOpds1AtomXml(rawXml: string, feedUrl: string): OpdsFeed {
       const rel = parseXmlAttr(tag, 'rel').toLowerCase();
       const type = parseXmlAttr(tag, 'type').toLowerCase();
       const resolved = resolveHref(feedUrl, href);
+      if (!resolved) continue;
 
       if (rel.includes('opds-spec.org/image') || rel === 'icon' || rel.includes('thumbnail')) {
         if (!coverUrl || rel.endsWith('/image')) coverUrl = resolved;
@@ -252,28 +259,16 @@ function parseOpds1AtomXml(rawXml: string, feedUrl: string): OpdsFeed {
   };
 }
 
-function buildBasicAuthHeaders(auth?: { username?: string; password?: string }): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: 'application/opds+json, application/atom+xml, application/xml, text/xml, */*',
-  };
-  if (auth?.username?.trim()) {
-    const token = btoa(
-      unescape(encodeURIComponent(`${auth.username.trim()}:${auth.password ?? ''}`))
-    );
-    headers.Authorization = `Basic ${token}`;
-  }
-  return headers;
-}
-
 export async function fetchOpdsCatalog(
   feedUrl: string,
-  auth?: { username?: string; password?: string }
+  auth?: { username?: string; password?: string },
+  authOriginUrl?: string
 ): Promise<OpdsFeed> {
-  const url = feedUrl.trim();
-  if (!url) throw new Error('请输入 OPDS 书库目录地址');
+  const url = sanitizeRemoteHttpUrl(feedUrl);
+  if (!url) throw new Error('请输入以 http:// 或 https:// 开头的有效 OPDS 书库目录地址');
   const res = await nativeFetch(url, {
     method: 'GET',
-    headers: buildBasicAuthHeaders(auth),
+    headers: buildScopedAuthHeaders(auth, authOriginUrl || url, url),
     timeoutMs: 18000,
   });
   if (!res.ok) {
@@ -286,11 +281,14 @@ export async function fetchOpdsCatalog(
 export async function downloadOpdsAcquisitionToBook(
   entry: OpdsEntry,
   link: OpdsAcquisitionLink,
-  auth?: { username?: string; password?: string }
+  auth?: { username?: string; password?: string },
+  authOriginUrl?: string
 ): Promise<Book> {
-  const res = await nativeFetch(link.href, {
+  const url = sanitizeRemoteHttpUrl(link.href);
+  if (!url) throw new Error('该电子书下载链接使用了不受支持的协议，已拦截');
+  const res = await nativeFetch(url, {
     method: 'GET',
-    headers: buildBasicAuthHeaders(auth),
+    headers: buildScopedAuthHeaders(auth, authOriginUrl || '', url),
     timeoutMs: 60000,
   });
   if (!res.ok) {
@@ -315,9 +313,9 @@ export async function downloadOpdsAcquisitionToBook(
   }
 
   book.sourceKind = 'opds';
-  book.sourceUrl = link.href;
+  book.sourceUrl = url;
   if (!book.coverUrl && entry.coverUrl) {
-    book.coverUrl = entry.coverUrl;
+    book.coverUrl = sanitizeRemoteHttpUrl(entry.coverUrl);
   }
   if (!book.tags.includes('OPDS')) {
     book.tags = ['OPDS', ...book.tags].slice(0, 6);

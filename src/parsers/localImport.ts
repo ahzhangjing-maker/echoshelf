@@ -13,6 +13,7 @@ import {
 } from '../utils/format';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { parseM4bBuffer } from './m4bParser';
+import { createSafeZipReader } from './zipSafety';
 
 export const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
 
@@ -20,26 +21,72 @@ function stripExtension(filename: string): string {
   return filename.replace(/\.[^.]+$/, '').trim();
 }
 
-function probeAudioDuration(file: Blob): Promise<number> {
+export function probeAudioDuration(file: Blob, timeoutMs = 6000): Promise<number> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const audio = new Audio();
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const cleanup = () => {
+      if (timer !== null) clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
       URL.revokeObjectURL(url);
       audio.src = '';
     };
-    audio.preload = 'metadata';
-    audio.onloadedmetadata = () => {
-      const dur = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0;
+    const finish = (dur: number) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve(dur);
     };
-    audio.onerror = () => {
-      cleanup();
-      resolve(0);
+    timer = setTimeout(() => finish(0), timeoutMs);
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => {
+      finish(Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0);
     };
+    audio.onerror = () => finish(0);
     audio.src = url;
   });
+}
+
+/**
+ * Read only the head/tail ranges where an MP4 `moov` atom normally lives, instead of
+ * loading a multi-hundred-MB M4B entirely into WebView memory just to parse metadata.
+ */
+async function readM4bMetadataRange(file: Blob): Promise<ArrayBuffer> {
+  const size = file.size;
+  const headStep = Math.min(size, 2 * 1024 * 1024);
+  const head = await file.slice(0, headStep).arrayBuffer();
+  if (containsMoovAtom(head)) return head;
+
+  const tailStep = Math.min(size, 8 * 1024 * 1024);
+  const tail = await file.slice(Math.max(0, size - tailStep), size).arrayBuffer();
+  if (containsMoovAtom(tail)) return tail;
+
+  // Larger head window for unusual layouts with big cover art before `moov`
+  const wideHead = Math.min(size, 24 * 1024 * 1024);
+  if (wideHead > headStep) {
+    const headWide = await file.slice(0, wideHead).arrayBuffer();
+    if (containsMoovAtom(headWide)) return headWide;
+    return headWide;
+  }
+  return tail;
+}
+
+function containsMoovAtom(buf: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i + 8 <= bytes.length; i++) {
+    if (
+      bytes[i + 4] === 0x6d &&
+      bytes[i + 5] === 0x6f &&
+      bytes[i + 6] === 0x6f &&
+      bytes[i + 7] === 0x76
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -72,7 +119,7 @@ export async function importLocalAudioFiles(
     await saveAudioBlob(sharedKey, file);
     const probeDur = await probeAudioDuration(file);
     try {
-      const buf = await file.arrayBuffer();
+      const buf = await readM4bMetadataRange(file);
       const parsed = parseM4bBuffer(buf);
       if (!meta?.title?.trim() && parsed.title) inferredTitle = parsed.title;
       if (!meta?.author?.trim() && parsed.author) inferredAuthor = parsed.author;
@@ -419,27 +466,24 @@ export async function importEpubFile(
   file: File,
   metaOverride?: { title?: string; author?: string }
 ): Promise<Book> {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(file);
+  const zip = await createSafeZipReader(file);
   const parser = new DOMParser();
 
   // 1. Locate OPF package path from META-INF/container.xml
-  const containerFile = zip.file('META-INF/container.xml');
-  if (!containerFile) {
+  if (!zip.file('META-INF/container.xml')) {
     throw new Error('无效的 EPUB 文件：缺少 META-INF/container.xml');
   }
-  const containerXml = await containerFile.async('text');
+  const containerXml = await zip.readText('META-INF/container.xml');
   const containerDoc = parser.parseFromString(containerXml, 'application/xml');
   const opfPath = containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
-  const opfFile = zip.file(opfPath);
-  if (!opfFile) {
+  if (!zip.file(opfPath)) {
     throw new Error('无效的 EPUB 文件：未找到 OPF 清单文件');
   }
 
   const opfBaseDir = opfPath.includes('/')
     ? opfPath.slice(0, opfPath.lastIndexOf('/'))
     : '';
-  const opfXml = await opfFile.async('text');
+  const opfXml = await zip.readText(opfPath);
   const opfDoc = parser.parseFromString(opfXml, 'application/xml');
 
   const getMetaText = (tag: string) => {
@@ -473,10 +517,9 @@ export async function importEpubFile(
   );
   if (navItem) {
     const navPath = resolveZipPath(opfBaseDir, navItem.href);
-    const navEntry = zip.file(navPath);
-    if (navEntry) {
+    if (zip.file(navPath)) {
       const navBaseDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/')) : '';
-      const navMap = parseNavXhtmlToc(await navEntry.async('text'), navBaseDir);
+      const navMap = parseNavXhtmlToc(await zip.readText(navPath), navBaseDir);
       navMap.forEach((label, key) => tocTitles.set(key, label));
     }
   }
@@ -488,10 +531,9 @@ export async function importEpubFile(
     Array.from(manifest.values()).find((m) => m.mediaType === 'application/x-dtbncx+xml');
   if (ncxItem) {
     const ncxPath = resolveZipPath(opfBaseDir, ncxItem.href);
-    const ncxEntry = zip.file(ncxPath);
-    if (ncxEntry) {
+    if (zip.file(ncxPath)) {
       const ncxBaseDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/')) : '';
-      const ncxMap = parseNcxTocXml(await ncxEntry.async('text'), ncxBaseDir);
+      const ncxMap = parseNcxTocXml(await zip.readText(ncxPath), ncxBaseDir);
       ncxMap.forEach((label, key) => {
         if (!tocTitles.has(key)) tocTitles.set(key, label);
       });
@@ -527,10 +569,9 @@ export async function importEpubFile(
   }
   if (coverHref) {
     const resolvedCover = resolveZipPath(opfBaseDir, coverHref);
-    const coverEntry = zip.file(resolvedCover);
-    if (coverEntry) {
+    if (zip.file(resolvedCover)) {
       try {
-        const rawBuf = await coverEntry.async('arraybuffer');
+        const rawBuf = await zip.readArrayBuffer(resolvedCover);
         const coverBlob = new Blob([rawBuf], { type: coverMime || 'image/jpeg' });
         coverUrl = await compressImageBlobToDataUrl(coverBlob, 360, 0.82);
       } catch {
@@ -556,10 +597,9 @@ export async function importEpubFile(
     if (item.properties.split(/\s+/).includes('nav')) continue;
 
     const path = resolveZipPath(opfBaseDir, item.href);
-    const entry = zip.file(path);
-    if (!entry) continue;
+    if (!zip.file(path)) continue;
 
-    const xhtml = await entry.async('text');
+    const xhtml = await zip.readText(path);
     const { heading, text } = extractReadableTextFromXhtml(xhtml, title);
     if (text.length < 30) continue;
 

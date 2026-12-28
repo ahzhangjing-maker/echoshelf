@@ -2,6 +2,7 @@ import type { Book, BookChapter } from '../types/book';
 import {
   pickDesktopFolder,
   readDesktopFileBytes,
+  readDesktopM4bMetadataBytes,
   scanDesktopFolder,
   type ScannedLocalFile,
 } from '../utils/desktopBridge';
@@ -61,8 +62,8 @@ export async function pickAndImportDesktopFolder(
       const m4bFile = sorted[0];
       onProgress?.(`正在解析 M4B 原生内嵌章节（零拷贝）：${m4bFile.name}`);
       try {
-        // Read up to 16MB header (or full file if smaller) for fast moov/chpl parsing
-        const bytes = await readDesktopFileBytes(m4bFile.path, 40 * 1024 * 1024);
+        // Bounded head/tail range reads locate `moov` even in >40MB tail-moov M4B files
+        const bytes = await readDesktopM4bMetadataBytes(m4bFile.path, m4bFile.sizeBytes);
         const parsed = parseM4bBuffer(bytes);
         if (parsed.chapters.length > 1) {
           let coverUrl: string | undefined;

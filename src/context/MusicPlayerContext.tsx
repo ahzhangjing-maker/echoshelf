@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
 import {
+  insertTrackNextInQueue,
   loadSavedMusicSources,
   loadSavedMusicTracks,
   pickNextTrackIndex,
@@ -279,11 +280,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
       if (track.id === currentTrackId) return;
       const base = queueRef.current.length > 0 ? queueRef.current : tracks;
-      const filtered = base.filter((tr) => tr.id !== track.id);
-      const curIdx = filtered.findIndex((tr) => tr.id === currentTrackId);
-      const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
-      const next = [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
-      updateQueue(next);
+      updateQueue(insertTrackNextInQueue(base, currentTrackId, track));
       showToast(t('music.queuedNext', { title: track.title }), 'info');
     },
     [currentTrackId, playTrack, showToast, t, tracks, updateQueue]

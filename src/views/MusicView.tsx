@@ -2,7 +2,9 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
+  Download,
   FileJson,
+  FileText,
   FolderOpen,
   Heart,
   ListMusic,
@@ -33,6 +35,8 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import {
   buildLocalMusicTracks,
+  exportTracksToJson,
+  exportTracksToM3u,
   fetchMusicSourceTracks,
   findActiveLrcIndex,
   parseCustomMusicJson,
@@ -95,6 +99,7 @@ export const MusicView: React.FC = () => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const favoriteCount = useMemo(
@@ -343,6 +348,47 @@ export const MusicView: React.FC = () => {
     e.target.value = '';
   };
 
+  const handleLrcFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      attachLrcToCurrent(text);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExportPlaylist = (format: 'm3u' | 'json') => {
+    const remoteCount = filteredTracks.filter(
+      (tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')
+    ).length;
+    if (remoteCount === 0) {
+      notify(t('music.exportEmpty'), 'info');
+      return;
+    }
+    const label =
+      selectedSourceId === 'favorites'
+        ? 'EchoShelf Favorites'
+        : selectedSourceId === 'all'
+          ? 'EchoShelf Music'
+          : sources.find((s) => s.id === selectedSourceId)?.name || 'EchoShelf Playlist';
+    const content =
+      format === 'm3u'
+        ? exportTracksToM3u(filteredTracks)
+        : exportTracksToJson(filteredTracks, label);
+    const blob = new Blob([content], {
+      type: format === 'm3u' ? 'audio/x-mpegurl;charset=utf-8' : 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `echoshelf-playlist.${format}`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(t('music.exportedPlaylist', { count: remoteCount, format: format.toUpperCase() }), 'success');
+  };
+
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
@@ -390,6 +436,13 @@ export const MusicView: React.FC = () => {
         multiple
         accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.lrc"
         onChange={(e) => void handleLocalFilesPicked(e)}
+        className="hidden"
+      />
+      <input
+        ref={lrcFileInputRef}
+        type="file"
+        accept=".lrc,text/plain"
+        onChange={(e) => void handleLrcFilePicked(e)}
         className="hidden"
       />
 
@@ -812,7 +865,18 @@ export const MusicView: React.FC = () => {
                   </button>
                 ))
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>{t('music.noLyrics')}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>{t('music.noLyrics')}</span>
+                  <button
+                    type="button"
+                    onClick={() => lrcFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <FileText className="w-3 h-3" />
+                    <span>{t('music.loadLrc')}</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -973,7 +1037,40 @@ export const MusicView: React.FC = () => {
           })}
         </div>
 
-        <div className="relative w-full sm:w-64">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {filteredTracks.some((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')) && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleExportPlaylist('m3u')}
+                title={t('music.exportM3u')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Download className="w-3 h-3" />
+                <span>M3U</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportPlaylist('json')}
+                title={t('music.exportJson')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Download className="w-3 h-3" />
+                <span>JSON</span>
+              </button>
+            </div>
+          )}
+        <div className="relative flex-1 sm:w-64">
           <Search
             className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
             style={{ color: 'var(--text-muted)' }}
@@ -990,6 +1087,7 @@ export const MusicView: React.FC = () => {
               color: 'var(--text-primary)',
             }}
           />
+        </div>
         </div>
       </div>
 

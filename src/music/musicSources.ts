@@ -591,3 +591,60 @@ export async function buildLocalMusicTracks(
     };
   });
 }
+
+/**
+ * Inserts `track` immediately after `currentTrackId` in `queue`, deduplicating if already present.
+ */
+export function insertTrackNextInQueue(
+  queue: MusicTrack[],
+  currentTrackId: string | null,
+  track: MusicTrack
+): MusicTrack[] {
+  if (!currentTrackId) return [track];
+  if (track.id === currentTrackId) return queue;
+  const filtered = queue.filter((tr) => tr.id !== track.id);
+  const curIdx = filtered.findIndex((tr) => tr.id === currentTrackId);
+  const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+  return [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
+}
+
+/**
+ * Exports remote tracks (excluding transient session `blob:` URLs) into a standard M3U playlist.
+ */
+export function exportTracksToM3u(tracks: MusicTrack[]): string {
+  const remote = tracks.filter((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:'));
+  if (remote.length === 0) return '';
+  const lines = ['#EXTM3U'];
+  for (const tr of remote) {
+    const dur = typeof tr.durationSec === 'number' && tr.durationSec > 0 ? Math.round(tr.durationSec) : -1;
+    const logo = tr.coverUrl ? ` tvg-logo="${tr.coverUrl.replace(/"/g, '')}"` : '';
+    lines.push(`#EXTINF:${dur}${logo},${tr.artist} - ${tr.title}`);
+    lines.push(tr.streamUrl);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Exports remote tracks (excluding transient session `blob:` URLs) into EchoShelf Open JSON schema.
+ */
+export function exportTracksToJson(tracks: MusicTrack[], playlistName: string): string {
+  const remote = tracks.filter((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:'));
+  if (remote.length === 0) return '';
+  return JSON.stringify(
+    {
+      name: playlistName || 'EchoShelf Playlist',
+      exportedAt: new Date().toISOString(),
+      tracks: remote.map((tr) => ({
+        title: tr.title,
+        artist: tr.artist,
+        ...(tr.album ? { album: tr.album } : {}),
+        ...(tr.durationSec ? { durationSec: tr.durationSec } : {}),
+        streamUrl: tr.streamUrl,
+        ...(tr.coverUrl ? { coverUrl: tr.coverUrl } : {}),
+        ...(tr.lrcContent ? { lrc: tr.lrcContent } : {}),
+      })),
+    },
+    null,
+    2
+  );
+}

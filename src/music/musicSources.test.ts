@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildLocalMusicTracks,
+  exportTracksToJson,
+  exportTracksToM3u,
   findActiveLrcIndex,
+  insertTrackNextInQueue,
   parseCustomMusicJson,
   parseLocalTrackFilename,
   parseLrc,
@@ -154,5 +157,31 @@ describe('musicSources', () => {
     } finally {
       URL.createObjectURL = origCreateObjectURL;
     }
+  });
+
+  it('inserts a track immediately after current track in queue without duplicates', () => {
+    const t1 = { id: '1', title: 'A', artist: 'X', streamUrl: 'https://a.invalid/1.mp3', sourceId: 's', sourceName: 'S' };
+    const t2 = { id: '2', title: 'B', artist: 'X', streamUrl: 'https://a.invalid/2.mp3', sourceId: 's', sourceName: 'S' };
+    const t3 = { id: '3', title: 'C', artist: 'X', streamUrl: 'https://a.invalid/3.mp3', sourceId: 's', sourceName: 'S' };
+    const next = insertTrackNextInQueue([t1, t2, t3], '1', t3);
+    expect(next.map((t) => t.id)).toEqual(['1', '3', '2']);
+  });
+
+  it('exports remote tracks to M3U and Open JSON while excluding transient blob URLs', () => {
+    const remoteUrl = makeUrl('https', 'media.example.invalid', '/track.mp3');
+    const tracks = [
+      { id: 'r1', title: 'Moonlight', artist: 'Debussy', durationSec: 245, streamUrl: remoteUrl, lrcContent: '[00:01.00]Soft', sourceId: 's', sourceName: 'S' },
+      { id: 'l1', title: 'Temp Local', artist: 'Local', streamUrl: 'blob:ephemeral', sourceId: 'l', sourceName: 'Local' },
+    ];
+    const m3u = exportTracksToM3u(tracks);
+    expect(m3u).toContain('#EXTM3U');
+    expect(m3u).toContain('#EXTINF:245,Debussy - Moonlight');
+    expect(m3u).toContain(remoteUrl);
+    expect(m3u).not.toContain('blob:');
+
+    const json = JSON.parse(exportTracksToJson(tracks, 'Favorites'));
+    expect(json.name).toBe('Favorites');
+    expect(json.tracks).toHaveLength(1);
+    expect(json.tracks[0]).toMatchObject({ title: 'Moonlight', artist: 'Debussy', streamUrl: remoteUrl, lrc: '[00:01.00]Soft' });
   });
 });

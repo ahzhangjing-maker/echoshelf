@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   Disc3,
+  FileText,
   Heart,
   Moon,
   Pause,
@@ -39,6 +40,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     cycleSleepTimer,
     isFavorite,
     toggleFavorite,
+    attachLrcToCurrent,
     togglePlayPause,
     playNext,
     playPrev,
@@ -49,6 +51,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
   } = useMusicPlayer();
 
   const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const lrcInputRef = useRef<HTMLInputElement | null>(null);
 
   const lrcLines = useMemo(
     () => (currentTrack?.lrcContent ? parseLrc(currentTrack.lrcContent) : []),
@@ -320,11 +323,35 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
               })}
             </div>
           ) : (
-            <div className="m-auto text-center space-y-2">
+            <div className="m-auto text-center space-y-3">
               <Disc3 className="w-10 h-10 mx-auto opacity-40" style={{ color: 'var(--text-muted)' }} />
               <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
                 {t('music.noLyrics')}
               </p>
+              <input
+                ref={lrcInputRef}
+                type="file"
+                accept=".lrc,text/plain"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  void f.text().then((text) => attachLrcToCurrent(text));
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => lrcInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{t('music.loadLrc')}</span>
+              </button>
             </div>
           )}
         </div>

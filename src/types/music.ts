@@ -1,4 +1,4 @@
-export type MusicSourceType = 'subsonic' | 'm3u' | 'custom-json';
+export type MusicSourceType = 'subsonic' | 'm3u' | 'custom-json' | 'local';
 
 export type MusicRepeatMode = 'list' | 'one' | 'shuffle';
 

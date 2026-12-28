@@ -1,0 +1,291 @@
+import type React from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  Disc3,
+  Heart,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
+import { formatTime } from '../utils/format';
+
+interface ImmersiveMusicModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, onClose }) => {
+  const { t } = useEchoShelf();
+  const {
+    currentTrack,
+    isPlaying,
+    currentTime,
+    duration,
+    volume,
+    repeatMode,
+    isFavorite,
+    toggleFavorite,
+    togglePlayPause,
+    playNext,
+    playPrev,
+    seekTo,
+    setVolume,
+    cycleRepeatMode,
+  } = useMusicPlayer();
+
+  const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const lrcLines = useMemo(
+    () => (currentTrack?.lrcContent ? parseLrc(currentTrack.lrcContent) : []),
+    [currentTrack?.lrcContent]
+  );
+
+  const activeLrcIdx = useMemo(
+    () => findActiveLrcIndex(lrcLines, currentTime),
+    [lrcLines, currentTime]
+  );
+
+  useEffect(() => {
+    if (!open || activeLrcIdx < 0) return;
+    const el = lrcRefs.current[activeLrcIdx];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [open, activeLrcIdx]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open || !currentTrack) return null;
+
+  const fav = isFavorite(currentTrack.id);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('music.immersiveTitle')}
+      className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl"
+      style={{
+        backgroundColor: 'color-mix(in srgb, var(--bg-app) 96%, transparent)',
+        color: 'var(--text-primary)',
+      }}
+    >
+      {/* Top Bar */}
+      <div
+        className="flex items-center justify-between px-5 sm:px-8 py-4 border-b"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="min-w-0">
+          <div className="text-xs font-medium uppercase tracking-wider" style={{ color: '#FF622E' }}>
+            {t('music.immersiveTitle')}
+          </div>
+          <div className="text-sm font-semibold truncate mt-0.5">{currentTrack.sourceName}</div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('music.immersiveClose')}
+          className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Main Split Stage */}
+      <div className="flex-1 overflow-y-auto px-5 sm:px-10 py-6 max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        {/* Left: Vinyl Cover + Controls */}
+        <div className="lg:col-span-5 flex flex-col items-center text-center space-y-6">
+          <div className="relative">
+            {currentTrack.coverUrl ? (
+              <img
+                src={currentTrack.coverUrl}
+                alt={currentTrack.title}
+                className="w-56 h-56 sm:w-68 sm:h-68 rounded-3xl object-cover shadow-2xl border"
+                style={{
+                  borderColor: isPlaying ? 'rgba(255, 98, 46, 0.45)' : 'var(--border-subtle)',
+                }}
+              />
+            ) : (
+              <div
+                className="w-56 h-56 sm:w-68 sm:h-68 rounded-full flex items-center justify-center shadow-2xl border-4"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: isPlaying ? 'rgba(255, 98, 46, 0.45)' : 'var(--border-subtle)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <Disc3
+                  className={`w-28 h-28 ${isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin animate-vinyl-paused'}`}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1 max-w-sm w-full">
+            <div className="flex items-center justify-center gap-2">
+              <h3 className="text-xl font-bold tracking-tight truncate">{currentTrack.title}</h3>
+              <button
+                type="button"
+                onClick={() => toggleFavorite(currentTrack.id)}
+                aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                style={{ color: fav ? '#FF622E' : 'var(--text-muted)' }}
+              >
+                <Heart className={`w-5 h-5 ${fav ? 'fill-current' : ''}`} />
+              </button>
+            </div>
+            <p className="text-sm truncate" style={{ color: 'var(--text-secondary)' }}>
+              {currentTrack.artist}
+              {currentTrack.album ? ` · ${currentTrack.album}` : ''}
+            </p>
+          </div>
+
+          {/* Progress */}
+          <div className="w-full max-w-sm space-y-2">
+            <input
+              type="range"
+              min={0}
+              max={duration > 0 ? duration : 100}
+              value={Math.min(currentTime, duration > 0 ? duration : 100)}
+              onChange={(e) => seekTo(Number(e.target.value))}
+              className="w-full echo-slider"
+            />
+            <div
+              className="flex items-center justify-between text-xs font-tabular"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <span>{formatTime(currentTime)}</span>
+              <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
+            </div>
+          </div>
+
+          {/* Transport */}
+          <div className="flex items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={cycleRepeatMode}
+              title={t('music.repeatMode')}
+              className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)' }}
+            >
+              {repeatMode === 'one' ? (
+                <Repeat1 className="w-5 h-5" />
+              ) : repeatMode === 'shuffle' ? (
+                <Shuffle className="w-5 h-5" />
+              ) : (
+                <Repeat className="w-5 h-5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={playPrev}
+              aria-label={t('music.prevTrack')}
+              className="p-2.5 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+            >
+              <SkipBack className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => togglePlayPause()}
+              aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
+              className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {isPlaying ? (
+                <Pause className="w-6 h-6 fill-current" />
+              ) : (
+                <Play className="w-6 h-6 fill-current ml-0.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={playNext}
+              aria-label={t('music.nextTrack')}
+              className="p-2.5 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+            >
+              <SkipForward className="w-5 h-5" />
+            </button>
+            <div className="hidden sm:flex items-center gap-2 ml-2">
+              <Volume2 className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume}
+                aria-label={t('player.volumeAria')}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                className="w-20 accent-[var(--accent)]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Large Auto-Scrolling Synced Lyrics */}
+        <div
+          className="lg:col-span-7 rounded-3xl border p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          {lrcLines.length > 0 ? (
+            <div className="space-y-4 my-auto">
+              <div className="text-[11px] pb-2" style={{ color: 'var(--text-muted)' }}>
+                {t('music.lyricsClickToSeek')}
+              </div>
+              {lrcLines.map((line, idx) => {
+                const active = idx === activeLrcIdx;
+                return (
+                  <button
+                    key={`${line.timeSec}-${idx}`}
+                    ref={(el) => {
+                      lrcRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onClick={() => seekTo(line.timeSec)}
+                    className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
+                      active ? 'text-xl sm:text-2xl font-bold' : 'text-base sm:text-lg opacity-65 hover:opacity-100'
+                    }`}
+                    style={{
+                      color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {line.text}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="m-auto text-center space-y-2">
+              <Disc3 className="w-10 h-10 mx-auto opacity-40" style={{ color: 'var(--text-muted)' }} />
+              <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
+                {t('music.noLyrics')}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

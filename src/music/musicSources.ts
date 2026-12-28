@@ -56,7 +56,9 @@ export function loadSavedMusicSources(): MusicSourceConfig[] {
 
 export function saveMusicSources(sources: MusicSourceConfig[]): void {
   try {
-    localStorage.setItem(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(sources));
+    // Local blob sources are session-scoped and expire on page reload
+    const persistable = sources.filter((s) => s.type !== 'local');
+    localStorage.setItem(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(persistable));
   } catch {
     // Ignore quota errors in local cache
   }
@@ -74,7 +76,8 @@ export function loadSavedMusicTracks(): MusicTrack[] {
         typeof item === 'object' &&
         typeof (item as MusicTrack).id === 'string' &&
         typeof (item as MusicTrack).title === 'string' &&
-        typeof (item as MusicTrack).streamUrl === 'string'
+        typeof (item as MusicTrack).streamUrl === 'string' &&
+        !(item as MusicTrack).streamUrl.startsWith('blob:')
     );
   } catch {
     return [];
@@ -83,7 +86,8 @@ export function loadSavedMusicTracks(): MusicTrack[] {
 
 export function saveMusicTracks(tracks: MusicTrack[]): void {
   try {
-    localStorage.setItem(MUSIC_TRACKS_STORAGE_KEY, JSON.stringify(tracks));
+    const persistable = tracks.filter((tr) => !tr.streamUrl.startsWith('blob:'));
+    localStorage.setItem(MUSIC_TRACKS_STORAGE_KEY, JSON.stringify(persistable));
   } catch {
     // Ignore quota errors in local cache
   }
@@ -520,4 +524,70 @@ export async function fetchMusicSourceTracks(cfg: MusicSourceConfig): Promise<Mu
     feedUrl: safeUrl,
   });
   return tracks;
+}
+
+const LOCAL_AUDIO_EXT_RE = /\.(mp3|m4a|flac|wav|ogg|opus|aac|webm)$/i;
+const LOCAL_LRC_EXT_RE = /\.lrc$/i;
+
+export function parseLocalTrackFilename(
+  filename: string,
+  fallbackArtist: string
+): { title: string; artist: string } {
+  const stem = filename.replace(/\.[^.]+$/, '').trim();
+  // Strip optional leading track numbers like "01. ", "01 - ", "01_"
+  const cleaned = stem.replace(/^\d{1,3}[.\s_-]+/, '').trim() || stem;
+  const dashIdx = cleaned.indexOf(' - ');
+  if (dashIdx > 0) {
+    const artist = cleaned.slice(0, dashIdx).trim();
+    const title = cleaned.slice(dashIdx + 3).trim();
+    if (artist && title) {
+      return { artist, title };
+    }
+  }
+  return { title: cleaned || filename, artist: fallbackArtist };
+}
+
+/**
+ * Builds playable session tracks from user-selected local audio files, automatically pairing
+ * any co-selected `.lrc` lyric files whose base filename matches.
+ */
+export async function buildLocalMusicTracks(
+  files: File[],
+  opts: { sourceId: string; sourceName: string }
+): Promise<MusicTrack[]> {
+  const audioFiles = files
+    .filter((f) => LOCAL_AUDIO_EXT_RE.test(f.name) || f.type.startsWith('audio/'))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+  if (audioFiles.length === 0) return [];
+
+  const lrcMap = new Map<string, string>();
+  const lrcFiles = files.filter((f) => LOCAL_LRC_EXT_RE.test(f.name));
+  await Promise.all(
+    lrcFiles.map(async (f) => {
+      try {
+        const key = f.name.replace(LOCAL_LRC_EXT_RE, '').trim().toLowerCase();
+        const text = await f.text();
+        if (key && text.trim()) {
+          lrcMap.set(key, text);
+        }
+      } catch {
+        // Ignore unreadable lyric file
+      }
+    })
+  );
+
+  return audioFiles.map((file, idx) => {
+    const stemKey = file.name.replace(/\.[^.]+$/, '').trim().toLowerCase();
+    const { title, artist } = parseLocalTrackFilename(file.name, opts.sourceName);
+    return {
+      id: `${opts.sourceId}_local_${idx}_${file.size}`,
+      title,
+      artist,
+      streamUrl: URL.createObjectURL(file),
+      lrcContent: lrcMap.get(stemKey),
+      sourceId: opts.sourceId,
+      sourceName: opts.sourceName,
+    };
+  });
 }

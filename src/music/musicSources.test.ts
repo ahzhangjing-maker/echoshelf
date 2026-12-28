@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  buildLocalMusicTracks,
   findActiveLrcIndex,
   parseCustomMusicJson,
+  parseLocalTrackFilename,
   parseLrc,
   parseM3uPlaylist,
   pickNextTrackIndex,
@@ -121,5 +123,36 @@ describe('musicSources', () => {
     expect(pickNextTrackIndex(1, 3, 'one')).toBe(1);
     expect(pickNextTrackIndex(1, 3, 'shuffle', () => 0.4)).toBe(2);
     expect(pickNextTrackIndex(0, 1, 'shuffle', () => 0.0)).toBe(0);
+  });
+
+  it('parses local audio filenames and auto-pairs matching .lrc files', async () => {
+    expect(parseLocalTrackFilename('02. Ryuichi Sakamoto - Merry Christmas.flac', 'Local')).toEqual({
+      artist: 'Ryuichi Sakamoto',
+      title: 'Merry Christmas',
+    });
+    expect(parseLocalTrackFilename('01_Ambient Rain.mp3', 'Local')).toEqual({
+      artist: 'Local',
+      title: 'Ambient Rain',
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-audio');
+    try {
+      const song = new File(['audio-bytes'], '01. Echo - Starlight.mp3', { type: 'audio/mpeg' });
+      const lrc = new File(['[00:01.00]Hello starlight'], '01. Echo - Starlight.lrc', { type: 'text/plain' });
+      const tracks = await buildLocalMusicTracks([lrc, song], {
+        sourceId: 'local1',
+        sourceName: 'Local Music',
+      });
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).toMatchObject({
+        title: 'Starlight',
+        artist: 'Echo',
+        streamUrl: 'blob:mock-audio',
+        lrcContent: '[00:01.00]Hello starlight',
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+    }
   });
 });

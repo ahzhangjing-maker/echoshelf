@@ -3,9 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
   FileJson,
+  FolderOpen,
   Heart,
   ListMusic,
   Loader2,
+  Maximize2,
   Music,
   Pause,
   Play,
@@ -22,9 +24,11 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import { ImmersiveMusicModal } from '../components/ImmersiveMusicModal';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import {
+  buildLocalMusicTracks,
   fetchMusicSourceTracks,
   findActiveLrcIndex,
   parseCustomMusicJson,
@@ -74,7 +78,9 @@ export const MusicView: React.FC = () => {
   const [subsonicPass, setSubsonicPass] = useState('');
   const [inlinePayload, setInlinePayload] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showImmersive, setShowImmersive] = useState(false);
 
+  const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const favoriteCount = useMemo(
@@ -256,6 +262,17 @@ export const MusicView: React.FC = () => {
   };
 
   const handleRemoveSource = (src: MusicSourceConfig) => {
+    if (src.type === 'local') {
+      for (const tr of tracks) {
+        if (tr.sourceId === src.id && tr.streamUrl.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(tr.streamUrl);
+          } catch {
+            // Ignore revoke failures
+          }
+        }
+      }
+    }
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
     if (selectedSourceId === src.id) setSelectedSourceId('all');
@@ -263,8 +280,54 @@ export const MusicView: React.FC = () => {
     notify(t('music.sourceRemoved', { name: src.name }), 'info');
   };
 
+  const handleLocalFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    try {
+      const id = generateId('mlocal');
+      const name = t('music.localSourceName');
+      const loaded = await buildLocalMusicTracks(Array.from(fileList), {
+        sourceId: id,
+        sourceName: name,
+      });
+      if (loaded.length === 0) {
+        notify(t('music.localNoAudioFound'), 'error');
+        return;
+      }
+      setSources((prev) => [
+        {
+          id,
+          name,
+          type: 'local',
+          addedAt: Date.now(),
+          lastSyncedAt: Date.now(),
+          trackCount: loaded.length,
+        },
+        ...prev,
+      ]);
+      setTracks((prev) => [...loaded, ...prev]);
+      setSelectedSourceId(id);
+      setShowAddPanel(false);
+      notify(t('music.localImported', { count: loaded.length }), 'success');
+      playTrack(loaded[0], loaded);
+    } finally {
+      setBusy(false);
+      e.target.value = '';
+    }
+  };
+
   return (
     <div className="space-y-6">
+      <input
+        ref={localFileInputRef}
+        type="file"
+        multiple
+        accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac,.lrc"
+        onChange={(e) => void handleLocalFilesPicked(e)}
+        className="hidden"
+      />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -277,15 +340,31 @@ export const MusicView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAddPanel((v) => !v)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity shrink-0"
-          style={{ backgroundColor: 'var(--accent)' }}
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t('music.addSource')}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => localFileInputRef.current?.click()}
+            disabled={busy}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <FolderOpen className="w-4 h-4" style={{ color: '#FF622E' }} />
+            <span>{t('music.importLocal')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddPanel((v) => !v)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('music.addSource')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Add Music Source Panel */}
@@ -460,21 +539,35 @@ export const MusicView: React.FC = () => {
           }}
         >
           <div className="lg:col-span-5 flex items-center gap-3.5 min-w-0">
-            {currentTrack.coverUrl ? (
-              <img
-                src={currentTrack.coverUrl}
-                alt={currentTrack.title}
-                className="w-14 h-14 rounded-xl object-cover shrink-0 border"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
-            ) : (
-              <div
-                className="w-14 h-14 rounded-xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            <button
+              type="button"
+              onClick={() => setShowImmersive(true)}
+              title={t('music.immersiveOpen')}
+              aria-label={t('music.immersiveOpen')}
+              className="relative shrink-0 cursor-pointer group"
+            >
+              {currentTrack.coverUrl ? (
+                <img
+                  src={currentTrack.coverUrl}
+                  alt={currentTrack.title}
+                  className="w-14 h-14 rounded-xl object-cover border group-hover:opacity-90 transition-opacity"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                />
+              ) : (
+                <div
+                  className="w-14 h-14 rounded-xl flex items-center justify-center group-hover:opacity-90 transition-opacity"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Disc3 className={`w-7 h-7 ${isPlaying ? 'animate-spin' : ''}`} />
+                </div>
+              )}
+              <span
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center text-white shadow opacity-90 group-hover:scale-110 transition-transform"
+                style={{ backgroundColor: '#FF622E' }}
               >
-                <Disc3 className={`w-7 h-7 ${isPlaying ? 'animate-spin' : ''}`} />
-              </div>
-            )}
+                <Maximize2 className="w-2.5 h-2.5" />
+              </span>
+            </button>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm truncate">{currentTrack.title}</span>
@@ -797,6 +890,8 @@ export const MusicView: React.FC = () => {
           })}
         </div>
       )}
+
+      <ImmersiveMusicModal open={showImmersive} onClose={() => setShowImmersive(false)} />
     </div>
   );
 };

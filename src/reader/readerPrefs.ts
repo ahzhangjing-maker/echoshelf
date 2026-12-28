@@ -36,6 +36,7 @@ export interface ReaderBackupSlice {
   prefs?: ReaderPrefs;
   positions?: Record<string, ReaderPosition>;
   highlights?: Record<string, ReaderHighlight[]>;
+  dailyGoalMinutes?: number;
 }
 
 export interface ReaderThemeTokens {
@@ -56,6 +57,8 @@ export interface ReaderPageSlice {
 export const READER_PREFS_KEY = 'echoshelf_reader_prefs_v1';
 export const READER_POSITIONS_KEY = 'echoshelf_reader_pos_v1';
 export const READER_HIGHLIGHTS_KEY = 'echoshelf_reader_highlights_v1';
+export const DAILY_GOAL_MINUTES_KEY = 'echoshelf_daily_goal_min_v1';
+export const DEFAULT_DAILY_GOAL_MINUTES = 30;
 
 export const DEFAULT_READER_PREFS: ReaderPrefs = {
   theme: 'sepia',
@@ -403,11 +406,35 @@ function readAllPositionsMap(): Record<string, ReaderPosition> {
   }
 }
 
+export function loadDailyGoalMinutes(): number {
+  if (typeof window === 'undefined') return DEFAULT_DAILY_GOAL_MINUTES;
+  try {
+    const raw = localStorage.getItem(DAILY_GOAL_MINUTES_KEY);
+    if (!raw) return DEFAULT_DAILY_GOAL_MINUTES;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return DEFAULT_DAILY_GOAL_MINUTES;
+    return Math.max(5, Math.min(240, Math.round(n)));
+  } catch {
+    return DEFAULT_DAILY_GOAL_MINUTES;
+  }
+}
+
+export function saveDailyGoalMinutes(minutes: number): void {
+  if (typeof window === 'undefined') return;
+  const clamped = Math.max(5, Math.min(240, Math.round(minutes)));
+  try {
+    localStorage.setItem(DAILY_GOAL_MINUTES_KEY, String(clamped));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export function exportReaderBackupSlice(): ReaderBackupSlice {
   return {
     prefs: loadReaderPrefs(),
     positions: readAllPositionsMap(),
     highlights: readAllHighlightsMap(),
+    dailyGoalMinutes: loadDailyGoalMinutes(),
   };
 }
 
@@ -416,6 +443,11 @@ export function restoreReaderBackupSlice(
   strategy: 'merge' | 'replace'
 ): void {
   if (typeof window === 'undefined' || !slice || typeof slice !== 'object') return;
+  if (typeof slice.dailyGoalMinutes === 'number' && Number.isFinite(slice.dailyGoalMinutes)) {
+    if (strategy === 'replace' || !localStorage.getItem(DAILY_GOAL_MINUTES_KEY)) {
+      saveDailyGoalMinutes(slice.dailyGoalMinutes);
+    }
+  }
   if (slice.prefs && typeof slice.prefs === 'object') {
     if (strategy === 'replace' || !localStorage.getItem(READER_PREFS_KEY)) {
       saveReaderPrefs({

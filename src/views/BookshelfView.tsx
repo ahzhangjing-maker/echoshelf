@@ -21,7 +21,7 @@ import type { Book } from '../types/book';
 import { hasReadableText } from '../reader/readerPrefs';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 
-type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
+type ShelfFilter = 'all' | 'readable' | 'listening' | 'favorite' | 'local' | 'public';
 export type ShelfSortKey = 'recent' | 'added' | 'title' | 'progress' | 'duration';
 
 export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
@@ -100,6 +100,7 @@ export const BookshelfView: React.FC = () => {
     const q = query.trim().toLowerCase();
     const matched = books.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
+      if (filter === 'readable' && !hasReadableText(b)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
       if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
@@ -126,8 +127,10 @@ export const BookshelfView: React.FC = () => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const readableCount = useMemo(() => books.filter((b) => hasReadableText(b)).length, [books]);
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
+    { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
     { id: 'listening', label: t('shelf.filterListening') },
     { id: 'favorite', label: t('shelf.filterFavorite') },
     { id: 'local', label: t('shelf.filterLocal') },

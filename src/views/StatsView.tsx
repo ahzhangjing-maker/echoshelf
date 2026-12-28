@@ -3,7 +3,9 @@ import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  BookOpen,
   BookOpenCheck,
+  CheckCircle2,
   ClipboardPaste,
   Clock,
   Cloud,
@@ -19,6 +21,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Target,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -45,6 +48,12 @@ import {
   getPastDateKeys,
   getTodayDateKey,
 } from '../utils/format';
+import {
+  hasReadableText,
+  loadAllHighlights,
+  loadDailyGoalMinutes,
+  saveDailyGoalMinutes,
+} from '../reader/readerPrefs';
 
 export const StatsView: React.FC = () => {
   const { dailyStats, history } = useListeningStats();
@@ -54,12 +63,16 @@ export const StatsView: React.FC = () => {
     settings,
     updateSettings,
     playBook,
+    openBookReader,
     pause,
     exportBackupPayload,
     restoreBackupPayload,
     resolvedLocale,
     showToast,
   } = useEchoShelf();
+
+  const [dailyGoalMin, setDailyGoalMin] = useState<number>(() => loadDailyGoalMinutes());
+  const totalHighlightsCount = useMemo(() => loadAllHighlights().length, [books.length]);
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
@@ -255,10 +268,19 @@ export const StatsView: React.FC = () => {
     },
     {
       label: translate(resolvedLocale, 'stats.libraryNotes'),
-      value: translate(resolvedLocale, 'stats.booksNotes', { p0: books.length, p1: notes.length }),
+      value: translate(resolvedLocale, 'stats.booksNotes', {
+        p0: books.length,
+        p1: notes.length + totalHighlightsCount,
+      }),
       icon: BookOpenCheck,
     },
   ];
+
+  const todayMinutes = Math.round(summary.todaySeconds / 60);
+  const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(1, dailyGoalMin)) * 100));
+  const goalReached = todayMinutes >= dailyGoalMin;
+  const goalRemaining = Math.max(0, dailyGoalMin - todayMinutes);
+  const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
   return (
     <div className="space-y-6 pb-32 max-w-4xl">
@@ -271,7 +293,83 @@ export const StatsView: React.FC = () => {
         </p>
       </div>
 
-      {/* KPI Metric Grid */}
+      {/* Daily Listening & Reading Goal Card */}
+      <section
+        className="rounded-3xl border p-4 sm:p-5 space-y-3"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: goalReached ? 'var(--success)' : 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {goalReached ? (
+              <CheckCircle2 className="w-4 h-4 text-[var(--success)]" />
+            ) : (
+              <Target className="w-4 h-4 text-[var(--accent)]" />
+            )}
+            <span className="font-semibold text-sm">
+              {translate(resolvedLocale, 'stats.dailyGoalTitle')}
+            </span>
+            <span
+              className="text-xs font-mono px-2 py-0.5 rounded-full"
+              style={{
+                backgroundColor: goalReached ? 'rgba(47,125,87,0.12)' : 'var(--accent-soft)',
+                color: goalReached ? 'var(--success)' : 'var(--accent)',
+              }}
+            >
+              {translate(resolvedLocale, 'stats.dailyGoalProgress', {
+                done: todayMinutes,
+                target: dailyGoalMin,
+              })}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-1">
+            {[15, 30, 45, 60].map((min) => (
+              <button
+                key={min}
+                type="button"
+                onClick={() => {
+                  setDailyGoalMin(min);
+                  saveDailyGoalMinutes(min);
+                }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium cursor-pointer transition-colors"
+                style={
+                  dailyGoalMin === min
+                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                    : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                }
+              >
+                {min}m
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          className="h-2 w-full rounded-full overflow-hidden"
+          style={{ backgroundColor: 'var(--bg-subtle)' }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${Math.max(goalPct, todayMinutes > 0 ? 4 : 0)}%`,
+              background: goalReached
+                ? 'var(--success)'
+                : 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+            }}
+          />
+        </div>
+        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span>
+            {goalReached
+              ? translate(resolvedLocale, 'stats.dailyGoalReached')
+              : translate(resolvedLocale, 'stats.dailyGoalRemaining', { rem: goalRemaining })}
+          </span>
+          <span className="font-mono font-semibold">{goalPct}%</span>
+        </div>
+      </section>
+
       {/* KPI Metric Grid & 7-Day Trend */}
       <StatsOverview
         metricCards={metricCards}
@@ -302,40 +400,59 @@ export const StatsView: React.FC = () => {
           </p>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {history.slice(0, 15).map((entry) => (
-              <div
-                key={entry.id}
-                className="py-3 flex items-center justify-between gap-3"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-sm truncate">《{entry.bookTitle}》</div>
-                  <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {entry.chapterTitle} · {entry.mode === 'audio' ? '原声' : 'TTS'} ·{' '}
-                    {formatRelativeTime(entry.playedAt)}
+            {history.slice(0, 15).map((entry) => {
+              const matchedBook = bookById.get(entry.bookId);
+              return (
+                <div
+                  key={entry.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">《{entry.bookTitle}》</div>
+                    <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {entry.chapterTitle} · {entry.mode === 'audio' ? '原声' : 'TTS'} ·{' '}
+                      {formatRelativeTime(entry.playedAt)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {matchedBook && hasReadableText(matchedBook) && (
+                      <button
+                        type="button"
+                        onClick={() => openBookReader(entry.bookId)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <BookOpen className="w-3 h-3" />
+                        <span>{translate(resolvedLocale, 'reader.openBtn')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playBook(entry.bookId, {
+                          chapterIndex: entry.chapterIndex,
+                          mode: entry.mode,
+                          autoPlay: true,
+                          expandPlayer: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>续听</span>
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    playBook(entry.bookId, {
-                      chapterIndex: entry.chapterIndex,
-                      mode: entry.mode,
-                      autoPlay: true,
-                      expandPlayer: true,
-                    })
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>续听</span>
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

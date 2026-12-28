@@ -78,6 +78,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     cacheChapterAudio,
     resolvedLocale,
     t,
+    openBookReader,
     toggleFloatingMiniBar,
     playBook,
     togglePlay,
@@ -303,6 +304,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         toggleFloatingMiniBar={toggleFloatingMiniBar}
         toggleFavorite={toggleFavorite}
         setOpenQuickNoteModal={setOpenQuickNoteModal}
+        onOpenReader={canUseTts ? () => openBookReader(activeBook.id) : undefined}
       />
 
       {/* Main Split Workspace */}

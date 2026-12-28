@@ -33,6 +33,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { ImmersiveMusicModal } from './components/ImmersiveMusicModal';
 import { FullPlayerModal } from './components/FullPlayerModal';
+import { BookReaderModal } from './components/BookReaderModal';
 import { QuickNoteModal } from './components/QuickNoteModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { UpdateModal } from './components/UpdateModal';
@@ -139,6 +140,8 @@ const AppShell: React.FC = () => {
     isPlaying,
     isPlayerExpanded,
     setIsPlayerExpanded,
+    readerBookId,
+    closeBookReader,
     openQuickNoteModal,
     setOpenQuickNoteModal,
     storageQuotaExceeded,
@@ -262,6 +265,10 @@ const AppShell: React.FC = () => {
         setShowShortcutsModal(false);
         return true;
       }
+      if (readerBookId) {
+        closeBookReader();
+        return true;
+      }
       if (musicImmersiveOpen) {
         closeMusicImmersive();
         return true;
@@ -309,8 +316,10 @@ const AppShell: React.FC = () => {
     };
   }, [
     activeTab,
+    closeBookReader,
     closeMusicImmersive,
     isPlayerExpanded,
+    readerBookId,
     musicImmersiveOpen,
     openQuickNoteModal,
     setActiveTab,
@@ -783,6 +792,7 @@ const AppShell: React.FC = () => {
       <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
       <WebFloatingMiniBar />
       <FullPlayerModal />
+      <BookReaderModal />
       <QuickNoteModal />
       <PreferencesModal
         open={showPreferencesModal}

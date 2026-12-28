@@ -38,6 +38,9 @@ export interface EchoShelfContextValue {
   closeImmersivePlayer: () => void;
   isPlayerExpanded: boolean;
   setIsPlayerExpanded: (expanded: boolean) => void;
+  readerBookId: string | null;
+  openBookReader: (bookId: string) => void;
+  closeBookReader: () => void;
   resolvedTheme: 'paper' | 'sepia' | 'vinyl';
   resolvedLocale: ResolvedLocale;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;

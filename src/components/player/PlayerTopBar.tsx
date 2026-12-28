@@ -2,6 +2,7 @@ import type React from 'react';
 import {
   ArrowLeft,
   BookmarkPlus,
+  BookOpen,
   ChevronDown,
   CloudDownload,
   HardDrive,
@@ -32,6 +33,7 @@ interface PlayerTopBarProps {
   toggleFloatingMiniBar: () => Promise<void> | void;
   toggleFavorite: (bookId: string) => void;
   setOpenQuickNoteModal: (open: boolean) => void;
+  onOpenReader?: () => void;
 }
 
 /** Player header: back / collapse, audio↔TTS switcher, offline-cache, mini-bar, favorite, note. */
@@ -53,6 +55,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = ({
   toggleFloatingMiniBar,
   toggleFavorite,
   setOpenQuickNoteModal,
+  onOpenReader,
 }) => (
 <header
   className={`flex items-center justify-between px-4 sm:px-6 pb-3 border-b shrink-0 gap-2 ${
@@ -167,6 +170,19 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = ({
             : t('player.offlineReady')}
         </span>
       </span>
+    )}
+    {canUseTts && onOpenReader && (
+      <button
+        type="button"
+        onClick={onOpenReader}
+        title={t('reader.openBtn')}
+        aria-label={t('reader.openAria', { title: activeBook.title })}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+        style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+      >
+        <BookOpen className="w-3.5 h-3.5" />
+        <span className="hidden sm:inline">{t('reader.openBtn')}</span>
+      </button>
     )}
     <button
       type="button"

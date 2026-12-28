@@ -18,6 +18,7 @@ import { BookCover } from '../components/BookCover';
 import { BrandLogo } from '../components/BrandLogo';
 import { EditBookModal } from '../components/EditBookModal';
 import type { Book } from '../types/book';
+import { hasReadableText } from '../reader/readerPrefs';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 
 type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
@@ -70,6 +71,7 @@ export const BookshelfView: React.FC = () => {
     batchRemoveBooks,
     setActiveTab,
     openImmersivePlayer,
+    openBookReader,
   } = useEchoShelf();
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
@@ -226,7 +228,11 @@ export const BookshelfView: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={openImmersivePlayer}
+                onClick={() =>
+                  hasReadableText(activeBook)
+                    ? openBookReader(activeBook.id)
+                    : openImmersivePlayer()
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
                 style={{
                   borderColor: 'var(--border-subtle)',
@@ -234,7 +240,9 @@ export const BookshelfView: React.FC = () => {
                 }}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{t('shelf.transcript')}</span>
+                <span className="hidden md:inline">
+                  {hasReadableText(activeBook) ? t('reader.openBtn') : t('shelf.transcript')}
+                </span>
               </button>
             </div>
           </div>
@@ -646,6 +654,7 @@ export const BookshelfView: React.FC = () => {
               t={t}
               locale={resolvedLocale}
               onPlay={(id) => playBook(id, { autoPlay: true, expandPlayer: true })}
+              onRead={openBookReader}
               onEnqueue={enqueueBook}
               onEdit={setEditingBook}
               onToggleFavorite={toggleFavorite}
@@ -670,6 +679,7 @@ export const BookshelfView: React.FC = () => {
               t={t}
               locale={resolvedLocale}
               onPlay={(id) => playBook(id, { autoPlay: true, expandPlayer: true })}
+              onRead={openBookReader}
               onEnqueue={enqueueBook}
               onEdit={setEditingBook}
               onToggleFavorite={toggleFavorite}

@@ -1,5 +1,6 @@
 import type React from 'react';
 import {
+  BookOpen,
   CheckSquare,
   Heart,
   ListPlus,
@@ -9,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BookCover, getBookModeBadge } from '../../components/BookCover';
+import { hasReadableText } from '../../reader/readerPrefs';
 import type { Book, CopyrightStatus } from '../../types/book';
 import type { I18nKey, ResolvedLocale } from '../../i18n';
 import { formatDurationHuman, formatRelativeTime } from '../../utils/format';
@@ -28,6 +30,7 @@ interface BookCardBaseProps {
   t: TranslateFn;
   locale: ResolvedLocale;
   onPlay: (bookId: string) => void;
+  onRead?: (bookId: string) => void;
   onEnqueue: (bookId: string) => void;
   onEdit: (book: Book) => void;
   onToggleFavorite: (bookId: string) => void;
@@ -52,6 +55,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = ({
   t,
   locale,
   onPlay,
+  onRead,
   onEnqueue,
   onEdit,
   onToggleFavorite,
@@ -196,6 +200,18 @@ style={{
         {formatRelativeTime(book.lastPlayedAt, locale)}
       </span>
       <div className="flex items-center gap-0.5">
+        {onRead && hasReadableText(book) && (
+          <button
+            type="button"
+            onClick={() => onRead(book.id)}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--accent)' }}
+            title={t('reader.openBtn')}
+            aria-label={t('reader.openAria', { title: book.title })}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onEnqueue(book.id)}
@@ -278,6 +294,7 @@ export const BookListRow: React.FC<BookListRowProps> = ({
   t,
   locale,
   onPlay,
+  onRead,
   onEnqueue,
   onEdit,
   onToggleFavorite,
@@ -356,6 +373,18 @@ style={{
   </div>
 </div>
 <div className="flex items-center gap-1 shrink-0">
+  {onRead && hasReadableText(book) && (
+    <button
+      type="button"
+      onClick={() => onRead(book.id)}
+      aria-label={t('reader.openAria', { title: book.title })}
+      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+      style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+    >
+      <BookOpen className="w-3.5 h-3.5" />
+      <span className="hidden sm:inline">{t('reader.openBtn')}</span>
+    </button>
+  )}
   <button
     type="button"
     onClick={() => onEnqueue(book.id)}

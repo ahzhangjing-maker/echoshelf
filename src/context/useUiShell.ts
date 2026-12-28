@@ -19,6 +19,7 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
   const [activeTab, setActiveTabState] = useState<ActiveTab>('shelf');
   const previousTabRef = useRef<ActiveTab>('shelf');
   const [isPlayerExpanded, setIsPlayerExpanded] = useState(false);
+  const [readerBookId, setReaderBookId] = useState<string | null>(null);
   const [openQuickNoteModal, setOpenQuickNoteModal] = useState(false);
   const [showFloatingMiniBar, setShowFloatingMiniBar] = useState<boolean>(false);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
@@ -44,6 +45,15 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
   const closeImmersivePlayer = useCallback(() => {
     setIsPlayerExpanded(false);
     setActiveTabState((cur) => (cur === 'player' ? previousTabRef.current || 'shelf' : cur));
+  }, []);
+
+  const openBookReader = useCallback((bookId: string) => {
+    setIsPlayerExpanded(false);
+    setReaderBookId(bookId);
+  }, []);
+
+  const closeBookReader = useCallback(() => {
+    setReaderBookId(null);
   }, []);
 
   useEffect(() => {
@@ -136,6 +146,9 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
     closeImmersivePlayer,
     isPlayerExpanded,
     setIsPlayerExpanded,
+    readerBookId,
+    openBookReader,
+    closeBookReader,
     openQuickNoteModal,
     setOpenQuickNoteModal,
     showFloatingMiniBar,

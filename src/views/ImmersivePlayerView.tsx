@@ -4,7 +4,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { PlayerWorkspace } from '../components/PlayerWorkspace';
 
 export const ImmersivePlayerView: React.FC = () => {
-  const { activeBook, closeImmersivePlayer, setActiveTab } = useEchoShelf();
+  const { activeBook, closeImmersivePlayer, setActiveTab, t } = useEchoShelf();
 
   if (!activeBook) {
     return (
@@ -17,9 +17,9 @@ export const ImmersivePlayerView: React.FC = () => {
         }}
       >
         <Headphones className="w-11 h-11 mx-auto opacity-30" />
-        <h2 className="font-serif-editorial text-xl font-bold">还没有正在收听的书籍</h2>
+        <h2 className="font-serif-editorial text-xl font-bold">{t('player.emptyTitle')}</h2>
         <p className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-          请先从书架选择一本书，或导入本地音频 / 电子书开始沉浸式收听。
+          {t('player.emptyHint')}
         </p>
         <button
           type="button"
@@ -28,7 +28,7 @@ export const ImmersivePlayerView: React.FC = () => {
           style={{ backgroundColor: 'var(--accent)' }}
         >
           <BookOpen className="w-4 h-4" />
-          <span>前往我的书架</span>
+          <span>{t('player.goShelf')}</span>
         </button>
       </div>
     );

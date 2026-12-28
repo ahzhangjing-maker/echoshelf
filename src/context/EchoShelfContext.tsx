@@ -133,7 +133,7 @@ interface EchoShelfContextValue {
   setIsPlayerExpanded: (expanded: boolean) => void;
   resolvedTheme: 'paper' | 'sepia' | 'vinyl';
   resolvedLocale: ResolvedLocale;
-  t: (key: I18nKey) => string;
+  t: (key: I18nKey, params?: Record<string, string | number>) => string;
   showFloatingMiniBar: boolean;
   toggleFloatingMiniBar: () => Promise<void>;
   toasts: ToastItem[];
@@ -451,7 +451,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const t = useCallback(
-    (key: I18nKey) => translate(resolvedLocale, key),
+    (key: I18nKey, params?: Record<string, string | number>) =>
+      translate(resolvedLocale, key, params),
     [resolvedLocale]
   );
 
@@ -2314,17 +2315,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       curSent ||
       (ch
         ? `${ch.title} · ${formatTime(currentTimeRef.current)} / ${formatTime(durationRef.current)}`
-        : '准备就绪');
+        : translate(resolvedLocale, 'mini.readySubtitle'));
     void emitMiniBarState({
-      title: book?.title || 'EchoShelf · 回声',
-      chapterTitle: ch?.title || '等待播放',
+      title: book?.title || translate(resolvedLocale, 'mini.title'),
+      chapterTitle: ch?.title || translate(resolvedLocale, 'mini.readyChapter'),
       subtitle,
       isPlaying,
       theme: resolvedTheme,
       accentHex: settings.customAccentHex,
       percent: book?.progress.percent ?? 0,
+      locale: resolvedLocale,
     });
-  }, [activeBook, activeChapter, isPlaying, resolvedTheme, sentences, settings.customAccentHex]);
+  }, [activeBook, activeChapter, isPlaying, resolvedTheme, sentences, settings.customAccentHex, resolvedLocale]);
 
   const broadcastMiniBarStateRef = useRef(broadcastMiniBarState);
   broadcastMiniBarStateRef.current = broadcastMiniBarState;

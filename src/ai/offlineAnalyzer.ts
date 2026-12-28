@@ -176,10 +176,13 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
 
   const candidateMap = new Map<string, { dialogueLines: number; mentions: number; sampleQuote: string }>();
 
-  // Seed from dialogue roles discovered by script parser
+  // Seed from dialogue roles discovered by script parser.
+  // `mentions` starts at 0 and is counted ONCE in the paragraph scan below
+  // (P2-09: previously seeded with lineCount / enNameCounts and then
+  // incremented again per paragraph, double-counting mentions).
   for (const r of roles) {
     if (r.role === '旁白' || r.role.startsWith('角色 ')) continue;
-    candidateMap.set(r.role, { dialogueLines: r.lineCount, mentions: r.lineCount, sampleQuote: '' });
+    candidateMap.set(r.role, { dialogueLines: r.lineCount, mentions: 0, sampleQuote: '' });
   }
 
   // Also scan English capitalized multi-occurrence character names (for English classics like Alice)
@@ -193,7 +196,7 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
   }
   for (const [name, count] of enNameCounts.entries()) {
     if (count >= 3 && !candidateMap.has(name)) {
-      candidateMap.set(name, { dialogueLines: 0, mentions: count, sampleQuote: '' });
+      candidateMap.set(name, { dialogueLines: 0, mentions: 0, sampleQuote: '' });
     }
   }
 

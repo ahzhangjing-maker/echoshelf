@@ -303,7 +303,7 @@ const AppShell: React.FC = () => {
 
       {/* Desktop Sidebar */}
       <aside
-        aria-label="主导航侧栏"
+        aria-label={t('app.navAria')}
         className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-4 py-5 justify-between z-20 overflow-y-auto"
         style={{
           backgroundColor: 'var(--bg-surface)',
@@ -315,7 +315,7 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowAboutModal(true)}
-            title="关于 EchoShelf 回声"
+            title={t('app.aboutTitle')}
             className="w-full flex items-center gap-3 px-2 py-1 rounded-xl text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
           >
             <BrandLogo size={36} className="drop-shadow-xs" decorative />
@@ -342,7 +342,7 @@ const AppShell: React.FC = () => {
           >
             <span className="inline-flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{resolvedLocale === 'zh' ? '快捷搜索 / 指令...' : 'Quick Search...'}</span>
+              <span className="truncate">{t('app.searchPlaceholder')}</span>
             </span>
             <kbd
               className="text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0"
@@ -353,7 +353,7 @@ const AppShell: React.FC = () => {
           </button>
 
           {/* Primary Navigation */}
-          <nav aria-label="核心功能" className="space-y-1">
+          <nav aria-label={t('app.coreNavAria')} className="space-y-1">
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -406,7 +406,7 @@ const AppShell: React.FC = () => {
             <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               {t('nav.workbench')}
             </div>
-            <nav aria-label="AI 声音工作台" className="space-y-1">
+            <nav aria-label={t('app.workbenchNavAria')} className="space-y-1">
               {WORKBENCH_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -503,7 +503,7 @@ const AppShell: React.FC = () => {
                 href="https://github.com/ahzhangjing-maker/echoshelf"
                 target="_blank"
                 rel="noreferrer"
-                title="GitHub 开源仓库 (MIT)"
+                title={t('app.repoTitle')}
                 className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
               >
                 <Github className="w-3.5 h-3.5" />
@@ -516,25 +516,25 @@ const AppShell: React.FC = () => {
                 style={{ color: 'var(--text-secondary)' }}
               >
                 <Info className="w-3 h-3 shrink-0" />
-                <span>{resolvedLocale === 'zh' ? '关于' : 'About'}</span>
+                <span>{t('app.about')}</span>
               </button>
               <button
                 type="button"
                 onClick={() =>
                   updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
                 }
-                title="Switch Language / 切换中英文"
+                title={t('app.langSwitchTitle')}
                 className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium whitespace-nowrap"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 <Globe className="w-3 h-3 shrink-0" />
-                <span>{resolvedLocale === 'zh' ? 'EN' : '中'}</span>
+                <span>{t('app.langToggle')}</span>
               </button>
             </div>
             <button
               type="button"
               onClick={() => setShowUpdateModal(true)}
-              title="检查软件更新"
+              title={t('app.checkUpdateTitle')}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] font-tabular shrink-0"
               style={
                 updateInfo?.hasUpdate
@@ -569,13 +569,13 @@ const AppShell: React.FC = () => {
           type="button"
           onClick={() => setShowAboutModal(true)}
           className="flex items-center gap-2 cursor-pointer"
-          aria-label="关于 EchoShelf 回声"
+          aria-label={t('app.aboutTitle')}
         >
           <BrandLogo size={28} decorative />
           <div className="flex items-baseline gap-1.5">
             <span className="font-brand font-bold text-base tracking-tight">EchoShelf</span>
             <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
-              回声
+              {t('app.brandEcho')}
             </span>
           </div>
         </button>
@@ -584,16 +584,16 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
-            aria-label="切换语言"
+            aria-label={t('app.langSwitchTitle')}
             className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
             style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
           >
-            {resolvedLocale === 'zh' ? 'EN' : '中'}
+            {t('app.langToggle')}
           </button>
           <button
             type="button"
             onClick={() => setShowPreferencesModal(true)}
-            aria-label="外观与快捷键设置"
+            aria-label={t('app.prefsAria')}
             className="p-1.5 rounded-lg cursor-pointer"
             style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
           >
@@ -602,7 +602,7 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowUpdateModal(true)}
-            title="检查软件更新"
+            title={t('app.checkUpdateTitle')}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
             style={
               updateInfo?.hasUpdate
@@ -695,7 +695,7 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Bottom Tab Bar */}
       <nav
-        aria-label="移动端底部导航"
+        aria-label={t('app.mobileNavAria')}
         className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',

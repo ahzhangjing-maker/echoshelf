@@ -28,5 +28,8 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Check release manifests are in sync
+        run: npm run check:release
+
       - name: Build PWA
         run: npm run build

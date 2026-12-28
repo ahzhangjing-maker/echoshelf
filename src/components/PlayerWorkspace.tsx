@@ -110,7 +110,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     clearQueue,
   } = useEchoShelf();
   const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
-  const isEn = resolvedLocale === 'en';
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
@@ -179,6 +178,16 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     setSearchHits([]);
     setHasSearchedBook(false);
   }, [activeBook?.id]);
+
+  // P2-10: Esc closes the currently open secondary popover (speed/sleep/voice/fx).
+  useEffect(() => {
+    if (openPopover === 'none') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenPopover('none');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openPopover]);
 
   useEffect(() => {
     setShowFullTranscript(false);
@@ -300,13 +309,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <ArrowLeft className="w-4 h-4" />
           )}
           <span>
-            {variant === 'modal'
-              ? isEn
-                ? 'Collapse Player'
-                : '收起播放台'
-              : isEn
-                ? 'Back to Bookshelf'
-                : '返回书架'}
+            {variant === 'modal' ? t('player.collapse') : t('player.back')}
           </span>
         </button>
 
@@ -318,7 +321,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             borderColor: 'var(--border-subtle)',
           }}
           role="tablist"
-          aria-label={isEn ? 'Playback mode' : '播放模式切换'}
+          aria-label={t('player.modeAria')}
         >
           <button
             type="button"
@@ -340,7 +343,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             }
           >
             <Headphones className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Audio' : '原声音频'}</span>
+            <span>{t('player.modeAudio')}</span>
           </button>
           <button
             type="button"
@@ -362,7 +365,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             }
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{isEn ? 'AI Voice' : 'TTS 朗读'}</span>
+            <span>{t('player.modeTts')}</span>
           </button>
         </div>
 
@@ -372,7 +375,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               type="button"
               disabled={cachingChapterKey === currentCacheTag}
               onClick={() => void cacheChapterAudio(activeBook.id, activeChapterIndex)}
-              title="将本章远程音频缓存到本地离线播放"
+              title={t('player.cacheTitle')}
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
             >
@@ -381,7 +384,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               ) : (
                 <CloudDownload className="w-3.5 h-3.5" />
               )}
-              <span>{isEn ? 'Cache' : '缓存本章'}</span>
+              <span>{t('player.cache')}</span>
             </button>
           )}
           {mode === 'audio' && isCurrentChapterCached && (
@@ -390,23 +393,15 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--success)' }}
               title={
                 activeChapter.localFilePath
-                  ? isEn
-                    ? 'Zero-copy direct disk streaming'
-                    : '零拷贝直读本机硬盘文件，不占双份空间'
-                  : isEn
-                    ? 'Cached locally for offline listening'
-                    : '本章音频已保存在本地 IndexedDB，可离线播放'
+                  ? t('player.diskDirectTip')
+                  : t('player.offlineCachedTip')
               }
             >
               <HardDrive className="w-3 h-3" />
               <span>
                 {activeChapter.localFilePath
-                  ? isEn
-                    ? 'Direct Disk'
-                    : '硬盘直读'
-                  : isEn
-                    ? 'Offline Ready'
-                    : '本地离线'}
+                  ? t('player.diskDirect')
+                  : t('player.offlineReady')}
               </span>
             </span>
           )}
@@ -424,8 +419,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           <button
             type="button"
             onClick={() => toggleFavorite(activeBook.id)}
-            title={activeBook.isFavorite ? (isEn ? 'Remove Favorite' : '取消收藏') : isEn ? 'Favorite' : '加入收藏'}
-            aria-label={activeBook.isFavorite ? (isEn ? 'Remove Favorite' : '取消收藏') : isEn ? 'Favorite' : '加入收藏'}
+            title={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
+            aria-label={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
             className="p-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: activeBook.isFavorite ? '#DC4C4C' : 'var(--text-secondary)' }}
           >
@@ -438,7 +433,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{isEn ? 'Add Note' : '记一笔'}</span>
+            <span className="hidden sm:inline">{t('player.addNote')}</span>
           </button>
         </div>
       </header>
@@ -499,9 +494,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
               >
                 <span>
-                  {isEn
-                    ? `Ch ${activeChapterIndex + 1} / ${activeBook.chapters.length}`
-                    : `第 ${activeChapterIndex + 1} / ${activeBook.chapters.length} 章`}
+                  {t('player.chapterOf', { current: activeChapterIndex + 1, total: activeBook.chapters.length })}
                 </span>
                 <span className="opacity-40">|</span>
                 <span className="truncate max-w-[200px]">{activeChapter.title}</span>
@@ -512,7 +505,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
                 >
                   <Sparkles className="w-3 h-3" />
-                  <span>{isEn ? `Voice: ${boundPreset.name}` : `专属音色：${boundPreset.name}`}</span>
+                  <span>{t('player.voiceBound', { name: boundPreset.name })}</span>
                 </span>
               )}
             </div>
@@ -546,7 +539,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   value={Math.min(currentTime, Math.max(1, duration))}
                   onChange={(e) => seekAudio(Number(e.target.value))}
                   className="echo-slider w-full"
-                  aria-label="音频播放进度"
+                  aria-label={t('player.audioProgressAria')}
                 />
                 <div
                   className="flex justify-between text-xs mt-1.5 font-mono"
@@ -566,19 +559,20 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   value={currentSentenceIndex}
                   onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
                   className="echo-slider w-full"
-                  aria-label="文稿朗读进度"
+                  aria-label={t('player.ttsProgressAria')}
                 />
                 <div
                   className="flex justify-between text-xs mt-1.5"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <span>
-                    {isEn
-                      ? `Line ${sentences.length > 0 ? currentSentenceIndex + 1 : 0} / ${sentences.length}`
-                      : `第 ${sentences.length > 0 ? currentSentenceIndex + 1 : 0} / ${sentences.length} 句`}
+                    {t('player.lineOf', {
+                      current: sentences.length > 0 ? currentSentenceIndex + 1 : 0,
+                      total: sentences.length,
+                    })}
                   </span>
                   <span>
-                    {isEn ? 'Est. ' : '预计本章 '}
+                    {t('player.estPrefix')}
                     {formatDurationHuman(activeChapter.durationSec ?? 0, resolvedLocale)}
                   </span>
                 </div>
@@ -591,8 +585,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <button
               type="button"
               onClick={prevChapter}
-              title="上一章"
-              aria-label="上一章"
+              title={t('player.prevChapter')}
+              aria-label={t('player.prevChapter')}
               className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
@@ -602,14 +596,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <button
               type="button"
               onClick={() => skipBy(-settings.skipBackSec)}
-              title={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
-              aria-label={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
+              title={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
+              aria-label={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
               className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
               <RotateCcw className="w-5 h-5" />
               <span className="text-[9px] font-semibold -mt-0.5">
-                {mode === 'audio' ? `${settings.skipBackSec}s` : '上句'}
+                {mode === 'audio' ? `${settings.skipBackSec}s` : t('player.prevSentenceShort')}
               </span>
             </button>
 
@@ -619,7 +613,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               onClick={togglePlay}
               className="flex items-center justify-center w-16 h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
               style={{ backgroundColor: 'var(--accent)' }}
-              aria-label={isPlaying ? '暂停播放' : '开始播放'}
+              aria-label={isPlaying ? t('player.pausePlaybackAria') : t('player.startPlaybackAria')}
             >
               {isLoadingChapter ? (
                 <Loader2 className="w-6 h-6 animate-spin" />
@@ -633,22 +627,22 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <button
               type="button"
               onClick={() => skipBy(settings.skipForwardSec)}
-              title={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
-              aria-label={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
+              title={mode === 'audio' ? t('player.forwardSec', { sec: settings.skipForwardSec }) : t('player.nextSentence')}
+              aria-label={mode === 'audio' ? t('player.forwardSec', { sec: settings.skipForwardSec }) : t('player.nextSentence')}
               className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
               <RotateCw className="w-5 h-5" />
               <span className="text-[9px] font-semibold -mt-0.5">
-                {mode === 'audio' ? `${settings.skipForwardSec}s` : '下句'}
+                {mode === 'audio' ? `${settings.skipForwardSec}s` : t('player.nextSentenceShort')}
               </span>
             </button>
 
             <button
               type="button"
               onClick={nextChapter}
-              title="下一章"
-              aria-label="下一章"
+              title={t('player.nextChapter')}
+              aria-label={t('player.nextChapter')}
               className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
@@ -661,6 +655,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
+                aria-haspopup="true"
+                aria-expanded={openPopover === 'speed'}
                 onClick={() => setOpenPopover(openPopover === 'speed' ? 'none' : 'speed')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
                 style={{
@@ -672,11 +668,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 }}
               >
                 <Gauge className="w-3.5 h-3.5" />
-                <span>{isEn ? `${activeRate}x Speed` : `${activeRate}x 倍速`}</span>
+                <span>{t('player.speedValue', { rate: activeRate })}</span>
               </button>
 
               <button
                 type="button"
+                aria-haspopup="true"
+                aria-expanded={openPopover === 'sleep'}
                 onClick={() => setOpenPopover(openPopover === 'sleep' ? 'none' : 'sleep')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
                 style={{
@@ -697,24 +695,20 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 <Moon className="w-3.5 h-3.5" />
                 <span>
                   {sleepTimer.type === 'off'
-                    ? isEn
-                      ? 'Sleep Timer'
-                      : '睡眠定时'
+                    ? t('player.sleep')
                     : sleepTimer.type === 'end-of-chapter'
-                      ? isEn
-                        ? 'End of Ch.'
-                        : '本章末暂停'
+                      ? t('player.endOfChapter')
                       : sleepRemainingSec !== null
                         ? formatTime(sleepRemainingSec)
-                        : isEn
-                          ? 'Active'
-                          : '定时中'}
+                        : t('player.timerActive')}
                 </span>
               </button>
 
               {mode === 'tts' && (
                 <button
                   type="button"
+                  aria-haspopup="true"
+                  aria-expanded={openPopover === 'voice'}
                   onClick={() => setOpenPopover(openPopover === 'voice' ? 'none' : 'voice')}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
                   style={{
@@ -726,12 +720,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Voice' : '语音音色'}</span>
+                  <span>{t('player.voice')}</span>
                 </button>
               )}
 
               <button
                 type="button"
+                aria-haspopup="true"
+                aria-expanded={openPopover === 'fx'}
                 onClick={() => setOpenPopover(openPopover === 'fx' ? 'none' : 'fx')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
                 style={{
@@ -749,13 +745,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               >
                 <AudioLines className="w-3.5 h-3.5" />
                 <span>
-                  {abLoop.active
-                    ? isEn
-                      ? 'A-B Loop On'
-                      : 'A-B 循环中'
-                    : isEn
-                      ? 'Audio FX / Loop'
-                      : '音效 / 复读'}
+                  {abLoop.active ? t('player.abActive') : t('player.fx')}
                 </span>
               </button>
             </div>
@@ -769,7 +759,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 }}
               >
                 <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  选择{mode === 'audio' ? '音频播放倍速' : 'TTS 朗读语速'}
+                  {mode === 'audio' ? t('player.speedPickAudio') : t('player.speedPickTts')}
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {rateOptions.map((r) => (
@@ -790,7 +780,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 </div>
                 {mode === 'audio' && (
                   <div className="flex items-center justify-between pt-2 border-t text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>快退 / 快进步长</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{t('player.skipStepLabel')}</span>
                     <div className="inline-flex gap-1.5">
                       {[15, 30].map((sec) => (
                         <button
@@ -804,7 +794,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                               : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                           }
                         >
-                          ±{sec}秒
+                          {t('player.secUnit', { sec })}
                         </button>
                       ))}
                     </div>
@@ -822,7 +812,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 }}
               >
                 <div className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  睡前定时自动暂停
+                  {t('player.sleepPopupTitle')}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -835,7 +825,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                     }
                   >
-                    关闭
+                    {t('player.off')}
                   </button>
                   {SLEEP_PRESETS.map((min) => (
                     <button
@@ -855,7 +845,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                           : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                       }
                     >
-                      {min} 分钟
+                      {t('player.minutesN', { n: min })}
                     </button>
                   ))}
                   <button
@@ -868,7 +858,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                     }
                   >
-                    播完本章
+                    {t('player.endOfChapterBtn')}
                   </button>
                 </div>
               </div>
@@ -883,7 +873,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 }}
               >
                 <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  选择浏览器 / 系统语音（当前检测到 {availableVoices.length} 个音色）
+                  {t('player.voicePickTitle', { n: availableVoices.length })}
                 </div>
                 <select
                   value={settings.ttsVoiceURI}
@@ -895,23 +885,23 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     color: 'var(--text-primary)',
                   }}
                 >
-                  <option value="">自动匹配书籍语言（推荐）</option>
+                  <option value="">{t('player.voiceAuto')}</option>
                   {groupedVoices.recommended.length > 0 && (
                     <optgroup
-                      label={`推荐：匹配本书语言 (${groupedVoices.langPrefix.toUpperCase()} · ${groupedVoices.recommended.length})`}
+                      label={t('player.voiceRecommended', { lang: groupedVoices.langPrefix.toUpperCase(), n: groupedVoices.recommended.length })}
                     >
                       {groupedVoices.recommended.map((v) => (
                         <option key={v.voiceURI} value={v.voiceURI}>
-                          {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
+                          {v.name} ({v.lang}){v.localService ? ` · ${t('player.voiceLocal')}` : ''}
                         </option>
                       ))}
                     </optgroup>
                   )}
                   {groupedVoices.others.length > 0 && (
-                    <optgroup label={`其他语言音色 (${groupedVoices.others.length})`}>
+                    <optgroup label={t('player.voiceOthers', { n: groupedVoices.others.length })}>
                       {groupedVoices.others.map((v) => (
                         <option key={v.voiceURI} value={v.voiceURI}>
-                          {v.name} ({v.lang}){v.localService ? ' · 本地' : ''}
+                          {v.name} ({v.lang}){v.localService ? ` · ${t('player.voiceLocal')}` : ''}
                         </option>
                       ))}
                     </optgroup>
@@ -919,7 +909,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 </select>
                 <div className="flex items-center gap-3 text-xs">
                   <span style={{ color: 'var(--text-secondary)' }}>
-                    音调 {settings.ttsPitch.toFixed(1)}
+                    {t('player.pitch', { value: settings.ttsPitch.toFixed(1) })}
                   </span>
                   <input
                     type="range"
@@ -929,7 +919,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     value={settings.ttsPitch}
                     onChange={(e) => updateSettings({ ttsPitch: Number(e.target.value) })}
                     className="echo-slider flex-1"
-                    aria-label="TTS 朗读音调"
+                    aria-label={t('player.pitchAria')}
                   />
                 </div>
               </div>
@@ -947,10 +937,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {mode === 'audio' && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold">实时听书音效处理 (Web Audio DSP)</span>
+                      <span className="font-semibold">{t('player.dspTitle')}</span>
                       {!isCurrentAudioCorsSafe && (
                         <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          仅本地/已缓存音频生效
+                          {t('player.dspLocalOnly')}
                         </span>
                       )}
                     </div>
@@ -974,10 +964,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                             color: settings.voiceBoost ? 'var(--accent)' : 'var(--text-primary)',
                           }}
                         >
-                          人声增强 {settings.voiceBoost ? '· 开' : '· 关'}
+                          {t('player.voiceBoost')} {settings.voiceBoost ? t('player.toggleOn') : t('player.toggleOff')}
                         </div>
                         <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                          清晰度提升 + 动态响度均衡
+                          {t('player.boostDesc')}
                         </div>
                       </button>
                       <button
@@ -999,10 +989,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                             color: settings.trimSilence ? 'var(--accent)' : 'var(--text-primary)',
                           }}
                         >
-                          智能去静音 {settings.trimSilence ? '· 开' : '· 关'}
+                          {t('player.trimSilence')} {settings.trimSilence ? t('player.toggleOn') : t('player.toggleOff')}
                         </div>
                         <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                          自动加速跳过长停顿空白
+                          {t('player.trimDesc')}
                         </div>
                       </button>
                     </div>
@@ -1017,13 +1007,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold flex items-center gap-1">
                       <Repeat className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      <span>A-B 区间精听复读</span>
+                      <span>{t('player.abTitle')}</span>
                     </span>
                     {abLoop.a !== null && (
                       <span className="text-[11px] font-mono" style={{ color: 'var(--accent)' }}>
                         {mode === 'audio'
                           ? `${formatTime(abLoop.a)} → ${abLoop.b !== null ? formatTime(abLoop.b) : '?'}`
-                          : `第 ${abLoop.a + 1} 句 → ${abLoop.b !== null ? `第 ${abLoop.b + 1} 句` : '?'}`}
+                          : t('player.abSentenceRange', { a: abLoop.a + 1, b: abLoop.b !== null ? abLoop.b + 1 : '?' })}
                       </span>
                     )}
                   </div>
@@ -1038,7 +1028,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                           : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                       }
                     >
-                      设 A 点
+                      {t('player.setA')}
                     </button>
                     <button
                       type="button"
@@ -1051,7 +1041,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                           : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                       }
                     >
-                      设 B 点并循环
+                      {t('player.setB')}
                     </button>
                     {(abLoop.a !== null || abLoop.active) && (
                       <button
@@ -1061,7 +1051,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                         style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                       >
                         <X className="w-3 h-3" />
-                        <span>取消</span>
+                        <span>{t('player.cancel')}</span>
                       </button>
                     )}
                   </div>
@@ -1076,7 +1066,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 onClick={() => updateSettings({ volume: settings.volume > 0 ? 0 : 0.9 })}
                 className="cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
-                aria-label="静音切换"
+                aria-label={t('player.muteAria')}
               >
                 {settings.volume === 0 ? (
                   <VolumeX className="w-4 h-4" />
@@ -1092,7 +1082,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 value={settings.volume}
                 onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
                 className="echo-slider flex-1"
-                aria-label="播放音量"
+                aria-label={t('player.volumeAria')}
               />
               <span
                 className="text-[11px] font-mono w-8 text-right"
@@ -1117,11 +1107,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <div className="flex items-center gap-1 overflow-x-auto" role="tablist">
               {(
                 [
-                  { id: 'transcript', label: '同步文稿', icon: FileText },
-                  { id: 'chapters', label: `目录 (${activeBook.chapters.length})`, icon: ListMusic },
-                  { id: 'search', label: '全文搜词', icon: Search },
-                  { id: 'queue', label: `队列 (${playQueue.length})`, icon: ListOrdered },
-                  { id: 'notes', label: `笔记 (${bookNotes.length})`, icon: Bookmark },
+                  { id: 'transcript', label: t('player.tabTranscript'), icon: FileText },
+                  { id: 'chapters', label: `${t('player.tabChapters')} (${activeBook.chapters.length})`, icon: ListMusic },
+                  { id: 'search', label: t('player.tabSearch'), icon: Search },
+                  { id: 'queue', label: `${t('player.tabQueue')} (${playQueue.length})`, icon: ListOrdered },
+                  { id: 'notes', label: `${t('player.tabNotes')} (${bookNotes.length})`, icon: Bookmark },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -1162,7 +1152,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     color: settings.autoScrollTranscript ? 'var(--accent)' : 'var(--text-muted)',
                   }}
                 >
-                  {settings.autoScrollTranscript ? '自动跟随：开' : '自动跟随：关'}
+                  {settings.autoScrollTranscript ? t('player.autoScrollOn') : t('player.autoScrollOff')}
                 </button>
                 <div
                   className="inline-flex items-center rounded-lg border p-0.5"
@@ -1181,7 +1171,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      {sz === 'sm' ? '小' : sz === 'md' ? '中' : sz === 'lg' ? '大' : '特'}
+                      {sz === 'sm' ? t('player.fontSm') : sz === 'md' ? t('player.fontMd') : sz === 'lg' ? t('player.fontLg') : t('player.fontXl')}
                     </button>
                   ))}
                 </div>
@@ -1207,7 +1197,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 onShowFull={() => setShowFullTranscript(true)}
                 onShiftWindow={(anchor) => setWindowAnchor(anchor)}
                 onJumpSentence={(idx) => jumpToSentence(idx, true)}
-                onBookmarkSentence={(sentence) => addNote('', '金句摘录', sentence)}
+                onBookmarkSentence={(sentence) => addNote('', t('player.quoteTag'), sentence)}
                 onShareQuote={(sentence) =>
                   setQuoteCardPayload({
                     excerpt: sentence,

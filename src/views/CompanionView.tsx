@@ -34,8 +34,12 @@ import {
   testLlmConnection,
 } from '../ai/llmClient';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { clampCompanionPrompt } from '../ai/promptLimits';
 
 type CompanionTab = 'summary' | 'characters' | 'takeaways' | 'qa' | 'notes';
+
+/** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
+export const COMPANION_CHAPTER_LOAD_LIMIT = 40;
 
 export const CompanionView: React.FC = () => {
   const {
@@ -58,6 +62,9 @@ export const CompanionView: React.FC = () => {
 
   const [chapterRecords, setChapterRecords] = useState<ChapterTextRecord[]>([]);
   const [isLoadingBookText, setIsLoadingBookText] = useState(false);
+  // On-demand text for the currently selected chapter when it lies beyond the
+  // eagerly loaded first COMPANION_CHAPTER_LOAD_LIMIT chapters (P2-09).
+  const [onDemandChapter, setOnDemandChapter] = useState<ChapterTextRecord | null>(null);
 
   // LLM connection & response states
   const [isTestingLlm, setIsTestingLlm] = useState(false);
@@ -113,7 +120,7 @@ export const CompanionView: React.FC = () => {
     setIsLoadingBookText(true);
     void (async () => {
       const records: ChapterTextRecord[] = [];
-      const limit = Math.min(book.chapters.length, 40);
+      const limit = Math.min(book.chapters.length, COMPANION_CHAPTER_LOAD_LIMIT);
       for (let i = 0; i < limit; i++) {
         const ch = book.chapters[i];
         const txt = await loadBookChapterText(book.id, ch);
@@ -131,9 +138,38 @@ export const CompanionView: React.FC = () => {
     };
   }, [book]);
 
+  // Single-chapter summary works for ANY chapter on demand, even when the
+  // chapter is beyond the eagerly loaded 40-chapter window (P2-09).
+  useEffect(() => {
+    if (!book) {
+      setOnDemandChapter(null);
+      return;
+    }
+    const ch = book.chapters[chapterIdx];
+    if (!ch || chapterRecords.some((r) => r.chapterIndex === chapterIdx)) {
+      setOnDemandChapter(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const txt = await loadBookChapterText(book.id, ch);
+      if (cancelled) return;
+      setOnDemandChapter(
+        txt.trim() ? { chapterIndex: chapterIdx, chapterTitle: ch.title, text: txt } : null
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [book, chapterIdx, chapterRecords]);
+
   const currentChapterRecord = useMemo(
-    () => chapterRecords.find((r) => r.chapterIndex === chapterIdx) ?? chapterRecords[0] ?? null,
-    [chapterRecords, chapterIdx]
+    () =>
+      chapterRecords.find((r) => r.chapterIndex === chapterIdx) ??
+      (onDemandChapter?.chapterIndex === chapterIdx ? onDemandChapter : null) ??
+      chapterRecords[0] ??
+      null,
+    [chapterRecords, onDemandChapter, chapterIdx]
   );
 
   const offlineChapterSum = useMemo(
@@ -201,7 +237,7 @@ export const CompanionView: React.FC = () => {
     try {
       const answer = await chatComplete(settings.aiConfig, [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
+        { role: 'user', content: clampCompanionPrompt(userPrompt) },
       ]);
       onDone(answer);
     } catch (err) {
@@ -311,6 +347,23 @@ export const CompanionView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Explicit notice when the book exceeds the eager offline-analysis window */}
+      {book.chapters.length > COMPANION_CHAPTER_LOAD_LIMIT && (
+        <div
+          role="note"
+          className="p-3 rounded-2xl border text-xs leading-relaxed"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {isEn
+            ? `This book has ${book.chapters.length} chapters. Whole-book offline analysis loads the first ${COMPANION_CHAPTER_LOAD_LIMIT} chapters; chapter summaries still load any selected chapter on demand.`
+            : `本书共 ${book.chapters.length} 章，全书离线分析仅加载前 ${COMPANION_CHAPTER_LOAD_LIMIT} 章；选中任意章节时会按需加载该章全文用于单章总结。`}
+        </div>
+      )}
 
       {/* Collapsible Model Configuration Drawer */}
       {showModelConfig && (
@@ -589,7 +642,7 @@ export const CompanionView: React.FC = () => {
                       currentChapterRecord &&
                       void runLlmTask(
                         '你是精炼的书籍伴读助手。请用简体中文对给定章节做结构化总结：1) 一句话主旨 2) 3-5条核心情节/观点 3) 一个值得思考的问题。',
-                        `书名：《${book.title}》\n章节：${currentChapterRecord.chapterTitle}\n\n原文：\n${currentChapterRecord.text.slice(0, 8000)}`,
+                        `书名：《${book.title}》\n章节：${currentChapterRecord.chapterTitle}\n\n原文：\n${currentChapterRecord.text}`,
                         setAiChapterSummary
                       )
                     }
@@ -658,8 +711,7 @@ export const CompanionView: React.FC = () => {
                     onClick={() => {
                       const digestInput = offlineBookSum.chapterDigests
                         .map((d) => `${d.chapterTitle}: ${d.leadQuote}`)
-                        .join('\n')
-                        .slice(0, 7500);
+                        .join('\n');
                       void runLlmTask(
                         '你是资深书评人与知识架构师。请基于各章摘录，用简体中文输出全书核心主题、脉络结构与阅读收获建议。',
                         `书名：《${book.title}》 作者：${book.author}\n\n各章核心摘录：\n${digestInput}`,
@@ -1108,7 +1160,7 @@ export const CompanionView: React.FC = () => {
                       onClick={() =>
                         void runLlmTask(
                           '你是知识管理助手。请将用户的零散听书笔记整理为一份条理清晰的 Markdown 复盘提纲，保留原文引用并明确标注「AI 归纳」。',
-                          offlineNotesMd.slice(0, 7500),
+                          offlineNotesMd,
                           setAiNotesDigest
                         )
                       }

@@ -22,6 +22,7 @@ import { BookCover, getBookModeBadge } from '../components/BookCover';
 import { BrandLogo } from '../components/BrandLogo';
 import { EditBookModal } from '../components/EditBookModal';
 import type { Book, CopyrightStatus } from '../types/book';
+import type { I18nKey } from '../i18n';
 import { formatDurationHuman, formatRelativeTime } from '../utils/format';
 
 type ShelfFilter = 'all' | 'listening' | 'favorite' | 'local' | 'public';
@@ -44,11 +45,11 @@ export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
   return copy.sort((a, b) => b.totalDurationSec - a.totalDurationSec);
 }
 
-const COPYRIGHT_BADGE: Record<CopyrightStatus, { zh: string; en: string; tone: string }> = {
-  'public-domain': { zh: '公版', en: 'Public Domain', tone: 'var(--success)' },
-  'cc-licensed': { zh: 'CC 许可', en: 'CC Licensed', tone: 'var(--success)' },
-  'personal-local': { zh: '个人本地', en: 'Local', tone: 'var(--text-muted)' },
-  'custom-source': { zh: '订阅源', en: 'Feed', tone: 'var(--text-muted)' },
+const COPYRIGHT_BADGE: Record<CopyrightStatus, { key: I18nKey; tone: string }> = {
+  'public-domain': { key: 'shelf.license.publicDomain', tone: 'var(--success)' },
+  'cc-licensed': { key: 'shelf.license.cc', tone: 'var(--success)' },
+  'personal-local': { key: 'shelf.license.personal', tone: 'var(--text-muted)' },
+  'custom-source': { key: 'shelf.license.custom', tone: 'var(--text-muted)' },
 };
 
 const LOCAL_KINDS = new Set([
@@ -82,7 +83,6 @@ export const BookshelfView: React.FC = () => {
     setActiveTab,
     openImmersivePlayer,
   } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
 
   const [filter, setFilter] = useState<ShelfFilter>('all');
   const [sortBy, setSortBy] = useState<ShelfSortKey>('recent');
@@ -149,7 +149,7 @@ export const BookshelfView: React.FC = () => {
       {/* Compact Continue Listening Strip (Space-efficient Hero) */}
       {activeBook && (
         <section
-          aria-label="继续收听"
+          aria-label={t('shelf.continueAria')}
           className="rounded-2xl border px-4 py-2.5 sm:px-5 sm:py-3 relative overflow-hidden"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -270,7 +270,7 @@ export const BookshelfView: React.FC = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('shelf.searchPlaceholder')}
-              aria-label="搜索书架书籍"
+              aria-label={t('shelf.searchAria')}
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -288,7 +288,7 @@ export const BookshelfView: React.FC = () => {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as ShelfSortKey)}
-              aria-label="书架排序方式"
+              aria-label={t('shelf.sortAria')}
               className="bg-transparent outline-none cursor-pointer text-xs font-medium"
               style={{ color: 'var(--text-secondary)' }}
             >
@@ -337,7 +337,7 @@ export const BookshelfView: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              aria-label="网格视图"
+              aria-label={t('shelf.gridView')}
               className="p-1.5 rounded-lg cursor-pointer"
               style={
                 viewMode === 'grid'
@@ -350,7 +350,7 @@ export const BookshelfView: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              aria-label="列表视图"
+              aria-label={t('shelf.listView')}
               className="p-1.5 rounded-lg cursor-pointer"
               style={
                 viewMode === 'list'
@@ -399,8 +399,8 @@ export const BookshelfView: React.FC = () => {
                   if (selectedCollection === col) setSelectedCollection(null);
                   deleteCollection(col);
                 }}
-                title={`删除书单「${col}」`}
-                aria-label={`删除书单 ${col}`}
+                title={t('shelf.deleteCollectionTitle', { name: col })}
+                aria-label={t('shelf.deleteCollectionAria', { name: col })}
                 className="pr-2 pl-0.5 py-1 opacity-50 hover:opacity-100 cursor-pointer"
               >
                 <X className="w-3 h-3" />
@@ -426,7 +426,7 @@ export const BookshelfView: React.FC = () => {
               autoFocus
               value={newCollectionName}
               onChange={(e) => setNewCollectionName(e.target.value)}
-              placeholder={isEn ? 'Collection name...' : '输入书单名后回车...'}
+              placeholder={t('shelf.collectionPlaceholder')}
               className="px-2.5 py-1 rounded-full border text-xs outline-none w-36"
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -439,7 +439,7 @@ export const BookshelfView: React.FC = () => {
               className="px-2.5 py-1 rounded-full text-xs font-medium text-white cursor-pointer"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              {isEn ? 'Add' : '确定'}
+              {t('shelf.add')}
             </button>
             <button
               type="button"
@@ -489,9 +489,7 @@ export const BookshelfView: React.FC = () => {
               style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             >
               {selectedIds.length === filteredBooks.length
-                ? isEn
-                  ? 'Deselect All'
-                  : '取消全选'
+                ? t('shelf.unselectAll')
                 : t('shelf.batchSelectAll')}
             </button>
             <span className="font-semibold" style={{ color: 'var(--accent)' }}>
@@ -559,7 +557,7 @@ export const BookshelfView: React.FC = () => {
                   }}
                   className="px-2.5 py-1 rounded-lg font-semibold bg-red-600 text-white cursor-pointer"
                 >
-                  确认移出 ({selectedIds.length})
+                  {t('shelf.batchRemoveConfirm', { n: selectedIds.length })}
                 </button>
                 <button
                   type="button"
@@ -567,7 +565,7 @@ export const BookshelfView: React.FC = () => {
                   className="px-2 py-1 rounded-lg cursor-pointer"
                   style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
                 >
-                  取消
+                  {t('shelf.cancel')}
                 </button>
               </div>
             ) : (
@@ -652,7 +650,7 @@ export const BookshelfView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => toggleSelectBook(book.id)}
-                    aria-label={isSelected ? '取消选择' : '选择本书'}
+                    aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}
                     className="absolute top-2 left-2 z-20 w-7 h-7 rounded-lg flex items-center justify-center shadow cursor-pointer"
                     style={{
                       backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg-surface)',
@@ -666,13 +664,21 @@ export const BookshelfView: React.FC = () => {
                     )}
                   </button>
                 )}
-                <div
+                <button
+                  type="button"
                   onClick={() =>
                     batchMode
                       ? toggleSelectBook(book.id)
                       : playBook(book.id, { autoPlay: true, expandPlayer: true })
                   }
-                  className="relative cursor-pointer"
+                  aria-label={
+                    batchMode
+                      ? isSelected
+                        ? t('shelf.unselectBook')
+                        : t('shelf.selectBook')
+                      : t('shelf.playAria', { title: book.title })
+                  }
+                  className="relative cursor-pointer block w-full text-left"
                 >
                   <BookCover
                     title={book.title}
@@ -691,14 +697,17 @@ export const BookshelfView: React.FC = () => {
                       <Play className="w-5 h-5 fill-current ml-0.5" />
                     </div>
                   </div>
-                </div>
+                </button>
 
                 <div className="mt-2.5 flex-1 flex flex-col">
-                  <h3
-                    onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
-                    className="font-semibold text-sm leading-snug line-clamp-2 cursor-pointer hover:text-[var(--accent)] transition-colors"
-                  >
-                    {book.title}
+                  <h3 className="font-semibold text-sm leading-snug line-clamp-2">
+                    <button
+                      type="button"
+                      onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
+                      className="text-left cursor-pointer hover:text-[var(--accent)] transition-colors"
+                    >
+                      {book.title}
+                    </button>
                   </h3>
                   <div className="flex items-center justify-between gap-1.5 mt-1">
                     <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
@@ -709,7 +718,7 @@ export const BookshelfView: React.FC = () => {
                         className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
                         style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
                       >
-                        {isEn ? cr.en : cr.zh}
+                        {t(cr.key)}
                       </span>
                     )}
                   </div>
@@ -737,7 +746,7 @@ export const BookshelfView: React.FC = () => {
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <span>
-                        {book.chapters.length} {isEn ? 'ch' : '章'} ·{' '}
+                        {t('shelf.chaptersUnit', { n: book.chapters.length })} ·{' '}
                         {formatDurationHuman(book.totalDurationSec, resolvedLocale)}
                       </span>
                       <span>{book.progress.percent}%</span>
@@ -765,8 +774,8 @@ export const BookshelfView: React.FC = () => {
                           onClick={() => enqueueBook(book.id)}
                           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                           style={{ color: 'var(--text-muted)' }}
-                          title="加入播放队列"
-                          aria-label={`将《${book.title}》加入播放队列`}
+                          title={t('shelf.addQueueTitle')}
+                          aria-label={t('shelf.addQueueAria', { title: book.title })}
                         >
                           <ListPlus className="w-3.5 h-3.5" />
                         </button>
@@ -775,8 +784,8 @@ export const BookshelfView: React.FC = () => {
                           onClick={() => setEditingBook(book)}
                           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                           style={{ color: 'var(--text-muted)' }}
-                          title="编辑书名、作者、封面与音色"
-                          aria-label={`编辑《${book.title}》`}
+                          title={t('shelf.editTitle')}
+                          aria-label={t('shelf.editAria', { title: book.title })}
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -785,8 +794,8 @@ export const BookshelfView: React.FC = () => {
                           onClick={() => toggleFavorite(book.id)}
                           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                           style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
-                          title={book.isFavorite ? '取消收藏' : '收藏'}
-                          aria-label={book.isFavorite ? '取消收藏' : '收藏'}
+                          title={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+                          aria-label={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
                         >
                           <Heart
                             className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`}
@@ -802,7 +811,7 @@ export const BookshelfView: React.FC = () => {
                               }}
                               className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-600 text-white cursor-pointer"
                             >
-                              确认
+                              {t('shelf.confirm')}
                             </button>
                             <button
                               type="button"
@@ -813,7 +822,7 @@ export const BookshelfView: React.FC = () => {
                                 color: 'var(--text-secondary)',
                               }}
                             >
-                              取消
+                              {t('shelf.cancel')}
                             </button>
                           </div>
                         ) : (
@@ -822,8 +831,8 @@ export const BookshelfView: React.FC = () => {
                             onClick={() => setConfirmDeleteId(book.id)}
                             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                             style={{ color: 'var(--text-muted)' }}
-                            title="移出书架"
-                            aria-label={`移出《${book.title}》`}
+                            title={t('shelf.removeTitle')}
+                            aria-label={t('shelf.removeAria', { title: book.title })}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -859,11 +868,14 @@ export const BookshelfView: React.FC = () => {
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3
-                      onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
-                      className="font-semibold text-sm sm:text-base truncate cursor-pointer hover:text-[var(--accent)]"
-                    >
-                      {book.title}
+                    <h3 className="font-semibold text-sm sm:text-base truncate">
+                      <button
+                        type="button"
+                        onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
+                        className="text-left cursor-pointer hover:text-[var(--accent)]"
+                      >
+                        {book.title}
+                      </button>
                     </h3>
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
@@ -872,20 +884,20 @@ export const BookshelfView: React.FC = () => {
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      {book.chapters.length} {isEn ? 'ch' : '章'}
+                      {t('shelf.chaptersUnit', { n: book.chapters.length })}
                     </span>
                     {cr && (
                       <span
                         className="px-2 py-0.5 rounded-full text-[10px] shrink-0"
                         style={{ backgroundColor: 'var(--bg-elevated)', color: cr.tone }}
                       >
-                        {isEn ? cr.en : cr.zh}
+                        {t(cr.key)}
                       </span>
                     )}
                   </div>
                   <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                     {book.author} · {formatDurationHuman(book.totalDurationSec, resolvedLocale)} ·{' '}
-                    {isEn ? 'Last played: ' : '上次收听：'}
+                    {t('shelf.lastPlayed')}
                     {formatRelativeTime(book.lastPlayedAt, resolvedLocale)}
                   </p>
                   <div className="mt-2 flex items-center gap-3 max-w-sm">
@@ -912,7 +924,8 @@ export const BookshelfView: React.FC = () => {
                     onClick={() => enqueueBook(book.id)}
                     className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
-                    title="加入播放队列"
+                    title={t('shelf.addQueueTitle')}
+                    aria-label={t('shelf.addQueueAria', { title: book.title })}
                   >
                     <ListPlus className="w-4 h-4" />
                   </button>
@@ -921,7 +934,8 @@ export const BookshelfView: React.FC = () => {
                     onClick={() => setEditingBook(book)}
                     className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
-                    title="编辑书籍信息"
+                    title={t('shelf.editInfoTitle')}
+                    aria-label={t('shelf.editAria', { title: book.title })}
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -930,7 +944,8 @@ export const BookshelfView: React.FC = () => {
                     onClick={() => toggleFavorite(book.id)}
                     className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
-                    title={book.isFavorite ? '取消收藏' : '收藏'}
+                    title={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
+                    aria-label={book.isFavorite ? t('shelf.unfavorite') : t('shelf.favorite')}
                   >
                     <Heart className={`w-4 h-4 ${book.isFavorite ? 'fill-current' : ''}`} />
                   </button>
@@ -944,7 +959,7 @@ export const BookshelfView: React.FC = () => {
                         }}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white cursor-pointer"
                       >
-                        确认删除
+                        {t('shelf.confirmDelete')}
                       </button>
                       <button
                         type="button"
@@ -955,7 +970,7 @@ export const BookshelfView: React.FC = () => {
                           color: 'var(--text-secondary)',
                         }}
                       >
-                        取消
+                        {t('shelf.cancel')}
                       </button>
                     </div>
                   ) : (
@@ -964,7 +979,8 @@ export const BookshelfView: React.FC = () => {
                       onClick={() => setConfirmDeleteId(book.id)}
                       className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
-                      title="移出书架"
+                      title={t('shelf.removeTitle')}
+                      aria-label={t('shelf.removeAria', { title: book.title })}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -972,11 +988,12 @@ export const BookshelfView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
+                    aria-label={t('shelf.listenBookAria', { title: book.title })}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-white cursor-pointer"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span className="hidden sm:inline">{isEn ? 'Listen' : '收听'}</span>
+                    <span className="hidden sm:inline">{t('shelf.listen')}</span>
                   </button>
                 </div>
               </article>

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { EN_DICT, ZH_DICT, translate } from '../src/i18n';
+
+const root = process.cwd();
+const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+const CJK = /[\u4e00-\u9fff]/;
+
+const P2_11_FILES = [
+  'src/views/ImmersivePlayerView.tsx',
+  'src/components/PlayerWorkspace.tsx',
+  'src/views/BookshelfView.tsx',
+  'src/components/FloatingMiniBar.tsx',
+  'src/App.tsx',
+];
+
+describe('P2-11 English mode has no hardcoded Chinese residuals', () => {
+  it('all five UI entry files route every visible string through t() (no CJK literals left)', () => {
+    for (const rel of P2_11_FILES) {
+      const src = read(rel);
+      const matches = src.match(/[\u4e00-\u9fff]+/g) ?? [];
+      expect(matches, `${rel} still contains CJK literals: ${matches.slice(0, 5).join(', ')}`).toEqual([]);
+    }
+  });
+
+  it('EN_DICT is free of CJK characters (except intentional language-name labels)', () => {
+    const allowed = new Set(['prefs.langZh', 'app.langToggle']);
+    for (const [key, value] of Object.entries(EN_DICT)) {
+      if (allowed.has(key)) continue;
+      expect(CJK.test(value), `EN_DICT["${key}"] = "${value}"`).toBe(false);
+    }
+  });
+
+  it('ZH_DICT and EN_DICT share the same key set and support {param} interpolation', () => {
+    expect(Object.keys(EN_DICT).sort()).toEqual(Object.keys(ZH_DICT).sort());
+    expect(translate('en', 'player.chapterOf', { current: 2, total: 9 })).toBe('Ch 2 / 9');
+    expect(translate('zh', 'player.chapterOf', { current: 2, total: 9 })).toBe('第 2 / 9 章');
+    expect(translate('en', 'player.voiceBound', { name: 'Xiaoxiao' })).toContain('Xiaoxiao');
+  });
+});
+
+describe('P2-10 accessibility structure', () => {
+  it('bookshelf cards use semantic <button> targets and aria-labels instead of clickable div/h3', () => {
+    const shelf = read('src/views/BookshelfView.tsx');
+    expect(shelf).not.toMatch(/<h3[^>]*\n\s*onClick=/);
+    expect(shelf).not.toMatch(/<div\s+onClick=/);
+    expect(shelf).toContain("t('shelf.playAria'");
+    expect(shelf).toContain("aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}");
+  });
+
+  it('list-view action buttons expose aria-labels', () => {
+    const shelf = read('src/views/BookshelfView.tsx');
+    const listPart = shelf.slice(shelf.indexOf('<div className="space-y-2.5">'));
+    expect(listPart).toContain("aria-label={t('shelf.addQueueAria'");
+    expect(listPart).toContain("aria-label={t('shelf.editAria'");
+    expect(listPart).toContain("aria-label={t('shelf.listenBookAria'");
+    expect(listPart).toContain("aria-label={t('shelf.removeAria'");
+  });
+
+  it('player popovers expose aria-expanded and close on Escape', () => {
+    const player = read('src/components/PlayerWorkspace.tsx');
+    for (const id of ['speed', 'sleep', 'voice', 'fx']) {
+      expect(player).toContain(`aria-expanded={openPopover === '${id}'}`);
+    }
+    expect(player).toContain('aria-haspopup="true"');
+    expect(player).toContain("e.key === 'Escape'");
+  });
+
+  it('floating mini bar buttons carry accessible labels', () => {
+    const bar = read('src/components/FloatingMiniBar.tsx');
+    expect(bar).toContain("aria-label={t('mini.openPlayer')}");
+    expect(bar).toContain("aria-label={t('mini.closeBar')}");
+  });
+
+  it('onboarding modal is an interactive 4-step dialog with Esc close and focus trap', () => {
+    const onb = read('src/components/OnboardingModal.tsx');
+    expect(onb).toContain('aria-modal="true"');
+    expect(onb).toContain("e.key === 'Escape'");
+    expect(onb).toContain("e.key !== 'Tab'");
+    expect(onb).toContain('playBook(selectedBook.id');
+    expect(onb).toContain('previewVoice');
+    expect(onb).toContain('setActiveTab(\'companion\')');
+  });
+});

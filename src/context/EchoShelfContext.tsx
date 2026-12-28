@@ -28,15 +28,7 @@ import {
   cleanupOrphanedMedia,
   createLibraryBackup,
   type EchoShelfBackupPayload,
-  loadActiveBookId,
-  loadBooks,
-  loadCollections,
-  loadDailyStats,
-  loadHistory,
-  loadNotes,
-  loadPlayQueue,
-  loadSettings,
-  loadVoicePresets,
+  loadInitialSnapshot,
   saveActiveBookId,
   saveBooks,
   saveCollections,
@@ -300,14 +292,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastTimersRef = useRef<Map<string, number>>(new Map());
 
-  const [books, setBooks] = useState<Book[]>(() => loadBooks());
-  const [collections, setCollections] = useState<string[]>(() => loadCollections());
-  const [notes, setNotes] = useState<BookmarkNote[]>(() => loadNotes());
-  const [dailyStats, setDailyStats] = useState<DailyListeningStat[]>(() => loadDailyStats());
-  const [history, setHistory] = useState<ListeningHistoryEntry[]>(() => loadHistory());
-  const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
-  const [playQueue, setPlayQueue] = useState<PlayQueueItem[]>(() => loadPlayQueue());
-  const [voicePresets, setVoicePresets] = useState<VoicePreset[]>(() => loadVoicePresets());
+  // Hydrate all top-level state from a single localStorage snapshot instead of
+  // re-parsing the same keys 6+ times during mount (P2-03).
+  const [initial] = useState(loadInitialSnapshot);
+
+  const [books, setBooks] = useState<Book[]>(initial.books);
+  const [collections, setCollections] = useState<string[]>(initial.collections);
+  const [notes, setNotes] = useState<BookmarkNote[]>(initial.notes);
+  const [dailyStats, setDailyStats] = useState<DailyListeningStat[]>(initial.dailyStats);
+  const [history, setHistory] = useState<ListeningHistoryEntry[]>(initial.history);
+  const [settings, setSettings] = useState<PlayerSettings>(initial.settings);
+  const [playQueue, setPlayQueue] = useState<PlayQueueItem[]>(initial.playQueue);
+  const [voicePresets, setVoicePresets] = useState<VoicePreset[]>(initial.voicePresets);
   const [cachingChapterKey, setCachingChapterKey] = useState<string | null>(null);
 
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
@@ -316,32 +312,27 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       : false
   );
 
-  const [activeBookId, setActiveBookId] = useState<string | null>(() => {
-    const saved = loadActiveBookId();
-    const initialBooks = loadBooks();
-    if (saved && initialBooks.some((b) => b.id === saved)) return saved;
-    return initialBooks[0]?.id ?? null;
-  });
+  const [activeBookId, setActiveBookId] = useState<string | null>(
+    () => initial.activeBookId
+  );
 
   const activeBook = useMemo(
     () => books.find((b) => b.id === activeBookId) ?? null,
     [books, activeBookId]
   );
 
-  const [activeChapterIndex, setActiveChapterIndex] = useState<number>(() => {
-    const b = loadBooks().find((x) => x.id === loadActiveBookId()) ?? loadBooks()[0];
-    return b?.progress.chapterIndex ?? 0;
-  });
+  const [activeChapterIndex, setActiveChapterIndex] = useState<number>(
+    () => initial.activeBook?.progress.chapterIndex ?? 0
+  );
 
   const activeChapter = useMemo(
     () => activeBook?.chapters[activeChapterIndex] ?? null,
     [activeBook, activeChapterIndex]
   );
 
-  const [mode, setMode] = useState<PlaybackMode>(() => {
-    const b = loadBooks().find((x) => x.id === loadActiveBookId()) ?? loadBooks()[0];
-    return b?.progress.mode ?? 'tts';
-  });
+  const [mode, setMode] = useState<PlaybackMode>(
+    () => initial.activeBook?.progress.mode ?? 'tts'
+  );
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
@@ -399,6 +390,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   playQueueRef.current = playQueue;
   const voicePresetsRef = useRef<VoicePreset[]>(voicePresets);
   voicePresetsRef.current = voicePresets;
+  const collectionsRef = useRef<string[]>(collections);
+  collectionsRef.current = collections;
 
   const setActiveTab = useCallback((tab: ActiveTab) => {
     setActiveTabState((prev) => {
@@ -720,6 +713,26 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     []
   );
+
+  // P2-03: count a listening session explicitly on each user-initiated start
+  // (stopped -> playing transition). Auto chapter/queue continuation briefly
+  // toggles isPlaying through stopAllEngines(), so those internal handoffs are
+  // suppressed via autoContinueAtRef and do NOT spawn a new session; pausing
+  // then resuming still does.
+  const prevIsPlayingRef = useRef(false);
+  const autoContinueAtRef = useRef(0);
+  useEffect(() => {
+    if (isPlaying && !prevIsPlayingRef.current) {
+      const isAutoContinue = Date.now() - autoContinueAtRef.current < 30_000;
+      if (isAutoContinue) {
+        autoContinueAtRef.current = 0;
+      } else {
+        const today = getTodayDateKey();
+        setDailyStats((prev) => accumulateDailyStat(prev, today, 0, false, true));
+      }
+    }
+    prevIsPlayingRef.current = isPlaying;
+  }, [isPlaying]);
 
   const persistProgress = useCallback(
     (
@@ -1190,6 +1203,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (chIndex + 1 < book.chapters.length) {
       const nextIdx = chIndex + 1;
       setActiveChapterIndex(nextIdx);
+      autoContinueAtRef.current = Date.now();
       void loadChapterResources(book, nextIdx, playMode, {
         positionSec: 0,
         sentenceIndex: 0,
@@ -1211,6 +1225,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveBookId(queuedBook.id);
         setActiveChapterIndex(targetCh);
         showToast(`队列续播：《${queuedBook.title}》`, 'info');
+        autoContinueAtRef.current = Date.now();
         void loadChapterResources(queuedBook, targetCh, queuedBook.progress.mode, {
           positionSec: targetCh === queuedBook.progress.chapterIndex ? queuedBook.progress.positionSec : 0,
           sentenceIndex:
@@ -1856,14 +1871,17 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (name: string) => {
       const clean = name.trim();
       if (!clean) return;
-      setCollections((prev) => {
-        if (prev.includes(clean)) {
-          showToast(`书单「${clean}」已存在`, 'warning');
-          return prev;
-        }
-        showToast(`已新建书单「${clean}」`, 'success');
-        return [...prev, clean];
-      });
+      // Read current collections via ref so we can fire the toast OUTSIDE of
+      // the state updater (the previous version called showToast inside the
+      // updater, which is a side-effect inside a React render-phase function).
+      if (collectionsRef.current.includes(clean)) {
+        showToast(`书单「${clean}」已存在`, 'warning');
+        return;
+      }
+      setCollections((prev) =>
+        prev.includes(clean) ? prev : [...prev, clean]
+      );
+      showToast(`已新建书单「${clean}」`, 'success');
     },
     [showToast]
   );

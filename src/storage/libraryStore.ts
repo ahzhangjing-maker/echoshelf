@@ -483,6 +483,47 @@ export function saveActiveBookId(bookId: string | null): void {
   }
 }
 
+/**
+ * Load every top-level localStorage state in one pass so the provider can
+ * hydrate all of its `useState` initializers without re-parsing the same
+ * JSON keys over and over on mount (the previous shape called
+ * `loadBooks()` up to 6 times during initialization).
+ */
+export interface InitialStorageSnapshot {
+  books: Book[];
+  collections: string[];
+  notes: BookmarkNote[];
+  dailyStats: DailyListeningStat[];
+  history: ListeningHistoryEntry[];
+  settings: PlayerSettings;
+  playQueue: PlayQueueItem[];
+  voicePresets: VoicePreset[];
+  activeBookId: string | null;
+  /** The book that `activeBookId` resolved to (first book when none saved). */
+  activeBook: Book | null;
+}
+
+export function loadInitialSnapshot(): InitialStorageSnapshot {
+  ensureMigrated();
+  const books = loadBooks();
+  const activeBookId = loadActiveBookId();
+  const activeBook =
+    (activeBookId && books.find((b) => b.id === activeBookId)) || books[0] || null;
+  return {
+    books,
+    collections: loadCollections(),
+    notes: loadNotes(),
+    dailyStats: loadDailyStats(),
+    history: loadHistory(),
+    settings: loadSettings(),
+    playQueue: loadPlayQueue(),
+    voicePresets: loadVoicePresets(),
+    // Validated: falls back to the first book when the stored id is stale.
+    activeBookId: activeBook?.id ?? null,
+    activeBook,
+  };
+}
+
 export function createLibraryBackup(params: {
   books: Book[];
   notes: BookmarkNote[];

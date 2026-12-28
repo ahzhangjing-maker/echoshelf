@@ -52,6 +52,18 @@ export interface StorageMigrationResult {
   reason?: MigrationAbortReason;
 }
 
+/**
+ * Runtime type guard: JSON may legally hold `null`, `'null'`, a non-array,
+ * or array elements that are not plain objects (e.g. `[null]`). Migrations
+ * must never throw on such values — they fall back to the previous data.
+ */
+function isPlainObjectArray(value: unknown): value is Book[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
+  );
+}
+
 export function inferCopyrightStatus(book: Pick<Book, 'sourceKind' | 'copyrightStatus'>): CopyrightStatus {
   if (book.copyrightStatus) return book.copyrightStatus;
   if (book.sourceKind === 'builtin-demo' || book.sourceKind === 'librivox') {
@@ -147,13 +159,21 @@ export function runStorageMigrations(defaultSettings: PlayerSettings): StorageMi
   let nextSettingsJson: string | null = null;
   try {
     if (rawBooks) {
-      const parsedBooks = JSON.parse(rawBooks) as unknown;
-      if (Array.isArray(parsedBooks)) {
-        nextBooksJson = JSON.stringify(migrateBooksV1ToV2(parsedBooks as Book[]));
+      try {
+        const parsedBooks: unknown = JSON.parse(rawBooks);
+        if (isPlainObjectArray(parsedBooks)) {
+          nextBooksJson = JSON.stringify(migrateBooksV1ToV2(parsedBooks));
+        }
+      } catch {
+        // Malformed books payload: leave it untouched and keep migrating the rest.
       }
     }
     if (rawSettings) {
-      const parsedSettings = JSON.parse(rawSettings) as Partial<PlayerSettings>;
+      const rawParsed: unknown = JSON.parse(rawSettings);
+      const parsedSettings =
+        rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)
+          ? (rawParsed as Partial<PlayerSettings>)
+          : {};
       nextSettingsJson = JSON.stringify(migrateSettingsV1ToV2(parsedSettings, defaultSettings));
     }
   } catch (err) {
@@ -215,6 +235,11 @@ export function runStorageMigrations(defaultSettings: PlayerSettings): StorageMi
     for (const [key, value] of writes) {
       localStorage.setItem(key, value);
       applied.push(key);
+    }
+    // Post-migration read-back check: the schema version must be persisted
+    // before we report success, otherwise the next boot would re-run.
+    if (Number(localStorage.getItem(KEY_SCHEMA_VERSION)) < CURRENT_SCHEMA_VERSION) {
+      throw new Error('schema version not persisted');
     }
     return { migrated: true, version: CURRENT_SCHEMA_VERSION };
   } catch (err) {

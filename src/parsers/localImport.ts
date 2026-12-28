@@ -211,17 +211,44 @@ export async function importLocalAudioFiles(
 }
 
 /**
- * Decode text buffer with automatic UTF-8 / GB18030 detection to avoid Chinese mojibake.
+ * Decode text buffer with automatic BOM + UTF-8 / UTF-16 / GB18030 detection
+ * to avoid Chinese mojibake. BOMs (UTF-8 / UTF-16LE / UTF-16BE) are stripped
+ * explicitly so they never reach the chapter splitter or TTS engine.
  */
 export async function decodeSmartText(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+
+  // 1) Explicit BOM is a definitive signal — honor it first.
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(buf).replace(/^\uFEFF/, '');
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(buf).replace(/^\uFEFF/, '');
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    const text = new TextDecoder('utf-8').decode(buf);
+    return text.replace(/^\uFEFF/, '');
+  }
+
+  // 2) Try strict UTF-8 first; a valid UTF-8 file (incl. Chinese) wins.
   try {
-    const utf8 = new TextDecoder('utf-8', { fatal: true });
-    return utf8.decode(buf);
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
   } catch {
+    // 3) No BOM + not valid UTF-8. If the buffer shows the NUL-byte pattern
+    //    of a UTF-16LE stream (data at even offsets, 0x00 at odd offsets),
+    //    decode as UTF-16LE; otherwise fall back to GB18030 for legacy CJK.
+    const nuls =
+      bytes.length >= 8 &&
+      bytes[1] === 0 &&
+      bytes[3] === 0 &&
+      bytes[0] !== 0 &&
+      bytes[2] !== 0;
+    if (nuls) {
+      return new TextDecoder('utf-16le').decode(buf);
+    }
     try {
-      const gb = new TextDecoder('gb18030');
-      return gb.decode(buf);
+      return new TextDecoder('gb18030').decode(buf);
     } catch {
       return new TextDecoder('utf-8').decode(buf);
     }
@@ -291,6 +318,24 @@ export function splitTextIntoChapters(
 }
 
 /**
+ * Extract plain-text lines from a parsed XHTML/HTML document, taking ONLY
+ * leaf block elements. A container block (e.g. `<blockquote>` or `<div>`
+ * that itself contains `<p>`/heading children) is skipped so its text is
+ * never emitted twice — once for the container and once for its children —
+ * which previously caused TTS to read the same passage twice.
+ */
+export function extractLeafBlockLines(doc: Document, selector: string): string[] {
+  const els = Array.from(doc.querySelectorAll(selector));
+  const lines: string[] = [];
+  for (const el of els) {
+    if (el.querySelector(selector)) continue; // has nested blocks -> container, skip
+    const t = el.textContent?.replace(/\s+/g, ' ').trim();
+    if (t) lines.push(t);
+  }
+  return lines;
+}
+
+/**
  * Import a local .txt ebook with automatic encoding detection & smart chapter segmentation.
  */
 export async function importTxtFile(
@@ -298,6 +343,10 @@ export async function importTxtFile(
   meta?: { title?: string; author?: string }
 ): Promise<Book> {
   const text = await decodeSmartText(file);
+  const meaningful = text.replace(/\s+/g, '').length;
+  if (meaningful === 0) {
+    throw new Error('该 TXT 文件没有可朗读的正文内容（空文件），请换一个文件。');
+  }
   const title = meta?.title?.trim() || stripExtension(file.name);
   const lang = /[\u4e00-\u9fff]/.test(text.slice(0, 1000)) ? 'zh-CN' : 'en-US';
   const rawChapters = splitTextIntoChapters(text, title);
@@ -364,12 +413,23 @@ export function resolveZipPath(baseDir: string, relativePath: string): string {
 }
 
 /**
+ * DOMParser does not throw on malformed XML — it returns a document whose
+ * `parsererror` pseudo-element carries the failure. Callers that read
+ * structure from an XML parse MUST check this first, otherwise they silently
+ * work on an empty tree.
+ */
+export function hasXmlParserError(doc: Document): boolean {
+  return doc.querySelector('parsererror') !== null;
+}
+
+/**
  * Pure helper to parse EPUB 2 (toc.ncx) XML into a normalized path -> chapter title map.
  */
 export function parseNcxTocXml(ncxXml: string, ncxBaseDir: string): Map<string, string> {
   const tocMap = new Map<string, string>();
   const parser = new DOMParser();
   const doc = parser.parseFromString(ncxXml, 'application/xml');
+  if (hasXmlParserError(doc)) return tocMap;
   const navPoints = Array.from(doc.getElementsByTagName('navPoint'));
   for (const np of navPoints) {
     const label = np.getElementsByTagName('text')[0]?.textContent?.replace(/\s+/g, ' ').trim();
@@ -439,14 +499,8 @@ function extractReadableTextFromXhtml(
   const paragraphs: string[] = [];
 
   if (blockEls.length > 0) {
-    blockEls.forEach((el) => {
-      if (el.tagName.toLowerCase() === 'div' && el.querySelector('p, div, h1, h2, h3')) {
-        return;
-      }
-      const txt = el.textContent?.replace(/\s+/g, ' ').trim();
-      if (txt && txt.length > 1) {
-        paragraphs.push(txt);
-      }
+    extractLeafBlockLines(htmlDoc, 'p, h1, h2, h3, h4, li, blockquote, div').forEach((txt) => {
+      if (txt.length > 1) paragraphs.push(txt);
     });
   }
 
@@ -475,6 +529,9 @@ export async function importEpubFile(
   }
   const containerXml = await zip.readText('META-INF/container.xml');
   const containerDoc = parser.parseFromString(containerXml, 'application/xml');
+  if (hasXmlParserError(containerDoc)) {
+    throw new Error('无效的 EPUB 文件：META-INF/container.xml 不是合法 XML。');
+  }
   const opfPath = containerDoc.querySelector('rootfile')?.getAttribute('full-path') ?? '';
   if (!zip.file(opfPath)) {
     throw new Error('无效的 EPUB 文件：未找到 OPF 清单文件');
@@ -485,6 +542,9 @@ export async function importEpubFile(
     : '';
   const opfXml = await zip.readText(opfPath);
   const opfDoc = parser.parseFromString(opfXml, 'application/xml');
+  if (hasXmlParserError(opfDoc)) {
+    throw new Error('无效的 EPUB 文件：OPF 清单（.opf）不是合法 XML。');
+  }
 
   const getMetaText = (tag: string) => {
     const el =

@@ -186,7 +186,8 @@ export const ImportSourcesView: React.FC = () => {
       }
       const feed = await fetchOpdsCatalog(
         targetUrl,
-        opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined
+        opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined,
+        pushHistory ? opdsFeed?.feedUrl || opdsUrl : targetUrl
       );
       setOpdsUrl(targetUrl);
       setOpdsFeed(feed);
@@ -205,7 +206,8 @@ export const ImportSourcesView: React.FC = () => {
       const book = await downloadOpdsAcquisitionToBook(
         entry,
         link,
-        opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined
+        opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined,
+        opdsFeed?.feedUrl || opdsUrl
       );
       addBook(book, true);
       setActiveTab('shelf');

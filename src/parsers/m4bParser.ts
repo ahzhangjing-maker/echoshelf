@@ -82,13 +82,15 @@ function findBox(view: DataView, start: number, end: number, type: string): Mp4B
 }
 
 function parseMvhdDuration(view: DataView, box: Mp4Box): number | undefined {
-  if (box.dataStart + 20 > box.end) return undefined;
+  if (box.dataStart + 4 > box.end) return undefined;
   const version = view.getUint8(box.dataStart);
-  if (version === 1 && box.dataStart + 32 <= box.end) {
+  if (version === 1) {
+    if (box.dataStart + 32 > box.end) return undefined;
     const timescale = view.getUint32(box.dataStart + 20, false);
     const dur = readUint64(view, box.dataStart + 24);
     return timescale > 0 ? dur / timescale : undefined;
   }
+  if (box.dataStart + 20 > box.end) return undefined;
   const timescale = view.getUint32(box.dataStart + 12, false);
   const dur = view.getUint32(box.dataStart + 16, false);
   return timescale > 0 ? dur / timescale : undefined;
@@ -212,9 +214,12 @@ function parseQuickTimeChapTrack(
   const stbl = findBox(view, minf.dataStart, minf.end, 'stbl');
   if (!stbl) return [];
 
+  if (mdhd.dataStart + 4 > mdhd.end) return [];
   const mdhdVer = view.getUint8(mdhd.dataStart);
+  if (mdhdVer === 1 && mdhd.dataStart + 32 > mdhd.end) return [];
+  if (mdhdVer === 0 && mdhd.dataStart + 20 > mdhd.end) return [];
   const timescale =
-    mdhdVer === 1 && mdhd.dataStart + 24 <= mdhd.end
+    mdhdVer === 1
       ? view.getUint32(mdhd.dataStart + 20, false)
       : view.getUint32(mdhd.dataStart + 12, false);
   if (!timescale) return [];
@@ -272,16 +277,54 @@ function parseQuickTimeChapTrack(
   }
 
   if (offsets.length === 0 || sampleSizes.length === 0) return [];
+
+  // Read stsc (sample-to-chunk) to expand chunk offsets into individual sample offsets.
+  // FFmpeg/Apple QuickTime `chap` tracks frequently pack multiple chapter samples into one chunk;
+  // without stsc expansion only the first chapter of each chunk would be read.
+  const stscEntries: { firstChunk: number; samplesPerChunk: number }[] = [];
+  const stsc = findBox(view, stbl.dataStart, stbl.end, 'stsc');
+  if (stsc && stsc.dataStart + 8 <= stsc.end) {
+    const entryCount = Math.min(view.getUint32(stsc.dataStart + 4, false), 1000);
+    let p = stsc.dataStart + 8;
+    for (let i = 0; i < entryCount && p + 12 <= stsc.end; i++) {
+      const firstChunk = view.getUint32(p, false);
+      const samplesPerChunk = view.getUint32(p + 4, false);
+      p += 12;
+      if (firstChunk > 0 && samplesPerChunk > 0 && samplesPerChunk <= 500) {
+        stscEntries.push({ firstChunk, samplesPerChunk });
+      }
+    }
+  }
+  stscEntries.sort((a, b) => a.firstChunk - b.firstChunk);
+
+  const sampleOffsets: number[] = [];
+  let sampleCursor = 0;
+  for (let chunkIdx = 0; chunkIdx < offsets.length && sampleOffsets.length < 500; chunkIdx++) {
+    let samplesPerChunk = 1;
+    for (const entry of stscEntries) {
+      if (entry.firstChunk <= chunkIdx + 1) samplesPerChunk = entry.samplesPerChunk;
+      else break;
+    }
+    let cursor = offsets[chunkIdx];
+    for (let s = 0; s < samplesPerChunk && sampleCursor < sampleSizes.length; s++) {
+      if (cursor < 0 || cursor >= bytes.length) break;
+      sampleOffsets.push(cursor);
+      cursor += sampleSizes[sampleCursor];
+      sampleCursor++;
+    }
+    if (sampleCursor >= sampleSizes.length) break;
+  }
+
   const decoder = new TextDecoder('utf-8');
   const rawEntries: { startSec: number; title: string }[] = [];
   let cursorSec = 0;
-  const count = Math.min(offsets.length, sampleSizes.length);
+  const count = Math.min(sampleOffsets.length, sampleSizes.length);
 
   for (let i = 0; i < count; i++) {
-    const off = offsets[i];
+    const off = sampleOffsets[i];
     const sz = sampleSizes[i];
     let title = `第 ${i + 1} 章`;
-    if (off + 2 <= bytes.length && sz >= 2) {
+    if (off >= 0 && off + 2 <= bytes.length && sz >= 2) {
       const strLen = view.getUint16(off, false);
       if (strLen > 0 && off + 2 + strLen <= bytes.length) {
         title = decoder.decode(bytes.subarray(off + 2, off + 2 + strLen)).trim() || title;
@@ -323,7 +366,29 @@ export function parseM4bBuffer(buffer: ArrayBuffer | Uint8Array): M4bParsedMetad
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const result: M4bParsedMetadata = { chapters: [] };
 
-  const moov = findBox(view, 0, bytes.byteLength, 'moov');
+  let moov = findBox(view, 0, bytes.byteLength, 'moov');
+  if (!moov) {
+    // Partial file range (e.g. tail `moov`) may start mid-box; search by FourCC
+    const moovTag = 0x6d6f6f76;
+    for (let i = 4; i + 4 <= bytes.byteLength; i++) {
+      if (view.getUint32(i, false) !== moovTag) continue;
+      const boxStart = i - 4;
+      const rawSize = view.getUint32(boxStart, false);
+      const headerLen = rawSize === 1 ? 16 : 8;
+      const size =
+        rawSize === 1
+          ? boxStart + 16 <= bytes.byteLength
+            ? readUint64(view, boxStart + 8)
+            : 0
+          : rawSize === 0
+            ? bytes.byteLength - boxStart
+            : rawSize;
+      if (size >= headerLen && boxStart + size <= bytes.byteLength) {
+        moov = { type: 'moov', offset: boxStart, dataStart: i + 4, end: boxStart + size };
+        break;
+      }
+    }
+  }
   if (!moov) return result;
 
   const mvhd = findBox(view, moov.dataStart, moov.end, 'mvhd');

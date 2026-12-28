@@ -1,6 +1,7 @@
 import type { Book, BookChapter } from '../types/book';
 import type { CustomJsonBookSpec } from './types';
 import { estimateTextDurationSec, generateId, pickCoverPalette } from '../utils/format';
+import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 
 /**
  * Parses an EchoShelf Open JSON Book Specification into a Book object.
@@ -31,7 +32,7 @@ export function parseCustomJsonBook(rawJson: string): Book {
       id: generateId(`cch${idx}`),
       index: idx,
       title: ch.title?.trim() || `第 ${idx + 1} 章`,
-      audioUrl: ch.audioUrl?.trim() || undefined,
+      audioUrl: sanitizeRemoteHttpUrl(ch.audioUrl),
       textContent: text || undefined,
       durationSec:
         ch.durationSec ?? (text ? estimateTextDurationSec(text, lang) : 0),
@@ -56,7 +57,7 @@ export function parseCustomJsonBook(rawJson: string): Book {
     tags: parsed.tags?.length ? parsed.tags : ['自定义书源'],
     sourceKind: 'custom-provider',
     sourceId: 'open-json-feed',
-    coverUrl: parsed.coverUrl?.trim() || undefined,
+    coverUrl: sanitizeRemoteHttpUrl(parsed.coverUrl),
     coverPalette: pickCoverPalette(parsed.title),
     chapters,
     totalDurationSec,

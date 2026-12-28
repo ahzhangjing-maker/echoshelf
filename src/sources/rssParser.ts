@@ -1,6 +1,7 @@
 import type { Book, BookChapter } from '../types/book';
 import { generateId, pickCoverPalette } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
+import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 
 function parseItunesDuration(raw?: string | null): number {
   if (!raw) return 0;
@@ -67,7 +68,8 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
 
   const itunesImage = getItunesImageHref(channel);
   const standardImage = channel.querySelector('image > url')?.textContent?.trim();
-  const coverUrl = itunesImage || standardImage || undefined;
+  const coverUrl =
+    sanitizeRemoteHttpUrl(itunesImage) || sanitizeRemoteHttpUrl(standardImage) || undefined;
 
   const items = Array.from(channel.querySelectorAll('item'));
   const bookId = generateId('rss');
@@ -75,7 +77,7 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
 
   items.forEach((item) => {
     const enclosure = item.querySelector('enclosure');
-    const audioUrl = enclosure?.getAttribute('url')?.trim();
+    const audioUrl = sanitizeRemoteHttpUrl(enclosure?.getAttribute('url')?.trim());
     if (!audioUrl) return;
 
     const epTitle = getXmlTagText(item, ['title']) || `第 ${chapters.length + 1} 集`;
@@ -110,7 +112,7 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
     tags: ['RSS 播客', `${chapters.length} 集`],
     sourceKind: 'rss',
     sourceId: 'rss-podcast',
-    sourceUrl,
+    sourceUrl: sanitizeRemoteHttpUrl(sourceUrl),
     coverUrl,
     coverPalette: pickCoverPalette(title),
     chapters,
@@ -132,8 +134,8 @@ export function parseRssXmlToBook(xmlText: string, sourceUrl?: string): Book {
  * Fetch remote RSS feed (requires CORS-enabled feed server).
  */
 export async function fetchAndParseRssUrl(url: string): Promise<Book> {
-  const cleaned = url.trim();
-  if (!/^https?:\/\//i.test(cleaned)) {
+  const cleaned = sanitizeRemoteHttpUrl(url);
+  if (!cleaned) {
     throw new Error('请输入以 http:// 或 https:// 开头的 RSS 订阅链接。');
   }
 

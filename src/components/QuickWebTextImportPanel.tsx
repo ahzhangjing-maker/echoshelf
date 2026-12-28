@@ -3,6 +3,7 @@ import { ClipboardPaste, FileText, Globe, Loader2, Play } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { buildQuickTextBook, extractArticleFromHtml } from '../parsers/webArticleParser';
 import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
+import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 
 export const QuickWebTextImportPanel: React.FC = () => {
   const { addBook, showToast, resolvedLocale } = useEchoShelf();
@@ -20,8 +21,8 @@ export const QuickWebTextImportPanel: React.FC = () => {
 
   const handleFetchArticle = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = articleUrl.trim();
-    if (!/^https?:\/\//i.test(url)) {
+    const url = sanitizeRemoteHttpUrl(articleUrl);
+    if (!url) {
       showToast(isEn ? 'Please enter a valid http(s):// URL' : '请输入以 http:// 或 https:// 开头的网页链接', 'warning');
       return;
     }

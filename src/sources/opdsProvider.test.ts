@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { nativeFetch } from '../utils/nativeFetch';
+import {
+  downloadOpdsAcquisitionToBook,
+  fetchOpdsCatalog,
+  parseOpdsFeed,
+} from './opdsProvider';
+
+vi.mock('../utils/nativeFetch', () => ({
+  nativeFetch: vi.fn(),
+  isTauriDesktop: () => false,
+}));
+
+const fetchMock = vi.mocked(nativeFetch);
+
+beforeEach(() => {
+  fetchMock.mockReset();
+});
+
+describe('OPDS URL safety & credential scoping', () => {
+  it('strips javascript:/file:/data: links from OPDS 2.0 feeds', () => {
+    const feed = parseOpdsFeed(
+      JSON.stringify({
+        metadata: { title: 'Evil Catalog' },
+        navigation: [
+          { title: 'Safe', href: '/nav/1' },
+          { title: 'JS', href: 'javascript:alert(1)' },
+        ],
+        publications: [
+          {
+            metadata: { identifier: 'b1', title: 'Book 1' },
+            links: [
+              { rel: 'http://opds-spec.org/acquisition', href: 'https://cdn.example.org/b1.epub', type: 'application/epub+zip' },
+              { rel: 'http://opds-spec.org/acquisition', href: 'file:///etc/hosts', type: 'application/epub+zip' },
+              { rel: 'http://opds-spec.org/acquisition', href: 'data:text/html,<script>', type: 'application/epub+zip' },
+            ],
+            images: [{ href: 'javascript:exfiltrate()' }],
+          },
+        ],
+      }),
+      'https://catalog.example.com/opds'
+    );
+    expect(feed.entries.map((e) => e.title)).toEqual(['Safe', 'Book 1']);
+    expect(feed.entries[1].acquisitions).toHaveLength(1);
+    expect(feed.entries[1].acquisitions[0].href).toBe('https://cdn.example.org/b1.epub');
+    expect(feed.entries[1].coverUrl).toBeUndefined();
+  });
+
+  it('strips unsafe links from OPDS 1.2 Atom XML', () => {
+    const xml = `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom</title>
+  <entry>
+    <id>b2</id><title>Book 2</title>
+    <link rel="http://opds-spec.org/acquisition" href="https://cdn.example.org/b2.epub" type="application/epub+zip"/>
+    <link rel="http://opds-spec.org/acquisition" href="javascript:alert(1)" type="application/epub+zip"/>
+    <link rel="http://opds-spec.org/image" href="file:///etc/passwd"/>
+  </entry>
+</feed>`;
+    const feed = parseOpdsFeed(xml, 'https://catalog.example.com/opds.xml');
+    expect(feed.entries[0].acquisitions).toHaveLength(1);
+    expect(feed.entries[0].coverUrl).toBeUndefined();
+  });
+
+  it('does not forward Basic Auth to cross-origin OPDS subdirectories', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ metadata: { title: 'Sub' } }), { status: 200 }));
+    await fetchOpdsCatalog(
+      'https://third-party.org/sub.opds',
+      { username: 'alice', password: 'secret' },
+      'https://catalog.example.com/opds'
+    );
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('does not forward Basic Auth to cross-origin download links', async () => {
+    fetchMock.mockResolvedValue(new Response('nope', { status: 404 }));
+    await expect(
+      downloadOpdsAcquisitionToBook(
+        { id: 'b1', title: 'B', author: 'A', summary: '', acquisitions: [] },
+        { href: 'https://third-party.org/b1.epub', type: 'application/epub+zip', label: 'EPUB' },
+        { username: 'alice', password: 'secret' },
+        'https://catalog.example.com/opds'
+      )
+    ).rejects.toThrow();
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('does forward Basic Auth to same-origin HTTPS download links', async () => {
+    fetchMock.mockResolvedValue(new Response('nope', { status: 404 }));
+    await expect(
+      downloadOpdsAcquisitionToBook(
+        { id: 'b1', title: 'B', author: 'A', summary: '', acquisitions: [] },
+        { href: 'https://catalog.example.com/b1.epub', type: 'application/epub+zip', label: 'EPUB' },
+        { username: 'alice', password: 'secret' },
+        'https://catalog.example.com/opds'
+      )
+    ).rejects.toThrow();
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init?.headers as Record<string, string>).Authorization).toMatch(/^Basic /);
+  });
+});

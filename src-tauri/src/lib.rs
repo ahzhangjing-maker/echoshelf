@@ -352,6 +352,33 @@ fn read_local_file_bytes(file_path: String, max_bytes: Option<usize>) -> Result<
     Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
 }
 
+/// Read a bounded byte range from a local file (used to locate head/tail `moov` atoms
+/// in large M4B files without loading the entire file into WebView memory).
+#[tauri::command]
+fn read_local_file_range(file_path: String, offset: u64, length: usize) -> Result<String, String> {
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
+
+    let cap = length.min(24 * 1024 * 1024);
+    if cap == 0 {
+        return Err("请求读取长度无效".to_string());
+    }
+    let mut file = File::open(&file_path).map_err(|e| format!("无法读取本地文件: {e}"))?;
+    let file_len = file.metadata().map_err(|e| format!("无法获取文件大小: {e}"))?.len();
+    if offset > file_len {
+        return Err("请求偏移超出文件大小".to_string());
+    }
+    let to_read = cap.min((file_len - offset) as usize);
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| format!("定位文件失败: {e}"))?;
+    let mut buf = Vec::with_capacity(to_read);
+    file.by_ref()
+        .take(to_read as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("读取文件失败: {e}"))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
+}
+
 #[cfg(desktop)]
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -393,6 +420,7 @@ pub fn run() {
             native_http_request,
             scan_local_folder,
             read_local_file_bytes,
+            read_local_file_range,
         ])
         .setup(|app| {
             #[cfg(desktop)]

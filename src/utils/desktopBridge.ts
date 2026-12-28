@@ -170,6 +170,64 @@ export async function readDesktopFileBytes(
   return bytes;
 }
 
+function bytesContainMoov(bytes: Uint8Array): boolean {
+  for (let i = 0; i + 4 <= bytes.length; i++) {
+    if (
+      bytes[i] === 0x6d &&
+      bytes[i + 1] === 0x6f &&
+      bytes[i + 2] === 0x6f &&
+      bytes[i + 3] === 0x76
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function readDesktopFileRange(
+  filePath: string,
+  offset: number,
+  length: number
+): Promise<Uint8Array | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const b64 = await invoke<string>('read_local_file_range', { filePath, offset, length });
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  } catch {
+    // Older Rust binary without read_local_file_range
+    return null;
+  }
+}
+
+/**
+ * Locate the `moov` atom of a large M4B via bounded head/tail range reads,
+ * avoiding a full 40MB+ file read into WebView memory.
+ */
+export async function readDesktopM4bMetadataBytes(
+  filePath: string,
+  sizeBytes: number
+): Promise<Uint8Array> {
+  const head = await readDesktopFileRange(filePath, 0, 2 * 1024 * 1024);
+  if (head && bytesContainMoov(head)) return head;
+
+  if (sizeBytes > 2 * 1024 * 1024) {
+    const tailStart = Math.max(0, sizeBytes - 8 * 1024 * 1024);
+    const tail = await readDesktopFileRange(filePath, tailStart, 8 * 1024 * 1024);
+    if (tail && bytesContainMoov(tail)) return tail;
+  }
+
+  const wideHead = await readDesktopFileRange(filePath, 0, 24 * 1024 * 1024);
+  if (wideHead && bytesContainMoov(wideHead)) return wideHead;
+  if (wideHead) return wideHead;
+
+  // Fallback for older desktop builds
+  return readDesktopFileBytes(filePath, 40 * 1024 * 1024);
+}
+
 export async function convertDesktopFileToSrc(filePath: string): Promise<string> {
   const { convertFileSrc } = await import('@tauri-apps/api/core');
   return convertFileSrc(filePath);

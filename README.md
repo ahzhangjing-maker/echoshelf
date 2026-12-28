@@ -20,7 +20,7 @@ Open-source AI Audiobook Workspace.
 - **Official Product Landing Page**: https://ahzhangjing-maker.github.io/echoshelf/home/
 - **Live Web / PWA**: https://ahzhangjing-maker.github.io/echoshelf/
 - **Cross-Platform Installers (Windows / macOS / Linux / Android APK / iOS IPA / Offline Web ZIP)**: https://github.com/ahzhangjing-maker/echoshelf/releases/latest
-- **Self-Hosting (Docker Compose)**: `docker compose up -d` (see [Self-Hosting with Docker](#self-hosting-with-docker))
+- **Self-Hosting (Docker, amd64 & arm64)**: `docker run -d -p 8080:80 --name echoshelf ghcr.io/ahzhangjing-maker/echoshelf:latest` (see [Self-Hosting with Docker](#self-hosting-with-docker))
 - **macOS Homebrew**: `brew install --cask ahzhangjing-maker/tap/echoshelf`
 - **iOS AltStore / SideStore Source**: `https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`
 
@@ -50,7 +50,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI Voice Workshop](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf Brand Identity System](./assets/marketing/logo-showcase.png) |
 
-> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the finalized integrated Book & Wave visual identity specification, [desktop icon size audit](./assets/marketing/desktop-icon-comparison.png), WCAG contrast matrix, and Windows icon cache refresh tips.
+> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the Wave Blue 5-bar waveform visual identity specification, color contrast matrix, and Windows icon cache refresh tips.
 
 ---
 
@@ -75,15 +75,22 @@ Open-source AI Audiobook Workspace.
 
 ## Self-Hosting with Docker
 
-Deploy the EchoShelf Web / PWA workspace on your own server or NAS in seconds:
+Deploy the EchoShelf Web / PWA workspace on your own server, Raspberry Pi, or NAS (`linux/amd64` & `linux/arm64`) with zero cloning:
 
 ```bash
-git clone https://github.com/ahzhangjing-maker/echoshelf.git
-cd echoshelf
-docker compose up -d
+docker run -d -p 8080:80 --name echoshelf --restart unless-stopped \
+  ghcr.io/ahzhangjing-maker/echoshelf:latest
 ```
 
-By default, EchoShelf listens on port `8080` (override via `ECHOSHELF_PORT=3000 docker compose up -d`).
+Or use Docker Compose (or launch the **all-in-one local AI stack** with EchoShelf + free Kokoro-FastAPI neural TTS):
+
+```bash
+# EchoShelf Web / PWA only (default port 8080; override via ECHOSHELF_PORT=3000)
+docker compose up -d
+
+# EchoShelf + Kokoro-FastAPI local neural TTS (ports 8080 + 8880)
+docker compose -f docker-compose.ai.yml up -d
+```
 
 ---
 

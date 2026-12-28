@@ -56,7 +56,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
-          name: "EchoShelf ${{ steps.meta.outputs.tag_name }} — 全平台客户端与离线安装包"
+          name: "EchoShelf ${{ steps.meta.outputs.tag_name }} — Cross-Platform Releases"
           body_path: release-body.md
 
   build-offline-web:

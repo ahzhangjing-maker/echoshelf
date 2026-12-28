@@ -21,7 +21,7 @@ Open-source AI Audiobook Workspace.
 - **官方产品首页（中英双语）**：https://ahzhangjing-maker.github.io/echoshelf/home/
 - **在线体验（免安装 PWA）**：https://ahzhangjing-maker.github.io/echoshelf/
 - **全平台安装包（Win / macOS / Linux / Android / iOS IPA / 离线网页包）**：https://github.com/ahzhangjing-maker/echoshelf/releases/latest
-- **Docker 一键自托管**：`docker compose up -d`（克隆仓库后一键启动 Web/PWA）
+- **Docker 一键自托管（amd64 / arm64）**：`docker run -d -p 8080:80 --name echoshelf ghcr.io/ahzhangjing-maker/echoshelf:latest`
 - **macOS Homebrew 一键安装**：`brew install --cask ahzhangjing-maker/tap/echoshelf`
 - **iOS AltStore / SideStore 一键订阅源**：`https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`
 
@@ -49,7 +49,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI 音色工坊](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf 品牌标识矩阵](./assets/marketing/logo-showcase.png) |
 
-> 完整「书页与声波一体化」品牌标识规范、色彩对比度、[桌面图标尺寸前后对比](./assets/marketing/desktop-icon-comparison.png) 与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
+> 完整 Wave Blue 五柱声波品牌标识规范、色彩对比度矩阵与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
 
 ---
 
@@ -115,13 +115,22 @@ Open-source AI Audiobook Workspace.
 
 ## Docker 自托管部署
 
+支持 `linux/amd64` 与 `linux/arm64`（群晖 / 威联通 / Unraid / 树莓派），无需克隆仓库直接拉取预构建镜像：
+
 ```bash
-git clone https://github.com/ahzhangjing-maker/echoshelf.git
-cd echoshelf
-docker compose up -d
+docker run -d -p 8080:80 --name echoshelf --restart unless-stopped \
+  ghcr.io/ahzhangjing-maker/echoshelf:latest
 ```
 
-默认监听 8080 端口（可通过 `ECHOSHELF_PORT=3000 docker compose up -d` 自定义端口）。
+也支持 Docker Compose，或一条命令联动拉起 **EchoShelf + Kokoro-FastAPI 免费本地神经语音**：
+
+```bash
+# 仅部署 EchoShelf Web / PWA（默认 8080 端口，可用 ECHOSHELF_PORT=3000 覆盖）
+docker compose up -d
+
+# EchoShelf + Kokoro-FastAPI 本地 AI 神经语音全家桶（端口 8080 + 8880）
+docker compose -f docker-compose.ai.yml up -d
+```
 
 ---
 

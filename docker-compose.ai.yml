@@ -1,0 +1,25 @@
+# Full Local AI Audiobook Stack: EchoShelf Web/PWA + Kokoro-FastAPI Neural TTS
+# Usage:
+#   docker compose -f docker-compose.ai.yml up -d
+#
+# Then open EchoShelf (port 8080 by default) -> Voice Workshop -> OpenAI-Compatible TTS,
+# and point the Base URL to your host's port 8880 /v1 endpoint (model: kokoro).
+# For NVIDIA GPU acceleration, override KOKORO_IMAGE=ghcr.io/remsky/kokoro-fastapi-gpu:latest.
+
+services:
+  echoshelf:
+    image: ghcr.io/ahzhangjing-maker/echoshelf:latest
+    build: .
+    container_name: echoshelf
+    ports:
+      - "${ECHOSHELF_PORT:-8080}:80"
+    restart: unless-stopped
+
+  kokoro-tts:
+    image: ${KOKORO_IMAGE:-ghcr.io/remsky/kokoro-fastapi-cpu:latest}
+    container_name: echoshelf-kokoro-tts
+    ports:
+      - "${KOKORO_PORT:-8880}:8880"
+    environment:
+      - USE_GPU=${KOKORO_USE_GPU:-false}
+    restart: unless-stopped

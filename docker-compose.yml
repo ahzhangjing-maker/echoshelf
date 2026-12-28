@@ -1,5 +1,6 @@
 services:
   echoshelf:
+    image: ghcr.io/ahzhangjing-maker/echoshelf:latest
     build: .
     container_name: echoshelf
     ports:

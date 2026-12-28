@@ -82,6 +82,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const handleInstall = async () => {
     if (!info) return;
+    if (channel === 'web-pwa' && !info.pwaReady) {
+      setError('新版本正在部署中，暂不支持一键热更新；请稍后重试或前往 GitHub Release 页面手动获取。');
+      return;
+    }
     setIsInstalling(true);
     setError(null);
     setProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0, stage: 'downloading' });
@@ -103,7 +107,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       ? '立即下载并重启更新'
       : channel === 'capacitor-android' && info?.canAutoInstall
         ? '软件内下载并安装新版'
-        : channel === 'web-pwa'
+        : channel === 'web-pwa' && info?.pwaReady
           ? '立即刷新升级到最新版'
           : '前往下载新版安装包';
 

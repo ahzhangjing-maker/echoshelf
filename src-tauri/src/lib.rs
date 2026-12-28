@@ -8,6 +8,9 @@ use std::time::Duration;
 use tauri::{Emitter, Manager, State, WindowEvent};
 
 struct CloseToTrayState(AtomicBool);
+/// Media hotkeys are only registered while EchoShelf is actively playing,
+/// so we never hijack the user's Spotify/browser media keys when idle.
+struct MediaHotkeysEnabledState(AtomicBool);
 
 /// Directories explicitly chosen by the user through the native folder picker.
 /// Native scan / file-read commands refuse any path outside these canonical roots.
@@ -146,13 +149,18 @@ fn toggle_mini_bar(show: bool, app: tauri::AppHandle) -> Result<bool, String> {
     }
 }
 
+const NEURAL_TTS_TIMEOUT: Duration = Duration::from_secs(20);
+const NEURAL_TTS_MAX_CHARS: usize = 3000;
+
 /// Fetch live free Microsoft Edge Neural voices directly from Rust (zero Docker required).
 #[tauri::command]
 async fn native_neural_tts_voices() -> Result<Vec<NativeNeuralVoice>, String> {
     #[cfg(desktop)]
     {
-        let voices = msedge_tts::voice::tokio_runtime::get_voices_list_async()
+        let voices_fut = msedge_tts::voice::tokio_runtime::get_voices_list_async();
+        let voices = tokio::time::timeout(NEURAL_TTS_TIMEOUT, voices_fut)
             .await
+            .map_err(|_| "内置神经语音列表请求超时（20s），请检查网络或切换系统语音".to_string())?
             .map_err(|e| format!("Failed to fetch neural voice list: {e}"))?;
 
         let list = voices
@@ -186,6 +194,11 @@ async fn native_neural_tts_synthesize(req: NativeNeuralTtsRequest) -> Result<Str
     {
         use msedge_tts::tts::{client::tokio_runtime::connect_async, SpeechConfig};
 
+        if req.text.trim().chars().count() > NEURAL_TTS_MAX_CHARS {
+            return Err(format!(
+                "单次神经语音合成文本超过 {NEURAL_TTS_MAX_CHARS} 字上限，请分段合成"
+            ));
+        }
         let cleaned = escape_ssml_text(req.text.trim());
         if cleaned.is_empty() {
             return Err("Text to synthesize is empty".to_string());
@@ -206,14 +219,18 @@ async fn native_neural_tts_synthesize(req: NativeNeuralTtsRequest) -> Result<Str
             volume: 0,
         };
 
-        let mut client = connect_async()
+        let synthesize = async {
+            let mut client = connect_async()
+                .await
+                .map_err(|e| format!("Failed to connect to built-in neural voice service: {e}"))?;
+            client
+                .synthesize(&cleaned, &config)
+                .await
+                .map_err(|e| format!("Neural voice synthesis failed: {e}"))
+        };
+        let audio = tokio::time::timeout(NEURAL_TTS_TIMEOUT, synthesize)
             .await
-            .map_err(|e| format!("Failed to connect to built-in neural voice service: {e}"))?;
-
-        let audio = client
-            .synthesize(&cleaned, &config)
-            .await
-            .map_err(|e| format!("Neural voice synthesis failed: {e}"))?;
+            .map_err(|_| "内置神经语音合成超时（20s），已触发前端备用语音".to_string())??;
 
         if audio.audio_bytes.is_empty() {
             return Err("Received empty audio stream from neural voice service".to_string());
@@ -226,6 +243,37 @@ async fn native_neural_tts_synthesize(req: NativeNeuralTtsRequest) -> Result<Str
         let _ = req;
         Err("Desktop built-in neural TTS is only available on desktop clients".to_string())
     }
+}
+
+/// Register/unregister OS-level media keys only while playback is active.
+#[tauri::command]
+fn set_media_hotkeys_enabled(
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: State<'_, MediaHotkeysEnabledState>,
+) -> Result<(), String> {
+    state.0.store(enabled, Ordering::Relaxed);
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
+        let keys = [
+            Shortcut::new(None, Code::MediaPlayPause),
+            Shortcut::new(None, Code::MediaTrackPrevious),
+            Shortcut::new(None, Code::MediaTrackNext),
+        ];
+        if enabled {
+            for key in keys {
+                let _ = app.global_shortcut().register(key);
+            }
+        } else {
+            for key in keys {
+                let _ = app.global_shortcut().unregister(key);
+            }
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+    Ok(())
 }
 
 /// CORS-free native HTTP client for Desktop (enables Audiobookshelf, OPDS, WebDAV, Ollama, TTS & RSS seamlessly).
@@ -507,12 +555,17 @@ pub fn run() {
         }));
 
         // 2. Remember window size & position across sessions
-        builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+        builder = builder.plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&["mini-bar"])
+                .build(),
+        );
     }
 
     builder = builder
         .manage(CloseToTrayState(AtomicBool::new(true)))
         .manage(AuthorizedDirs(Mutex::new(Vec::new())))
+        .manage(MediaHotkeysEnabledState(AtomicBool::new(false)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init());
@@ -523,6 +576,7 @@ pub fn run() {
             quit_app,
             show_main_window,
             toggle_mini_bar,
+            set_media_hotkeys_enabled,
             native_neural_tts_voices,
             native_neural_tts_synthesize,
             native_http_request,
@@ -648,9 +702,8 @@ pub fn run() {
                         .build(),
                 );
 
-                let _ = app.global_shortcut().register(sc_play_media);
-                let _ = app.global_shortcut().register(sc_prev_media);
-                let _ = app.global_shortcut().register(sc_next_media);
+                // Only the non-conflicting Ctrl+Alt+Space shortcut is always active.
+                // Media keys are registered dynamically by set_media_hotkeys_enabled while playing.
                 let _ = app.global_shortcut().register(sc_ctrl_alt_space);
             }
 
@@ -671,6 +724,9 @@ pub fn run() {
                 if close_to_tray {
                     api.prevent_close();
                     let _ = window.hide();
+                } else {
+                    // Destroy the hidden mini-bar window too instead of leaving an orphan process
+                    window.app_handle().exit(0);
                 }
             }
         })

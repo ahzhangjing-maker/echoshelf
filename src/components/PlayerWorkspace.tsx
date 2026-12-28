@@ -271,8 +271,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     <div
       className={
         variant === 'modal'
-          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden'
-          : 'flex flex-col h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3rem)] rounded-3xl border overflow-hidden'
+          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]'
+          : 'flex flex-col h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3rem)] rounded-3xl border overflow-hidden'
       }
       style={{
         backgroundColor: 'var(--bg-app)',

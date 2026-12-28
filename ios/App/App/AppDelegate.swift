@@ -7,24 +7,21 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        configureAudiobookAudioSession()
+        MediaSessionBridge.shared.configureSessionOnly()
+        MediaSessionBridge.shared.registerRemoteCommands()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleAudioInterruption(_:)),
             name: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance()
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance()
+        )
         return true
-    }
-
-    private func configureAudiobookAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playback, mode: .spokenAudio, options: [])
-            try session.setActive(true)
-        } catch {
-            NSLog("EchoShelf AVAudioSession setup warning: \(error.localizedDescription)")
-        }
     }
 
     @objc private func handleAudioInterruption(_ notification: Notification) {
@@ -35,8 +32,32 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         else {
             return
         }
-        if type == .ended {
-            try? AVAudioSession.sharedInstance().setActive(true)
+        switch type {
+        case .began:
+            // Phone call / Siri: pause explicitly instead of leaving TTS running silently
+            MediaSessionBridge.shared.post("pause")
+        case .ended:
+            let optionsRaw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+            if options.contains(.shouldResume) {
+                MediaSessionBridge.shared.activateAudioSession()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    @objc private func handleRouteChange(_ notification: Notification) {
+        guard
+            let info = notification.userInfo,
+            let reasonRaw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+            let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw)
+        else {
+            return
+        }
+        if reason == .oldDeviceUnavailable {
+            // Headphones / AirPods disconnected: pause instead of playing through speaker
+            MediaSessionBridge.shared.post("pause")
         }
     }
 

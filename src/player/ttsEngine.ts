@@ -541,7 +541,7 @@ export class TTSEngine {
         .catch(() => {
           if (gen !== this.generation || !this.isActive) return;
           this.isActive = false;
-          opts.onError('调用 Android 原生语音引擎失败。');
+          opts.onError('调用系统原生语音引擎失败，请确认设备已启用语音合成服务。');
         });
       return;
     }

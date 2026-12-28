@@ -16,6 +16,7 @@ interface NativeTtsPluginInterface {
     volume: number;
     voiceURI?: string;
     utteranceId: string;
+    title?: string;
   }): Promise<void>;
   stop(): Promise<void>;
   getVoices(): Promise<{ voices: NativeVoiceInfo[] }>;
@@ -26,6 +27,10 @@ interface NativeTtsPluginInterface {
   addListener(
     eventName: 'utteranceError',
     listenerFunc: (data: { utteranceId: string; error: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'mediaAction',
+    listenerFunc: (data: { action: string }) => void
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'ttsReady',

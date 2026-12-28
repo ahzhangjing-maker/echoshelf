@@ -28,6 +28,8 @@ export interface AvailableUpdateInfo {
   directDownloadSha256?: string;
   /** True when native in-app download + install/relaunch is supported directly */
   canAutoInstall: boolean;
+  /** True only when the PWA Service Worker has actually staged a new build */
+  pwaReady?: boolean;
   /** Internal handle for Tauri native updater object */
   _tauriUpdate?: unknown;
 }
@@ -59,26 +61,56 @@ export function detectClientChannel(): ClientChannel {
   return 'web-pwa';
 }
 
+interface ParsedSemver {
+  core: [number, number, number];
+  prerelease: string[];
+}
+
+function parseSemver(raw: string): ParsedSemver {
+  const cleaned = raw.trim().replace(/^v/i, '').split('+')[0];
+  const dash = cleaned.indexOf('-');
+  const corePart = dash >= 0 ? cleaned.slice(0, dash) : cleaned;
+  const prePart = dash >= 0 ? cleaned.slice(dash + 1) : '';
+  const nums = corePart.split('.').map((n) => parseInt(n, 10) || 0);
+  return {
+    core: [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0],
+    prerelease: prePart ? prePart.split('.').filter(Boolean) : [],
+  };
+}
+
 /**
- * Compare two semver strings (ignoring leading 'v').
+ * Compare two semver strings (ignoring leading 'v', honoring prerelease precedence).
  * Returns 1 if a > b, -1 if a < b, 0 if equal.
+ * E.g. 2.5.0 > 2.5.0-rc.1 > 2.5.0-beta.1.
  */
 export function compareSemver(a: string, b: string): number {
-  const parse = (v: string) =>
-    v
-      .trim()
-      .replace(/^v/i, '')
-      .split('-')[0]
-      .split('.')
-      .map((n) => parseInt(n, 10) || 0);
-  const pa = parse(a);
-  const pb = parse(b);
-  const len = Math.max(pa.length, pb.length, 3);
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa.core[i] > pb.core[i]) return 1;
+    if (pa.core[i] < pb.core[i]) return -1;
+  }
+  const aPre = pa.prerelease;
+  const bPre = pb.prerelease;
+  if (aPre.length === 0 && bPre.length === 0) return 0;
+  // A stable release always outranks a prerelease of the same core version
+  if (aPre.length === 0) return 1;
+  if (bPre.length === 0) return -1;
+
+  const len = Math.max(aPre.length, bPre.length);
   for (let i = 0; i < len; i++) {
-    const na = pa[i] ?? 0;
-    const nb = pb[i] ?? 0;
-    if (na > nb) return 1;
-    if (na < nb) return -1;
+    const xa = aPre[i];
+    const xb = bPre[i];
+    if (xa === undefined) return -1;
+    if (xb === undefined) return 1;
+    if (xa === xb) continue;
+    const na = /^\d+$/.test(xa) ? Number(xa) : NaN;
+    const nb = /^\d+$/.test(xb) ? Number(xb) : NaN;
+    const aNumeric = Number.isFinite(na);
+    const bNumeric = Number.isFinite(nb);
+    if (aNumeric && bNumeric) return na > nb ? 1 : -1;
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1; // numeric identifiers < alphanumeric
+    return xa > xb ? 1 : -1;
   }
   return 0;
 }
@@ -217,9 +249,10 @@ export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
     publishedAt: rel.published_at,
     directDownloadUrl: bestAsset,
     directDownloadSha256: apkSha256,
+    pwaReady,
     canAutoInstall:
       (channel === 'capacitor-android' && Boolean(apkUrl)) ||
-      channel === 'web-pwa',
+      (channel === 'web-pwa' && pwaReady),
   };
 }
 
@@ -286,8 +319,11 @@ export async function installAppUpdate(
     return;
   }
 
-  // Path 3: Web / PWA instant hot-reload
+  // Path 3: Web / PWA instant hot-reload — only when a new SW build is actually staged
   if (info.channel === 'web-pwa') {
+    if (!info.pwaReady) {
+      throw new Error('新版本正在部署中，请稍后再试一键更新（避免重复刷新）。');
+    }
     onProgress({ percent: 100, downloadedBytes: 0, totalBytes: 0, stage: 'restarting' });
     const win = window as Window & { __echoShelfApplyPwaUpdate?: () => Promise<void> };
     if (win.__echoShelfApplyPwaUpdate) {
@@ -302,8 +338,11 @@ export async function installAppUpdate(
     return;
   }
 
-  // Fallback: open direct installer URL or GitHub Release page
+  // Fallback: open direct installer URL or GitHub Release page (HTTPS only)
   const targetUrl = info.directDownloadUrl || info.releaseUrl;
+  if (!/^https:\/\//i.test(targetUrl)) {
+    throw new Error('更新下载链接必须使用安全的 https:// 协议，已阻止打开。');
+  }
   if (info.channel === 'tauri-desktop') {
     const { openUrl } = await import('@tauri-apps/plugin-opener');
     await openUrl(targetUrl);

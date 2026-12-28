@@ -13,6 +13,7 @@ android {
     defaultConfig {
         applicationId "io.github.ahzhangjing.echoshelf"
         minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 250
         versionName "2.5.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

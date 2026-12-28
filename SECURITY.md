@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| Latest stable release (`2.6.x`) | ✅ Yes |
+| Latest stable release (`2.7.x`) | ✅ Yes |
 | Older versions | ❌ Please upgrade to the latest release |
 
 ## Reporting a Vulnerability / 报告安全漏洞

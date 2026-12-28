@@ -4,6 +4,22 @@ All notable changes to **EchoShelf · 回声** are documented in this file.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-29
+
+### Music Sources (OpenSubsonic / Navidrome, M3U, Open JSON), Synced `.lrc` Lyrics & I2 Ink Book Brand Upgrade
+
+#### Music & Custom Sources (`src/music/`, `src/views/MusicView.tsx`)
+- **OpenSubsonic / Navidrome Integration**: Connect self-hosted music servers (`/rest/getRandomSongs.view`, `/rest/search3.view`, `/rest/stream.view`, `/rest/getCoverArt.view`) with local-only credentials.
+- **M3U / M3U8 Playlists & Internet Radio**: Parse `#EXTINF` metadata, `tvg-logo` / `#EXTIMG` covers, relative stream URLs, and pasted playlists with SSRF protection (`sanitizeUrlFromFeed`).
+- **Custom Open JSON Music Sources**: Import remote or pasted JSON music feeds with zero built-in third-party copyrighted sources, plus one-click sample schema loading.
+- **Dedicated Music Player & Synced `.lrc` Lyrics**: List repeat, repeat-one, and shuffle modes, track search, source filter/refresh/remove, and click-to-seek synced `.lrc` lyrics with full Chinese/English i18n.
+
+#### New I2 Ink Book + 5-Note Waveform Identity & GHCR Multi-Arch Docker
+- **I2 Ink Book & 5-Note Waveform Logo**: Upgraded `BrandLogo.tsx` (with automatic `I2 Night Dark` switching in `vinyl` theme via CSS variables) and regenerated all 14 SVG vectors, 10 PNG sizes, 8-layer Windows `.ico`, native macOS `.icns`, PWA, Android adaptive mipmaps, iOS 1024×1024 opaque RGB AppIcon, and refreshed `README` / Social Preview visuals.
+- **Automated Multi-Arch GHCR Docker & AI Stack**: Added `.github/workflows/docker-publish.yml` (`ghcr.io/ahzhangjing-maker/echoshelf:latest` for `linux/amd64` & `linux/arm64`) and `docker-compose.ai.yml` pairing EchoShelf with Kokoro-FastAPI local neural TTS.
+
+---
+
 ## [2.6.0] - 2026-12-28
 
 ### Wave Blue Visual Identity, 1-Click Docker Self-Hosting & Global README Refresh

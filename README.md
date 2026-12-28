@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — Open-source AI Audiobook Workspace" width="100%" />
+  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — Open-source AI Audiobook & Music Workspace" width="100%" />
 </p>
 
 # EchoShelf · 回声
 
-Every book deserves a voice.
+Every book and song deserves a voice.
 
-让每一本书，都被听见。
+书与音乐，都被听见。
 
-Open-source AI Audiobook Workspace.
+Open-source AI Audiobook & Music Workspace.
 
 > **[English](./README.md)** · **[简体中文](./README.zh-CN.md)** · **[Brand Guidelines](./BRAND_GUIDELINES.md)** · **[Architecture](./docs/ARCHITECTURE.md)** · **[Changelog](./CHANGELOG.md)**
 
@@ -50,7 +50,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI Voice Workshop](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf Brand Identity System](./assets/marketing/logo-showcase.png) |
 
-> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the Wave Blue 5-bar waveform visual identity specification, color contrast matrix, and Windows icon cache refresh tips.
+> See [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md) for the **I2 Ink Book + 5-Note Waveform** adaptive light/dark visual identity specification, color contrast matrix, and Windows icon cache refresh tips.
 
 ---
 
@@ -64,6 +64,7 @@ Open-source AI Audiobook Workspace.
 
 ## Key Features
 
+- **Music & Open Self-Hosted Sources (`v2.7.0`)**: Dedicated Music workspace supporting **OpenSubsonic / Navidrome** personal servers, **M3U / M3U8** playlists & internet radio, and **Custom Open JSON** catalogs (zero built-in copyrighted sources, built-in SSRF guard), paired with a studio player featuring repeat/shuffle modes and click-to-seek `.lrc` synced lyrics.
 - **Native Desktop & Mobile Experience**: System tray with close-to-tray playback, always-on-top mini subtitle bar, single-instance guard, global media hotkeys (`Ctrl+Alt+Space`), **`Ctrl/Cmd + K` Command Palette**, **Global Drag-and-Drop** onto any view, CORS-free native HTTP bridge, zero-copy local folder streaming, and Android `MediaSessionCompat` Bluetooth/car controls.
 - **Bookshelf & Studio-Grade Immersive Player**: Paper / Forest Eye-Care / Midnight Night / System themes, 100% bilingual Chinese + English UI, **Sleep Timer Smooth Fade-Out**, **Smart Rewind** after extended pause, per-book **Skip Intro / Outro**, windowed transcript for 50k+ char chapters, cross-chapter search, real-time Web Audio **Voice Boost** & **Trim Silence**, **A-B Loop Repeat**, and 1-click **1080×1350 Shareable Quote Card PNG** export.
 - **Multi-Format, Web Articles & Bilingual Public-Domain Catalog**: Local `MP3`, `M4B` (native embedded chapters & cover), `M4A`, `WAV`, `OGG`, `FLAC`, `TXT`, `EPUB 2/3`, `DOCX`, text-layer `PDF`, DRM-free `MOBI`, **Web Article URL & Markdown Quick-Listen**, **Audiobookshelf**, **OPDS 1.2/2.0**, **RSS 2.0**, plus both **LibriVox** and curated **Chinese Public-Domain Classics**.
@@ -103,6 +104,7 @@ docker compose -f docker-compose.ai.yml up -d
 | **TXT / EPUB 2–3 / DOCX** | Full | Auto UTF-8/GB18030 detection, offline JSZip EPUB TOC & covers (DRM-free), Heading chapter split |
 | **PDF / MOBI** | Basic | Local `pdf.js` text-layer & outline extraction; DRM-free PalmDOC/LZ77 MOBI |
 | **LibriVox / Chinese Classics / ABS / OPDS / RSS** | Full | Built-in public-domain catalogs plus Audiobookshelf, Calibre-Web/OPDS, and RSS podcasts |
+| **OpenSubsonic / Navidrome / M3U / Open JSON** | Full | Self-hosted music libraries, M3U/M3U8 radio & playlists, custom open JSON catalogs, and `.lrc` synced lyrics |
 
 ---
 

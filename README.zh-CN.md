@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — Open-source AI Audiobook Workspace" width="100%" />
+  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — 开源全平台 AI 听书与音乐工作台" width="100%" />
 </p>
 
 # EchoShelf · 回声
 
-Every book deserves a voice.
+Every book and song deserves a voice.
 
-让每一本书，都被听见。
+书与音乐，都被听见。
 
-Open-source AI Audiobook Workspace.
+开源全平台 AI 听书与音乐工作台。
 
 > **[English](./README.md)** · **[简体中文](./README.zh-CN.md)** · **[品牌规范](./BRAND_GUIDELINES.md)** · **[架构设计](./docs/ARCHITECTURE.md)** · **[更新日志](./CHANGELOG.md)**
 
@@ -49,7 +49,7 @@ Open-source AI Audiobook Workspace.
 | :---: | :---: |
 | ![EchoShelf AI 音色工坊](./assets/marketing/screenshot-ai-voice.png) | ![EchoShelf 品牌标识矩阵](./assets/marketing/logo-showcase.png) |
 
-> 完整 Wave Blue 五柱声波品牌标识规范、色彩对比度矩阵与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
+> 完整 **I2 墨线书页 + 五柱音符声波** 自适应明暗品牌标识规范、色彩对比度矩阵与 Windows 图标缓存刷新指南请查看 [BRAND_GUIDELINES.md](./BRAND_GUIDELINES.md)。
 
 ---
 
@@ -87,12 +87,17 @@ Open-source AI Audiobook Workspace.
 | **PDF** | 基础支持（文字层） | 懒加载本地 `pdf.js` Worker 提取文字与大纲；纯扫描图片版需先 OCR |
 | **MOBI** | 基础支持（无 DRM） | 支持无压缩及 PalmDOC LZ77 解压与 EXTH 元数据；DRM 或 HUFF/CDIC 建议转 EPUB |
 | **中文公版经典 / LibriVox / ABS / OPDS / RSS** | 完整支持 | 内置中文合法公版经典与英文 LibriVox 双库，直连 Audiobookshelf、Calibre-Web/OPDS 与 RSS 播客 |
+| **OpenSubsonic / Navidrome / M3U / Open JSON** | 完整支持 | 自建音乐服务器、M3U/M3U8 歌单与电台、自定义开放 JSON 音源及 `.lrc` 滚动歌词 |
 
 ### 4. AI 音色工坊、发音词典、有声书工坊、广播剧与伴读
 - **AI 音色工坊 & 自定义发音词典**：统一 `TTSEngineAdapter` 适配层（桌面内置免 Docker 神经真人声、系统自然人声优选、Android 原生 TTS、本地 Kokoro/Piper/Edge-TTS 代理与兼容 API），新增 **全局 + 按书独立多音字/专有名词发音词典（支持正则）**，只校正朗读读音、原文显示保持原字不动。
 - **有声书制作工坊**：文本清洗管线、按句分片批量语音合成（暂停/恢复/失败重试/缓存），支持导出带 **ID3v2.3** 封面标签的合并 MP3 与含 `chapters.ffmetadata` 的 M4B 章节制作包。
 - **AI 广播剧模式**：中英文小说旁白与对话角色识别、手动修正与单句预览、纯 Web Audio 离线程序化背景音效，支持整章导出 MP3 或混音 WAV。
 - **AI 智能伴读**：默认 100% 离线即可生成单章总结、全文概览、SVG 人物共现关系图谱、原文引用问答与笔记整理，可选直连本地 Ollama / LM Studio，明确区分原文引用与 AI 生成内容。
+
+### 5. 音乐与开放音源（`v2.7.0` 新增）
+- **纯空壳合规架构**：零内置商业/版权音乐源，严格支持用户自建 **OpenSubsonic / Navidrome** 音乐库、**M3U / M3U8** 歌单与网络电台，以及 **Custom Open JSON** 自定义开放音源（内置 SSRF 防护）。
+- **独立音乐播放与滚动歌词**：内置专属音乐工作台，支持单曲/列表循环与随机播放、歌单切换及点击跳转的 `.lrc` 同步滚动歌词，与听书模块共享全站自适应主题与中英双语体验。
 
 ---
 

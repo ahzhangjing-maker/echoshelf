@@ -65,8 +65,13 @@ import {
 } from '../utils/audioPlaybackHelpers';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
-import { applyBookChapterEdits } from './bookStateHelpers';
 import {
+  applyBookChapterEdits,
+  chapterPlaybackContentChanged,
+  mapChapterIndexAfterEdit,
+} from './bookStateHelpers';
+import {
+  computeWebDavBackoffMs,
   mergeBooksByRecency,
   mergeDailyStatsMax,
   mergeHistoryUnique,
@@ -75,7 +80,11 @@ import {
   preserveLocalSecretsOnReplace,
   shouldTriggerAutoWebDavSync,
 } from './backupHelpers';
-import { accumulateDailyStat, appendListeningHistory } from './playbackStatsHelpers';
+import {
+  accumulateDailyStat,
+  appendListeningHistory,
+  computeBookPercent,
+} from './playbackStatsHelpers';
 import { uploadBackupToWebDav } from '../sync/webdavSync';
 import { attachAbsTokenToBooks } from '../sources/audiobookshelfProvider';
 import {
@@ -202,7 +211,9 @@ interface EchoShelfContextValue {
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
   deleteNote: (noteId: string) => void;
   jumpToNote: (note: BookmarkNote) => void;
-  exportBackupPayload: () => EchoShelfBackupPayload;
+  exportBackupPayload: (options?: {
+    includeStoredText?: boolean;
+  }) => Promise<EchoShelfBackupPayload>;
   restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => void;
 
   // Play Queue
@@ -264,26 +275,6 @@ interface EchoShelfContextValue {
 }
 
 const EchoShelfContext = createContext<EchoShelfContextValue | null>(null);
-
-function computeBookPercent(
-  book: Book,
-  chapterIndex: number,
-  mode: PlaybackMode,
-  positionSec: number,
-  durationSec: number,
-  sentenceIndex: number,
-  totalSentences: number
-): number {
-  const count = book.chapters.length;
-  if (count === 0) return 0;
-  let chRatio = 0;
-  if (mode === 'audio' && durationSec > 0) {
-    chRatio = Math.min(1, Math.max(0, positionSec / durationSec));
-  } else if (mode === 'tts' && totalSentences > 0) {
-    chRatio = Math.min(1, Math.max(0, (sentenceIndex + 1) / totalSentences));
-  }
-  return Math.min(100, Math.round(((chapterIndex + chRatio) / count) * 100));
-}
 
 function hexToRgb(hex: string): [number, number, number] | null {
   const m = hex.trim().match(/^#([0-9a-fA-F]{6})$/);
@@ -390,6 +381,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const lastPausedAtRef = useRef<number | null>(null);
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
+  const ttsLoopTimerRef = useRef<number | null>(null);
   const ttsEngineRef = useRef<TTSEngine>(new TTSEngine());
   const loadTokenRef = useRef<number>(0);
 
@@ -602,16 +594,22 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     return () => {
       audioProcessorRef.current.dispose();
-      audio.pause();
-      audio.src = '';
+      // Use the live ref: the element may have been replaced with a fresh Audio crossing CORS
+      // boundaries, so the original closure's `audio` could be stale.
+      const liveAudio = audioRef.current ?? audio;
+      liveAudio.pause();
+      liveAudio.src = '';
       preloader.pause();
       preloader.src = '';
       if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+      if (ttsLoopTimerRef.current) window.clearTimeout(ttsLoopTimerRef.current);
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
       }
       timers.forEach((t) => window.clearTimeout(t));
       timers.clear();
+      ttsEngineRef.current.stop();
       ttsEngineRef.current.dispose();
     };
   }, []);
@@ -727,7 +725,8 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             posSec,
             durSec,
             sentIdx,
-            totalSent
+            totalSent,
+            completed.size
           );
           return {
             ...book,
@@ -759,6 +758,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       window.clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
     }
+    if (ttsLoopTimerRef.current) {
+      window.clearTimeout(ttsLoopTimerRef.current);
+      ttsLoopTimerRef.current = null;
+    }
     ttsEngineRef.current.stop();
     const audio = audioRef.current;
     if (audio) {
@@ -766,6 +769,39 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     setIsPlaying(false);
   }, []);
+
+  /**
+   * Fully reset active playback state: cancel in-flight loads, revoke object URLs, detach
+   * audio sources and clear transcript/position state. Used when deleting the last book or
+   * replacing the library from a backup.
+   */
+  const clearActiveMedia = useCallback(() => {
+    loadTokenRef.current += 1;
+    stopAllEngines();
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+    loadedMediaKeyRef.current = '';
+    m4bChapterEndFiredRef.current = false;
+    activeChapterBoundsRef.current = { startSec: 0 };
+    const audio = audioRef.current;
+    if (audio) {
+      audio.onloadedmetadata = null;
+      audio.pause();
+      audio.src = '';
+    }
+    const preloader = preloadAudioRef.current;
+    if (preloader) {
+      preloader.pause();
+      preloader.src = '';
+    }
+    setSentences([]);
+    setCurrentSentenceIndex(0);
+    setCurrentTime(0);
+    setDuration(0);
+    setIsLoadingChapter(false);
+  }, [stopAllEngines]);
 
   // Preload next remote audio chapter quietly in background when enabled
   const preloadNextAudioChapter = useCallback((book: Book, currentIdx: number) => {
@@ -799,6 +835,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const spokenSents = sents.map((s) =>
         applyPronunciationRules(s, settingsRef.current.pronunciationRules, book.id)
       );
+
+      // Cancelable A-B loop restart (cleared by stopAllEngines) using the latest book snapshot.
+      const scheduleLoopRestart = (sentenceIdx: number) => {
+        if (ttsLoopTimerRef.current) window.clearTimeout(ttsLoopTimerRef.current);
+        ttsLoopTimerRef.current = window.setTimeout(() => {
+          ttsLoopTimerRef.current = null;
+          const latestBook = booksRef.current.find((b) => b.id === book.id) ?? book;
+          const latestChapter = latestBook.chapters[chIndex] ?? chapter;
+          startTtsFrom(latestBook, chIndex, latestChapter, sents, sentenceIdx);
+        }, 0);
+      };
+
       setIsPlaying(true);
       ttsEngineRef.current.start(spokenSents, startIdx, {
         lang: ttsParams.lang,
@@ -813,9 +861,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         onSentenceStart: (idx) => {
           const loop = abLoopRef.current;
           if (loop.active && loop.a !== null && loop.b !== null && idx > loop.b) {
-            window.setTimeout(() => {
-              startTtsFrom(book, chIndex, chapter, sents, loop.a!);
-            }, 0);
+            scheduleLoopRestart(loop.a);
             return;
           }
           setCurrentSentenceIndex(idx);
@@ -832,12 +878,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         onChapterComplete: () => {
           const loop = abLoopRef.current;
           if (loop.active && loop.a !== null && loop.b !== null) {
-            window.setTimeout(() => {
-              startTtsFrom(book, chIndex, chapter, sents, loop.a!);
-            }, 0);
+            scheduleLoopRestart(loop.a);
             return;
           }
-          handleChapterEndedRef.current(book, chIndex, 'tts');
+          const latestBook = booksRef.current.find((b) => b.id === book.id) ?? book;
+          handleChapterEndedRef.current(latestBook, chIndex, 'tts');
         },
         onError: (msg) => {
           setPlayerError(msg);
@@ -860,9 +905,12 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         autoPlay?: boolean;
       }
     ) => {
-      const token = ++loadTokenRef.current;
       const chapter = book.chapters[chIndex];
-      if (!chapter) return;
+      if (!chapter) {
+        setIsLoadingChapter(false);
+        return;
+      }
+      const token = ++loadTokenRef.current;
 
       stopAllEngines();
       retryCountRef.current = 0;
@@ -871,6 +919,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setPlayerError(null);
       setIsLoadingChapter(true);
 
+      try {
       // 1. Load text content (inline or IndexedDB)
       let rawText = chapter.textContent ?? '';
       if (!rawText && chapter.hasStoredText) {
@@ -1037,7 +1086,9 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      setIsLoadingChapter(false);
+      if (token === loadTokenRef.current) {
+        setIsLoadingChapter(false);
+      }
 
       // 3. Auto-play if requested
       if (opts?.autoPlay) {
@@ -1067,6 +1118,19 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } else if (resolvedMode === 'tts' && hasTxt) {
           startTtsFrom(book, chIndex, chapter, parsedSentences, startSent);
+        }
+      }
+      } catch (err) {
+        if (token === loadTokenRef.current) {
+          setPlayerError(
+            err instanceof Error && err.message
+              ? `章节资源加载失败：${err.message}`
+              : '章节资源加载失败，请稍后重试。'
+          );
+        }
+      } finally {
+        if (token === loadTokenRef.current) {
+          setIsLoadingChapter(false);
         }
       }
     },
@@ -1242,15 +1306,26 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const delayMs = attempt * 1200;
         const resumeAt = audio.currentTime || currentTimeRef.current;
         setPlayerError(`网络音频流中断，${(delayMs / 1000).toFixed(1)} 秒后自动重连（第 ${attempt}/${maxRetries} 次）...`);
+        if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = window.setTimeout(() => {
           retryTimerRef.current = null;
-          if (!audioRef.current || !audioRef.current.src) return;
-          const url = audioRef.current.src;
-          audioRef.current.src = '';
-          audioRef.current.src = url;
-          audioRef.current.load();
-          audioRef.current.currentTime = resumeAt;
-          void audioRef.current
+          const target = audioRef.current;
+          if (!target || !target.src) return;
+          const url = target.src;
+          target.src = '';
+          target.src = url;
+          // Setting currentTime before metadata is loaded is ignored by browsers; seek on loadedmetadata.
+          const restorePosition = () => {
+            target.removeEventListener('loadedmetadata', restorePosition);
+            try {
+              target.currentTime = resumeAt;
+            } catch {
+              // ignore if media not seekable yet
+            }
+          };
+          target.addEventListener('loadedmetadata', restorePosition);
+          target.load();
+          void target
             .play()
             .then(() => {
               setPlayerError(null);
@@ -1396,11 +1471,28 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!audio || !audio.src) {
         if (canUseTts) {
           setMode('tts');
+          // Actually start TTS instead of only changing the mode state.
+          if (sentences.length > 0) {
+            startTtsFrom(
+              activeBook,
+              activeChapterIndex,
+              activeChapter,
+              sentences,
+              currentSentenceIndex
+            );
+          } else {
+            void loadChapterResources(activeBook, activeChapterIndex, 'tts', {
+              positionSec: currentTimeRef.current,
+              sentenceIndex: currentSentenceIndex,
+              autoPlay: true,
+            });
+          }
           return;
         }
         setPlayerError('当前章节没有音频流。');
         return;
       }
+      const token = loadTokenRef.current;
       try {
         // Smart Rewind: if paused for >= 5 minutes, gently rewind N seconds to restore context
         const rewind = computeSmartRewindTarget({
@@ -1425,14 +1517,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           baseRate: settingsRef.current.playbackRate,
         });
         await audio.play();
-        setIsPlaying(true);
+        if (token === loadTokenRef.current) {
+          setIsPlaying(true);
+        }
       } catch {
-        setIsPlaying(false);
-        setPlayerError(
-          canUseTts
-            ? '无法播放远程音频流，建议切换至「TTS 文稿朗读」模式体验。'
-            : '音频播放被浏览器拦截或加载失败，请再试一次。'
-        );
+        if (token === loadTokenRef.current) {
+          setIsPlaying(false);
+          setPlayerError(
+            canUseTts
+              ? '无法播放远程音频流，建议切换至「TTS 文稿朗读」模式体验。'
+              : '音频播放被浏览器拦截或加载失败，请再试一次。'
+          );
+        }
       }
     } else {
       if (sentences.length === 0) {
@@ -1447,6 +1543,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     activeChapterIndex,
     canUseTts,
     currentSentenceIndex,
+    loadChapterResources,
     mode,
     pushHistoryEntry,
     sentences,
@@ -1798,10 +1895,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const targets = booksRef.current.filter((b) => idSet.has(b.id));
       const remaining = booksRef.current.filter((b) => !idSet.has(b.id));
       if (activeBookId && idSet.has(activeBookId)) {
-        stopAllEngines();
         const nextBook = remaining[0] ?? null;
         setActiveBookId(nextBook?.id ?? null);
         if (nextBook) {
+          stopAllEngines();
           const nextIdx = Math.min(
             nextBook.progress.chapterIndex,
             Math.max(0, nextBook.chapters.length - 1)
@@ -1813,28 +1910,26 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             autoPlay: false,
           });
         } else {
+          clearActiveMedia();
           setIsPlayerExpanded(false);
-          setSentences([]);
-          setCurrentSentenceIndex(0);
-          setCurrentTime(0);
-          setDuration(0);
-          if (audioRef.current) audioRef.current.src = '';
+          setActiveChapterIndex(0);
         }
       }
       for (const t of targets) {
         await cleanupBookMedia(t, remaining);
       }
-      setBooks(remaining);
+      // Functional update avoids overwriting concurrent changes / resurrecting deleted books.
+      setBooks((prev) => prev.filter((b) => !idSet.has(b.id)));
       setNotes((prev) => prev.filter((n) => !idSet.has(n.bookId)));
       setPlayQueue((prev) => prev.filter((q) => !idSet.has(q.bookId)));
       showToast(`已批量移出 ${targets.length} 本书籍`, 'info');
     },
-    [activeBookId, loadChapterResources, showToast, stopAllEngines]
+    [activeBookId, clearActiveMedia, loadChapterResources, showToast, stopAllEngines]
   );
 
   const addBook = useCallback(
     (book: Book, autoPlay = false) => {
-      setBooks((prev) => [book, ...prev]);
+      setBooks((prev) => [{ ...book, updatedAt: book.updatedAt ?? Date.now() }, ...prev]);
       showToast(`已将《${book.title}》加入书架`, 'success');
       if (autoPlay) {
         setActiveBookId(book.id);
@@ -1878,6 +1973,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ...updates,
             title: updates.title?.trim() || book.title,
             author: updates.author?.trim() || book.author,
+            updatedAt: Date.now(),
           };
         })
       );
@@ -1909,24 +2005,58 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         })
       );
 
-      if (nextBook && prevBook) {
-        if (activeBookId === bookId) {
-          const clampedIdx = Math.min(
-            activeChapterIndex,
-            Math.max(0, nextBook.chapters.length - 1)
+      if (!prevBook || !nextBook) return;
+
+      // Remap notes / play queue chapter indexes by stable chapter id (not clamping).
+      setNotes((prev) =>
+        prev.map((note) => {
+          if (note.bookId !== bookId) return note;
+          const mapped = mapChapterIndexAfterEdit(
+            prevBook.chapters,
+            nextBook.chapters,
+            note.chapterIndex
           );
-          if (clampedIdx !== activeChapterIndex) {
-            setActiveChapterIndex(clampedIdx);
-          }
+          const mappedTitle = nextBook.chapters[mapped]?.title ?? note.chapterTitle;
+          if (mapped === note.chapterIndex && mappedTitle === note.chapterTitle) return note;
+          return { ...note, chapterIndex: mapped, chapterTitle: mappedTitle };
+        })
+      );
+      setPlayQueue((prev) =>
+        prev.map((item) => {
+          if (item.bookId !== bookId) return item;
+          const mapped = mapChapterIndexAfterEdit(
+            prevBook.chapters,
+            nextBook.chapters,
+            item.chapterIndex
+          );
+          return mapped === item.chapterIndex ? item : { ...item, chapterIndex: mapped };
+        })
+      );
+
+      if (activeBookId === bookId) {
+        const nextIdx = nextBook.progress.chapterIndex;
+        if (nextIdx !== activeChapterIndex) {
+          setActiveChapterIndex(nextIdx);
         }
-        // Remove IDB media orphaned by chapter deletion / merge / reorder / text-in-DB -> inline.
-        const otherBooks = booksRef.current.filter((b) => b.id !== bookId);
-        void cleanupChapterMediaDiff(bookId, prevBook.chapters, nextBook.chapters, otherBooks).catch(
-          () => {}
-        );
+        const prevActive = prevBook.chapters[activeChapterIndex];
+        const nextActive = nextBook.chapters[nextIdx];
+        if (chapterPlaybackContentChanged(prevActive, nextActive)) {
+          // Active chapter was deleted/merged or its text/audio changed: reload it immediately.
+          void loadChapterResources(nextBook, nextIdx, nextBook.progress.mode, {
+            positionSec: nextBook.progress.positionSec,
+            sentenceIndex: nextBook.progress.sentenceIndex,
+            autoPlay: isPlaying,
+          });
+        }
       }
+
+      // Remove IDB media orphaned by chapter deletion / merge / reorder / text-in-DB -> inline.
+      const otherBooks = booksRef.current.filter((b) => b.id !== bookId);
+      void cleanupChapterMediaDiff(bookId, prevBook.chapters, nextBook.chapters, otherBooks).catch(
+        () => {}
+      );
     },
-    [activeBookId, activeChapterIndex]
+    [activeBookId, activeChapterIndex, isPlaying, loadChapterResources]
   );
 
   const attachChapterAudioBlob = useCallback(
@@ -2134,18 +2264,42 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [showToast]
   );
 
-  const exportBackupPayload = useCallback((): EchoShelfBackupPayload => {
-    return createLibraryBackup({
-      books,
-      notes,
-      dailyStats,
-      history,
-      settings,
-      playQueue,
-      voicePresets,
-      collections,
-    });
-  }, [books, collections, dailyStats, history, notes, playQueue, settings, voicePresets]);
+  const exportBackupPayload = useCallback(
+    async (options?: { includeStoredText?: boolean }): Promise<EchoShelfBackupPayload> => {
+      let booksForExport = books;
+      if (options?.includeStoredText) {
+        // Hydrate IndexedDB-stored chapter texts so the exported JSON is self-contained.
+        booksForExport = await Promise.all(
+          books.map(async (book) => {
+            const chapters = await Promise.all(
+              book.chapters.map(async (ch) => {
+                if (ch.hasStoredText && ch.textContent === undefined) {
+                  const text = await getChapterText(chapterTextKey(book.id, ch.id)).catch(
+                    () => null
+                  );
+                  // Embed as inline text so the restored device does not depend on local IDB.
+                  if (text !== null) return { ...ch, textContent: text, hasStoredText: false };
+                }
+                return ch;
+              })
+            );
+            return { ...book, chapters };
+          })
+        );
+      }
+      return createLibraryBackup({
+        books: booksForExport,
+        notes,
+        dailyStats,
+        history,
+        settings,
+        playQueue,
+        voicePresets,
+        collections,
+      });
+    },
+    [books, collections, dailyStats, history, notes, playQueue, settings, voicePresets]
+  );
 
   const restoreBackupPayload = useCallback(
     (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
@@ -2166,7 +2320,26 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (payload.collections && payload.collections.length > 0) {
           setCollections(payload.collections);
         }
-        setActiveBookId(payload.books[0]?.id ?? null);
+        const firstBook = payload.books[0] ?? null;
+        setActiveBookId(firstBook?.id ?? null);
+        hydratedRef.current = true;
+        if (firstBook) {
+          // Force-reload the restored first book: stops old audio, clears stale transcript /
+          // object URLs and loads the restored chapter without auto-playing.
+          const firstIdx = Math.min(
+            firstBook.progress.chapterIndex,
+            Math.max(0, firstBook.chapters.length - 1)
+          );
+          setActiveChapterIndex(firstIdx);
+          void loadChapterResources(firstBook, firstIdx, firstBook.progress.mode, {
+            positionSec: firstBook.progress.positionSec,
+            sentenceIndex: firstBook.progress.sentenceIndex,
+            autoPlay: false,
+          });
+        } else {
+          clearActiveMedia();
+          setActiveChapterIndex(0);
+        }
         // Old library media that the restored snapshot no longer references must not linger in IDB.
         void cleanupOrphanedMedia(payload.books).catch(() => {});
         showToast(`已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
@@ -2185,22 +2358,46 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       showToast(`已合并恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`, 'success');
     },
-    [showToast, stopAllEngines]
+    [clearActiveMedia, loadChapterResources, showToast, stopAllEngines]
   );
 
-  // Opt-in silent background WebDAV auto-sync scheduler (debounced, never interrupts playback)
+  // Opt-in silent background WebDAV auto-sync scheduler.
+  // - Refs keep the interval stable so frequent playback state updates never reset it.
+  // - A debounced pass after library changes + periodic interval + visibility flush (keepalive).
+  // - Exponential backoff (1m -> 5m -> 15m -> 60m) after consecutive failures.
   const autoWebDavBusyRef = useRef(false);
-  useEffect(() => {
-    const dav = settings.webdavConfig;
-    if (!dav?.enabled || !dav.autoSyncEnabled || !dav.endpointUrl.trim()) return;
+  const autoWebDavFailureCountRef = useRef(0);
+  const autoWebDavNextAllowedAtRef = useRef(0);
+  const exportBackupPayloadRef = useRef(exportBackupPayload);
+  exportBackupPayloadRef.current = exportBackupPayload;
+  const runSilentWebDavPushRef = useRef<
+    (reason?: 'interval' | 'debounce' | 'visibility') => Promise<void>
+  >(async () => {});
+  const webdavAutoSyncEnabled = settings.webdavConfig.enabled;
+  const webdavAutoSyncFlag = settings.webdavConfig.autoSyncEnabled;
+  const webdavAutoSyncEndpoint = settings.webdavConfig.endpointUrl;
+  const webdavAutoSyncIntervalMin = settings.webdavConfig.autoSyncIntervalMin;
 
-    const runSilentPush = async () => {
-      if (autoWebDavBusyRef.current) return;
-      if (!shouldTriggerAutoWebDavSync(settingsRef.current.webdavConfig, Date.now())) return;
+  useEffect(() => {
+    if (!webdavAutoSyncEnabled || !webdavAutoSyncFlag || !webdavAutoSyncEndpoint.trim()) return;
+    let disposed = false;
+
+    const runSilentPush = async (
+      reason: 'interval' | 'debounce' | 'visibility' = 'interval'
+    ) => {
+      if (disposed || autoWebDavBusyRef.current) return;
+      const now = Date.now();
+      if (now < autoWebDavNextAllowedAtRef.current) return;
+      const cfg = settingsRef.current.webdavConfig;
+      if (!shouldTriggerAutoWebDavSync(cfg, now)) return;
       autoWebDavBusyRef.current = true;
       try {
-        const payload = exportBackupPayload();
-        await uploadBackupToWebDav(settingsRef.current.webdavConfig, payload);
+        const payload = await exportBackupPayloadRef.current();
+        if (disposed) return;
+        await uploadBackupToWebDav(cfg, payload, { keepalive: reason === 'visibility' });
+        if (disposed) return;
+        autoWebDavFailureCountRef.current = 0;
+        autoWebDavNextAllowedAtRef.current = 0;
         setSettings((prev) => ({
           ...prev,
           webdavConfig: {
@@ -2208,32 +2405,60 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             lastSyncedAt: Date.now(),
           },
         }));
-      } catch {
-        // Silent background retry next interval; never disturb active listening
+      } catch (err) {
+        autoWebDavFailureCountRef.current += 1;
+        const failures = autoWebDavFailureCountRef.current;
+        autoWebDavNextAllowedAtRef.current = Date.now() + computeWebDavBackoffMs(failures);
+        if (failures === 1 && !disposed) {
+          const msg = err instanceof Error && err.message ? err.message : '未知错误';
+          showToast(`WebDAV 自动同步失败：${msg}（将自动退避重试）`, 'warning');
+        }
       } finally {
         autoWebDavBusyRef.current = false;
       }
     };
+    runSilentWebDavPushRef.current = runSilentPush;
 
     const interval = window.setInterval(() => {
-      void runSilentPush();
+      void runSilentPush('interval');
     }, 60_000);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        void runSilentPush();
+        void runSilentPush('visibility');
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      disposed = true;
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [
-    exportBackupPayload,
-    settings.webdavConfig.autoSyncEnabled,
-    settings.webdavConfig.autoSyncIntervalMin,
-    settings.webdavConfig.enabled,
-    settings.webdavConfig.endpointUrl,
+    showToast,
+    webdavAutoSyncEnabled,
+    webdavAutoSyncEndpoint,
+    webdavAutoSyncFlag,
+    webdavAutoSyncIntervalMin,
+  ]);
+
+  // Debounced sync after library data settles (does not touch the sync interval above).
+  useEffect(() => {
+    if (!webdavAutoSyncEnabled || !webdavAutoSyncFlag || !webdavAutoSyncEndpoint.trim()) return;
+    const timer = window.setTimeout(() => {
+      void runSilentWebDavPushRef.current('debounce');
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [
+    collections,
+    dailyStats,
+    history,
+    notes,
+    playQueue,
+    voicePresets,
+    books,
+    webdavAutoSyncEnabled,
+    webdavAutoSyncEndpoint,
+    webdavAutoSyncFlag,
   ]);
 
   const restoreSeedBooks = useCallback(() => {
@@ -2256,10 +2481,10 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const remaining = booksRef.current.filter((b) => b.id !== bookId);
 
       if (activeBookId === bookId) {
-        stopAllEngines();
         const nextBook = remaining[0] ?? null;
         setActiveBookId(nextBook?.id ?? null);
         if (nextBook) {
+          stopAllEngines();
           const nextIdx = Math.min(
             nextBook.progress.chapterIndex,
             Math.max(0, nextBook.chapters.length - 1)
@@ -2271,21 +2496,18 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             autoPlay: false,
           });
         } else {
+          clearActiveMedia();
           setIsPlayerExpanded(false);
-          setSentences([]);
-          setCurrentSentenceIndex(0);
-          setCurrentTime(0);
-          setDuration(0);
-          if (audioRef.current) audioRef.current.src = '';
+          setActiveChapterIndex(0);
         }
       }
       await cleanupBookMedia(target, remaining);
-      setBooks(remaining);
+      setBooks((prev) => prev.filter((b) => b.id !== bookId));
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
       setPlayQueue((prev) => prev.filter((q) => q.bookId !== bookId));
       showToast(`已从书架移除《${target.title}》`, 'info');
     },
-    [activeBookId, loadChapterResources, showToast, stopAllEngines]
+    [activeBookId, clearActiveMedia, loadChapterResources, showToast, stopAllEngines]
   );
 
   const toggleFavorite = useCallback((bookId: string) => {
@@ -2409,19 +2631,35 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       else if (action === 'show-main') void showDesktopMainWindow();
       else if (action === 'stop') h.pause();
     };
+    let disposed = false;
     let unlistenDesktop: (() => void) | null = null;
     let unlistenAndroid: (() => void) | null = null;
     let unlistenMiniReq: (() => void) | null = null;
-    void listenDesktopTrayActions(dispatch).then((fn) => {
+    // If a listener resolves after unmount (React StrictMode double-invoke), release it immediately.
+    const track = (promise: Promise<() => void>, assign: (fn: () => void) => void) => {
+      void promise.then((fn) => {
+        if (disposed) {
+          try {
+            fn();
+          } catch {
+            // ignore
+          }
+        } else {
+          assign(fn);
+        }
+      });
+    };
+    track(listenDesktopTrayActions(dispatch), (fn) => {
       unlistenDesktop = fn;
     });
-    void listenAndroidMediaActions(dispatch).then((fn) => {
+    track(listenAndroidMediaActions(dispatch), (fn) => {
       unlistenAndroid = fn;
     });
-    void listenMiniBarStateRequests(() => broadcastMiniBarStateRef.current()).then((fn) => {
+    track(listenMiniBarStateRequests(() => broadcastMiniBarStateRef.current()), (fn) => {
       unlistenMiniReq = fn;
     });
     return () => {
+      disposed = true;
       unlistenDesktop?.();
       unlistenAndroid?.();
       unlistenMiniReq?.();
@@ -2449,7 +2687,16 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Media Session API integration (lock-screen & hardware media keys)
   useEffect(() => {
-    if (!('mediaSession' in navigator) || !activeBook || !activeChapter) return;
+    if (!('mediaSession' in navigator)) return;
+    if (!activeBook || !activeChapter) {
+      try {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = 'none';
+      } catch {
+        // ignore
+      }
+      return;
+    }
     navigator.mediaSession.metadata = new MediaMetadata({
       title: activeChapter.title,
       artist: activeBook.author,

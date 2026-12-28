@@ -6,15 +6,54 @@ import {
 import { mergeWebDavBackups } from '../context/backupHelpers';
 import { nativeFetch } from '../utils/nativeFetch';
 
+export function isPrivateNetworkHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h === '::1' || h.endsWith('.local')) return true;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!v4) return false;
+  const a = Number(v4[1]);
+  const b = Number(v4[2]);
+  if (a === 127 || a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 169 && b === 254) return true;
+  return false;
+}
+
+/**
+ * Reject plaintext `http://` WebDAV endpoints on public hosts: Basic Auth credentials would be
+ * sent in clear text. Only localhost / LAN / .local hosts may use http://.
+ */
+export function assertWebDavUrlAllowed(endpointUrl: string): void {
+  const trimmed = endpointUrl.trim();
+  if (!trimmed) {
+    throw new Error('请先填写 WebDAV 服务器地址（如坚果云、Nextcloud 或 Alist）');
+  }
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw new Error('WebDAV 服务器地址格式无效，请填写以 http(s):// 开头的完整地址。');
+  }
+  if (url.protocol === 'https:') return;
+  if (url.protocol === 'http:') {
+    if (isPrivateNetworkHost(url.hostname)) return;
+    throw new Error(
+      '出于凭据安全考虑，公网 WebDAV 地址必须使用 HTTPS；仅本机或局域网地址允许 http:// 明文连接。'
+    );
+  }
+  throw new Error('WebDAV 仅支持 https:// 或本机/局域网的 http:// 地址。');
+}
+
 /**
  * Build a clean full WebDAV file URL from endpointUrl + remotePath.
  */
 export function buildWebDavFileUrl(endpointUrl: string, remotePath: string): string {
+  assertWebDavUrlAllowed(endpointUrl);
   const base = endpointUrl.trim().replace(/\/+$/, '');
   const path = remotePath.trim().startsWith('/')
     ? remotePath.trim()
     : `/${remotePath.trim() || 'echoshelf-sync.json'}`;
-  if (!base) throw new Error('请先填写 WebDAV 服务器地址（如坚果云、Nextcloud 或 Alist）');
   return `${base}${path}`;
 }
 
@@ -37,6 +76,14 @@ export async function testWebDavConnection(config: WebDAVConfig): Promise<{
   const base = config.endpointUrl.trim().replace(/\/+$/, '');
   if (!base) {
     return { ok: false, message: '请先填写 WebDAV 服务器地址。' };
+  }
+  try {
+    assertWebDavUrlAllowed(base);
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'WebDAV 服务器地址无效。',
+    };
   }
   try {
     const headers = buildAuthHeaders(config);
@@ -63,7 +110,8 @@ export async function testWebDavConnection(config: WebDAVConfig): Promise<{
 
 export async function uploadBackupToWebDav(
   config: WebDAVConfig,
-  payload: EchoShelfBackupPayload
+  payload: EchoShelfBackupPayload,
+  options?: { keepalive?: boolean }
 ): Promise<{ merged: boolean; synced: boolean }> {
   const url = buildWebDavFileUrl(config.endpointUrl, config.remotePath);
   const headers = {
@@ -101,12 +149,18 @@ export async function uploadBackupToWebDav(
   }
 
   // 3) Conditional PUT (If-Match). If the server rejects with 412, refetch + re-merge + retry once.
+  if (options?.keepalive && JSON.stringify(outgoing).length >= 60_000) {
+    // Browsers cap keepalive request bodies at ~64KB; only use it when the payload fits.
+    options = { ...options, keepalive: false };
+  }
   const putOnce = async (ifMatch?: string) => {
     try {
+      const body = JSON.stringify(outgoing, null, 2);
       return await nativeFetch(url, {
         method: 'PUT',
         headers: ifMatch ? { ...headers, 'If-Match': ifMatch } : headers,
-        body: JSON.stringify(outgoing),
+        body,
+        keepalive: Boolean(options?.keepalive) && body.length < 60_000,
       });
     } catch {
       return null;
@@ -130,6 +184,11 @@ export async function uploadBackupToWebDav(
   }
 
   if (!putRes || !putRes.ok) {
+    if (putRes && (putRes.status === 401 || putRes.status === 403)) {
+      throw new Error(
+        `WebDAV 鉴权失败（HTTP ${putRes.status}），请核对用户名与应用专用密码。`
+      );
+    }
     throw new Error(
       `上传至 WebDAV 失败（HTTP ${putRes?.status ?? 'network'}），请检查目录是否存在及写权限。`
     );

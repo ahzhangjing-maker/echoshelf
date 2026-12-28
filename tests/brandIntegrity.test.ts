@@ -69,11 +69,11 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(text).toContain('<svg');
     }
 
-    // Main logo matches 5-bar blue-indigo waveform gradient (#8B5CF6, #6366F1, #38BDF8)
+    // Main logo matches I2 Ink Book + 5-Note Waveform (#18181B, #5865F2, #FF622E)
     const mainLogo = fs.readFileSync(path.join(ROOT, 'assets/brand/logo.svg'), 'utf8');
-    expect(mainLogo).toContain('#8B5CF6');
-    expect(mainLogo).toContain('#6366F1');
-    expect(mainLogo).toContain('#38BDF8');
+    expect(mainLogo).toContain('#18181B');
+    expect(mainLogo).toContain('#5865F2');
+    expect(mainLogo).toContain('#FF622E');
 
     // Deprecated legacy concept drafts cleaned up
     expect(fs.existsSync(path.join(ROOT, 'assets/brand/concepts'))).toBe(false);

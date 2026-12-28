@@ -1,15 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
-  <defs>
-  <linearGradient id="es-wave" gradientUnits="userSpaceOnUse" x1="14" y1="108" x2="114" y2="20">
-    <stop offset="0%" stop-color="#8B5CF6"/>
-    <stop offset="45%" stop-color="#6366F1"/>
-    <stop offset="100%" stop-color="#38BDF8"/>
-  </linearGradient>
-  </defs>
-  <rect width="128" height="128" fill="#FFFFFF"/>
-  <rect x="13.95" y="47.23" width="11.31" height="33.54" rx="5.66" fill="url(#es-wave)"/>
-  <rect x="35.35" y="37.87" width="11.31" height="52.26" rx="5.66" fill="url(#es-wave)"/>
-  <rect x="56.75" y="30.07" width="11.31" height="67.86" rx="5.66" fill="url(#es-wave)"/>
-  <rect x="78.15" y="37.87" width="11.31" height="52.26" rx="5.66" fill="url(#es-wave)"/>
-  <rect x="99.55" y="47.23" width="11.31" height="33.54" rx="5.66" fill="url(#es-wave)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="0" fill="#FFFFFF"/>
+  <g transform="translate(64 64) scale(0.76) translate(-64 -64)">
+  <path d="M 17 28 Q 40.5 19 64 34 Q 87.5 19 111 28 L 111 95 Q 87.5 86 64 101 Q 40.5 86 17 95 Z" stroke="#18181B" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <line x1="38.0" y1="58.0" x2="38.0" y2="74.5" stroke="#5865F2" stroke-width="5.4" stroke-linecap="round"/>
+  <ellipse cx="34.5" cy="75.1" rx="6.3" ry="4.6" transform="rotate(-18 34.5 75.1)" fill="#5865F2"/>
+  <line x1="52.5" y1="50.0" x2="52.5" y2="80.0" stroke="#5865F2" stroke-width="5.4" stroke-linecap="round"/>
+  <ellipse cx="49.0" cy="80.6" rx="6.3" ry="4.6" transform="rotate(-18 49.0 80.6)" fill="#5865F2"/>
+  <line x1="67.0" y1="43.0" x2="67.0" y2="84.5" stroke="#FF622E" stroke-width="5.4" stroke-linecap="round"/>
+  <ellipse cx="63.5" cy="85.1" rx="6.3" ry="4.6" transform="rotate(-18 63.5 85.1)" fill="#FF622E"/>
+  <line x1="81.5" y1="50.0" x2="81.5" y2="80.0" stroke="#5865F2" stroke-width="5.4" stroke-linecap="round"/>
+  <ellipse cx="78.0" cy="80.6" rx="6.3" ry="4.6" transform="rotate(-18 78.0 80.6)" fill="#5865F2"/>
+  <line x1="96.0" y1="58.0" x2="96.0" y2="74.5" stroke="#5865F2" stroke-width="5.4" stroke-linecap="round"/>
+  <ellipse cx="92.5" cy="75.1" rx="6.3" ry="4.6" transform="rotate(-18 92.5 75.1)" fill="#5865F2"/>
+  </g>
 </svg>

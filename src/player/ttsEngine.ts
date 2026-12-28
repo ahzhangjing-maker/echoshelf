@@ -2,6 +2,7 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from './nativeTts';
 import { desktopNeuralTtsAdapter, openAICompatibleTtsAdapter } from '../tts/adapters';
+import { resolveNeuralFallbackEngine } from '../tts/engineRouting';
 import { isTauriDesktop } from '../utils/nativeFetch';
 
 export interface TTSVoiceOption {
@@ -88,7 +89,6 @@ export class TTSEngine {
   private currentOptions: TTSSpeakOptions | null = null;
   private fallbackTimer: number | null = null;
   private keepAliveTimer: number | null = null;
-  private nativeListenersAttached = false;
   private nativeHandles: PluginListenerHandle[] = [];
   private activeUtteranceId = '';
 
@@ -96,8 +96,15 @@ export class TTSEngine {
   private httpAudio: HTMLAudioElement | null = null;
   private httpObjectUrl: string | null = null;
   private httpAbort: AbortController | null = null;
+  private prefetchAbort: AbortController | null = null;
   private prefetchedIndex = -1;
   private prefetchedBlob: Blob | null = null;
+  /** Keeps the current SpeechSynthesisUtterance alive (prevents GC dropping onend in Chrome). */
+  private activeUtterance: SpeechSynthesisUtterance | null = null;
+  private nativeListenersPromise: Promise<void> | null = null;
+  /** Runtime output volume multiplier (0..1) for sleep fade-out applied to all TTS output. */
+  private runtimeVolumeScale = 1;
+  private currentAudioBaseVolume = 1;
 
   static isSupported(): boolean {
     if (isAndroidNativeTtsAvailable()) return true;
@@ -130,27 +137,32 @@ export class TTSEngine {
     return TTSEngine.getVoices();
   }
 
-  private async ensureNativeListeners(): Promise<void> {
-    if (this.nativeListenersAttached || !isAndroidNativeTtsAvailable()) return;
-    this.nativeListenersAttached = true;
+  private ensureNativeListeners(): Promise<void> {
+    if (!isAndroidNativeTtsAvailable()) return Promise.resolve();
+    if (this.nativeListenersPromise) return this.nativeListenersPromise;
+    this.nativeListenersPromise = (async () => {
+      const doneHandle = await NativeTts.addListener('utteranceDone', ({ utteranceId }) => {
+        if (!this.isActive || utteranceId !== this.activeUtteranceId) return;
+        const gen = this.generation;
+        this.currentIndex++;
+        this.speakCurrent(gen);
+      });
 
-    const doneHandle = await NativeTts.addListener('utteranceDone', ({ utteranceId }) => {
-      if (!this.isActive || utteranceId !== this.activeUtteranceId) return;
-      const gen = this.generation;
-      this.currentIndex++;
-      this.speakCurrent(gen);
+      const errHandle = await NativeTts.addListener('utteranceError', ({ utteranceId, error }) => {
+        if (!this.isActive) return;
+        if (utteranceId && utteranceId !== this.activeUtteranceId) return;
+        this.isActive = false;
+        this.currentOptions?.onError(
+          `Android 系统语音朗读异常（${error}），请确认系统设置中已启用语音合成（TTS）引擎。`
+        );
+      });
+
+      this.nativeHandles.push(doneHandle, errHandle);
+    })().catch((err) => {
+      this.nativeListenersPromise = null;
+      throw err;
     });
-
-    const errHandle = await NativeTts.addListener('utteranceError', ({ utteranceId, error }) => {
-      if (!this.isActive) return;
-      if (utteranceId && utteranceId !== this.activeUtteranceId) return;
-      this.isActive = false;
-      this.currentOptions?.onError(
-        `Android 系统语音朗读异常（${error}），请确认系统设置中已启用语音合成（TTS）引擎。`
-      );
-    });
-
-    this.nativeHandles.push(doneHandle, errHandle);
+    return this.nativeListenersPromise;
   }
 
   private pickVoice(lang: string, voiceURI?: string): SpeechSynthesisVoice | null {
@@ -184,9 +196,11 @@ export class TTSEngine {
     if (isAndroidNativeTtsAvailable()) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     this.keepAliveTimer = window.setInterval(() => {
-      if (!this.isActive) return;
+      // Chrome pauses long utterances around ~15s unless pause()+resume() is forced while speaking.
+      if (!this.isActive || !this.activeUtterance) return;
       try {
         if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+          window.speechSynthesis.pause();
           window.speechSynthesis.resume();
         }
       } catch {
@@ -207,6 +221,10 @@ export class TTSEngine {
       this.httpAbort.abort();
       this.httpAbort = null;
     }
+    if (this.prefetchAbort) {
+      this.prefetchAbort.abort();
+      this.prefetchAbort = null;
+    }
     if (this.httpAudio) {
       this.httpAudio.pause();
       this.httpAudio.src = '';
@@ -218,6 +236,17 @@ export class TTSEngine {
     }
     this.prefetchedIndex = -1;
     this.prefetchedBlob = null;
+  }
+
+  /** Lightweight runtime volume multiplier (0..1) used by sleep fade-out for TTS output. */
+  setRuntimeVolume(scale: number): void {
+    this.runtimeVolumeScale = Math.max(0, Math.min(1, scale));
+    if (this.httpAudio) {
+      this.httpAudio.volume = Math.max(
+        0,
+        Math.min(1, this.currentAudioBaseVolume * this.runtimeVolumeScale)
+      );
+    }
   }
 
   start(sentences: string[], startIndex: number, options: TTSSpeakOptions): void {
@@ -254,6 +283,7 @@ export class TTSEngine {
     this.generation++;
     this.isActive = false;
     this.activeUtteranceId = '';
+    this.activeUtterance = null;
     this.stopKeepAlive();
     this.stopHttpAudio();
     if (this.fallbackTimer !== null) {
@@ -277,26 +307,28 @@ export class TTSEngine {
     this.stop();
     this.nativeHandles.forEach((h) => void h.remove());
     this.nativeHandles = [];
-    this.nativeListenersAttached = false;
+    this.nativeListenersPromise = null;
   }
 
   private speakViaNeuralStream(
     gen: number,
     sentence: string,
     opts: TTSSpeakOptions,
-    engine: 'desktop-neural' | 'openai-compat'
+    engine: 'desktop-neural' | 'openai-compat',
+    triedEngines: Set<'desktop-neural' | 'openai-compat'> = new Set()
   ): void {
     const config = opts.ttsConfig;
     if (!config) {
       this.speakViaSystemEngine(gen, sentence, opts);
       return;
     }
+    triedEngines.add(engine);
     if (engine === 'openai-compat' && !config.compatBaseUrl.trim()) {
-      this.speakViaSystemEngine(gen, sentence, opts);
+      this.fallBackFromNeural(gen, sentence, opts, engine, config, triedEngines, '未配置兼容语音服务地址');
       return;
     }
     if (engine === 'desktop-neural' && !isTauriDesktop()) {
-      this.speakViaSystemEngine(gen, sentence, opts);
+      this.fallBackFromNeural(gen, sentence, opts, engine, config, triedEngines, '桌面内置神经语音不可用');
       return;
     }
 
@@ -306,6 +338,8 @@ export class TTSEngine {
         ? config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
         : config.compatDefaultVoice;
 
+    // Abort any stale current fetch before starting this sentence.
+    this.httpAbort?.abort();
     const abort = new AbortController();
     this.httpAbort = abort;
 
@@ -334,9 +368,12 @@ export class TTSEngine {
       .then((blob) => {
         if (!this.isActive || gen !== this.generation) return;
 
-        // Quietly prefetch next sentence in parallel
+        // Quietly prefetch next sentence in parallel with its own AbortController.
         const nextIdx = this.currentIndex + 1;
         if (nextIdx < this.sentences.length) {
+          if (this.prefetchAbort) this.prefetchAbort.abort();
+          const prefetchCtl = new AbortController();
+          this.prefetchAbort = prefetchCtl;
           void adapter
             .synthesizeAudio!(
               this.sentences[nextIdx],
@@ -348,51 +385,139 @@ export class TTSEngine {
                 format: 'mp3',
               },
               config,
-              abort.signal
+              prefetchCtl.signal
             )
             .then((nextBlob) => {
-              if (gen === this.generation && this.isActive) {
+              if (this.prefetchAbort === prefetchCtl) this.prefetchAbort = null;
+              // Guard against stale prefetched results polluting the cache.
+              if (
+                gen === this.generation &&
+                this.isActive &&
+                nextIdx === this.currentIndex + 1
+              ) {
                 this.prefetchedIndex = nextIdx;
                 this.prefetchedBlob = nextBlob;
               }
             })
-            .catch(() => {});
+            .catch(() => {
+              if (this.prefetchAbort === prefetchCtl) this.prefetchAbort = null;
+            });
         }
 
-        if (this.httpObjectUrl) URL.revokeObjectURL(this.httpObjectUrl);
+        if (this.httpObjectUrl) {
+          URL.revokeObjectURL(this.httpObjectUrl);
+          this.httpObjectUrl = null;
+        }
         const objUrl = URL.createObjectURL(blob);
         this.httpObjectUrl = objUrl;
         const audio = new Audio(objUrl);
-        audio.volume = Math.max(0, Math.min(1, opts.volume));
+        const baseVolume = Math.max(0, Math.min(1, opts.volume));
+        this.currentAudioBaseVolume = baseVolume;
+        audio.volume = Math.max(0, Math.min(1, baseVolume * this.runtimeVolumeScale));
         this.httpAudio = audio;
+
+        const handlePlaybackFailure = (reason: string) => {
+          if (!this.isActive || gen !== this.generation) return;
+          this.releaseCurrentHttpAudio();
+          this.fallBackFromNeural(
+            gen,
+            sentence,
+            { ...opts, voiceURI: undefined },
+            engine,
+            config,
+            triedEngines,
+            reason
+          );
+        };
 
         audio.onended = () => {
           if (!this.isActive || gen !== this.generation) return;
           this.currentIndex++;
           this.speakCurrent(gen);
         };
-        audio.onerror = () => {
-          if (!this.isActive || gen !== this.generation) return;
-          opts.onEngineFallback?.('神经语音音频解码失败，已自动切回系统备用语音');
-          this.speakViaSystemEngine(gen, sentence, opts);
-        };
-        void audio.play().catch(() => {
-          if (!this.isActive || gen !== this.generation) return;
-          opts.onEngineFallback?.('浏览器阻止了神经语音自动播放，已切回系统语音');
-          this.speakViaSystemEngine(gen, sentence, opts);
-        });
+        audio.onerror = () => handlePlaybackFailure('神经语音音频解码失败');
+        void audio.play().catch(() => handlePlaybackFailure('浏览器阻止了神经语音自动播放'));
       })
       .catch((err) => {
         if (!this.isActive || gen !== this.generation) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        // Seamless automatic fallback to system voice!
         const reason = err instanceof Error ? err.message : '本地神经语音服务不可达';
-        if (this.currentOptions) {
-          this.currentOptions = { ...this.currentOptions, engineId: 'browser-web-speech' };
-        }
-        opts.onEngineFallback?.(`${reason}，已自动切换至系统备用语音继续朗读`);
-        this.speakViaSystemEngine(gen, sentence, opts);
+        this.fallBackFromNeural(
+          gen,
+          sentence,
+          { ...opts, voiceURI: undefined },
+          engine,
+          config,
+          triedEngines,
+          reason
+        );
       });
+  }
+
+  private releaseCurrentHttpAudio(): void {
+    if (this.httpAudio) {
+      this.httpAudio.onended = null;
+      this.httpAudio.onerror = null;
+      this.httpAudio.pause();
+      this.httpAudio.src = '';
+      this.httpAudio = null;
+    }
+    if (this.httpObjectUrl) {
+      URL.revokeObjectURL(this.httpObjectUrl);
+      this.httpObjectUrl = null;
+    }
+    if (this.httpAbort) {
+      this.httpAbort.abort();
+      this.httpAbort = null;
+    }
+  }
+
+  private fallBackFromNeural(
+    gen: number,
+    sentence: string,
+    opts: TTSSpeakOptions,
+    engine: 'desktop-neural' | 'openai-compat',
+    config: TTSEngineConfig,
+    triedEngines: Set<'desktop-neural' | 'openai-compat'>,
+    reason: string
+  ): void {
+    // 1) Try the configured fallback engine (e.g. openai-compat <-> desktop-neural) once.
+    const nextNeural = resolveNeuralFallbackEngine(engine, config, isTauriDesktop(), triedEngines);
+    if (nextNeural) {
+      if (this.currentOptions) {
+        this.currentOptions = {
+          ...this.currentOptions,
+          engineId: nextNeural,
+          voiceURI: undefined,
+        };
+      }
+      opts.onEngineFallback?.(
+        `${reason}，已自动切换至${nextNeural === 'desktop-neural' ? '内置神经语音' : '兼容语音服务'}继续朗读`
+      );
+      this.speakViaNeuralStream(
+        gen,
+        sentence,
+        { ...opts, engineId: nextNeural, voiceURI: undefined },
+        nextNeural,
+        triedEngines
+      );
+      return;
+    }
+
+    // 2) Final fallback: system voice (clear engineId + voiceURI so audio isn't misrouted).
+    if (this.currentOptions) {
+      this.currentOptions = {
+        ...this.currentOptions,
+        engineId: 'browser-web-speech',
+        voiceURI: undefined,
+      };
+    }
+    opts.onEngineFallback?.(`${reason}，已自动切换至系统备用语音继续朗读`);
+    this.speakViaSystemEngine(
+      gen,
+      sentence,
+      { ...opts, engineId: 'browser-web-speech', voiceURI: undefined }
+    );
   }
 
   private speakViaSystemEngine(gen: number, sentence: string, opts: TTSSpeakOptions): void {
@@ -408,7 +533,7 @@ export class TTSEngine {
             lang: opts.lang || 'zh-CN',
             rate: Math.max(0.5, Math.min(2.5, opts.rate)),
             pitch: Math.max(0.5, Math.min(1.8, opts.pitch)),
-            volume: Math.max(0, Math.min(1, opts.volume)),
+            volume: Math.max(0, Math.min(1, opts.volume * this.runtimeVolumeScale)),
             voiceURI: opts.voiceURI || '',
             utteranceId: uttId,
           });
@@ -443,13 +568,16 @@ export class TTSEngine {
     utterance.lang = opts.lang || 'zh-CN';
     utterance.rate = Math.max(0.5, Math.min(2.5, opts.rate));
     utterance.pitch = Math.max(0.5, Math.min(1.8, opts.pitch));
-    utterance.volume = Math.max(0, Math.min(1, opts.volume));
+    utterance.volume = Math.max(0, Math.min(1, opts.volume * this.runtimeVolumeScale));
+    // Hold a reference so Chrome's GC cannot collect the utterance mid-speech (drops onend).
+    this.activeUtterance = utterance;
 
     const voice = this.pickVoice(utterance.lang, opts.voiceURI);
     if (voice) utterance.voice = voice;
 
     utterance.onend = () => {
       if (gen !== this.generation || !this.isActive) return;
+      if (this.activeUtterance === utterance) this.activeUtterance = null;
       this.currentIndex++;
       this.speakCurrent(gen);
     };
@@ -457,6 +585,7 @@ export class TTSEngine {
     utterance.onerror = (event) => {
       if (gen !== this.generation || !this.isActive) return;
       if (event.error === 'interrupted' || event.error === 'canceled') return;
+      if (this.activeUtterance === utterance) this.activeUtterance = null;
       this.currentIndex++;
       if (this.currentIndex < this.sentences.length) {
         this.speakCurrent(gen);

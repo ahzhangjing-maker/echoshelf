@@ -5,6 +5,10 @@ import {
   fetchNativeNeuralVoices,
   synthesizeNativeNeuralTts,
 } from '../utils/desktopBridge';
+import { ensureCloudConsent } from '../utils/cloudConsent';
+import { endpointHostLabel, isLocalEndpointUrl } from '../utils/networkSafety';
+
+export { isLocalEndpointUrl } from '../utils/networkSafety';
 
 export interface UnifiedVoice {
   id: string;
@@ -42,6 +46,7 @@ export interface TTSSynthesizeParams {
   voiceId?: string;
   lang: string;
   rate: number;
+  pitch?: number;
   emotion?: string;
   format?: 'mp3' | 'wav';
 }
@@ -162,16 +167,16 @@ function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
-function isLocalEndpointUrl(url: string): boolean {
-  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.)/i.test(url.trim());
-}
-
 // Track active audition audio element so stopAudition() can cancel cleanly
 let activeAuditionAudio: HTMLAudioElement | null = null;
 let activeAuditionObjectUrl: string | null = null;
+let activeAuditionCancel: (() => void) | null = null;
+let auditionSeq = 0;
 
 function stopActiveAudioElement(): void {
   if (activeAuditionAudio) {
+    activeAuditionAudio.onended = null;
+    activeAuditionAudio.onerror = null;
     activeAuditionAudio.pause();
     activeAuditionAudio.src = '';
     activeAuditionAudio = null;
@@ -181,6 +186,63 @@ function stopActiveAudioElement(): void {
     activeAuditionObjectUrl = null;
   }
 }
+
+/** Resolve any in-flight audition Promise so callers never deadlock after stopAudition(). */
+function cancelActiveAudition(): void {
+  const cancel = activeAuditionCancel;
+  activeAuditionCancel = null;
+  if (cancel) cancel();
+}
+
+/** Play an audition blob with cancellation + guaranteed Promise settlement. */
+async function playBlobAudition(blob: Blob, volume: number, errorMessage: string): Promise<void> {
+  const objUrl = URL.createObjectURL(blob);
+  activeAuditionObjectUrl = objUrl;
+  const audio = new Audio(objUrl);
+  audio.volume = Math.max(0, Math.min(1, volume));
+  activeAuditionAudio = audio;
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      if (activeAuditionCancel === cancel) activeAuditionCancel = null;
+      fn();
+    };
+    const cancel = () => finish(() => resolve());
+    activeAuditionCancel = cancel;
+    audio.onended = () => {
+      stopActiveAudioElement();
+      finish(() => resolve());
+    };
+    audio.onerror = () => {
+      stopActiveAudioElement();
+      finish(() => reject(new Error(errorMessage)));
+    };
+    void audio.play().catch((err) => {
+      stopActiveAudioElement();
+      finish(() => reject(err instanceof Error ? err : new Error(errorMessage)));
+    });
+  });
+}
+
+function assertCloudTtsConsent(serviceId: string, label: string, baseUrl: string): void {
+  if (isLocalEndpointUrl(baseUrl)) return;
+  ensureCloudConsent({
+    serviceId,
+    serviceLabel: label,
+    host: endpointHostLabel(baseUrl),
+    dataSummary: '待朗读的章节正文、音色与语速/情感参数',
+  });
+}
+
+const DESKTOP_NEURAL_CONSENT = {
+  serviceId: 'tts:desktop-neural:msedge',
+  serviceLabel: '微软 Edge 神经语音（桌面内置）',
+  host: 'speech.platform.bing.com',
+  dataSummary: '待朗读的章节正文、音色与语速参数',
+} as const;
 
 export const browserWebSpeechAdapter: TTSEngineAdapter = {
   id: 'browser-web-speech',
@@ -244,6 +306,15 @@ export const browserWebSpeechAdapter: TTSEngineAdapter = {
     }
     this.stopAudition();
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (activeAuditionCancel === cancel) activeAuditionCancel = null;
+        fn();
+      };
+      const cancel = () => finish(() => resolve());
+      activeAuditionCancel = cancel;
       const utt = new SpeechSynthesisUtterance(text);
       utt.lang = params.lang || 'zh-CN';
       utt.rate = Math.max(0.5, Math.min(2.5, params.rate));
@@ -254,16 +325,18 @@ export const browserWebSpeechAdapter: TTSEngineAdapter = {
         const found = voices.find((v) => v.voiceURI === params.voiceId);
         if (found) utt.voice = found;
       }
-      utt.onend = () => resolve();
+      utt.onend = () => finish(() => resolve());
       utt.onerror = (ev) => {
-        if (ev.error === 'canceled' || ev.error === 'interrupted') resolve();
-        else reject(new Error(`系统语音试听失败：${ev.error}`));
+        if (ev.error === 'canceled' || ev.error === 'interrupted') finish(() => resolve());
+        else finish(() => reject(new Error(`系统语音试听失败：${ev.error}`)));
       };
       window.speechSynthesis.speak(utt);
     });
   },
 
   stopAudition() {
+    auditionSeq += 1;
+    cancelActiveAudition();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -501,6 +574,11 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
     if (!base) {
       throw new Error('请先在 AI 音色工坊配置本地或兼容语音服务地址。');
     }
+    assertCloudTtsConsent(
+      `tts:compat:${endpointHostLabel(base)}`,
+      '第三方兼容 TTS 服务',
+      base
+    );
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -544,6 +622,7 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
 
   async audition(text, params, config): Promise<void> {
     this.stopAudition();
+    const seq = ++auditionSeq;
     const blob = await this.synthesizeAudio!(
       text,
       {
@@ -555,29 +634,13 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
       },
       config
     );
-    const objUrl = URL.createObjectURL(blob);
-    activeAuditionObjectUrl = objUrl;
-    const audio = new Audio(objUrl);
-    audio.volume = Math.max(0, Math.min(1, params.volume));
-    activeAuditionAudio = audio;
-
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => {
-        stopActiveAudioElement();
-        resolve();
-      };
-      audio.onerror = () => {
-        stopActiveAudioElement();
-        reject(new Error('合成音频解码播放失败'));
-      };
-      void audio.play().catch((err) => {
-        stopActiveAudioElement();
-        reject(err instanceof Error ? err : new Error('无法播放合成音频'));
-      });
-    });
+    if (seq !== auditionSeq) return;
+    await playBlobAudition(blob, params.volume, '合成音频解码播放失败');
   },
 
   stopAudition() {
+    auditionSeq += 1;
+    cancelActiveAudition();
     stopActiveAudioElement();
   },
 };
@@ -690,12 +753,13 @@ export const desktopNeuralTtsAdapter: TTSEngineAdapter = {
     if (signal?.aborted) {
       throw new DOMException('已取消合成任务', 'AbortError');
     }
+    ensureCloudConsent(DESKTOP_NEURAL_CONSENT);
     const voiceName = params.voiceId || config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural';
     const blob = await synthesizeNativeNeuralTts({
       text,
       voiceName,
       rate: params.rate ?? 1.0,
-      pitch: 1.0,
+      pitch: params.pitch ?? 1.0,
     });
     if (signal?.aborted) {
       throw new DOMException('已取消合成任务', 'AbortError');
@@ -705,35 +769,21 @@ export const desktopNeuralTtsAdapter: TTSEngineAdapter = {
 
   async audition(text, params, config): Promise<void> {
     this.stopAudition();
+    ensureCloudConsent(DESKTOP_NEURAL_CONSENT);
+    const seq = ++auditionSeq;
     const blob = await synthesizeNativeNeuralTts({
       text,
       voiceName: params.voiceId || config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural',
       rate: params.rate ?? 1.0,
       pitch: params.pitch ?? 1.0,
     });
-    const objUrl = URL.createObjectURL(blob);
-    activeAuditionObjectUrl = objUrl;
-    const audio = new Audio(objUrl);
-    audio.volume = Math.max(0, Math.min(1, params.volume));
-    activeAuditionAudio = audio;
-
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => {
-        stopActiveAudioElement();
-        resolve();
-      };
-      audio.onerror = () => {
-        stopActiveAudioElement();
-        reject(new Error('内置神经语音解码播放失败'));
-      };
-      void audio.play().catch((err) => {
-        stopActiveAudioElement();
-        reject(err instanceof Error ? err : new Error('无法播放内置神经语音'));
-      });
-    });
+    if (seq !== auditionSeq) return;
+    await playBlobAudition(blob, params.volume, '内置神经语音解码播放失败');
   },
 
   stopAudition() {
+    auditionSeq += 1;
+    cancelActiveAudition();
     stopActiveAudioElement();
   },
 };

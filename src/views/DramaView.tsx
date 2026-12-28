@@ -186,6 +186,12 @@ export const DramaView: React.FC = () => {
         );
       }
       if (gen !== playbackGenRef.current) return;
+      // If the user paused while this line was speaking, replay the interrupted line on resume
+      // instead of skipping ahead to the next line.
+      if (pauseRef.current) {
+        i -= 1;
+        continue;
+      }
       // Short dramatic pause between speakers
       await new Promise((r) => setTimeout(r, lines[i].type === 'dialogue' ? 240 : 160));
     }
@@ -226,20 +232,18 @@ export const DramaView: React.FC = () => {
   };
 
   const updateLineRole = (lineId: string, nextRole: string) => {
-    setLines((prev) => {
-      const updated = prev.map((l) =>
-        l.id === lineId
-          ? { ...l, role: nextRole, type: nextRole === '旁白' ? ('narrator' as const) : ('dialogue' as const) }
-          : l
-      );
-      // Recount role line counts cleanly
-      const counts = new Map<string, number>();
-      updated.forEach((l) => counts.set(l.role, (counts.get(l.role) ?? 0) + 1));
-      setRoles((prevRoles) =>
-        prevRoles.map((r) => ({ ...r, lineCount: counts.get(r.role) ?? 0 }))
-      );
-      return updated;
-    });
+    const updated = lines.map((l) =>
+      l.id === lineId
+        ? { ...l, role: nextRole, type: nextRole === '旁白' ? ('narrator' as const) : ('dialogue' as const) }
+        : l
+    );
+    setLines(updated);
+    // Recount role line counts outside the state updater (no side effects inside render phase).
+    const counts = new Map<string, number>();
+    updated.forEach((l) => counts.set(l.role, (counts.get(l.role) ?? 0) + 1));
+    setRoles((prevRoles) =>
+      prevRoles.map((r) => ({ ...r, lineCount: counts.get(r.role) ?? 0 }))
+    );
   };
 
   const handleAddCustomRole = (e: React.FormEvent) => {

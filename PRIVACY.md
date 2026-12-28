@@ -17,6 +17,10 @@ EchoShelf only connects to external endpoints when explicitly needed for feature
 - **Public-Domain Catalog (Discover)**: Queries public APIs of Internet Archive / LibriVox (`archive.org`) to browse and stream public-domain (CC0) audiobooks.
 - **User-Configured Feeds**: Fetches RSS feeds or custom audio URLs that you explicitly enter.
 - **In-App Update Check**: Queries the public GitHub Releases API (`api.github.com/repos/ahzhangjing-maker/echoshelf/releases/latest`) and `latest.json` to check whether a newer release is available.
+- **Optional Cloud AI / TTS (opt-in, first-use consent)**:
+  - If you configure a cloud OpenAI-compatible LLM or TTS endpoint, the relevant chapter text/notes/question is sent to that endpoint.
+  - The desktop built-in neural TTS (Microsoft Edge neural voices) sends the text being spoken to Microsoft's speech service.
+  - EchoShelf asks for explicit confirmation the first time text would be sent to any such external service and shows what data is sent and to which host; declining sends nothing.
 
 ## 4. Contact / 联系方式
 For privacy or security questions, please open an issue on GitHub:  

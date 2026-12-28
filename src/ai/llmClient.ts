@@ -1,5 +1,7 @@
 import type { AICompanionConfig } from '../types/book';
 import { nativeFetch } from '../utils/nativeFetch';
+import { ensureCloudConsent } from '../utils/cloudConsent';
+import { endpointHostLabel, isLocalEndpointUrl } from '../utils/networkSafety';
 
 export interface LlmEndpointPreset {
   id: string;
@@ -111,6 +113,14 @@ export async function chatComplete(
   if (!base) {
     throw new Error('未配置大模型接口地址');
   }
+  if (!isLocalEndpointUrl(base)) {
+    ensureCloudConsent({
+      serviceId: `llm:${endpointHostLabel(base)}`,
+      serviceLabel: '云端大模型接口',
+      host: endpointHostLabel(base),
+      dataSummary: '用于本次提问/总结的书籍章节正文片段、书名与笔记内容',
+    });
+  }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -135,9 +145,16 @@ export async function chatComplete(
     throw new Error(`大模型请求失败（HTTP ${res.status}）${errText ? `: ${errText.slice(0, 140)}` : ''}`);
   }
 
-  const data = (await res.json()) as {
+  let data: {
     choices?: { message?: { content?: string } }[];
   };
+  try {
+    data = (await res.json()) as typeof data;
+  } catch {
+    throw new Error(
+      '大模型接口返回了非 JSON 内容（可能被反向代理或登录页拦截），请检查 Base URL、代理与 CORS 配置。'
+    );
+  }
   const content = data.choices?.[0]?.message?.content?.trim();
   if (!content) {
     throw new Error('模型返回为空，请检查模型名称是否正确。');

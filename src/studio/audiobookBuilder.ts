@@ -99,7 +99,7 @@ export async function synthesizeChapterToMp3Blob(params: {
   const parts: Uint8Array[] = [];
   for (let i = 0; i < chunks.length; i++) {
     params.onChunkProgress?.(i, chunks.length);
-    const chunkBlob = await synthesizeAudioWithRetry(
+    const { blob: chunkBlob } = await synthesizeAudioWithRetry(
       chunks[i],
       {
         voiceId: params.voiceId,

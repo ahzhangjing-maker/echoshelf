@@ -106,13 +106,15 @@ function detectSpeakerAfter(contextAfter: string): string | null {
   const head = contextAfter.slice(0, 40).trim();
   if (!head) return null;
 
-  // Chinese post-quote: "王生低声答道。"
+  // Chinese post-quote: "王生低声答道。" — strip trailing action modifiers from the name
+  // (e.g. "王生低声" -> "王生") instead of letting the greedy group swallow them.
   const zhRegex = new RegExp(
-    `^[，,\\s]*([\\u4e00-\\u9fff]{1,5})(?:[\\u4e00-\\u9fff]{0,4})?${ZH_SPEECH_VERBS}`
+    `^[，,\\s]*([\\u4e00-\\u9fff]{1,10}?)${ZH_SPEECH_VERBS}`
   );
   const zhMatch = head.match(zhRegex);
   if (zhMatch) {
-    const role = cleanRoleCandidate(zhMatch[1]);
+    const subject = zhMatch[1].replace(ZH_TRAILING_ACTIONS, '').trim();
+    const role = cleanRoleCandidate(subject);
     if (role) return role;
   }
 
@@ -177,7 +179,8 @@ export function parseNovelToDramaScript(rawText: string): {
   };
 
   // Match Chinese quotes (“...”, 「...」, 『...』) and standard English double quotes ("...")
-  const quoteRegex = /(?:“([^”]{2,400})”|「([^」]{2,400})」|『([^』]{2,400})』|"([^"]{2,400})")/g;
+  // Allow single-character dialogue (e.g. "好！") and long monologues up to 1200 chars.
+  const quoteRegex = /(?:“([^”]{1,1200})”|「([^」]{1,1200})」|『([^』]{1,1200})』|"([^"]{1,1200})")/g;
 
   for (const para of paragraphs) {
     // Check explicit script-style line: "角色名：台词内容"

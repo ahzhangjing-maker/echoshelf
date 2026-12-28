@@ -288,6 +288,7 @@ export const VoiceWorkshopView: React.FC = () => {
             const res = await nativeFetch(target.probeUrl, {
               method: 'GET',
               signal: controller.signal,
+              timeoutMs: 2200,
             });
             if (!res.ok) return null;
             let detectedModel = target.model;

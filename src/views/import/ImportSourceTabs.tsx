@@ -25,22 +25,34 @@ export const ImportSourceTabs: React.FC<{
   t: (key: I18nKey) => string;
 }> = ({ tab, onSelect, t }) => (
   <div className="flex flex-wrap items-center gap-2">
-    {IMPORT_TABS.map(({ id, labelKey, icon: Icon }) => (
-      <button
-        key={id}
-        type="button"
-        onClick={() => onSelect(id)}
-        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-        style={
-          tab === id
-            ? { backgroundColor: 'var(--accent)', color: '#fff' }
-            : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-        }
-      >
-        <Icon className="w-4 h-4" />
-        <span>{t(labelKey)}</span>
-      </button>
-    ))}
+    {IMPORT_TABS.map(({ id, labelKey, icon: Icon }) => {
+      const active = tab === id;
+      return (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onSelect(id)}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
+          style={
+            active
+              ? {
+                  backgroundColor: 'var(--accent)',
+                  borderColor: 'var(--accent)',
+                  color: '#fff',
+                  boxShadow: 'var(--shadow-card)',
+                }
+              : {
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }
+          }
+        >
+          <Icon className="w-4 h-4" />
+          <span>{t(labelKey)}</span>
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -52,8 +64,11 @@ export const ImportErrorBanner: React.FC<{ message: string | null }> = ({ messag
       role="alert"
       className="p-4 rounded-2xl border text-sm"
       style={{
-        backgroundColor: 'rgba(200, 90, 50, 0.1)',
-        borderColor: 'rgba(200, 90, 50, 0.35)',
+        backgroundColor: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+        borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)',
+        borderLeftWidth: '3px',
+        borderLeftColor: 'var(--danger)',
+        color: 'var(--text-primary)',
       }}
     >
       {message}

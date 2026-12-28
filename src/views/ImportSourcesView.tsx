@@ -464,13 +464,20 @@ export const ImportSourcesView: React.FC = () => {
           )}
 
           <div
-            className="rounded-3xl border p-6 space-y-5"
+            className="relative overflow-hidden rounded-3xl border p-6 space-y-5"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
               boxShadow: 'var(--shadow-card)',
             }}
           >
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px]"
+              style={{
+                background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+              }}
+            />
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-serif-editorial text-xl font-bold">纯本地离线导入</h2>
@@ -546,7 +553,7 @@ export const ImportSourcesView: React.FC = () => {
                 void processFiles(e.dataTransfer.files);
               }}
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-2xl border-2 border-dashed p-8 sm:p-10 text-center cursor-pointer transition-all"
+              className="rounded-2xl border-2 border-dashed p-8 sm:p-10 text-center cursor-pointer transition-all hover:border-[var(--accent)]"
               style={{
                 borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)',
                 backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-app)',

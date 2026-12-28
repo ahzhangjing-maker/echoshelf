@@ -352,24 +352,45 @@ export const DramaView: React.FC = () => {
   return (
     <div className="space-y-5 max-w-6xl">
       {/* Header & Book/Chapter Selector */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif-editorial text-2xl font-bold flex items-center gap-2">
-            <Drama className="w-6 h-6 text-[var(--accent)]" />
-            <span>{translate(resolvedLocale, 'drama.aiRadioDramaStage')}</span>
-          </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'drama.autoDetectsNarrationAndDialogue')}
-          </p>
+      <section
+        className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px]"
+          style={{
+            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+          }}
+        />
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Drama className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight">
+              {translate(resolvedLocale, 'drama.aiRadioDramaStage')}
+            </h2>
+            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+              {translate(resolvedLocale, 'drama.autoDetectsNarrationAndDialogue')}
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <select
             value={book.id}
             onChange={(e) => setSelectedBookId(e.target.value)}
             className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[180px]"
             style={{
-              backgroundColor: 'var(--bg-surface)',
+              backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
@@ -385,7 +406,7 @@ export const DramaView: React.FC = () => {
             onChange={(e) => setChapterIdx(Number(e.target.value))}
             className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[200px]"
             style={{
-              backgroundColor: 'var(--bg-surface)',
+              backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
@@ -400,13 +421,13 @@ export const DramaView: React.FC = () => {
             type="button"
             onClick={() => void loadAndParseChapter()}
             title="重新解析本章对话"
-            className="p-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)]"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+            className="p-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
           >
             <RefreshCw className="w-4 h-4" />
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Transport & Ambient Soundscape Control Bar */}
       <section

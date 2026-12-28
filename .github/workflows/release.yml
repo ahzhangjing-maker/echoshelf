@@ -33,7 +33,7 @@ jobs:
     outputs:
       tag_name: ${{ steps.meta.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Determine Release Tag
         id: meta
@@ -64,7 +64,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'offline-web'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -182,7 +182,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.target == 'macos' && matrix.id != 'macos'
         run: echo "Skipping ${{ matrix.id }} for macos-only run"
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: github.event_name != 'workflow_dispatch' || inputs.target != 'macos' || matrix.id == 'macos'
 
       - uses: actions/setup-node@v5
@@ -317,7 +317,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'android'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -408,7 +408,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'ios'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -548,7 +548,7 @@ jobs:
             gh release upload "$TAG" latest.json --repo "$REPO" --clobber
           fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Restore Version-Specific Release Notes
         shell: bash

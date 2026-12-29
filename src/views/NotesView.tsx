@@ -180,6 +180,9 @@ const NoteCard = React.memo<{
               type="text"
               value={draftTag}
               onChange={(e) => setDraftTag(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setEditing(false);
+              }}
               placeholder={resolvedLocale === 'zh' ? '标签（可选，如：灵感）' : 'Tag (optional)'}
               className="px-2.5 py-1 rounded-lg border text-xs outline-none focus:border-[var(--accent)] w-44"
               style={{
@@ -808,6 +811,17 @@ export const NotesView: React.FC = () => {
               {translate(resolvedLocale, 'notes.pressBWhileListeningClick')}
             </p>
             <div className="flex items-center gap-2 pt-1">
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{translate(resolvedLocale, 'shelf.clearFilters')}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAppTab('player')}

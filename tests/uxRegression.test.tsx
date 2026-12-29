@@ -170,4 +170,32 @@ describe('Wave 7–8 UI/UX & Performance Regressions', () => {
     const engineSrc = readFileSync(resolve(process.cwd(), 'src/context/usePlaybackEngine.ts'), 'utf8');
     expect(engineSrc).toContain('preloadedUrlRef');
   });
+
+  it('guards Wave 11-13 LX Music-inspired interactions and lyrics click-through', () => {
+    const miniPlayerSrc = readFileSync(resolve(process.cwd(), 'src/components/MiniPlayer.tsx'), 'utf8');
+    expect(miniPlayerSrc).toContain('onContextMenu');
+    expect(miniPlayerSrc).toContain('onWheel');
+    expect(miniPlayerSrc).toContain('saveDesktopLyricsPrefs');
+
+    const lyricsBarSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/DesktopLyricsBar.tsx'),
+      'utf8'
+    );
+    expect(lyricsBarSrc).toContain('subscribeDesktopLyricsPrefs');
+    expect(lyricsBarSrc).toContain('setDesktopLyricsClickThrough');
+    expect(lyricsBarSrc).toContain('pointer-events-none');
+    expect(lyricsBarSrc).toContain('group-hover:opacity-100');
+    expect(lyricsBarSrc).toContain('navigator.clipboard');
+
+    const lyricsHelperSrc = readFileSync(resolve(process.cwd(), 'src/music/desktopLyrics.ts'), 'utf8');
+    expect(lyricsHelperSrc).toContain('DESKTOP_LYRICS_PREFS_EVENT');
+    expect(lyricsHelperSrc).toContain('subscribeDesktopLyricsPrefs');
+
+    const nowPlayingSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/music/MusicNowPlayingBar.tsx'),
+      'utf8'
+    );
+    expect(nowPlayingSrc).toContain("color: i === activeLrcIdx ? 'var(--accent-text)'");
+    expect(nowPlayingSrc).toContain("color: isCur ? 'var(--accent-text)'");
+  });
 });

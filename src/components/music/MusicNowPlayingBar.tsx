@@ -90,7 +90,7 @@ const NowPlayingLyricsList = React.memo<{
             onClick={() => onSeek(line.timeSec)}
             className="block w-full text-left truncate cursor-pointer transition-colors"
             style={{
-              color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
+              color: i === activeLrcIdx ? 'var(--accent-text)' : 'var(--text-muted)',
               fontWeight: i === activeLrcIdx ? 600 : 400,
             }}
           >
@@ -341,7 +341,7 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
                       </span>
                       <span
                         className="truncate font-medium"
-                        style={{ color: isCur ? 'var(--accent)' : 'var(--text-primary)' }}
+                        style={{ color: isCur ? 'var(--accent-text)' : 'var(--text-primary)' }}
                       >
                         {qTrack.title}
                       </span>

@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
   FileText,
@@ -22,7 +21,7 @@ import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
 import { useMusicProgress } from '../../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../../music/musicSources';
-import type { MusicTrack } from '../../types/music';
+import type { LrcLine, MusicTrack } from '../../types/music';
 import { formatTime } from '../../utils/format';
 
 interface MusicNowPlayingBarProps {
@@ -85,22 +84,15 @@ const NowPlayingScrubber: React.FC<{ onSeek: (sec: number) => void }> = ({ onSee
   );
 };
 
-const NowPlayingLyricsPreview: React.FC<{
-  lrcContent?: string;
-  lyricsOffsetSec: number;
+const NowPlayingLyricsList = React.memo<{
+  lrcLines: LrcLine[];
+  activeLrcIdx: number;
   onSeek: (sec: number) => void;
   onPickLrcFile: () => void;
   noLyricsLabel: string;
   loadLrcLabel: string;
-}> = ({ lrcContent, lyricsOffsetSec, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
-  const { currentTime } = useMusicProgress();
+}>(({ lrcLines, activeLrcIdx, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
   const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const lrcLines = useMemo(() => (lrcContent ? parseLrc(lrcContent) : []), [lrcContent]);
-  const activeLrcIdx = useMemo(
-    () => findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec),
-    [lrcLines, currentTime, lyricsOffsetSec]
-  );
 
   useEffect(() => {
     if (activeLrcIdx < 0) return;
@@ -149,9 +141,33 @@ const NowPlayingLyricsPreview: React.FC<{
       )}
     </div>
   );
+});
+
+const NowPlayingLyricsPreview: React.FC<{
+  lrcContent?: string;
+  lyricsOffsetSec: number;
+  onSeek: (sec: number) => void;
+  onPickLrcFile: () => void;
+  noLyricsLabel: string;
+  loadLrcLabel: string;
+}> = ({ lrcContent, lyricsOffsetSec, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
+  const { currentTime } = useMusicProgress();
+  const lrcLines = useMemo(() => (lrcContent ? parseLrc(lrcContent) : []), [lrcContent]);
+  const activeLrcIdx = findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec);
+
+  return (
+    <NowPlayingLyricsList
+      lrcLines={lrcLines}
+      activeLrcIdx={activeLrcIdx}
+      onSeek={onSeek}
+      onPickLrcFile={onPickLrcFile}
+      noLyricsLabel={noLyricsLabel}
+      loadLrcLabel={loadLrcLabel}
+    />
+  );
 };
 
-export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
+export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(({
   filteredTracks,
   onPickLrcFile,
 }) => {
@@ -440,4 +456,4 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
       )}
     </div>
   );
-};
+});

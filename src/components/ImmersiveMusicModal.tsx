@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Disc3,
   FileText,
@@ -21,6 +20,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
+import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
 
 interface ImmersiveMusicModalProps {
@@ -98,6 +98,162 @@ interface ImmersiveLyricsPanelProps {
   };
 }
 
+interface ImmersiveLyricsListProps {
+  open: boolean;
+  lrcLines: LrcLine[];
+  activeLrcIdx: number;
+  lyricsOffsetSec: number;
+  onSeek: (sec: number) => void;
+  onNudgeOffset: (delta: number) => void;
+  onResetOffset: () => void;
+  onAttachLrc: (text: string) => void;
+  labels: ImmersiveLyricsPanelProps['labels'];
+}
+
+/**
+ * Memoized lyrics DOM list: only reconciles when `activeLrcIdx` actually changes
+ * (~every 3–5s) instead of on every 4–10Hz audio `timeupdate` tick.
+ */
+const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
+  ({
+    open,
+    lrcLines,
+    activeLrcIdx,
+    lyricsOffsetSec,
+    onSeek,
+    onNudgeOffset,
+    onResetOffset,
+    onAttachLrc,
+    labels,
+  }) => {
+    const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
+    const lrcInputRef = useRef<HTMLInputElement | null>(null);
+
+    useEffect(() => {
+      if (!open || activeLrcIdx < 0) return;
+      const el = lrcRefs.current[activeLrcIdx];
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, [open, activeLrcIdx]);
+
+    return (
+      <div
+        className="lg:col-span-7 rounded-3xl border p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {lrcLines.length > 0 ? (
+          <div className="space-y-4 my-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {labels.clickToSeek}
+              </span>
+              <div
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] tabular-nums"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onNudgeOffset(-0.5)}
+                  title={labels.offsetEarly}
+                  className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                >
+                  -0.5s
+                </button>
+                <button
+                  type="button"
+                  onClick={onResetOffset}
+                  title={labels.offsetReset}
+                  className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
+                  style={{
+                    color:
+                      lyricsOffsetSec !== 0
+                        ? 'var(--brand-coral, #FF622E)'
+                        : 'var(--text-muted)',
+                  }}
+                >
+                  {lyricsOffsetSec > 0
+                    ? `+${lyricsOffsetSec.toFixed(1)}s`
+                    : `${lyricsOffsetSec.toFixed(1)}s`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNudgeOffset(0.5)}
+                  title={labels.offsetLate}
+                  className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                >
+                  +0.5s
+                </button>
+              </div>
+            </div>
+            {lrcLines.map((line, idx) => {
+              const active = idx === activeLrcIdx;
+              return (
+                <button
+                  key={`${line.timeSec}-${idx}`}
+                  ref={(el) => {
+                    lrcRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))}
+                  className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
+                    active
+                      ? 'text-xl sm:text-2xl font-bold'
+                      : 'text-base sm:text-lg opacity-65 hover:opacity-100'
+                  }`}
+                  style={{
+                    color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {line.text}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="m-auto text-center space-y-3">
+            <Disc3 className="w-10 h-10 mx-auto opacity-40" style={{ color: 'var(--text-muted)' }} />
+            <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
+              {labels.noLyrics}
+            </p>
+            <input
+              ref={lrcInputRef}
+              type="file"
+              accept=".lrc,text/plain"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                void f.text().then((text) => onAttachLrc(text));
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => lrcInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent)',
+              }}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>{labels.loadLrc}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+
 const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
   open,
   lrcContent,
@@ -109,140 +265,25 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
   labels,
 }) => {
   const { currentTime } = useMusicProgress();
-  const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const lrcInputRef = useRef<HTMLInputElement | null>(null);
-
   const lrcLines = useMemo(() => (lrcContent ? parseLrc(lrcContent) : []), [lrcContent]);
-  const activeLrcIdx = useMemo(
-    () => findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec),
-    [lrcLines, currentTime, lyricsOffsetSec]
-  );
-
-  useEffect(() => {
-    if (!open || activeLrcIdx < 0) return;
-    const el = lrcRefs.current[activeLrcIdx];
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [open, activeLrcIdx]);
+  const activeLrcIdx = findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec);
 
   return (
-    <div
-      className="lg:col-span-7 rounded-3xl border p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'var(--border-subtle)',
-      }}
-    >
-      {lrcLines.length > 0 ? (
-        <div className="space-y-4 my-auto">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {labels.clickToSeek}
-            </span>
-            <div
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] tabular-nums"
-              style={{
-                backgroundColor: 'var(--bg-app)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => onNudgeOffset(-0.5)}
-                title={labels.offsetEarly}
-                className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              >
-                -0.5s
-              </button>
-              <button
-                type="button"
-                onClick={onResetOffset}
-                title={labels.offsetReset}
-                className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
-                style={{
-                  color:
-                    lyricsOffsetSec !== 0
-                      ? 'var(--brand-coral, #FF622E)'
-                      : 'var(--text-muted)',
-                }}
-              >
-                {lyricsOffsetSec > 0
-                  ? `+${lyricsOffsetSec.toFixed(1)}s`
-                  : `${lyricsOffsetSec.toFixed(1)}s`}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNudgeOffset(0.5)}
-                title={labels.offsetLate}
-                className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              >
-                +0.5s
-              </button>
-            </div>
-          </div>
-          {lrcLines.map((line, idx) => {
-            const active = idx === activeLrcIdx;
-            return (
-              <button
-                key={`${line.timeSec}-${idx}`}
-                ref={(el) => {
-                  lrcRefs.current[idx] = el;
-                }}
-                type="button"
-                onClick={() => onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))}
-                className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
-                  active
-                    ? 'text-xl sm:text-2xl font-bold'
-                    : 'text-base sm:text-lg opacity-65 hover:opacity-100'
-                }`}
-                style={{
-                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                }}
-              >
-                {line.text}
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="m-auto text-center space-y-3">
-          <Disc3 className="w-10 h-10 mx-auto opacity-40" style={{ color: 'var(--text-muted)' }} />
-          <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
-            {labels.noLyrics}
-          </p>
-          <input
-            ref={lrcInputRef}
-            type="file"
-            accept=".lrc,text/plain"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              void f.text().then((text) => onAttachLrc(text));
-              e.target.value = '';
-            }}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => lrcInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--accent)',
-            }}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>{labels.loadLrc}</span>
-          </button>
-        </div>
-      )}
-    </div>
+    <ImmersiveLyricsList
+      open={open}
+      lrcLines={lrcLines}
+      activeLrcIdx={activeLrcIdx}
+      lyricsOffsetSec={lyricsOffsetSec}
+      onSeek={onSeek}
+      onNudgeOffset={onNudgeOffset}
+      onResetOffset={onResetOffset}
+      onAttachLrc={onAttachLrc}
+      labels={labels}
+    />
   );
 };
 
-export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, onClose }) => {
+export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.memo(({ open, onClose }) => {
   const { t } = useEchoShelf();
   const {
     currentTrack,
@@ -267,6 +308,18 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     toggleMute,
     cycleRepeatMode,
   } = useMusicPlayer();
+
+  const lyricsLabels = useMemo(
+    () => ({
+      clickToSeek: t('music.lyricsClickToSeek'),
+      offsetEarly: t('music.lyricsOffsetEarly'),
+      offsetReset: t('music.lyricsOffsetReset'),
+      offsetLate: t('music.lyricsOffsetLate'),
+      noLyrics: t('music.noLyrics'),
+      loadLrc: t('music.loadLrc'),
+    }),
+    [t]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -496,16 +549,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
           onNudgeOffset={nudgeLyricsOffset}
           onResetOffset={resetLyricsOffset}
           onAttachLrc={attachLrcToCurrent}
-          labels={{
-            clickToSeek: t('music.lyricsClickToSeek'),
-            offsetEarly: t('music.lyricsOffsetEarly'),
-            offsetReset: t('music.lyricsOffsetReset'),
-            offsetLate: t('music.lyricsOffsetLate'),
-            noLyrics: t('music.noLyrics'),
-            loadLrc: t('music.loadLrc'),
-          }}
+          labels={lyricsLabels}
         />
       </div>
     </div>
   );
-};
+});

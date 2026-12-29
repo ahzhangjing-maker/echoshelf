@@ -1,10 +1,6 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioWaveform,
-  BookOpen,
-  Disc3,
-  Drama,
   FolderOpen,
   Headphones,
   Loader2,
@@ -12,7 +8,6 @@ import {
   Plus,
   Search,
   Server,
-  Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
@@ -26,17 +21,14 @@ const AUDIOBOOK_SOURCE_KINDS = new Set([
   'audiobookshelf',
   'librivox',
   'studio-synthesized',
-  'builtin-demo',
 ]);
 
 export const AudiobooksView: React.FC = () => {
   const {
     books,
     activeBook,
-    isPlaying,
     addBook,
     playBook,
-    openBookReader,
     setActiveTab,
     showToast,
   } = useEchoShelf();
@@ -55,25 +47,15 @@ export const AudiobooksView: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showImportPanel]);
 
-  const { nativeAudiobooks, ttsReadableBooks } = useMemo(() => {
+  const nativeAudiobooks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matches = (title: string, author: string) =>
-      !q || title.toLowerCase().includes(q) || author.toLowerCase().includes(q);
-
-    const native = books
-      .filter((b) => AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind) && matches(b.title, b.author))
-      .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt));
-
-    const tts = books
+    return books
       .filter(
         (b) =>
-          !AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind) &&
-          b.sourceKind !== 'rss' &&
-          matches(b.title, b.author)
+          AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind) &&
+          (!q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q))
       )
       .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt));
-
-    return { nativeAudiobooks: native, ttsReadableBooks: tts };
   }, [books, query]);
 
   const handleLocalAudioPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -113,7 +95,7 @@ export const AudiobooksView: React.FC = () => {
             <h2 className="font-serif-editorial echo-page-title">听书空间</h2>
           </div>
           <p className="echo-page-desc">
-            集中管理本地有声书、Audiobookshelf 书库与 AI 语音朗读书籍，支持一键沉浸听书。
+            集中管理本地有声书、Audiobookshelf 书库与 AI 合成有声作品，支持一键沉浸听书。
           </p>
         </div>
 
@@ -205,49 +187,7 @@ export const AudiobooksView: React.FC = () => {
       )}
 
       {/* Search & Quick Audio Workbench Links */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('player')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer hover:border-[var(--accent)] transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Disc3 className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-            <span>沉浸播放页</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('voices')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer hover:border-[var(--accent)] transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <AudioWaveform className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-            <span>AI 音色工坊</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('drama')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer hover:border-[var(--accent)] transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Drama className="w-3.5 h-3.5" style={{ color: 'var(--brand-terracotta)' }} />
-            <span>多人广播剧</span>
-          </button>
-        </div>
-
+      <div className="flex items-center justify-end gap-3">
         <div
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl border w-full sm:w-64 focus-within:border-[var(--accent)]"
           style={{
@@ -260,7 +200,7 @@ export const AudiobooksView: React.FC = () => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索有声书或朗读书籍..."
+            placeholder="搜索有声书..."
             className="bg-transparent text-xs outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -361,61 +301,6 @@ export const AudiobooksView: React.FC = () => {
         )}
       </section>
 
-      {/* Ebooks Ready for AI TTS Listening */}
-      {ttsReadableBooks.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" style={{ color: 'var(--brand-terracotta)' }} />
-              <span>AI 语音听书 · 来自阅读书架 ({ttsReadableBooks.length})</span>
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {ttsReadableBooks.slice(0, 9).map((book) => {
-              const isCurrent = activeBook?.id === book.id;
-              return (
-                <div
-                  key={book.id}
-                  className="rounded-2xl border p-3.5 flex items-center justify-between gap-3"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">{book.title}</div>
-                    <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {book.author} · {book.chapters.length} 章
-                      {book.progress.percent > 0 ? ` · ${book.progress.percent}%` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openBookReader(book.id)}
-                      title="阅读原文"
-                      className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
-                      title={isCurrent && isPlaying ? '正在朗读' : 'AI 语音听书'}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent)' }}
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>听书</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
     </div>
   );
 };

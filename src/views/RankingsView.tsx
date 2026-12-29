@@ -1,13 +1,10 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
   Check,
   Disc3,
   FolderPlus,
-  Headphones,
   Loader2,
-  Music,
   Play,
   Podcast,
   RefreshCw,
@@ -29,17 +26,6 @@ import {
   type RankingCategory,
   type RankingEntry,
 } from '../sources/rankingsData';
-
-const RANK_TABS: {
-  id: RankingCategory;
-  labelKey: 'rankings.tabBooks' | 'rankings.tabAudiobooks' | 'rankings.tabPodcasts' | 'rankings.tabMusic';
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'books', labelKey: 'rankings.tabBooks', icon: BookOpen },
-  { id: 'audiobooks', labelKey: 'rankings.tabAudiobooks', icon: Headphones },
-  { id: 'podcasts', labelKey: 'rankings.tabPodcasts', icon: Podcast },
-  { id: 'music', labelKey: 'rankings.tabMusic', icon: Music },
-];
 
 function getRankBadgeStyle(rank: number): React.CSSProperties {
   if (rank === 1) {
@@ -78,7 +64,7 @@ export const RankingsView: React.FC = () => {
     playTrack,
   } = useMusicPlayer();
 
-  const [category, setCategory] = useState<RankingCategory>('books');
+  const category: RankingCategory = 'books';
   const [booksRank, setBooksRank] = useState<RankingEntry[]>([]);
   const [audiobooksRank, setAudiobooksRank] = useState<RankingEntry[]>([]);
   const [musicRank, setMusicRank] = useState<RankingEntry[]>(() =>
@@ -242,75 +228,27 @@ export const RankingsView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {category !== 'podcasts' && (
-            <button
-              type="button"
-              onClick={() => void fetchCategory(category)}
-              disabled={isLoading}
-              className="echo-btn-secondary disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>{t('rankings.refresh')}</span>
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => setActiveTab(category === 'music' ? 'music' : 'import')}
+            onClick={() => void fetchCategory(category)}
+            disabled={isLoading}
+            className="echo-btn-secondary disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>{t('rankings.refresh')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('import')}
             className="echo-btn-secondary"
             style={{ color: 'var(--accent-text)' }}
           >
-            {category === 'music' ? (
-              <Music className="w-3.5 h-3.5" />
-            ) : (
-              <FolderPlus className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {category === 'music' ? t('rankings.gotoMusicSources') : t('rankings.gotoBookSources')}
-            </span>
+            <FolderPlus className="w-3.5 h-3.5" />
+            <span>{t('rankings.gotoBookSources')}</span>
           </button>
         </div>
       </div>
 
-      {/* 4-Category Segmented Tabs */}
-      <div
-        role="tablist"
-        aria-label={t('rankings.title')}
-        className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 rounded-2xl border"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
-        {RANK_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = category === tab.id;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={active}
-              type="button"
-              onClick={() => setCategory(tab.id)}
-              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer"
-              style={
-                active
-                  ? {
-                      backgroundColor: 'var(--accent)',
-                      color: '#fff',
-                      boxShadow: 'var(--shadow-card)',
-                    }
-                  : {
-                      backgroundColor: 'transparent',
-                      color: 'var(--text-secondary)',
-                    }
-              }
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{t(tab.labelKey)}</span>
-            </button>
-          );
-        })}
-      </div>
 
       {/* Ranked List */}
       {isLoading && activeEntries.length === 0 ? (

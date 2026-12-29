@@ -41,7 +41,6 @@ export const PodcastsView: React.FC = () => {
     toggleFavorite,
     playBook,
     showToast,
-    setActiveTab,
   } = useEchoShelf();
 
   const podcastBooks = useMemo(
@@ -404,14 +403,6 @@ export const PodcastsView: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
                 <span>精选中文播客 · 一键订阅</span>
               </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab('rankings')}
-                className="text-xs font-medium cursor-pointer hover:underline"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                查看更多榜单 →
-              </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => (

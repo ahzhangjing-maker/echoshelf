@@ -129,14 +129,14 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     container.remove();
   });
 
-  it('AudiobooksView separates native audiobooks from TTS ebooks, excludes podcasts, and closes import drawer on Escape', async () => {
+  it('AudiobooksView shows only native audiobooks, excludes ebooks & podcasts, and closes import drawer on Escape', async () => {
     await act(async () => {
       root.render(<AudiobooksView />);
     });
 
     const text = container.textContent ?? '';
     expect(text).toContain('明朝那些事儿（有声版）');
-    expect(text).toContain('三体');
+    expect(text).not.toContain('三体');
     expect(text).not.toContain('硅谷早知道');
 
     const importBtn = Array.from(container.querySelectorAll('button')).find((b) =>

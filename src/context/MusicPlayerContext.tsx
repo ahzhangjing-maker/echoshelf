@@ -213,19 +213,40 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setQueue(nextQueue);
   }, []);
 
+  // Skip redundant synchronous localStorage serialization on initial mount (data was just loaded).
+  const sourcesHydratedRef = useRef(false);
   useEffect(() => {
+    if (!sourcesHydratedRef.current) {
+      sourcesHydratedRef.current = true;
+      return;
+    }
     saveMusicSources(sources);
   }, [sources]);
 
+  const tracksHydratedRef = useRef(false);
   useEffect(() => {
+    if (!tracksHydratedRef.current) {
+      tracksHydratedRef.current = true;
+      return;
+    }
     saveMusicTracks(tracks);
   }, [tracks]);
 
+  const favoritesHydratedRef = useRef(false);
   useEffect(() => {
+    if (!favoritesHydratedRef.current) {
+      favoritesHydratedRef.current = true;
+      return;
+    }
     saveFavoriteIds(favoriteIds);
   }, [favoriteIds]);
 
+  const prefsHydratedRef = useRef(false);
   useEffect(() => {
+    if (!prefsHydratedRef.current) {
+      prefsHydratedRef.current = true;
+      return;
+    }
     savePrefs({ volume, repeatMode, eqPreset });
   }, [volume, repeatMode, eqPreset]);
 

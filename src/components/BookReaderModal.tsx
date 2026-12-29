@@ -166,6 +166,7 @@ export const BookReaderModal: React.FC = () => {
   const savePosTimerRef = useRef<number | null>(null);
   const searchRunIdRef = useRef<number>(0);
   const ratioRef = useRef<number>(0);
+  const lastScrollPctRef = useRef<number>(-1);
 
   const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
     setPrefs((prev) => {
@@ -327,7 +328,13 @@ export const BookReaderModal: React.FC = () => {
 
   ratioRef.current = effectiveRatio;
 
-  // Load chapter text asynchronously (supports inline text & IndexedDB stored text)
+  // Load chapter text asynchronously (supports inline text & IndexedDB stored text).
+  // Depend on stable book/chapter identity fields rather than the whole `book` object,
+  // which is replaced on progress ticks and would otherwise reload IDB and reset scroll.
+  const activeReaderBookId = book?.id ?? null;
+  const activeReaderChapterId = chapter?.id ?? null;
+  const activeReaderChapterText = chapter?.textContent;
+  const activeReaderChapterHasStored = chapter?.hasStoredText;
   useEffect(() => {
     if (!book || !chapter) {
       setRawText('');
@@ -384,9 +391,11 @@ export const BookReaderModal: React.FC = () => {
           } else if (targetRatio && targetRatio > 0) {
             const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
             el.scrollTop = Math.round(maxScroll * targetRatio);
+            lastScrollPctRef.current = Math.round(targetRatio * 100);
             setScrollRatio(targetRatio);
           } else {
             el.scrollTop = 0;
+            lastScrollPctRef.current = 0;
             setScrollRatio(0);
           }
         });
@@ -400,17 +409,18 @@ export const BookReaderModal: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [book, chapter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeReaderBookId, activeReaderChapterId, activeReaderChapterText, activeReaderChapterHasStored]);
 
   // Active reading time stat ticker (every 30s while visible in reader)
   useEffect(() => {
-    if (!book) return;
+    if (!activeReaderBookId) return;
     const interval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      syncReadingProgress(book.id, chapterIndex, ratioRef.current, 30);
+      syncReadingProgress(activeReaderBookId, chapterIndex, ratioRef.current, 30);
     }, 30_000);
     return () => window.clearInterval(interval);
-  }, [book, chapterIndex, syncReadingProgress]);
+  }, [activeReaderBookId, chapterIndex, syncReadingProgress]);
 
   const chapterHighlightMap = useMemo(() => {
     const map = new Map<number, ReaderHighlight>();
@@ -660,19 +670,26 @@ export const BookReaderModal: React.FC = () => {
 
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
-    if (!el || !book) return;
-    setTextSelection(null);
+    if (!el || !activeReaderBookId) return;
+    setTextSelection((prev) => (prev === null ? prev : null));
     const maxScroll = el.scrollHeight - el.clientHeight;
     const ratio = maxScroll > 0 ? Math.max(0, Math.min(1, el.scrollTop / maxScroll)) : 1;
-    setScrollRatio(ratio);
+    ratioRef.current = ratio;
+    // Quantize UI progress state to integer percent so 60Hz scrolling doesn't re-render
+    // the full chapter DOM on every pixel while keeping exact ratio for persistence.
+    const pct = Math.round(ratio * 100);
+    if (pct !== lastScrollPctRef.current) {
+      lastScrollPctRef.current = pct;
+      setScrollRatio(pct / 100);
+    }
     if (savePosTimerRef.current !== null) {
       window.clearTimeout(savePosTimerRef.current);
     }
     savePosTimerRef.current = window.setTimeout(() => {
-      saveReaderPosition(book.id, chapterIndex, ratio);
-      syncReadingProgress(book.id, chapterIndex, ratio, 0);
+      saveReaderPosition(activeReaderBookId, chapterIndex, ratio);
+      syncReadingProgress(activeReaderBookId, chapterIndex, ratio, 0);
     }, 300);
-  }, [book, chapterIndex, syncReadingProgress]);
+  }, [activeReaderBookId, chapterIndex, syncReadingProgress]);
 
   const handleTextSelectionCapture = useCallback(() => {
     if (typeof window === 'undefined') return;

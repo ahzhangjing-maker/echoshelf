@@ -583,10 +583,25 @@ export const ImportSourcesView: React.FC = () => {
         <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
           {filteredOpdsEntries.length === 0 && (
             <div
-              className="rounded-2xl border border-dashed py-8 text-center text-xs"
+              className="rounded-2xl border border-dashed py-8 text-center text-xs space-y-2.5"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
             >
-              没有匹配「{opdsFilterQuery}」的书目，换个关键词试试
+              <div>没有匹配「{opdsFilterQuery}」的书目，换个关键词试试</div>
+              {opdsFilterQuery && (
+                <button
+                  type="button"
+                  onClick={() => setOpdsFilterQuery('')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>清空筛选条件</span>
+                </button>
+              )}
             </div>
           )}
           {filteredOpdsEntries.map((entry) => (

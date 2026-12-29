@@ -1,7 +1,7 @@
 import type { ResolvedLocale } from '../../i18n';
 import React from 'react';
 import { translate } from '../../i18n/index';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 import type { Book } from '../../types/book';
 
 export interface InBookSearchHit {
@@ -39,7 +39,7 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
     <div className="max-w-2xl mx-auto space-y-4 pb-12">
       <form onSubmit={onSubmit} className="flex items-center gap-2">
         <div
-          className="flex items-center gap-2 px-3 py-2 rounded-xl border flex-1"
+          className="flex items-center gap-2 px-3 py-2 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
           style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
         >
           <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -53,6 +53,17 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
             className="bg-transparent text-xs sm:text-sm outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
           />
+          {query && (
+            <button
+              type="button"
+              aria-label={translate(locale, 'shelf.cancel')}
+              onClick={() => onQueryChange('')}
+              className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
         <button
           type="submit"

@@ -8,6 +8,7 @@ import {
   Crosshair,
   Loader2,
   Search,
+  X,
 } from 'lucide-react';
 import type { Book, BookChapter } from '../../types/book';
 import { formatDurationHuman } from '../../utils/format';
@@ -162,7 +163,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
         }}
       >
         <div
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px]"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[160px] focus-within:border-[var(--accent)]"
           style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
         >
           <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
@@ -176,6 +177,17 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
             className="bg-transparent text-xs outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
           />
+          {chapterQuery && (
+            <button
+              type="button"
+              aria-label={translate(locale, 'shelf.cancel')}
+              onClick={() => onQueryChange('')}
+              className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
         <button
           type="button"

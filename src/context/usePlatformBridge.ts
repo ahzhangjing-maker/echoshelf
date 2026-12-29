@@ -50,11 +50,13 @@ export function usePlatformBridge(
     currentSentenceIndexRef,
     currentTimeRef,
     durationRef,
+    currentTime,
+    duration,
     currentSentenceIndex,
     sentences,
     isPlaying,
   } = engine;
-  const { togglePlay, prevChapter, nextChapter, pause, skipBy, startCurrentPlayback } =
+  const { togglePlay, prevChapter, nextChapter, pause, skipBy, seekAudio, startCurrentPlayback } =
     controls;
 
   // Sync Desktop Close-to-Tray preference to Rust Tauri backend
@@ -204,36 +206,43 @@ export function usePlatformBridge(
 
   // Media Session API integration (lock-screen & hardware media keys)
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
     if (!activeBook || !activeChapter) {
       try {
-        navigator.mediaSession.metadata = null;
-        navigator.mediaSession.playbackState = 'none';
+        ms.metadata = null;
+        ms.playbackState = 'none';
       } catch {
         // ignore
       }
       return;
     }
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: activeChapter.title,
-      artist: activeBook.author,
-      album: activeBook.title,
-      artwork: activeBook.coverUrl
-        ? [{ src: activeBook.coverUrl, sizes: '512x512', type: 'image/jpeg' }]
-        : [],
-    });
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-
-    navigator.mediaSession.setActionHandler('play', () => void startCurrentPlayback());
-    navigator.mediaSession.setActionHandler('pause', () => pause());
-    navigator.mediaSession.setActionHandler('seekbackward', () =>
-      skipBy(-settingsRef.current.skipBackSec)
-    );
-    navigator.mediaSession.setActionHandler('seekforward', () =>
-      skipBy(settingsRef.current.skipForwardSec)
-    );
-    navigator.mediaSession.setActionHandler('previoustrack', () => prevChapter());
-    navigator.mediaSession.setActionHandler('nexttrack', () => nextChapter());
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: activeChapter.title,
+          artist: activeBook.author,
+          album: activeBook.title,
+          artwork: activeBook.coverUrl
+            ? [{ src: activeBook.coverUrl, sizes: '512x512', type: 'image/jpeg' }]
+            : [{ src: `${import.meta.env.BASE_URL}icons/icon-512.png`, sizes: '512x512', type: 'image/png' }],
+        });
+      }
+      ms.playbackState = isPlaying ? 'playing' : 'paused';
+      ms.setActionHandler('play', () => void startCurrentPlayback());
+      ms.setActionHandler('pause', () => pause());
+      ms.setActionHandler('seekbackward', () => skipBy(-settingsRef.current.skipBackSec));
+      ms.setActionHandler('seekforward', () => skipBy(settingsRef.current.skipForwardSec));
+      ms.setActionHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number' && Number.isFinite(details.seekTime)) {
+          seekAudio(details.seekTime);
+        }
+      });
+      ms.setActionHandler('previoustrack', () => prevChapter());
+      ms.setActionHandler('nexttrack', () => nextChapter());
+    } catch {
+      // MediaSession partially unsupported in some browsers/WebViews
+    }
   }, [
     activeBook?.id,
     activeBook?.title,
@@ -245,9 +254,30 @@ export function usePlatformBridge(
     nextChapter,
     pause,
     prevChapter,
+    seekAudio,
     skipBy,
     startCurrentPlayback,
   ]);
+
+  // Keep OS lock-screen / Control Center scrub bar in sync during audiobook playback
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!activeBook || !activeChapter || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
+      return;
+    }
+    const ms = navigator.mediaSession;
+    if (typeof ms.setPositionState !== 'function') return;
+    try {
+      const rate = mode === 'audio' ? settingsRef.current.playbackRate : settingsRef.current.ttsRate;
+      ms.setPositionState({
+        duration,
+        playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
+        position: Math.max(0, Math.min(currentTime, duration)),
+      });
+    } catch {
+      // ignore invalid position state
+    }
+  }, [activeBook?.id, activeChapter?.id, currentTime, duration, isPlaying, mode]);
 
   // Customizable global keyboard shortcuts when not typing in form controls
   useEffect(() => {

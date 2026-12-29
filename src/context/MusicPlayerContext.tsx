@@ -558,13 +558,22 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab, currentTime, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
 
-  // Wire OS / Bluetooth / car MediaSession controls when music is actively playing
+  // Wire OS / Bluetooth / car MediaSession controls when music is active
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !currentTrack) {
       return;
     }
-    if (!isPlaying) return;
     const ms = navigator.mediaSession;
+    if (!isPlaying) {
+      if (!isBookPlaying) {
+        try {
+          ms.playbackState = 'paused';
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
     try {
       if (typeof MediaMetadata !== 'undefined') {
         ms.metadata = new MediaMetadata({
@@ -573,23 +582,52 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           album: currentTrack.album || currentTrack.sourceName,
           artwork: currentTrack.coverUrl
             ? [{ src: currentTrack.coverUrl, sizes: '512x512', type: 'image/png' }]
-            : undefined,
+            : [{ src: `${import.meta.env.BASE_URL}icons/icon-512.png`, sizes: '512x512', type: 'image/png' }],
         });
       }
       ms.playbackState = 'playing';
       ms.setActionHandler('play', () => togglePlayPause());
       ms.setActionHandler('pause', () => pauseMusic());
+      ms.setActionHandler('seekbackward', () => seekTo(Math.max(0, currentTime - 15)));
+      ms.setActionHandler('seekforward', () => seekTo(currentTime + 15));
       ms.setActionHandler('previoustrack', () => playPrev());
       ms.setActionHandler('nexttrack', () => playNext());
       ms.setActionHandler('seekto', (details) => {
-        if (typeof details.seekTime === 'number') {
+        if (typeof details.seekTime === 'number' && Number.isFinite(details.seekTime)) {
           seekTo(details.seekTime);
         }
       });
     } catch {
       // MediaSession partially unsupported in some environments
     }
-  }, [currentTrack, isPlaying, pauseMusic, playNext, playPrev, seekTo, togglePlayPause]);
+  }, [
+    currentTime,
+    currentTrack,
+    isBookPlaying,
+    isPlaying,
+    pauseMusic,
+    playNext,
+    playPrev,
+    seekTo,
+    togglePlayPause,
+  ]);
+
+  // Keep OS lock-screen scrub bar synced while music plays
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!currentTrack || !isPlaying || !Number.isFinite(duration) || duration <= 0) return;
+    const ms = navigator.mediaSession;
+    if (typeof ms.setPositionState !== 'function') return;
+    try {
+      ms.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.max(0, Math.min(currentTime, duration)),
+      });
+    } catch {
+      // ignore invalid position state
+    }
+  }, [currentTime, currentTrack?.id, duration, isPlaying]);
 
   const value: MusicPlayerContextValue = useMemo(
     () => ({

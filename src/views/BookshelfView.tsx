@@ -4,14 +4,10 @@ import {
   ArrowUpDown,
   BookOpen,
   CheckSquare,
-  Disc3,
   FolderHeart,
   FolderPlus,
   LayoutGrid,
   List,
-  Music,
-  Pause,
-  Play,
   Plus,
   Search,
   SlidersHorizontal,
@@ -19,13 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { BookCover } from '../components/BookCover';
 import { BrandLogo } from '../components/BrandLogo';
 import type { Book } from '../types/book';
 import { hasReadableText } from '../reader/readerLight';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
-import { HomeDiscoverySections } from './bookshelf/HomeDiscoverySections';
 
 const EditBookModal = lazy(() =>
   import('../components/EditBookModal').then((m) => ({ default: m.EditBookModal }))
@@ -100,7 +94,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     books,
     collections,
     activeBook,
-    isPlaying,
     resolvedLocale,
     t,
     playBook,
@@ -114,17 +107,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     batchSetFavorite,
     batchRemoveBooks,
     setActiveTab,
-    openImmersivePlayer,
     openBookReader,
   } = useEchoShelf();
 
-  const {
-    currentTrack: currentMusicTrack,
-    isPlaying: isMusicPlaying,
-    lastPlayedAt: musicLastPlayedAt,
-    togglePlayPause: toggleMusicPlayPause,
-    openImmersive: openMusicImmersive,
-  } = useMusicPlayer();
 
   const shelfSectionRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<ShelfFilter>('all');
@@ -210,23 +195,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const handleCancelDelete = useCallback(() => setConfirmDeleteId(null), []);
   const handleCloseEditBook = useCallback(() => setEditingBook(null), []);
 
-  const scrollToShelf = useCallback(() => {
-    shelfSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
-
-  const handleViewMoreListening = useCallback(() => {
-    setFilter('listening');
-    setSortBy('recent');
-    setSelectedCollection(null);
-    scrollToShelf();
-  }, [scrollToShelf]);
-
-  const handleViewMoreAdded = useCallback(() => {
-    setFilter('all');
-    setSortBy('added');
-    setSelectedCollection(null);
-    scrollToShelf();
-  }, [scrollToShelf]);
 
   const { readableCount, collectionCountMap } = useMemo(() => {
     let readable = 0;
@@ -256,19 +224,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `${t('shelf.filterAll')} (${shelfBooks.length})` },
     { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
-    { id: 'listening', label: t('shelf.filterListening') },
     { id: 'favorite', label: t('shelf.filterFavorite') },
     { id: 'local', label: t('shelf.filterLocal') },
     { id: 'public', label: t('shelf.filterPublic') },
   ];
-
-  // Prioritize whichever media was active most recently in "Continue Last"
-  const bookActivityTs = readingActiveBook
-    ? (readingActiveBook.lastPlayedAt ?? readingActiveBook.addedAt)
-    : 0;
-  const musicIsPrimaryContinue =
-    Boolean(currentMusicTrack) &&
-    (isMusicPlaying || (!isPlaying && (!readingActiveBook || musicLastPlayedAt > bookActivityTs)));
 
   const gridDensityClass =
     density === 'large'
@@ -277,199 +236,82 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         ? 'shelf-grid-compact'
         : 'shelf-grid-standard';
 
-  const bookContinueCard = readingActiveBook ? (
-    <div
-      className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden flex flex-col justify-between gap-3"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: isPlaying
-          ? 'color-mix(in srgb, var(--accent) 40%, var(--border-subtle))'
-          : 'var(--border-subtle)',
-        boxShadow: 'var(--shadow-card)',
-      }}
-    >
-      {isPlaying && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[2px]"
-          style={{
-            background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
-          }}
-        />
-      )}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
-        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-          <div className="shrink-0">
-            <BookCover
-              title={readingActiveBook.title}
-              author={readingActiveBook.author}
-              coverUrl={readingActiveBook.coverUrl}
-              palette={readingActiveBook.coverPalette}
-              size="sm"
-            />
-          </div>
+  const bookContinueCard =
+    readingActiveBook && activeBookReadable ? (
+      <div
+        className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden flex flex-col justify-between gap-3"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="shrink-0">
+              <BookCover
+                title={readingActiveBook.title}
+                author={readingActiveBook.author}
+                coverUrl={readingActiveBook.coverUrl}
+                palette={readingActiveBook.coverPalette}
+                size="sm"
+              />
+            </div>
 
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-2 text-[11px] font-medium">
-              <span className="inline-flex items-center gap-1.5 text-[var(--accent-text)]">
-                {isPlaying ? (
-                  <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
-                    <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
-                    <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
-                    <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
-                  </span>
-                ) : (
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2 text-[11px] font-medium">
+                <span className="inline-flex items-center gap-1.5 text-[var(--accent-text)]">
                   <Sparkles className="w-3 h-3" />
-                )}
-                <span>{isPlaying ? t('shelf.playing') : t('shelf.resume')}</span>
-              </span>
-              <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="truncate" style={{ color: 'var(--text-muted)' }}>
-                {readingActiveBook.chapters[readingActiveBook.progress.chapterIndex]?.title || readingActiveBook.author}
-              </span>
-            </div>
-
-            <h2 className="font-serif-editorial text-base sm:text-lg font-bold leading-snug truncate">
-              {readingActiveBook.title}
-            </h2>
-
-            <div className="flex items-center gap-2.5 max-w-md pt-0.5">
-              <div
-                className="flex-1 h-1.5 rounded-full overflow-hidden"
-                style={{ backgroundColor: 'var(--bg-subtle)' }}
-              >
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${Math.max(2, readingActiveBook.progress.percent)}%`,
-                    background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
-                  }}
-                />
+                  <span>{t('shelf.resume')}</span>
+                </span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+                  {readingActiveBook.chapters[readingActiveBook.progress.chapterIndex]?.title ||
+                    readingActiveBook.author}
+                </span>
               </div>
-              <span
-                className="text-[11px] font-medium font-tabular shrink-0"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {readingActiveBook.progress.percent}%
-              </span>
+
+              <h2 className="font-serif-editorial text-base sm:text-lg font-bold leading-snug truncate">
+                {readingActiveBook.title}
+              </h2>
+
+              <div className="flex items-center gap-2.5 max-w-md pt-0.5">
+                <div
+                  className="flex-1 h-1.5 rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'var(--bg-subtle)' }}
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.max(2, readingActiveBook.progress.percent)}%`,
+                      background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+                    }}
+                  />
+                </div>
+                <span
+                  className="text-[11px] font-medium font-tabular shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {readingActiveBook.progress.percent}%
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => playBook(readingActiveBook.id, { autoPlay: true, expandPlayer: true })}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shadow-sm hover:opacity-95 cursor-pointer transition-opacity"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{isPlaying ? t('shelf.enterPlayer') : t('shelf.continueListen')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              activeBookReadable ? openBookReader(readingActiveBook.id) : openImmersivePlayer()
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">
-              {activeBookReadable ? t('reader.openBtn') : t('shelf.transcript')}
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : null;
-
-  const musicContinueCard = currentMusicTrack ? (
-    <div
-      className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden flex items-center justify-between gap-3"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: isMusicPlaying
-          ? 'color-mix(in srgb, var(--brand-coral) 45%, var(--border-subtle))'
-          : 'var(--border-subtle)',
-        boxShadow: 'var(--shadow-card)',
-      }}
-    >
-      {isMusicPlaying && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[2px]"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-coral) 0%, var(--accent) 100%)',
-          }}
-        />
-      )}
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        <button
-          type="button"
-          onClick={openMusicImmersive}
-          className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
-          aria-label={currentMusicTrack.title}
-        >
-          {currentMusicTrack.coverUrl ? (
-            <img
-              src={currentMusicTrack.coverUrl}
-              alt={currentMusicTrack.title}
-              className="w-12 h-12 rounded-xl object-cover border"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            />
-          ) : (
-            <div
-              className="w-12 h-12 rounded-xl flex items-center justify-center"
-              style={{
-                backgroundColor: 'var(--brand-coral-soft)',
-                color: 'var(--brand-coral)',
-              }}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openBookReader(readingActiveBook.id)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shadow-sm hover:opacity-95 cursor-pointer transition-opacity"
+              style={{ backgroundColor: 'var(--accent)' }}
             >
-              <Disc3 className={`w-6 h-6 ${isMusicPlaying ? 'animate-spin' : ''}`} />
-            </div>
-          )}
-        </button>
-
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium">
-            <Music className="w-3 h-3 shrink-0" style={{ color: 'var(--brand-coral)' }} />
-            <span style={{ color: 'var(--brand-coral)' }}>{t('shelf.continueMusic')}</span>
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{t('reader.openBtn')}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('music')}
-            className="block w-full text-left font-serif-editorial text-sm sm:text-base font-bold truncate hover:text-[var(--brand-coral)] transition-colors cursor-pointer"
-          >
-            {currentMusicTrack.title}
-          </button>
-          <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-            {currentMusicTrack.artist}
-            {currentMusicTrack.album ? ` · ${currentMusicTrack.album}` : ''}
-          </p>
         </div>
       </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => toggleMusicPlayPause()}
-          aria-label={isMusicPlaying ? t('mini.pause') : t('mini.play')}
-          className="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-          style={{ backgroundColor: 'var(--brand-coral)' }}
-        >
-          {isMusicPlaying ? (
-            <Pause className="w-4 h-4 fill-current" />
-          ) : (
-            <Play className="w-4 h-4 fill-current ml-0.5" />
-          )}
-        </button>
-      </div>
-    </div>
-  ) : null;
+    ) : null;
 
   return (
     <div className="echo-page">
@@ -535,32 +377,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         </div>
       </header>
 
-      {/* 2. Continue Last Reading / Listening / Music */}
-      {(bookContinueCard || musicContinueCard) && (
+      {/* 2. Continue Last Reading */}
+      {bookContinueCard && (
         <section aria-label={t('shelf.continueAria')} className="space-y-2.5">
-          {bookContinueCard && musicContinueCard ? (
-            <div
-              className={`grid grid-cols-1 gap-3 ${
-                musicIsPrimaryContinue
-                  ? 'lg:grid-cols-[1.2fr_1.6fr]'
-                  : 'lg:grid-cols-[1.6fr_1fr]'
-              }`}
-            >
-              {musicIsPrimaryContinue ? (
-                <>
-                  {musicContinueCard}
-                  {bookContinueCard}
-                </>
-              ) : (
-                <>
-                  {bookContinueCard}
-                  {musicContinueCard}
-                </>
-              )}
-            </div>
-          ) : (
-            bookContinueCard || musicContinueCard
-          )}
+          {bookContinueCard}
         </section>
       )}
 
@@ -1048,18 +868,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         )}
       </section>
 
-      {/* 4. Recently Listened, 5. Music Space Preview, 6. Recently Added */}
-      <HomeDiscoverySections
-        books={shelfBooks}
-        activeBookId={readingActiveBook?.id ?? null}
-        isBookPlaying={isPlaying}
-        t={t}
-        onPlayBook={handlePlayBook}
-        onReadBook={openBookReader}
-        onViewMoreListening={handleViewMoreListening}
-        onViewMoreAdded={handleViewMoreAdded}
-        onNavigateTab={setActiveTab}
-      />
 
       {editingBook && (
         <Suspense fallback={null}>

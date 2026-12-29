@@ -4,6 +4,17 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-29
+
+### LX-Style Settings Navigation, Pure Silent Reading Mode, Decoupled Audiobook Sources & Custom AI API
+
+- **LX-Style Left-Nav Settings & Dropdown Controls**: Redesigned Settings into a left-navigation + right-panel workspace with `<select>` dropdown controls, moving appearance, language switcher (expanded to 12+ locales + `auto`), and update controls out of the sidebar/mobile header into Settings.
+- **Custom AI API & AI Cover Generation**: Added a dedicated Custom AI API configuration panel (Cover Generation + Speech-to-Text) and wired real **"AI 生成封面"** cover generation into `EditBookModal`.
+- **Clean Fresh Install**: Removed default built-in demo books on fresh install and added one-time cleanup for legacy `builtin-demo` records in `localStorage`.
+- **Pure Silent Reading & Book-Only Import**: Purified Reading → `导入书源` to books only (8 free no-auth OPDS catalogs, zero podcasts/audiobooks), added a dev-only Vite CORS proxy (`/__dev_proxy`) for local OPDS downloads, ensured all reading imports/jumps (`BookshelfView`, `DiscoverView`, `RankingsView`, `CommandPaletteModal`, `CompanionView`, `useLibraryActions`) stay 100% silent and open the text reader, and blocked global playback shortcuts while the text reader is active.
+- **Dedicated Audiobook Sources Center**: Decoupled audiobook sources into a dedicated **「专属听书源中心」** panel inside `AudiobooksView` (Audiobookshelf, LibriVox, local audio & AI studio).
+- **Unified Bottom MiniPlayer**: Unified bottom `MiniPlayer` across Audiobooks, Podcasts & Music with click-to-expand overlay and folded lyrics bar.
+
 ## [2.14.0] - 2026-12-29
 
 ### Single-URL Music & Book Sources, 4-Category Rankings, Floating Desktop Lyrics, Auto Online `.lrc` Matching & Custom Playlists

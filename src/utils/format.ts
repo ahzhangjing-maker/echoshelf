@@ -13,13 +13,14 @@ export function formatTime(seconds: number): string {
   return `${pad(m)}:${pad(s)}`;
 }
 
-export function formatDurationHuman(seconds: number, locale: 'zh' | 'en' = 'zh'): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return locale === 'en' ? '~1 min' : '约 1 分钟';
+export function formatDurationHuman(seconds: number, locale: string = 'zh'): string {
+  const isZh = locale === 'zh' || locale === 'zh-TW';
+  if (!Number.isFinite(seconds) || seconds <= 0) return isZh ? '约 1 分钟' : '~1 min';
   const mins = Math.round(seconds / 60);
-  if (mins < 60) return locale === 'en' ? `${Math.max(1, mins)} min` : `${Math.max(1, mins)} 分钟`;
+  if (mins < 60) return isZh ? `${Math.max(1, mins)} 分钟` : `${Math.max(1, mins)} min`;
   const h = Math.floor(mins / 60);
   const rem = mins % 60;
-  if (locale === 'en') {
+  if (!isZh) {
     return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
   }
   return rem > 0 ? `${h} 小时 ${rem} 分钟` : `${h} 小时`;
@@ -44,25 +45,26 @@ export function getPastDateKeys(days: number): string[] {
   return result;
 }
 
-export function formatRelativeTime(timestamp?: number, locale: 'zh' | 'en' = 'zh'): string {
-  if (!timestamp) return locale === 'en' ? 'Not played yet' : '尚未收听';
+export function formatRelativeTime(timestamp?: number, locale: string = 'zh'): string {
+  const isZh = locale === 'zh' || locale === 'zh-TW';
+  if (!timestamp) return isZh ? '尚未收听' : 'Not played yet';
   const diffSec = Math.floor((Date.now() - timestamp) / 1000);
-  if (diffSec < 60) return locale === 'en' ? 'Just now' : '刚刚';
+  if (diffSec < 60) return isZh ? '刚刚' : 'Just now';
   if (diffSec < 3600) {
     const m = Math.floor(diffSec / 60);
-    return locale === 'en' ? `${m}m ago` : `${m} 分钟前`;
+    return isZh ? `${m} 分钟前` : `${m}m ago`;
   }
   if (diffSec < 86400) {
     const h = Math.floor(diffSec / 3600);
-    return locale === 'en' ? `${h}h ago` : `${h} 小时前`;
+    return isZh ? `${h} 小时前` : `${h}h ago`;
   }
   if (diffSec < 86400 * 7) {
     const d = Math.floor(diffSec / 86400);
-    return locale === 'en' ? `${d}d ago` : `${d} 天前`;
+    return isZh ? `${d} 天前` : `${d}d ago`;
   }
   const d = new Date(timestamp);
-  return locale === 'en'
-    ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return !isZh
+    ? d.toLocaleDateString(locale || 'en-US', { month: 'short', day: 'numeric' })
     : `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 

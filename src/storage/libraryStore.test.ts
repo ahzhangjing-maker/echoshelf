@@ -66,12 +66,23 @@ describe('libraryStore persistence', () => {
     expect(stored[0].chapters[1].textContent).toBe('small inline text');
   });
 
-  it('loadInitialSnapshot seeds the built-in public-domain books on a fresh install', () => {
+  it('loadInitialSnapshot starts with an empty bookshelf on a fresh install', () => {
     const snap = loadInitialSnapshot();
-    expect(snap.books.length).toBeGreaterThan(0);
-    expect(snap.activeBook?.id).toBe(snap.activeBookId);
+    expect(snap.books).toHaveLength(0);
+    expect(snap.activeBook).toBeNull();
+    expect(snap.activeBookId).toBeNull();
     expect(snap.settings.theme).toBe('paper');
     expect(snap.collections.length).toBeGreaterThan(0);
+  });
+
+  it('loadInitialSnapshot strips legacy builtin-demo books once while keeping user books', () => {
+    saveBooks([
+      makeBook({ id: 'demo-1', sourceKind: 'builtin-demo', title: 'Demo Book' }),
+      makeBook({ id: 'user-1', sourceKind: 'local-epub', title: 'User Book' }),
+    ]);
+    const snap = loadInitialSnapshot();
+    expect(snap.books.map((b) => b.id)).toEqual(['user-1']);
+    expect(snap.activeBook?.id).toBe('user-1');
   });
 
   it('loadInitialSnapshot falls back to the first book when the stored active id is stale', () => {

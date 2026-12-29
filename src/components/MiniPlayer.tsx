@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
@@ -225,7 +226,7 @@ const BookMiniProgressBar: React.FC<{
 /** Isolated audiobook/podcast sleep countdown badge. */
 const BookMiniSleepBadge: React.FC<{
   sleepType: 'off' | 'minutes' | 'end-of-chapter';
-  resolvedLocale: 'zh' | 'en';
+  resolvedLocale: ResolvedLocale;
 }> = ({ sleepType, resolvedLocale }) => {
   const { sleepRemainingSec } = usePlaybackProgress();
   if (sleepType === 'off') return null;
@@ -254,7 +255,7 @@ const BookMiniTimeDisplay: React.FC<{
   chapterTitle: string;
   mode: 'audio' | 'tts';
   sentenceCount: number;
-  resolvedLocale: 'zh' | 'en';
+  resolvedLocale: ResolvedLocale;
 }> = ({ chapterTitle, mode, sentenceCount, resolvedLocale }) => {
   const { currentTime, duration, currentSentenceIndex } = usePlaybackProgress();
   return (

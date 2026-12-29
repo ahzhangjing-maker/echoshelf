@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 import { isTauriDesktop } from './nativeFetch';
 
 export type NativeTrayAction =
@@ -36,7 +37,7 @@ export interface MiniBarSyncState {
   accentHex?: string;
   percent: number;
   /** Resolved UI locale ('zh' | 'en') of the main window (P2-11). */
-  locale?: 'zh' | 'en';
+  locale?: ResolvedLocale;
 }
 
 export interface DesktopLyricsSyncState {
@@ -50,7 +51,7 @@ export interface DesktopLyricsSyncState {
   theme: 'paper' | 'sepia' | 'vinyl';
   accentHex?: string;
   lyricsOffsetSec: number;
-  locale?: 'zh' | 'en';
+  locale?: ResolvedLocale;
 }
 
 export type DesktopMusicAction =

@@ -1,7 +1,18 @@
 import type React from 'react';
 import { translate } from '../i18n/index';
 import { useRef, useState } from 'react';
-import { FolderHeart, ImagePlus, ListOrdered, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
+import {
+  FolderHeart,
+  ImagePlus,
+  ListOrdered,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useModalEscape } from '../hooks/useModalEscape';
 import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -9,6 +20,7 @@ import { BookCover } from './BookCover';
 import { ChapterEditorModal } from './ChapterEditorModal';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
+import { generateCoverWithAi } from '../ai/customAiApi';
 
 interface EditBookModalProps {
   book: Book | null;
@@ -24,8 +36,15 @@ const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
 
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
   useModalEscape(Boolean(book), onClose);
-  const { updateBookMeta, voicePresets, collections, createCollection, resolvedLocale, showToast } =
-    useEchoShelf();
+  const {
+    updateBookMeta,
+    voicePresets,
+    collections,
+    createCollection,
+    resolvedLocale,
+    settings,
+    showToast,
+  } = useEchoShelf();
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
@@ -44,6 +63,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const [skipOutroSec, setSkipOutroSec] = useState<number>(book?.skipOutroSec ?? 0);
 
   const [isSearchingCovers, setIsSearchingCovers] = useState(false);
+  const [isGeneratingAiCover, setIsGeneratingAiCover] = useState(false);
   const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
   const [showChapterEditor, setShowChapterEditor] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,6 +98,30 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       showToast('封面检索服务暂不可达，请检查网络或改用本地上传', 'error');
     } finally {
       setIsSearchingCovers(false);
+    }
+  };
+
+  const handleAiGenerateCover = async () => {
+    if (!title.trim()) {
+      showToast('请先输入书名再生成封面', 'warning');
+      return;
+    }
+    setIsGeneratingAiCover(true);
+    try {
+      const dataUrl = await generateCoverWithAi(settings.aiConfig, {
+        title: title.trim(),
+        author: author.trim(),
+        description: description.trim(),
+      });
+      setCoverUrl(dataUrl);
+      showToast('AI 封面已生成，点击保存即可生效', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'AI 生成封面失败，请检查设置中的自定义 API 配置',
+        'error'
+      );
+    } finally {
+      setIsGeneratingAiCover(false);
     }
   };
 
@@ -188,6 +232,24 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                     <Search className="w-3.5 h-3.5" />
                   )}
                   <span>自动获取封面</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isGeneratingAiCover}
+                  onClick={() => void handleAiGenerateCover()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-60 border"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  {isGeneratingAiCover ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isGeneratingAiCover ? 'AI 生成中...' : 'AI 生成封面'}</span>
                 </button>
                 <button
                   type="button"

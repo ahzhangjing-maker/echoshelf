@@ -192,7 +192,7 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     expect(mockRemoveBook).toHaveBeenCalledWith('book-podcast-1');
   });
 
-  it('SettingsView displays 4-pillar counts, source shortcuts, WebDAV status, and theme controls', async () => {
+  it('SettingsView uses left navigation tabs and exposes dropdowns for theme, 12+ languages, custom AI API, and 4-pillar sources', async () => {
     mockSettings = {
       ...DEFAULT_SETTINGS,
       webdavConfig: {
@@ -212,6 +212,45 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
           onReplayOnboarding={vi.fn()}
         />
       );
+    });
+
+    // Default tab is 基本设置: shows dropdowns for theme, accent, and 12+ languages
+    const selects = Array.from(container.querySelectorAll('select'));
+    expect(selects.length).toBeGreaterThanOrEqual(3);
+    const themeSelect = container.querySelector('select[aria-label="外观主题"]') as HTMLSelectElement;
+    const langSelect = container.querySelector('select[aria-label="界面语言"]') as HTMLSelectElement;
+    expect(themeSelect).not.toBeNull();
+    expect(langSelect).not.toBeNull();
+    expect(langSelect.options.length).toBeGreaterThanOrEqual(13);
+
+    await act(async () => {
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        'value'
+      )?.set;
+      valueSetter?.call(themeSelect, 'vinyl');
+      themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ theme: 'vinyl' });
+
+    // 2. Switch left nav to 自定义 AI API
+    const aiBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('自定义 AI API')
+    );
+    expect(aiBtn).toBeDefined();
+    await act(async () => {
+      aiBtn?.click();
+    });
+    expect(container.textContent).toContain('AI 封面更新');
+    expect(container.textContent).toContain('AI 语音转文字');
+
+    // 3. Switch left nav to 数据源与备份
+    const sourcesBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('数据源与备份')
+    );
+    expect(sourcesBtn).toBeDefined();
+    await act(async () => {
+      sourcesBtn?.click();
     });
 
     const text = container.textContent ?? '';
@@ -236,14 +275,6 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
       webdavBtn?.click();
     });
     expect(mockSetActiveTab).toHaveBeenCalledWith('stats');
-
-    const nightBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('夜读深夜')
-    );
-    await act(async () => {
-      nightBtn?.click();
-    });
-    expect(mockUpdateSettings).toHaveBeenCalledWith({ theme: 'vinyl' });
   });
 
   it('wires all 5 primary pillars in App.tsx and CommandPaletteModal.tsx', () => {

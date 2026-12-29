@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 import type { Book } from '../types/book';
 import {
   hasReadableText,
@@ -369,9 +370,9 @@ const MD_LABELS = {
 export function exportHighlightsToMarkdown(
   book: Pick<Book, 'title' | 'author' | 'chapters'>,
   highlights: ReaderHighlight[],
-  locale: 'zh' | 'en' = 'zh'
+  locale: ResolvedLocale = 'zh'
 ): string {
-  const tpl = MD_LABELS[locale];
+  const tpl = locale === 'zh' || locale === 'zh-TW' ? MD_LABELS.zh : MD_LABELS.en;
   const sorted = [...highlights].sort(
     (a, b) => a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex
   );
@@ -664,7 +665,7 @@ export function findSpokenParagraphIndex(
 export function exportAllHighlightsToMarkdown(
   books: Pick<Book, 'id' | 'title' | 'author' | 'chapters'>[],
   highlights: ReaderHighlight[],
-  locale: 'zh' | 'en' = 'zh'
+  locale: ResolvedLocale = 'zh'
 ): string {
   const bookMap = new Map(books.map((b) => [b.id, b]));
   const byBook = new Map<string, ReaderHighlight[]>();

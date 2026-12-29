@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../../i18n';
 import React, { useState } from 'react';
 import { translate } from '../../i18n/index';
 import { BookmarkPlus, Eye, FileText, Share2 } from 'lucide-react';
@@ -23,7 +24,7 @@ interface PlayerTranscriptPaneProps {
   abLoop: { a: number | null; b: number | null; active: boolean };
   fontSize: TranscriptFontSize;
   activeSentenceRef: React.RefObject<HTMLDivElement | null>;
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onShowFull: () => void;
   onShiftWindow: (anchor: number) => void;
   onJumpSentence: (idx: number) => void;

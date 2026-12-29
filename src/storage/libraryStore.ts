@@ -8,7 +8,6 @@ import type {
   PlayQueueItem,
   VoicePreset,
 } from '../types/book';
-import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
   deleteAudioBlobs,
   deleteChapterTexts,
@@ -17,7 +16,6 @@ import {
   listChapterTextKeys,
 } from './mediaDb';
 import {
-  inferCopyrightStatus,
   migrateBooksV1ToV2,
   migrateSettingsV1ToV2,
   runStorageMigrations,
@@ -163,6 +161,10 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
     apiKey: '',
     model: 'qwen2.5:7b',
     temperature: 0.3,
+    coverModel: 'gpt-image-1',
+    coverStyle: 'editorial',
+    sttModel: 'whisper-1',
+    sttLanguage: 'auto',
   },
   webdavConfig: {
     enabled: false,
@@ -315,18 +317,34 @@ function safeWrite<T>(key: string, value: T): StorageWriteResult {
   }
 }
 
+const DEMO_CLEANUP_KEY = 'echoshelf_cleared_demo_books_v1';
+
 export function loadBooks(): Book[] {
   ensureMigrated();
   const existing = safeRead<Book[] | null>(KEY_BOOKS, null);
   if (existing !== null && Array.isArray(existing)) {
-    return migrateBooksV1ToV2(existing);
+    const migrated = migrateBooksV1ToV2(existing);
+    try {
+      if (!localStorage.getItem(DEMO_CLEANUP_KEY)) {
+        const cleaned = migrated.filter((b) => b.sourceKind !== 'builtin-demo');
+        localStorage.setItem(DEMO_CLEANUP_KEY, '1');
+        if (cleaned.length !== migrated.length) {
+          safeWrite(KEY_BOOKS, cleaned);
+          return cleaned;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return migrated;
   }
-  const seeded = SEED_PUBLIC_DOMAIN_BOOKS.map((b) => ({
-    ...b,
-    copyrightStatus: inferCopyrightStatus(b),
-  }));
-  safeWrite(KEY_BOOKS, seeded);
-  return seeded;
+  safeWrite(KEY_BOOKS, []);
+  try {
+    localStorage.setItem(DEMO_CLEANUP_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+  return [];
 }
 
 export function saveBooks(books: Book[]): void {

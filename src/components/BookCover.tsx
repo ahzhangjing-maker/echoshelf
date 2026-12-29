@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 import React, { useState } from 'react';
 import { Headphones, FileText } from 'lucide-react';
 import type { Book } from '../types/book';
@@ -9,7 +10,7 @@ interface BookCoverProps {
   palette: [string, string, string];
   size?: 'xs' | 'sm' | 'md' | 'lg';
   modeBadge?: 'audio' | 'tts' | 'dual';
-  locale?: 'zh' | 'en';
+  locale?: ResolvedLocale;
   className?: string;
 }
 

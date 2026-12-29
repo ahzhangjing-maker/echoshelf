@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 import React, { useMemo, useState } from 'react';
 import { translate } from '../i18n/index';
 import { CalendarDays, Flame, Trophy } from 'lucide-react';
@@ -9,7 +10,7 @@ import {
 
 interface ListeningHeatmapProps {
   dailyStats: DailyListeningStat[];
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
 }
 
 const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {

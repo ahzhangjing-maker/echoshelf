@@ -10,22 +10,15 @@ import {
   Download,
   Drama,
   FolderPlus,
-  Globe,
   Headphones,
   Info,
   Loader2,
-  Monitor,
-  Moon,
   Music,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCw,
   Rss,
-  ScrollText,
   Search,
   Settings,
-  SlidersHorizontal,
-  Sun,
   Trophy,
   WifiOff,
   Wrench,
@@ -33,7 +26,7 @@ import {
 import { GithubMark } from './components/GithubMark';
 import { EchoShelfProvider, useEchoShelf } from './context/EchoShelfContext';
 import { MusicPlayerProvider, useMusicPlayer } from './context/MusicPlayerContext';
-import type { ActiveTab, AppTheme } from './types/book';
+import type { ActiveTab } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -141,7 +134,6 @@ const StatsView = lazy(() =>
   import('./views/StatsView').then((m) => ({ default: m.StatsView }))
 );
 import {
-  APP_VERSION,
   checkForAppUpdate,
   type AvailableUpdateInfo,
 } from './utils/updater';
@@ -233,20 +225,11 @@ function resolveActivePillar(tab: ActiveTab): PrimaryPillarId {
   return 'shelf';
 }
 
-const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'system', labelKey: 'theme.system', icon: Monitor },
-  { id: 'paper', labelKey: 'theme.paper', icon: Sun },
-  { id: 'sepia', labelKey: 'theme.sepia', icon: ScrollText },
-  { id: 'vinyl', labelKey: 'theme.vinyl', icon: Moon },
-];
-
 const AppShell: React.FC = () => {
   const {
     activeTab,
     setActiveTab,
     settings,
-    updateSettings,
-    resolvedLocale,
     t,
     notes,
     books,
@@ -519,14 +502,6 @@ const AppShell: React.FC = () => {
         ? 'pb-44 md:pb-28'
         : 'pb-24 md:pb-10';
 
-  const currentThemeItem = THEMES.find((th) => th.id === settings.theme) ?? THEMES[0];
-  const CurrentThemeIcon = currentThemeItem.icon;
-  const cycleTheme = () => {
-    const idx = THEMES.findIndex((th) => th.id === settings.theme);
-    const next = THEMES[(idx + 1) % THEMES.length];
-    updateSettings({ theme: next.id });
-  };
-
   return (
     <div
       className="min-h-screen flex flex-col md:flex-row"
@@ -697,7 +672,7 @@ const AppShell: React.FC = () => {
           </nav>
         </div>
 
-        {/* Bottom Theme Switcher & Preferences / Open-Source Info */}
+        {/* Minimal Sidebar Footer — Appearance, Language & Updates live inside Settings */}
         {sidebarCollapsed ? (
           <div className="w-full flex flex-col items-center gap-1.5 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
             {!isOnline && (
@@ -712,37 +687,17 @@ const AppShell: React.FC = () => {
             )}
             <button
               type="button"
-              onClick={cycleTheme}
-              title={`${t('theme.heading')}: ${t(currentThemeItem.labelKey)}`}
-              aria-label={t('theme.heading')}
-              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--accent-text)' }}
-            >
-              <CurrentThemeIcon className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPreferencesModal(true)}
-              title={t('theme.prefs')}
-              aria-label={t('app.prefsAria')}
+              onClick={() => setShowAboutModal(true)}
+              title={t('nav.about')}
+              aria-label={t('nav.about')}
               className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
-              title={t('app.langSwitchTitle')}
-              aria-label={t('app.langSwitchTitle')}
-              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <Globe className="w-4 h-4" />
+              <Info className="w-4 h-4" />
             </button>
           </div>
         ) : (
-          <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
             {!isOnline && (
               <div
                 role="status"
@@ -769,113 +724,29 @@ const AppShell: React.FC = () => {
                 <span>{installPrompt ? t('install.cta') : t('install.clients')}</span>
               </button>
             )}
-
-            <div>
-              <div className="flex items-center justify-between px-1 mb-1">
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('theme.heading')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPreferencesModal(true)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--accent-text)' }}
-                >
-                  <SlidersHorizontal className="w-3 h-3" />
-                  <span>{t('theme.prefs')}</span>
-                </button>
-              </div>
-              <div
-                className="grid grid-cols-4 gap-1 p-1 rounded-xl"
-                style={{ backgroundColor: 'var(--bg-elevated)' }}
-              >
-                {THEMES.map((th) => {
-                  const Icon = th.icon;
-                  const active = settings.theme === th.id;
-                  const thLabel = t(th.labelKey);
-                  return (
-                    <button
-                      key={th.id}
-                      type="button"
-                      onClick={() => updateSettings({ theme: th.id })}
-                      title={thLabel}
-                      className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-all"
-                      style={
-                        active
-                          ? {
-                              backgroundColor: 'var(--bg-surface)',
-                              color: 'var(--accent-text)',
-                              boxShadow: 'var(--shadow-card)',
-                            }
-                          : { color: 'var(--text-secondary)' }
-                      }
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{thLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <div
               className="flex items-center justify-between px-1 text-[11px] gap-1 whitespace-nowrap"
               style={{ color: 'var(--text-muted)' }}
             >
-              <div className="flex items-center gap-1 shrink-0">
-                <a
-                  href="https://github.com/ahzhangjing-maker/echoshelf"
-                  target="_blank"
-                  rel="noreferrer"
-                  title={t('app.repoTitle')}
-                  className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-text)] transition-colors"
-                >
-                  <GithubMark className="w-3.5 h-3.5" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setShowAboutModal(true)}
-                  title={t('nav.about')}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Info className="w-3 h-3 shrink-0" />
-                  <span>{t('app.about')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
-                  }
-                  title={t('app.langSwitchTitle')}
-                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium whitespace-nowrap"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Globe className="w-3 h-3 shrink-0" />
-                  <span>{t('app.langToggle')}</span>
-                </button>
-              </div>
+              <a
+                href="https://github.com/ahzhangjing-maker/echoshelf"
+                target="_blank"
+                rel="noreferrer"
+                title={t('app.repoTitle')}
+                className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-text)] transition-colors"
+              >
+                <GithubMark className="w-3.5 h-3.5" />
+                <span>GitHub</span>
+              </a>
               <button
                 type="button"
-                onClick={() => setShowUpdateModal(true)}
-                title={t('app.checkUpdateTitle')}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] font-tabular shrink-0"
-                style={
-                  updateInfo?.hasUpdate
-                    ? {
-                        backgroundColor: 'var(--accent-soft)',
-                        color: 'var(--accent-text)',
-                        fontWeight: 600,
-                      }
-                    : { color: 'var(--text-muted)' }
-                }
+                onClick={() => setShowAboutModal(true)}
+                title={t('nav.about')}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                <RefreshCw className="w-3 h-3" />
-                <span>
-                  {updateInfo?.hasUpdate
-                    ? `${t('update.available')} v${updateInfo.latestVersion}`
-                    : `v${APP_VERSION}`}
-                </span>
+                <Info className="w-3 h-3 shrink-0" />
+                <span>{t('app.about')}</span>
               </button>
             </div>
           </div>
@@ -920,38 +791,6 @@ const AppShell: React.FC = () => {
               <span>{t('app.offlineBadge')}</span>
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
-            aria-label={t('app.langSwitchTitle')}
-            className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-          >
-            {t('app.langToggle')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPreferencesModal(true)}
-            aria-label={t('app.prefsAria')}
-            className="p-1.5 rounded-lg cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowUpdateModal(true)}
-            title={t('app.checkUpdateTitle')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-            style={
-              updateInfo?.hasUpdate
-                ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-            }
-          >
-            <RefreshCw className="w-3 h-3" />
-            <span>{updateInfo?.hasUpdate ? t('update.short') : `v${APP_VERSION}`}</span>
-          </button>
           {!isRunningStandalone && (
             <button
               type="button"
@@ -1053,6 +892,7 @@ const AppShell: React.FC = () => {
                 onOpenUpdate={() => setShowUpdateModal(true)}
                 onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
                 onReplayOnboarding={() => setShowOnboardingModal(true)}
+                updateInfo={updateInfo}
               />
             )}
             {activeTab === 'rankings' && <RankingsView />}

@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../../i18n';
 import React from 'react';
 import { translate } from '../../i18n/index';
 import { Loader2, Search } from 'lucide-react';
@@ -16,7 +17,7 @@ interface PlayerSearchPaneProps {
   isSearching: boolean;
   hasSearched: boolean;
   hits: InBookSearchHit[];
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onQueryChange: (q: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   onJumpHit: (hit: InBookSearchHit) => void;

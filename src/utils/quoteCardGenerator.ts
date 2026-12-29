@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../i18n';
 /**
  * Editorial 1080x1350 Shareable Quote Card PNG Generator (pure HTML5 Canvas, 100% offline).
  * Features authentic EchoShelf · 回声 Book + Soundwave brand mark & Paper / Forest / Midnight themes.
@@ -13,7 +14,7 @@ export interface QuoteCardOptions {
   chapterTitle?: string;
   theme: QuoteCardTheme;
   showNote?: boolean;
-  locale?: 'zh' | 'en';
+  locale?: ResolvedLocale;
 }
 
 interface ThemeStyle {

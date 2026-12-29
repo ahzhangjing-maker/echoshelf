@@ -15,7 +15,20 @@ export type SourceKind =
   | 'custom-provider'
   | 'studio-synthesized';
 
-export type AppLocale = 'auto' | 'zh' | 'en';
+export type AppLocale =
+  | 'auto'
+  | 'zh'
+  | 'zh-TW'
+  | 'en'
+  | 'ja'
+  | 'ko'
+  | 'es'
+  | 'fr'
+  | 'de'
+  | 'pt'
+  | 'ru'
+  | 'ar'
+  | 'it';
 
 export type CopyrightStatus =
   | 'public-domain'
@@ -197,6 +210,8 @@ export interface AudiobookshelfConfig {
   libraryId: string;
 }
 
+export type CoverAiStyle = 'editorial' | 'oil-painting' | 'watercolor' | 'minimalist' | 'cyberpunk';
+
 export interface AICompanionConfig {
   /** 'offline-extractive' works 100% offline with zero API; 'openai-compat' connects to local Ollama/LM Studio or compatible cloud API */
   provider: 'offline-extractive' | 'openai-compat';
@@ -204,6 +219,14 @@ export interface AICompanionConfig {
   apiKey: string;
   model: string;
   temperature: number;
+  /** Image generation model for book / audiobook / album cover updates */
+  coverModel?: string;
+  /** Visual style preset for AI cover generation */
+  coverStyle?: CoverAiStyle;
+  /** Speech-to-Text model for audio transcription (e.g. whisper-1, gpt-4o-mini-transcribe, SenseVoiceSmall) */
+  sttModel?: string;
+  /** Preferred language hint for speech-to-text ('auto' | 'zh' | 'en' | 'ja' | ...) */
+  sttLanguage?: string;
 }
 
 export interface WebDAVConfig {

@@ -31,26 +31,65 @@ export interface OpdsPresetCatalog {
   name: string;
   url: string;
   description: string;
+  category?: string;
 }
 
 export const OPDS_PUBLIC_PRESETS: OpdsPresetCatalog[] = [
   {
-    id: 'gutenberg-popular',
-    name: 'Project Gutenberg · 热门下载榜',
-    url: 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads',
-    description: '古登堡计划公版电子书热门榜，点书进入详情页可直下 EPUB / MOBI',
+    id: 'gutenberg-chinese',
+    name: 'Project Gutenberg · 中文公版经典',
+    url: 'https://www.gutenberg.org/ebooks/search.opds/?query=l.zh',
+    description: '按中文筛选的古登堡公版电子书，含古典文学、历史与哲学典籍',
+    category: '中文公版',
   },
   {
-    id: 'gutenberg-chinese',
-    name: 'Project Gutenberg · 中文公版',
-    url: 'https://www.gutenberg.org/ebooks/search.opds/?query=l.zh',
-    description: '按语言筛选的中文公版书，含古典文学与历史文献',
+    id: 'gutenberg-popular',
+    name: 'Project Gutenberg · 全球热门下载榜',
+    url: 'https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads',
+    description: '7 万+ 公版电子书热门榜，支持直接浏览并一键导入 EPUB / MOBI / TXT',
+    category: '综合公版',
+  },
+  {
+    id: 'gutenberg-root',
+    name: 'Project Gutenberg · 全部分类总库',
+    url: 'https://www.gutenberg.org/ebooks/search.opds/',
+    description: '古登堡计划完整 OPDS 总目录，支持按语言、书架与主题逐级浏览',
+    category: '综合公版',
   },
   {
     id: 'cbeta',
     name: 'CBETA 漢文大藏經',
     url: 'https://www.cbeta.org/opds',
-    description: '佛教典籍公版 EPUB 目录，依藏经 → 册次 → 经目逐级浏览下载',
+    description: '中华电子佛典协会公版 EPUB 目录，依藏经 → 册次 → 经目逐级浏览下载',
+    category: '中文古籍',
+  },
+  {
+    id: 'feedbooks',
+    name: 'Feedbooks · 经典电子书目录',
+    url: 'https://catalog.feedbooks.com/catalog/index.atom',
+    description: '按题材分类整理的世界文学与公版书库，涵盖小说、科幻与社科',
+    category: '世界名著',
+  },
+  {
+    id: 'manybooks',
+    name: 'ManyBooks · 免费电子书目录',
+    url: 'https://manybooks.net/opds/index.php',
+    description: '聚合 5 万+ 免费公版与知识共享电子书，支持按分类与语言浏览',
+    category: '免费书库',
+  },
+  {
+    id: 'internet-archive',
+    name: 'Internet Archive · 开放图书馆',
+    url: 'https://bookserver.archive.org/catalog/',
+    description: '互联网档案馆开放电子书馆藏，覆盖多语种历史文献与经典著作',
+    category: '开放馆藏',
+  },
+  {
+    id: 'oapen-academic',
+    name: 'OAPEN · 开放获取学术专著',
+    url: 'https://library.oapen.org/opds',
+    description: '经同行评审的开放获取学术图书目录，涵盖人文、社科与理工专著',
+    category: '学术专著',
   },
 ];
 

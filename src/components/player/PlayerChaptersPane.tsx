@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../../i18n';
 import React, { useMemo } from 'react';
 import { translate } from '../../i18n/index';
 import {
@@ -20,7 +21,7 @@ interface PlayerChaptersPaneProps {
   visibleChapters: { ch: BookChapter; idx: number }[];
   cachingChapterKey: string | null;
   activeChapterBtnRef: React.RefObject<HTMLButtonElement | null>;
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onQueryChange: (q: string) => void;
   onToggleDesc: () => void;
   onScrollToCurrent: () => void;
@@ -36,7 +37,7 @@ interface ChapterRowProps {
   isDone: boolean;
   isCaching: boolean;
   activeChapterBtnRef: React.RefObject<HTMLButtonElement | null>;
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onSelectChapter: (idx: number) => void;
   onCacheChapter: (idx: number) => void;
 }

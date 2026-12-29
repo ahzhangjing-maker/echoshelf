@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../../i18n';
 import React, { useMemo } from 'react';
 import { translate } from '../../i18n/index';
 import { ArrowDown, ArrowUp, ListOrdered, Trash2 } from 'lucide-react';
@@ -7,7 +8,7 @@ import { BookCover } from '../BookCover';
 interface PlayerQueuePaneProps {
   books: Book[];
   playQueue: PlayQueueItem[];
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onPlayItem: (id: string) => void;
   onMoveItem: (id: string, dir: 'up' | 'down') => void;
   onRemoveItem: (id: string) => void;

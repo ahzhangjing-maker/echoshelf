@@ -9,7 +9,6 @@ import {
   ClipboardPaste,
   Code2,
   Download,
-  FileAudio,
   FileText,
   FolderOpen,
   FolderSearch,
@@ -18,33 +17,14 @@ import {
   Library,
   Link2,
   Loader2,
-  Rss,
-  Search,
-  Server,
   Shield,
   Sparkles,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import {
-  AUDIO_EXTENSIONS,
-  importEpubFile,
-  importLocalAudioFiles,
-  importTxtFile,
-} from '../parsers/localImport';
-import {
-  importDocxFile,
-  importMobiFile,
-  importPdfFile,
-} from '../parsers/ebookParsers';
+import { importEpubFile, importTxtFile } from '../parsers/localImport';
+import { importDocxFile, importMobiFile, importPdfFile } from '../parsers/ebookParsers';
 import { pickAndImportDesktopFolder } from '../parsers/desktopFolderImport';
-import {
-  type AbsItemSummary,
-  type AbsLibraryInfo,
-  fetchAudiobookshelfItems,
-  importAudiobookshelfItemToBook,
-  testAudiobookshelfConnection,
-} from '../sources/audiobookshelfProvider';
 import {
   downloadOpdsAcquisitionToBook,
   fetchOpdsCatalog,
@@ -54,16 +34,7 @@ import {
   type OpdsFeed,
 } from '../sources/opdsProvider';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import { formatDurationHuman } from '../utils/format';
-import {
-  parseRssXmlToBook,
-  SAMPLE_RSS_XML,
-} from '../sources/rssParser';
-import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
-import {
-  parseCustomJsonBooks,
-  SAMPLE_CUSTOM_JSON,
-} from '../sources/customJsonProvider';
+import { parseCustomJsonBooks, SAMPLE_CUSTOM_JSON } from '../sources/customJsonProvider';
 import {
   detectAndImportBookUrl,
   loadSavedBookSources,
@@ -86,20 +57,18 @@ const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
 };
 
 export const ImportSourcesView: React.FC = () => {
-  const { addBook, settings, updateSettings, showToast, setActiveTab, t } = useEchoShelf();
+  const { addBook, showToast, setActiveTab, t } = useEchoShelf();
   const [tab, setTab] = useState<ImportMode>('smart');
 
-  // Smart single-URL & saved sources state
+  // Smart single-URL & saved book sources state (pure book sources only; RSS podcasts live in Podcasts pillar)
   const [smartUrl, setSmartUrl] = useState('');
   const [smartLoading, setSmartLoading] = useState(false);
   const [savedSources, setSavedSources] = useState<SavedBookSource[]>(() =>
-    loadSavedBookSources()
+    loadSavedBookSources().filter((s) => s.kind !== 'rss')
   );
-  const [presetGroup, setPresetGroup] = useState<'rss' | 'opds'>('rss');
-  const [pasteMode, setPasteMode] = useState<'rss' | 'json'>('json');
   const [pasteContent, setPasteContent] = useState('');
 
-  // Local import state
+  // Local ebook import state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -107,18 +76,6 @@ export const ImportSourcesView: React.FC = () => {
   const [customTitle, setCustomTitle] = useState('');
   const [customAuthor, setCustomAuthor] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
-
-  // Audiobookshelf NAS state
-  const [absServerUrl, setAbsServerUrl] = useState(settings.audiobookshelfConfig?.serverUrl ?? '');
-  const [absToken, setAbsToken] = useState(settings.audiobookshelfConfig?.apiToken ?? '');
-  const [absLibraries, setAbsLibraries] = useState<AbsLibraryInfo[]>([]);
-  const [absSelectedLibId, setAbsSelectedLibId] = useState(
-    settings.audiobookshelfConfig?.libraryId ?? ''
-  );
-  const [absItems, setAbsItems] = useState<AbsItemSummary[]>([]);
-  const [absQuery, setAbsQuery] = useState('');
-  const [absLoading, setAbsLoading] = useState(false);
-  const [absImportingId, setAbsImportingId] = useState<string | null>(null);
 
   // OPDS Catalog state (shared between Smart Link auto-detect & Private NAS OPDS)
   const [opdsUrl, setOpdsUrl] = useState('');
@@ -134,7 +91,7 @@ export const ImportSourcesView: React.FC = () => {
   const handleSmartImportUrl = async (targetUrl = smartUrl, customName?: string) => {
     const trimmed = targetUrl.trim();
     if (!trimmed) {
-      setImportError('请先粘贴一个书源或网页链接。');
+      setImportError('请先粘贴一个电子书源或网页文章链接。');
       return;
     }
     setImportError(null);
@@ -150,7 +107,7 @@ export const ImportSourcesView: React.FC = () => {
             name: customName || result.sourceName,
             url: result.sourceUrl,
             kind: 'opds',
-          })
+          }).filter((s) => s.kind !== 'rss')
         );
         showToast(
           `已打开电子书库「${result.feed.title}」（${result.feed.entries.length} 项），点击任意书籍即可导入`,
@@ -159,26 +116,26 @@ export const ImportSourcesView: React.FC = () => {
         return;
       }
 
+      if (result.sourceType === 'rss') {
+        setImportError('检测到这是播客 / 音频 RSS 源，请前往左侧「播客」板块订阅管理。');
+        return;
+      }
+
       result.books.forEach((book, idx) => {
         addBook(book, idx === 0);
       });
 
-      if (result.sourceType === 'rss' || result.sourceType === 'json') {
+      if (result.sourceType === 'json') {
         setSavedSources(
           saveBookSource({
             name: customName || result.sourceName,
             url: result.sourceUrl,
-            kind: result.sourceType,
-          })
+            kind: 'json',
+          }).filter((s) => s.kind !== 'rss')
         );
       }
 
-      const typeLabel =
-        result.sourceType === 'rss'
-          ? '播客 / 有声书'
-          : result.sourceType === 'json'
-            ? 'JSON 书单'
-            : '网页文章';
+      const typeLabel = result.sourceType === 'json' ? '开放 JSON 书单' : '网页文章';
       showToast(
         result.books.length === 1
           ? `已识别为${typeLabel}并导入《${result.books[0].title}》`
@@ -188,7 +145,7 @@ export const ImportSourcesView: React.FC = () => {
       setSmartUrl('');
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '链接识别或导入失败，请检查地址。');
+      setImportError(err instanceof Error ? err.message : '书源识别或导入失败，请检查链接。');
     } finally {
       setSmartLoading(false);
     }
@@ -209,7 +166,7 @@ export const ImportSourcesView: React.FC = () => {
   };
 
   const handleRemoveSavedSource = (id: string) => {
-    setSavedSources(removeSavedBookSource(id));
+    setSavedSources(removeSavedBookSource(id).filter((s) => s.kind !== 'rss'));
     showToast('已移出已保存书源', 'info');
   };
 
@@ -217,92 +174,21 @@ export const ImportSourcesView: React.FC = () => {
     e.preventDefault();
     setImportError(null);
     try {
-      if (pasteMode === 'rss') {
-        const book = parseRssXmlToBook(pasteContent);
-        book.copyrightStatus = 'custom-source';
-        addBook(book, true);
-        showToast(`已解析 RSS 并导入《${book.title}》`, 'success');
-      } else {
-        const books = parseCustomJsonBooks(pasteContent);
-        books.forEach((b, idx) => {
-          b.copyrightStatus = 'custom-source';
-          addBook(b, idx === 0);
-        });
-        showToast(
-          books.length === 1
-            ? `已导入 JSON 书籍《${books[0].title}》`
-            : `已导入 ${books.length} 本 JSON 书籍`,
-          'success'
-        );
-      }
+      const books = parseCustomJsonBooks(pasteContent);
+      books.forEach((b, idx) => {
+        b.copyrightStatus = 'custom-source';
+        addBook(b, idx === 0);
+      });
+      showToast(
+        books.length === 1
+          ? `已导入 JSON 书籍《${books[0].title}》`
+          : `已导入 ${books.length} 本 JSON 书籍`,
+        'success'
+      );
       setPasteContent('');
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '原文解析失败，请检查格式。');
-    }
-  };
-
-  const handleConnectAbs = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    setImportError(null);
-    setAbsLoading(true);
-    try {
-      const { libraries, latencyMs } = await testAudiobookshelfConnection(absServerUrl, absToken);
-      setAbsLibraries(libraries);
-      const chosenId =
-        libraries.find((l) => l.id === absSelectedLibId)?.id || libraries[0]?.id || '';
-      setAbsSelectedLibId(chosenId);
-      updateSettings({
-        audiobookshelfConfig: {
-          serverUrl: absServerUrl.trim(),
-          apiToken: absToken.trim(),
-          libraryId: chosenId,
-        },
-      });
-      showToast(`已连接 Audiobookshelf（${latencyMs}ms，发现 ${libraries.length} 个媒体库）`, 'success');
-      if (chosenId) {
-        const items = await fetchAudiobookshelfItems(absServerUrl, absToken, chosenId, absQuery);
-        setAbsItems(items);
-      }
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Audiobookshelf 连接失败');
-    } finally {
-      setAbsLoading(false);
-    }
-  };
-
-  const handleLoadAbsLibrary = async (libId: string, q = absQuery) => {
-    setAbsSelectedLibId(libId);
-    setAbsLoading(true);
-    setImportError(null);
-    try {
-      updateSettings({
-        audiobookshelfConfig: {
-          serverUrl: absServerUrl.trim(),
-          apiToken: absToken.trim(),
-          libraryId: libId,
-        },
-      });
-      const items = await fetchAudiobookshelfItems(absServerUrl, absToken, libId, q);
-      setAbsItems(items);
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : '加载 Audiobookshelf 书籍失败');
-    } finally {
-      setAbsLoading(false);
-    }
-  };
-
-  const handleImportAbsItem = async (item: AbsItemSummary) => {
-    setAbsImportingId(item.id);
-    setImportError(null);
-    try {
-      const book = await importAudiobookshelfItemToBook(absServerUrl, absToken, item.id);
-      addBook(book, true);
-      setActiveTab('shelf');
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : '导入 Audiobookshelf 书籍失败');
-    } finally {
-      setAbsImportingId(null);
+      setImportError(err instanceof Error ? err.message : 'JSON 书单解析失败，请检查格式。');
     }
   };
 
@@ -326,7 +212,7 @@ export const ImportSourcesView: React.FC = () => {
             name: feed.title,
             url: feed.feedUrl,
             kind: 'opds',
-          })
+          }).filter((s) => s.kind !== 'rss')
         );
       }
       showToast(`已加载书库：${feed.title}（${feed.entries.length} 项）`, 'success');
@@ -359,18 +245,21 @@ export const ImportSourcesView: React.FC = () => {
   const handleDesktopFolderScan = async () => {
     setImportError(null);
     setIsImporting(true);
-    setImportProgressText('等待选择本机文件夹...');
+    setImportProgressText('等待选择本机电子书文件夹...');
     try {
       const res = await pickAndImportDesktopFolder((msg) => setImportProgressText(msg));
       if (!res) return;
-      if (res.books.length === 0) {
-        setImportError('所选文件夹内未解析到可入库的音频或电子书文件。');
+      const ebookBooks = res.books.filter(
+        (b) => b.sourceKind !== 'local-audio' && b.sourceKind !== 'rss'
+      );
+      if (ebookBooks.length === 0) {
+        setImportError('所选文件夹内未解析到可入库的电子书文件（EPUB / TXT / PDF / DOCX / MOBI）。');
         return;
       }
-      res.books.forEach((book, idx) => {
+      ebookBooks.forEach((book, idx) => {
         addBook(book, idx === 0);
       });
-      showToast(`零拷贝扫描完成：已入库 ${res.books.length} 本书籍`, 'success');
+      showToast(`扫描完成：已入库 ${ebookBooks.length} 本电子书`, 'success');
       setActiveTab('shelf');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : '本机文件夹扫描失败');
@@ -386,12 +275,9 @@ export const ImportSourcesView: React.FC = () => {
 
     setImportError(null);
     setIsImporting(true);
-    setImportProgressText('正在识别文件格式并本地解析...');
+    setImportProgressText('正在识别电子书格式并本地解析...');
 
     try {
-      const audioFiles = files.filter((f) =>
-        AUDIO_EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext))
-      );
       const epubFiles = files.filter((f) => f.name.toLowerCase().endsWith('.epub'));
       const txtFiles = files.filter((f) => f.name.toLowerCase().endsWith('.txt'));
       const pdfFiles = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
@@ -399,17 +285,6 @@ export const ImportSourcesView: React.FC = () => {
       const mobiFiles = files.filter((f) => /\.(mobi|prc)$/i.test(f.name));
 
       let importedCount = 0;
-
-      if (audioFiles.length > 0) {
-        setImportProgressText(`正在解析 ${audioFiles.length} 个音频章节与时长...`);
-        const book = await importLocalAudioFiles(audioFiles, {
-          title: customTitle || undefined,
-          author: customAuthor || undefined,
-        });
-        book.copyrightStatus = 'personal-local';
-        addBook(book, importedCount === 0);
-        importedCount++;
-      }
 
       for (const epub of epubFiles) {
         setImportProgressText(`正在解包 EPUB：${epub.name}...`);
@@ -470,7 +345,7 @@ export const ImportSourcesView: React.FC = () => {
 
       if (importedCount === 0) {
         setImportError(
-          '不支持的文件格式。支持 MP3/M4B/M4A/WAV/OGG/FLAC 音频，以及 TXT、EPUB、PDF、DOCX、无 DRM 的 MOBI 电子书。'
+          '当前阅读板块仅支持电子书格式：EPUB、TXT、PDF、DOCX、无 DRM 的 MOBI。音频有声书请前往左侧「听书」板块导入。'
         );
       } else {
         setCustomTitle('');
@@ -628,7 +503,7 @@ export const ImportSourcesView: React.FC = () => {
 
       <ImportErrorBanner message={importError} />
 
-      {/* TAB 1 (Default): Smart Single-URL & Online Book/Audiobook Sources */}
+      {/* TAB 1 (Default): Smart Single-URL & Online Ebook Sources (Book-only) */}
       {tab === 'smart' && (
         <div className="space-y-5">
           {/* Hero Single-URL Bar */}
@@ -639,15 +514,14 @@ export const ImportSourcesView: React.FC = () => {
             }}
             className="echo-card p-5 sm:p-6 space-y-4"
           >
-
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
                   <Link2 className="w-5 h-5 text-[var(--accent-text)]" />
-                  <span>粘贴一个链接，自动识别导入</span>
+                  <span>粘贴电子书源链接，自动识别导入</span>
                 </h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  不用区分协议：支持播客 / 有声书 RSS、OPDS 电子书库、开放 JSON 书单或任意网页文章，填好链接一键搞定。
+                  专注书籍阅读：支持 OPDS 电子书库、开放 JSON 书单或任意网页文章，填好链接一键导入书架。
                 </p>
               </div>
               <button
@@ -671,7 +545,7 @@ export const ImportSourcesView: React.FC = () => {
                 required
                 value={smartUrl}
                 onChange={(e) => setSmartUrl(e.target.value)}
-                placeholder="粘贴播客 RSS、OPDS 书库、JSON 书单或网页文章链接..."
+                placeholder="粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接..."
                 className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none focus:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -702,7 +576,7 @@ export const ImportSourcesView: React.FC = () => {
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  <span>我保存的书源 / 订阅（点一下直接打开或更新）</span>
+                  <span>我保存的电子书源（点一下直接打开）</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {savedSources.map((src) => (
@@ -753,7 +627,7 @@ export const ImportSourcesView: React.FC = () => {
           {/* Inline OPDS Browser (opens directly when any OPDS link/preset is clicked) */}
           {renderOpdsCatalogPanel()}
 
-          {/* Curated 1-Click Presets */}
+          {/* Comprehensive Public Ebook Catalog Presets (Books Only) */}
           <section
             className="rounded-3xl border p-5 sm:p-6 space-y-4"
             style={{
@@ -763,68 +637,43 @@ export const ImportSourcesView: React.FC = () => {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-semibold text-sm">精选公版书库与中文播客（点一下即用）</h3>
+                <h3 className="font-semibold text-sm flex items-center gap-1.5">
+                  <Library className="w-4 h-4 text-[var(--accent-text)]" />
+                  <span>精选公版与开放电子书库（点一下即用）</span>
+                </h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  均为合法公版书库或公开播客源，免手动找链接
+                  覆盖中文公版古籍、全球经典名著、精排英文与开放获取学术专著，纯书籍内容无播客干扰
                 </p>
               </div>
-              <div
-                className="inline-flex p-1 rounded-xl border"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                }}
+              <span
+                className="text-[11px] px-2.5 py-1 rounded-full font-medium"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
-                <button
-                  type="button"
-                  onClick={() => setPresetGroup('rss')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
-                  style={
-                    presetGroup === 'rss'
-                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  <Rss className="w-3.5 h-3.5" />
-                  <span>播客 / 有声书</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPresetGroup('opds')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
-                  style={
-                    presetGroup === 'opds'
-                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  <Library className="w-3.5 h-3.5" />
-                  <span>公版电子书库</span>
-                </button>
-              </div>
+                {OPDS_PUBLIC_PRESETS.length} 个开放书库
+              </span>
             </div>
 
-            {presetGroup === 'rss' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {RSS_PUBLIC_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={smartLoading}
-                    onClick={() => {
-                      setSmartUrl(preset.url);
-                      void handleSmartImportUrl(preset.url, preset.name);
-                    }}
-                    className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--accent-text)]">
-                        {preset.name}
-                      </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {OPDS_PUBLIC_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={smartLoading || opdsLoading}
+                  onClick={() => {
+                    setSmartUrl(preset.url);
+                    void handleSmartImportUrl(preset.url, preset.name);
+                  }}
+                  className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--accent-text)]">
+                      {preset.name}
+                    </span>
+                    {preset.category && (
                       <span
                         className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
                         style={{
@@ -834,47 +683,20 @@ export const ImportSourcesView: React.FC = () => {
                       >
                         {preset.category}
                       </span>
-                    </div>
-                    <div
-                      className="text-[11px] mt-1 line-clamp-2"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {preset.description}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {OPDS_PUBLIC_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={smartLoading || opdsLoading}
-                    onClick={() => {
-                      setSmartUrl(preset.url);
-                      void handleSmartImportUrl(preset.url, preset.name);
-                    }}
-                    className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
+                    )}
+                  </div>
+                  <div
+                    className="text-[11px] mt-1 line-clamp-2"
+                    style={{ color: 'var(--text-muted)' }}
                   >
-                    <div className="text-xs font-semibold text-[var(--accent-text)]">{preset.name}</div>
-                    <div
-                      className="text-[11px] mt-1 line-clamp-2"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {preset.description}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
+                    {preset.description}
+                  </div>
+                </button>
+              ))}
+            </div>
           </section>
 
-          {/* Collapsible Advanced Raw Paste (RSS XML / Open JSON) */}
+          {/* Collapsible Advanced Raw Paste (Open JSON Booklist) */}
           <details
             className="rounded-3xl border p-5 sm:p-6"
             style={{
@@ -886,7 +708,7 @@ export const ImportSourcesView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-sm">
-                  高级：手动粘贴 JSON 书单 / RSS XML 原文
+                  高级：手动粘贴开放 JSON 书单原文（离线可用）
                 </span>
               </div>
               <ChevronDown className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
@@ -894,48 +716,19 @@ export const ImportSourcesView: React.FC = () => {
 
             <form onSubmit={handlePasteRawSubmit} className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPasteMode('json')}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-                    style={
-                      pasteMode === 'json'
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
-                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-                    }
-                  >
-                    开放 JSON 书单（支持单本 / 多本）
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPasteMode('rss')}
-                    className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-                    style={
-                      pasteMode === 'rss'
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
-                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-                    }
-                  >
-                    RSS XML 原文（无 CORS 限制）
-                  </button>
-                </div>
-
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  支持单本 JSON 对象、数组或 &#123;&quot;books&quot;: [...]&#125; 批量书单
+                </span>
                 <button
                   type="button"
                   onClick={() => {
-                    if (pasteMode === 'json') {
-                      setPasteContent(SAMPLE_CUSTOM_JSON);
-                      showToast('已填入公版古诗 JSON 示例', 'info');
-                    } else {
-                      setPasteContent(SAMPLE_RSS_XML);
-                      showToast('已填入 LibriVox 公版播客 XML 示例', 'info');
-                    }
+                    setPasteContent(SAMPLE_CUSTOM_JSON);
+                    showToast('已填入公版诗词 JSON 示例书单', 'info');
                   }}
                   className="text-xs font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--accent-text)' }}
                 >
-                  填入示例
+                  填入示例 JSON
                 </button>
               </div>
 
@@ -944,11 +737,7 @@ export const ImportSourcesView: React.FC = () => {
                 required
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
-                placeholder={
-                  pasteMode === 'json'
-                    ? '{"title": "我的书单", "chapters": [{"title": "第一章", "textContent": "..."}]}'
-                    : "<rss version='2.0'>...</rss>"
-                }
+                placeholder='{"title": "我的书单", "author": "作者", "chapters": [{"title": "第一章", "textContent": "..."}]}'
                 className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -970,10 +759,9 @@ export const ImportSourcesView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: Local Files */}
+      {/* TAB 2: Local Ebook Files */}
       {tab === 'local' && (
         <div className="space-y-5">
-          {/* Desktop Zero-Copy Local Folder Scanner */}
           {isDesktop && (
             <section
               className="rounded-3xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -988,13 +776,13 @@ export const ImportSourcesView: React.FC = () => {
                   style={{ color: 'var(--accent-text)' }}
                 >
                   <HardDrive className="w-3.5 h-3.5" />
-                  <span>桌面端专属 · 零拷贝硬盘直读</span>
+                  <span>桌面端专属 · 批量扫描本地书库</span>
                 </div>
                 <h3 className="font-serif-editorial text-lg font-bold">
-                  一键扫描本机有声书文件夹（免重复拷贝）
+                  一键扫描本机电子书文件夹
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  直接绑定电脑硬盘里的音频目录（支持按子文件夹自动分专辑、拆解 M4B 内嵌章节），GB 级有声书秒入库。
+                  批量扫描电脑硬盘里的 EPUB / TXT / PDF / DOCX / MOBI 电子书目录，自动提取书名、作者与章节目录。
                 </p>
               </div>
               <button
@@ -1017,9 +805,9 @@ export const ImportSourcesView: React.FC = () => {
           <div className="echo-card p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="font-serif-editorial text-xl font-bold">本地文件拖拽导入</h2>
+                <h2 className="font-serif-editorial text-xl font-bold">本地电子书拖拽导入</h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  音频与电子书全部在本地离线解析，不上传任何个人文件。
+                  所有电子书均在本地离线解析，不上传任何个人文件。
                 </p>
               </div>
               <span
@@ -1065,7 +853,7 @@ export const ImportSourcesView: React.FC = () => {
                 accept={
                   Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
                     ? '*/*'
-                    : '.mp3,.m4b,.m4a,.wav,.ogg,.flac,.aac,.opus,.txt,.epub,.pdf,.docx,.mobi,.prc'
+                    : '.txt,.epub,.pdf,.docx,.mobi,.prc'
                 }
                 onChange={(e) => {
                   if (e.target.files) void processFiles(e.target.files);
@@ -1088,9 +876,9 @@ export const ImportSourcesView: React.FC = () => {
                     <FolderUp className="w-7 h-7" />
                   </div>
                   <div>
-                    <p className="font-semibold text-base">拖拽文件到这里，或点击选择本地文件</p>
+                    <p className="font-semibold text-base">拖拽电子书到这里，或点击选择本地文件</p>
                     <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                      音频（MP3 / M4B / M4A / WAV / OGG / FLAC） · 电子书（TXT / EPUB / PDF / DOCX / MOBI）
+                      支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI
                     </p>
                   </div>
                 </div>
@@ -1115,7 +903,7 @@ export const ImportSourcesView: React.FC = () => {
                 type="text"
                 value={customAuthor}
                 onChange={(e) => setCustomAuthor(e.target.value)}
-                placeholder="作者 / 播讲者（可选）"
+                placeholder="作者（可选）"
                 className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -1126,32 +914,23 @@ export const ImportSourcesView: React.FC = () => {
             </div>
 
             {/* Quick Capabilities */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <FileAudio className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>多集音频自动合并</span>
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  一次选中多集音频文件，自动排序并提取时长合并为专辑。
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div className="flex items-center gap-2 font-medium text-xs mb-1">
                   <FileText className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>五种主流电子书格式</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  支持 TXT / EPUB / PDF / DOCX / 无 DRM MOBI 智能分章。
+                  支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI 智能分章与目录提取。
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div className="flex items-center gap-2 font-medium text-xs mb-1">
                   <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>导入即享 AI 听读</span>
+                  <span>沉浸阅读与 AI 伴读</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  解析后可立即 TTS 同步朗读、送入有声书工坊或 AI 智能伴读。
+                  导入后即可享受双页排版、高亮笔记划线与 AI 伴读总结。
                 </p>
               </div>
             </div>
@@ -1161,201 +940,9 @@ export const ImportSourcesView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: Self-Hosted NAS (Audiobookshelf + Private OPDS with Auth) */}
+      {/* TAB 3: Self-Hosted Private OPDS Ebook Library */}
       {tab === 'abs' && (
         <div className="space-y-5">
-          <form
-            onSubmit={(e) => void handleConnectAbs(e)}
-            className="rounded-3xl border p-6 space-y-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              boxShadow: 'var(--shadow-card)',
-            }}
-          >
-            <div>
-              <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
-                <Server className="w-5 h-5 text-[var(--accent-text)]" />
-                <span>连接 Audiobookshelf 有声书服务器</span>
-              </h2>
-              <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                直连 NAS / Docker 部署的 Audiobookshelf，读取封面、内嵌章节与音频流（Token 仅存本机）。
-                {isDesktop ? ' 桌面端支持直连局域网 HTTP。' : ''}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  className="block text-xs font-medium mb-1"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  服务器地址
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={absServerUrl}
-                  onChange={(e) => setAbsServerUrl(e.target.value)}
-                  placeholder="输入服务器地址（如局域网 IP:13378）"
-                  className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-              <div>
-                <label
-                  className="block text-xs font-medium mb-1"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  API Token（ABS 设置 → 用户中复制）
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={absToken}
-                  onChange={(e) => setAbsToken(e.target.value)}
-                  placeholder="eyJhbGciOi..."
-                  className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="submit"
-                disabled={absLoading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                {absLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Server className="w-4 h-4" />
-                )}
-                <span>连接并拉取媒体库</span>
-              </button>
-
-              {absLibraries.length > 0 && (
-                <select
-                  value={absSelectedLibId}
-                  onChange={(e) => void handleLoadAbsLibrary(e.target.value)}
-                  className="px-3 py-2 rounded-xl border text-xs font-medium outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {absLibraries.map((lib) => (
-                    <option key={lib.id} value={lib.id}>
-                      媒体库：{lib.name} ({lib.mediaType})
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          </form>
-
-          {absItems.length > 0 && (
-            <section
-              className="rounded-3xl border p-5 space-y-4"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h3 className="font-semibold text-sm">
-                  发现 {absItems.length} 部有声书（点击导入书架）
-                </h3>
-                <div
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl border sm:w-64"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <Search className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    value={absQuery}
-                    onChange={(e) => setAbsQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && absSelectedLibId) {
-                        void handleLoadAbsLibrary(absSelectedLibId, absQuery);
-                      }
-                    }}
-                    placeholder="过滤书名或作者..."
-                    className="bg-transparent text-xs outline-none w-full"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {absItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3.5 rounded-2xl border flex items-center gap-3"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    {item.coverUrl ? (
-                      <img
-                        src={item.coverUrl}
-                        alt={item.title}
-                        className="w-12 h-16 object-cover rounded-lg shrink-0 bg-black/10"
-                      />
-                    ) : (
-                      <div
-                        className="w-12 h-16 rounded-lg shrink-0 flex items-center justify-center"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-                      >
-                        <FileAudio className="w-5 h-5" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-sm truncate">{item.title}</div>
-                      <div
-                        className="text-xs truncate mt-0.5"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {item.author}
-                        {item.narrator ? ` · ${item.narrator}` : ''}
-                      </div>
-                      <div className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                        {item.numChapters} 章节 · {formatDurationHuman(item.durationSec)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={absImportingId === item.id}
-                      onClick={() => void handleImportAbsItem(item)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white shrink-0 cursor-pointer disabled:opacity-60"
-                      style={{ backgroundColor: 'var(--accent)' }}
-                    >
-                      {absImportingId === item.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
-                      )}
-                      <span>导入</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Private OPDS (Calibre-Web / Kavita / Komga with Basic Auth) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1366,15 +953,16 @@ export const ImportSourcesView: React.FC = () => {
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
+              boxShadow: 'var(--shadow-card)',
             }}
           >
             <div>
-              <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
+              <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
                 <Library className="w-5 h-5 text-[var(--accent-text)]" />
                 <span>私有 OPDS 电子书库（Calibre-Web / Kavita / Komga）</span>
-              </h3>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                如果书库需要账号密码认证，请在这里连接；公开 OPDS 书库直接在「一键链接」粘贴即可。
+              </h2>
+              <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+                直连自托管 NAS / Docker 部署的电子书库，支持 Basic Auth 账号密码认证。公开 OPDS 书库直接在「一键链接」粘贴即可。
               </p>
             </div>
 
@@ -1385,7 +973,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={opdsUrl}
                 onChange={(e) => setOpdsUrl(e.target.value)}
                 placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
-                className="flex-1 px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
@@ -1395,7 +983,7 @@ export const ImportSourcesView: React.FC = () => {
               <button
                 type="submit"
                 disabled={opdsLoading}
-                className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 {opdsLoading ? (
@@ -1413,7 +1001,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={opdsUser}
                 onChange={(e) => setOpdsUser(e.target.value)}
                 placeholder="用户名（可选）"
-                className="px-3 py-1.5 rounded-xl border text-xs outline-none"
+                className="px-3 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
@@ -1425,7 +1013,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={opdsPass}
                 onChange={(e) => setOpdsPass(e.target.value)}
                 placeholder="密码（可选，不保存）"
-                className="px-3 py-1.5 rounded-xl border text-xs outline-none"
+                className="px-3 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',

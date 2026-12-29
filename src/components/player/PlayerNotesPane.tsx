@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from '../../i18n';
 import React from 'react';
 import { translate } from '../../i18n/index';
 import { Bookmark, Share2, Trash2 } from 'lucide-react';
@@ -6,7 +7,7 @@ import { formatTime } from '../../utils/format';
 
 interface PlayerNotesPaneProps {
   notes: BookmarkNote[];
-  locale: 'zh' | 'en';
+  locale: ResolvedLocale;
   onOpenQuickNote: () => void;
   onJumpNote: (note: BookmarkNote) => void;
   onDeleteNote: (id: string) => void;

@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import {
   BookOpen,
   CheckSquare,
@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BookCover, getBookModeBadge } from '../../components/BookCover';
-import { hasReadableText } from '../../reader/readerPrefs';
+import { hasReadableText } from '../../reader/readerLight';
 import type { Book, CopyrightStatus } from '../../types/book';
 import type { I18nKey, ResolvedLocale } from '../../i18n';
 import { formatDurationHuman, formatRelativeTime } from '../../utils/format';
@@ -34,7 +34,7 @@ interface BookCardBaseProps {
   onEnqueue: (bookId: string) => void;
   onEdit: (book: Book) => void;
   onToggleFavorite: (bookId: string) => void;
-  confirmDeleteId: string | null;
+  isConfirmingDelete: boolean;
   onRequestDelete: (bookId: string) => void;
   onConfirmDelete: (bookId: string) => void;
   onCancelDelete: () => void;
@@ -47,7 +47,7 @@ export interface BookGridCardProps extends BookCardBaseProps {
 }
 
 /** Grid card for one book: cover, progress, and quick actions (favorite / edit / queue / delete). */
-export const BookGridCard: React.FC<BookGridCardProps> = ({
+export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   book,
   isCurrent,
   isSelected,
@@ -60,7 +60,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = ({
   onEdit,
   onToggleFavorite,
   onToggleSelect,
-  confirmDeleteId,
+  isConfirmingDelete,
   onRequestDelete,
   onConfirmDelete,
   onCancelDelete,
@@ -265,7 +265,7 @@ style={{
             className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`}
           />
         </button>
-        {confirmDeleteId === book.id ? (
+        {isConfirmingDelete ? (
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
@@ -304,12 +304,12 @@ style={{
 </div>
             </article>
   );
-};
+});
 
 export type BookListRowProps = BookCardBaseProps;
 
 /** Compact list row for one book (same actions as the grid card). */
-export const BookListRow: React.FC<BookListRowProps> = ({
+export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   book,
   isCurrent,
   t,
@@ -319,7 +319,7 @@ export const BookListRow: React.FC<BookListRowProps> = ({
   onEnqueue,
   onEdit,
   onToggleFavorite,
-  confirmDeleteId,
+  isConfirmingDelete,
   onRequestDelete,
   onConfirmDelete,
   onCancelDelete,
@@ -437,7 +437,7 @@ style={{
   >
     <Heart className={`w-4 h-4 ${book.isFavorite ? 'fill-current' : ''}`} />
   </button>
-  {confirmDeleteId === book.id ? (
+  {isConfirmingDelete ? (
     <div className="inline-flex items-center gap-1">
       <button
         type="button"
@@ -483,4 +483,4 @@ style={{
 </div>
             </article>
   );
-};
+});

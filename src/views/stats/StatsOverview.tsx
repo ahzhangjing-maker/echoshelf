@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 
 export interface MetricCard {
   label: string;
@@ -21,7 +21,7 @@ interface StatsOverviewProps {
 }
 
 /** KPI cards + 7-day listening bar chart (pure adaptive SVG). */
-export const StatsOverview: React.FC<StatsOverviewProps> = ({
+export const StatsOverview: React.FC<StatsOverviewProps> = React.memo(({
   metricCards,
   last7Days,
   maxMinutes,
@@ -171,4 +171,4 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
   </div>
 </section>
   </>
-);
+));

@@ -55,152 +55,15 @@ import {
   saveDailyGoalMinutes,
 } from '../reader/readerPrefs';
 
-export const StatsView: React.FC = () => {
+/**
+ * Isolated live-stats dashboard subscribing to ListeningStatsContext (5s ticks while playing)
+ * so the Backup/Restore, WebDAV Sync, and Storage Health sections below never re-render on ticks.
+ */
+const StatsLiveDashboard: React.FC = () => {
   const { dailyStats, history } = useListeningStats();
-  const {
-    books,
-    notes,
-    settings,
-    updateSettings,
-    playBook,
-    openBookReader,
-    pause,
-    exportBackupPayload,
-    restoreBackupPayload,
-    resolvedLocale,
-    showToast,
-  } = useEchoShelf();
-
+  const { books, notes, playBook, openBookReader, resolvedLocale } = useEchoShelf();
   const [dailyGoalMin, setDailyGoalMin] = useState<number>(() => loadDailyGoalMinutes());
   const totalHighlightsCount = useMemo(() => loadAllHighlights().length, [books.length]);
-
-  const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
-  const [showPasteRestore, setShowPasteRestore] = useState(false);
-  const [pastedBackupJson, setPastedBackupJson] = useState('');
-  const [includeStoredText, setIncludeStoredText] = useState(false);
-
-  // Storage & Migration state
-  const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
-  const [confirmRollback, setConfirmRollback] = useState(false);
-  const v1Snapshot = useMemo(() => getV1MigrationSnapshot(), []);
-
-  // Optional WebDAV sync state
-  const [isSyncingDav, setIsSyncingDav] = useState(false);
-  const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    void getMediaDbSummary().then(setMediaSummary);
-  }, [books.length]);
-
-  const updateWebdav = (partial: Partial<typeof settings.webdavConfig>) => {
-    updateSettings({
-      webdavConfig: {
-        ...settings.webdavConfig,
-        ...partial,
-      },
-    });
-  };
-
-  const handleTestWebDav = async () => {
-    setIsSyncingDav(true);
-    try {
-      const res = await testWebDavConnection(settings.webdavConfig);
-      setDavStatusMsg(res.message);
-      showToast(res.message, res.ok ? 'success' : 'error');
-    } finally {
-      setIsSyncingDav(false);
-    }
-  };
-
-  const handlePushWebDav = async () => {
-    setIsSyncingDav(true);
-    try {
-      const payload = await exportBackupPayload();
-      await uploadBackupToWebDav(settings.webdavConfig, payload);
-      updateWebdav({ lastSyncedAt: Date.now() });
-      const msg = `已上传脱敏同步快照至 WebDAV（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`;
-      setDavStatusMsg(msg);
-      showToast(msg, 'success');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '上传至 WebDAV 失败';
-      setDavStatusMsg(msg);
-      showToast(msg, 'error');
-    } finally {
-      setIsSyncingDav(false);
-    }
-  };
-
-  const handlePullWebDav = async () => {
-    setIsSyncingDav(true);
-    try {
-      const payload = await downloadBackupFromWebDav(settings.webdavConfig);
-      restoreBackupPayload(payload, restoreStrategy);
-      updateWebdav({ lastSyncedAt: Date.now() });
-      setDavStatusMsg(`已从 WebDAV 拉取并${restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复数据`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '从 WebDAV 拉取失败';
-      setDavStatusMsg(msg);
-      showToast(msg, 'error');
-    } finally {
-      setIsSyncingDav(false);
-    }
-  };
-
-  const handleRollbackToV1 = () => {
-    const ok = rollbackStorageToV1();
-    if (ok) {
-      // Freeze localStorage writes + pause playback so nothing overwrites the restored snapshot
-      // during the reload window.
-      disableStoragePersistence();
-      pause();
-      showToast('已恢复迁移前的数据快照（当前数据已自动备份），即将刷新应用生效...', 'info');
-      window.setTimeout(() => window.location.reload(), 900);
-    } else {
-      showToast('回滚失败：未找到可用快照，或无法备份当前数据', 'warning');
-    }
-  };
-
-  const handleExportBackup = async () => {
-    const payload = await exportBackupPayload({ includeStoredText });
-    const json = JSON.stringify(payload, null, 2);
-    const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
-    const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
-    if (result === 'cancelled') return;
-    if (result === 'copied') {
-      showToast(`已将备份 JSON 复制到剪贴板（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
-    } else if (result === 'shared') {
-      showToast(`已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
-    } else {
-      showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
-    }
-  };
-
-  const handleCopyBackup = async () => {
-    const payload = await exportBackupPayload({ includeStoredText });
-    const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
-    showToast(
-      ok
-        ? `已复制完整 JSON 备份到剪贴板（${payload.books.length} 本书）`
-        : '复制失败，请改用导出文件'
-    );
-  };
-
-  const handleRestoreRawJson = (rawText: string) => {
-    try {
-      const payload = parseLibraryBackup(rawText);
-      restoreBackupPayload(payload, restoreStrategy);
-      setPastedBackupJson('');
-      setShowPasteRestore(false);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '备份恢复失败');
-    }
-  };
-
-  const handleRestoreFile = async (file: File) => {
-    const text = await file.text();
-    handleRestoreRawJson(text);
-  };
 
   const summary = useMemo(() => {
     const totalSeconds = dailyStats.reduce((sum, d) => sum + d.seconds, 0);
@@ -208,7 +71,6 @@ export const StatsView: React.FC = () => {
     const todayKey = getTodayDateKey();
     const todaySeconds = dailyStats.find((d) => d.date === todayKey)?.seconds ?? 0;
 
-    // Compute consecutive listening streak ending today (or yesterday)
     const activeDates = new Set(dailyStats.filter((d) => d.seconds > 0).map((d) => d.date));
     let streak = 0;
     const cursor = new Date();
@@ -246,35 +108,48 @@ export const StatsView: React.FC = () => {
 
   const maxMinutes = Math.max(10, ...last7Days.map((d) => d.minutes));
 
-  const metricCards = [
-    {
-      label: translate(resolvedLocale, 'stats.listenedToday'),
-      value: summary.todaySeconds >= 60
-        ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
-        : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
-      icon: Clock,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.totalListening'),
-      value: summary.totalSeconds >= 60
-        ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
-        : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
-      icon: Award,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.currentStreak'),
-      value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
-      icon: Flame,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.libraryNotes'),
-      value: translate(resolvedLocale, 'stats.booksNotes', {
-        p0: books.length,
-        p1: notes.length + totalHighlightsCount,
-      }),
-      icon: BookOpenCheck,
-    },
-  ];
+  const metricCards = useMemo(
+    () => [
+      {
+        label: translate(resolvedLocale, 'stats.listenedToday'),
+        value:
+          summary.todaySeconds >= 60
+            ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
+            : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
+        icon: Clock,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.totalListening'),
+        value:
+          summary.totalSeconds >= 60
+            ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
+            : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
+        icon: Award,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.currentStreak'),
+        value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
+        icon: Flame,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.libraryNotes'),
+        value: translate(resolvedLocale, 'stats.booksNotes', {
+          p0: books.length,
+          p1: notes.length + totalHighlightsCount,
+        }),
+        icon: BookOpenCheck,
+      },
+    ],
+    [
+      books.length,
+      notes.length,
+      resolvedLocale,
+      summary.streak,
+      summary.todaySeconds,
+      summary.totalSeconds,
+      totalHighlightsCount,
+    ]
+  );
 
   const todayMinutes = Math.round(summary.todaySeconds / 60);
   const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(1, dailyGoalMin)) * 100));
@@ -283,16 +158,7 @@ export const StatsView: React.FC = () => {
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
   return (
-    <div className="space-y-6 pb-32 max-w-4xl">
-      <div>
-        <h2 className="font-serif-editorial text-2xl font-bold">
-          {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
-        </h2>
-        <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
-        </p>
-      </div>
-
+    <>
       {/* Daily Listening & Reading Goal Card */}
       <section
         className="rounded-3xl border p-4 sm:p-5 space-y-3"
@@ -456,6 +322,162 @@ export const StatsView: React.FC = () => {
           </div>
         )}
       </section>
+    </>
+  );
+};
+
+export const StatsView: React.FC = () => {
+  const {
+    books,
+    settings,
+    updateSettings,
+    pause,
+    exportBackupPayload,
+    restoreBackupPayload,
+    resolvedLocale,
+    showToast,
+  } = useEchoShelf();
+
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [restoreStrategy, setRestoreStrategy] = useState<'merge' | 'replace'>('merge');
+  const [showPasteRestore, setShowPasteRestore] = useState(false);
+  const [pastedBackupJson, setPastedBackupJson] = useState('');
+  const [includeStoredText, setIncludeStoredText] = useState(false);
+
+  // Storage & Migration state
+  const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
+  const [confirmRollback, setConfirmRollback] = useState(false);
+  const v1Snapshot = useMemo(() => getV1MigrationSnapshot(), []);
+
+  // Optional WebDAV sync state
+  const [isSyncingDav, setIsSyncingDav] = useState(false);
+  const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getMediaDbSummary().then(setMediaSummary);
+  }, [books.length]);
+
+  const updateWebdav = (partial: Partial<typeof settings.webdavConfig>) => {
+    updateSettings({
+      webdavConfig: {
+        ...settings.webdavConfig,
+        ...partial,
+      },
+    });
+  };
+
+  const handleTestWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const res = await testWebDavConnection(settings.webdavConfig);
+      setDavStatusMsg(res.message);
+      showToast(res.message, res.ok ? 'success' : 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handlePushWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const payload = await exportBackupPayload();
+      await uploadBackupToWebDav(settings.webdavConfig, payload);
+      updateWebdav({ lastSyncedAt: Date.now() });
+      const msg = `已上传脱敏同步快照至 WebDAV（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`;
+      setDavStatusMsg(msg);
+      showToast(msg, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '上传至 WebDAV 失败';
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handlePullWebDav = async () => {
+    setIsSyncingDav(true);
+    try {
+      const payload = await downloadBackupFromWebDav(settings.webdavConfig);
+      await restoreBackupPayload(payload, restoreStrategy);
+      updateWebdav({ lastSyncedAt: Date.now() });
+      setDavStatusMsg(`已从 WebDAV 拉取并${restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复数据`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '从 WebDAV 拉取失败';
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
+  const handleRollbackToV1 = () => {
+    const ok = rollbackStorageToV1();
+    if (ok) {
+      // Freeze localStorage writes + pause playback so nothing overwrites the restored snapshot
+      // during the reload window.
+      disableStoragePersistence();
+      pause();
+      showToast('已恢复迁移前的数据快照（当前数据已自动备份），即将刷新应用生效...', 'info');
+      window.setTimeout(() => window.location.reload(), 900);
+    } else {
+      showToast('回滚失败：未找到可用快照，或无法备份当前数据', 'warning');
+    }
+  };
+
+  const handleExportBackup = async () => {
+    const payload = await exportBackupPayload({ includeStoredText });
+    const json = JSON.stringify(payload, null, 2);
+    const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
+    const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+    if (result === 'cancelled') return;
+    if (result === 'copied') {
+      showToast(`已将备份 JSON 复制到剪贴板（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    } else if (result === 'shared') {
+      showToast(`已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    } else {
+      showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    }
+  };
+
+  const handleCopyBackup = async () => {
+    const payload = await exportBackupPayload({ includeStoredText });
+    const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
+    showToast(
+      ok
+        ? `已复制完整 JSON 备份到剪贴板（${payload.books.length} 本书）`
+        : '复制失败，请改用导出文件'
+    );
+  };
+
+  const handleRestoreRawJson = async (rawText: string) => {
+    try {
+      const payload = parseLibraryBackup(rawText);
+      await restoreBackupPayload(payload, restoreStrategy);
+      setPastedBackupJson('');
+      setShowPasteRestore(false);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '备份恢复失败');
+    }
+  };
+
+  const handleRestoreFile = async (file: File) => {
+    const text = await file.text();
+    await handleRestoreRawJson(text);
+  };
+
+  return (
+    <div className="space-y-6 pb-32 max-w-4xl">
+      <div>
+        <h2 className="font-serif-editorial text-2xl font-bold">
+          {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
+        </h2>
+        <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+          {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
+        </p>
+      </div>
+
+      <StatsLiveDashboard />
 
       {/* Local Data Backup & Restore */}
       <section

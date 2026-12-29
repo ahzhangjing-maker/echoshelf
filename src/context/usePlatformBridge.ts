@@ -72,6 +72,7 @@ export function usePlatformBridge(
     nextChapter,
     pause,
     skipBy,
+    seekAudio,
   });
   nativeActionHandlersRef.current = {
     togglePlay,
@@ -80,6 +81,7 @@ export function usePlatformBridge(
     nextChapter,
     pause,
     skipBy,
+    seekAudio,
   };
 
   const broadcastMiniBarState = useCallback(() => {
@@ -229,17 +231,21 @@ export function usePlatformBridge(
         });
       }
       ms.playbackState = isPlaying ? 'playing' : 'paused';
-      ms.setActionHandler('play', () => void startCurrentPlayback());
-      ms.setActionHandler('pause', () => pause());
-      ms.setActionHandler('seekbackward', () => skipBy(-settingsRef.current.skipBackSec));
-      ms.setActionHandler('seekforward', () => skipBy(settingsRef.current.skipForwardSec));
+      ms.setActionHandler('play', () => void nativeActionHandlersRef.current.play());
+      ms.setActionHandler('pause', () => nativeActionHandlersRef.current.pause());
+      ms.setActionHandler('seekbackward', () =>
+        nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec)
+      );
+      ms.setActionHandler('seekforward', () =>
+        nativeActionHandlersRef.current.skipBy(settingsRef.current.skipForwardSec)
+      );
       ms.setActionHandler('seekto', (details) => {
         if (typeof details.seekTime === 'number' && Number.isFinite(details.seekTime)) {
-          seekAudio(details.seekTime);
+          nativeActionHandlersRef.current.seekAudio(details.seekTime);
         }
       });
-      ms.setActionHandler('previoustrack', () => prevChapter());
-      ms.setActionHandler('nexttrack', () => nextChapter());
+      ms.setActionHandler('previoustrack', () => nativeActionHandlersRef.current.prevChapter());
+      ms.setActionHandler('nexttrack', () => nativeActionHandlersRef.current.nextChapter());
     } catch {
       // MediaSession partially unsupported in some browsers/WebViews
     }
@@ -251,15 +257,11 @@ export function usePlatformBridge(
     activeChapter?.id,
     activeChapter?.title,
     isPlaying,
-    nextChapter,
-    pause,
-    prevChapter,
-    seekAudio,
-    skipBy,
-    startCurrentPlayback,
   ]);
 
-  // Keep OS lock-screen / Control Center scrub bar in sync during audiobook playback
+  const mediaSessionSecond = Math.floor(currentTime);
+
+  // Keep OS lock-screen / Control Center scrub bar in sync at ~1Hz during audiobook playback
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     if (!activeBook || !activeChapter || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
@@ -272,14 +274,17 @@ export function usePlatformBridge(
       ms.setPositionState({
         duration,
         playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
-        position: Math.max(0, Math.min(currentTime, duration)),
+        position: Math.max(0, Math.min(mediaSessionSecond, duration)),
       });
     } catch {
       // ignore invalid position state
     }
-  }, [activeBook?.id, activeChapter?.id, currentTime, duration, isPlaying, mode]);
+  }, [activeBook?.id, activeChapter?.id, mediaSessionSecond, duration, isPlaying, mode]);
 
-  // Customizable global keyboard shortcuts when not typing in form controls
+  // Customizable global keyboard shortcuts when not typing in form controls.
+  // Read playback handlers through nativeActionHandlersRef and track `hasActiveBook`
+  // so 3s progress ticks never tear down and re-register the global keydown listener.
+  const hasActiveBook = Boolean(activeBook);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -306,15 +311,15 @@ export function usePlatformBridge(
       const sc = settingsRef.current.shortcuts;
       if (matchesShortcut(e, sc.togglePlay)) {
         e.preventDefault();
-        togglePlay();
+        nativeActionHandlersRef.current.togglePlay();
       } else if (matchesShortcut(e, sc.skipBack)) {
         e.preventDefault();
-        skipBy(-settingsRef.current.skipBackSec);
+        nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec);
       } else if (matchesShortcut(e, sc.skipForward)) {
         e.preventDefault();
-        skipBy(settingsRef.current.skipForwardSec);
+        nativeActionHandlersRef.current.skipBy(settingsRef.current.skipForwardSec);
       } else if (matchesShortcut(e, sc.quickBookmark)) {
-        if (activeBook) {
+        if (hasActiveBook) {
           e.preventDefault();
           setOpenQuickNoteModal(true);
         }
@@ -331,7 +336,7 @@ export function usePlatformBridge(
         updateSettings({ [key]: next });
         showToast(bi(`语速/倍速：${next}x`, `Speed: ${next}x`), 'info');
       } else if (matchesShortcut(e, sc.toggleImmersive)) {
-        if (activeBook) {
+        if (hasActiveBook) {
           e.preventDefault();
           if (activeTab === 'player') closeImmersivePlayer();
           else openImmersivePlayer();
@@ -341,16 +346,14 @@ export function usePlatformBridge(
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    activeBook,
     activeTab,
     closeImmersivePlayer,
+    hasActiveBook,
     isPlayerExpanded,
     mode,
     openImmersivePlayer,
     openQuickNoteModal,
     showToast,
-    skipBy,
-    togglePlay,
     updateSettings,
   ]);
 }

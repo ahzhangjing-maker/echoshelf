@@ -175,6 +175,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
   const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const sleepRemainingSecRef = useRef<number | null>(null);
+  sleepRemainingSecRef.current = sleepRemainingSec;
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const openImmersive = useCallback(() => setImmersiveOpen(true), []);
   const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
@@ -211,19 +213,40 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setQueue(nextQueue);
   }, []);
 
+  // Skip redundant synchronous localStorage serialization on initial mount (data was just loaded).
+  const sourcesHydratedRef = useRef(false);
   useEffect(() => {
+    if (!sourcesHydratedRef.current) {
+      sourcesHydratedRef.current = true;
+      return;
+    }
     saveMusicSources(sources);
   }, [sources]);
 
+  const tracksHydratedRef = useRef(false);
   useEffect(() => {
+    if (!tracksHydratedRef.current) {
+      tracksHydratedRef.current = true;
+      return;
+    }
     saveMusicTracks(tracks);
   }, [tracks]);
 
+  const favoritesHydratedRef = useRef(false);
   useEffect(() => {
+    if (!favoritesHydratedRef.current) {
+      favoritesHydratedRef.current = true;
+      return;
+    }
     saveFavoriteIds(favoriteIds);
   }, [favoriteIds]);
 
+  const prefsHydratedRef = useRef(false);
   useEffect(() => {
+    if (!prefsHydratedRef.current) {
+      prefsHydratedRef.current = true;
+      return;
+    }
     savePrefs({ volume, repeatMode, eqPreset });
   }, [volume, repeatMode, eqPreset]);
 
@@ -309,19 +332,21 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const cycleSleepTimer = useCallback(() => {
-    if (sleepRemainingSec === null) {
+    const remaining = sleepRemainingSecRef.current;
+    if (remaining === null) {
       setSleepMinutes(SLEEP_PRESET_MINUTES[0]);
       return;
     }
-    const curMin = Math.ceil(sleepRemainingSec / 60);
+    const curMin = Math.ceil(remaining / 60);
     const next = SLEEP_PRESET_MINUTES.find((m) => m > curMin);
     setSleepMinutes(next ?? null);
-  }, [setSleepMinutes, sleepRemainingSec]);
+  }, [setSleepMinutes]);
 
-  // Smooth fade-out countdown for Music Sleep Timer
+  const sleepTimerActive = sleepRemainingSec !== null;
+
+  // Smooth fade-out countdown for Music Sleep Timer (single interval while active)
   useEffect(() => {
-    if (sleepRemainingSec === null) return;
-    if (!isPlaying) return;
+    if (!sleepTimerActive || !isPlaying) return;
     const timer = window.setInterval(() => {
       setSleepRemainingSec((prev) => {
         if (prev === null) return null;
@@ -341,7 +366,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isPlaying, sleepRemainingSec, showToast, t, volume]);
+  }, [isPlaying, sleepTimerActive, showToast, t, volume]);
 
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
@@ -611,7 +636,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     togglePlayPause,
   ]);
 
-  // Keep OS lock-screen scrub bar synced while music plays
+  const mediaSessionSecond = Math.floor(currentTime);
+
+  // Keep OS lock-screen scrub bar synced at ~1Hz while music plays
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     if (!currentTrack || !isPlaying || !Number.isFinite(duration) || duration <= 0) return;
@@ -621,12 +648,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ms.setPositionState({
         duration,
         playbackRate: 1,
-        position: Math.max(0, Math.min(currentTime, duration)),
+        position: Math.max(0, Math.min(mediaSessionSecond, duration)),
       });
     } catch {
       // ignore invalid position state
     }
-  }, [currentTime, currentTrack?.id, duration, isPlaying]);
+  }, [mediaSessionSecond, currentTrack?.id, duration, isPlaying]);
 
   const value: MusicPlayerContextValue = useMemo(
     () => ({

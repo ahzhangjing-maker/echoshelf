@@ -1,4 +1,4 @@
-import type React from 'react';
+import React, { useMemo } from 'react';
 import { HardDrive } from 'lucide-react';
 import type { Book } from '../../types/book';
 import { formatDurationHuman } from '../../utils/format';
@@ -23,107 +23,116 @@ interface StudioChapterListProps {
 }
 
 /** Left column of the studio: chapter selection with per-chapter synthesis status. */
-export const StudioChapterList: React.FC<StudioChapterListProps> = ({
-  book,
-  selectedIndices,
-  onToggleIndex,
-  onSelectAll,
-  onClear,
-  studioTab,
-  previewChapterIdx,
-  onPreview,
-  jobMap,
-}) => (
-<section
-  className="lg:col-span-4 rounded-3xl border p-4 space-y-3 flex flex-col"
-  style={{
-    backgroundColor: 'var(--bg-surface)',
-    borderColor: 'var(--border-subtle)',
-  }}
->
-  <div className="flex items-center justify-between text-xs">
-    <span className="font-semibold">
-      选择参与处理的章节（{selectedIndices.length}/{book.chapters.length}）
-    </span>
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={onSelectAll}
-        className="hover:underline cursor-pointer"
-        style={{ color: 'var(--accent)' }}
-      >
-        全选
-      </button>
-      <button
-        type="button"
-        onClick={onClear}
-        className="hover:underline cursor-pointer"
-        style={{ color: 'var(--text-muted)' }}
-      >
-        清空
-      </button>
-    </div>
-  </div>
+export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
+  ({
+    book,
+    selectedIndices,
+    onToggleIndex,
+    onSelectAll,
+    onClear,
+    studioTab,
+    previewChapterIdx,
+    onPreview,
+    jobMap,
+  }) => {
+    const selectedSet = useMemo(() => new Set(selectedIndices), [selectedIndices]);
 
-  <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
-    {book.chapters.map((ch, idx) => {
-      const checked = selectedIndices.includes(idx);
-      const hasAudio = Boolean(ch.localBlobKey || ch.cachedAudioKey || ch.audioUrl);
-      const job = jobMap[idx];
-      return (
-        <div
-          key={ch.id}
-          className="p-2.5 rounded-xl border flex items-center gap-2.5 text-xs"
-          style={{
-            backgroundColor:
-              studioTab === 'clean' && previewChapterIdx === idx
-                ? 'var(--accent-soft)'
-                : 'var(--bg-app)',
-            borderColor:
-              studioTab === 'clean' && previewChapterIdx === idx
-                ? 'var(--accent)'
-                : 'var(--border-subtle)',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={() => onToggleIndex(idx)}
-            className="accent-[var(--accent)] cursor-pointer shrink-0"
-            aria-label={`选择 ${ch.title}`}
-          />
-          <button
-            type="button"
-            onClick={() => onPreview(idx)}
-            className="min-w-0 flex-1 text-left cursor-pointer"
-          >
-            <div className="font-medium truncate">
-              {idx + 1}. {ch.title}
-            </div>
-            <div className="text-[10px] mt-0.5 flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-              <span>{ch.durationSec ? formatDurationHuman(ch.durationSec) : '待测'}</span>
-              {hasAudio && (
-                <span className="inline-flex items-center gap-0.5 text-[var(--success)]">
-                  <HardDrive className="w-2.5 h-2.5" />
-                  有音频
-                </span>
-              )}
-              {job?.status === 'running' && (
-                <span className="text-[var(--accent)]">
-                  合成中 {job.chunkDone}/{job.chunkTotal}
-                </span>
-              )}
-              {job?.status === 'done' && (
-                <span className="text-[var(--success)]">✓ 已缓存</span>
-              )}
-              {job?.status === 'failed' && (
-                <span className="text-[var(--danger)]">失败</span>
-              )}
-            </div>
-          </button>
+    return (
+      <section
+        className="lg:col-span-4 rounded-3xl border p-4 space-y-3 flex flex-col"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold">
+            选择参与处理的章节（{selectedIndices.length}/{book.chapters.length}）
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onSelectAll}
+              className="hover:underline cursor-pointer"
+              style={{ color: 'var(--accent)' }}
+            >
+              全选
+            </button>
+            <button
+              type="button"
+              onClick={onClear}
+              className="hover:underline cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              清空
+            </button>
+          </div>
         </div>
-      );
-    })}
-  </div>
-</section>
+
+        <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
+          {book.chapters.map((ch, idx) => {
+            const checked = selectedSet.has(idx);
+            const hasAudio = Boolean(ch.localBlobKey || ch.cachedAudioKey || ch.audioUrl);
+            const job = jobMap[idx];
+            return (
+              <div
+                key={ch.id}
+                className="p-2.5 rounded-xl border flex items-center gap-2.5 text-xs"
+                style={{
+                  backgroundColor:
+                    studioTab === 'clean' && previewChapterIdx === idx
+                      ? 'var(--accent-soft)'
+                      : 'var(--bg-app)',
+                  borderColor:
+                    studioTab === 'clean' && previewChapterIdx === idx
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => onToggleIndex(idx)}
+                  className="accent-[var(--accent)] cursor-pointer shrink-0"
+                  aria-label={`选择 ${ch.title}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => onPreview(idx)}
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <div className="font-medium truncate">
+                    {idx + 1}. {ch.title}
+                  </div>
+                  <div
+                    className="text-[10px] mt-0.5 flex items-center gap-1.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <span>{ch.durationSec ? formatDurationHuman(ch.durationSec) : '待测'}</span>
+                    {hasAudio && (
+                      <span className="inline-flex items-center gap-0.5 text-[var(--success)]">
+                        <HardDrive className="w-2.5 h-2.5" />
+                        有音频
+                      </span>
+                    )}
+                    {job?.status === 'running' && (
+                      <span className="text-[var(--accent)]">
+                        合成中 {job.chunkDone}/{job.chunkTotal}
+                      </span>
+                    )}
+                    {job?.status === 'done' && (
+                      <span className="text-[var(--success)]">✓ 已缓存</span>
+                    )}
+                    {job?.status === 'failed' && (
+                      <span className="text-[var(--danger)]">失败</span>
+                    )}
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
 );

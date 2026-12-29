@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Download,
   FileJson,
@@ -33,6 +32,114 @@ import {
 import type { MusicSourceConfig, MusicSourceType, MusicTrack } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
 
+interface MusicTrackRowProps {
+  track: MusicTrack;
+  index: number;
+  active: boolean;
+  isPlayingTrack: boolean;
+  isFav: boolean;
+  playNextLabel: string;
+  favAriaLabel: string;
+  onPlay: (track: MusicTrack) => void;
+  onEnqueueNext: (track: MusicTrack) => void;
+  onToggleFavorite: (trackId: string) => void;
+}
+
+const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
+  ({
+    track,
+    index,
+    active,
+    isPlayingTrack,
+    isFav,
+    playNextLabel,
+    favAriaLabel,
+    onPlay,
+    onEnqueueNext,
+    onToggleFavorite,
+  }) => (
+    <div
+      className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
+      style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+    >
+      <button
+        type="button"
+        onClick={() => onPlay(track)}
+        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+      >
+        <span
+          className="w-6 text-xs flex items-center justify-center font-tabular shrink-0 font-semibold"
+          style={{
+            color: active
+              ? isPlayingTrack
+                ? 'var(--brand-coral)'
+                : 'var(--accent)'
+              : 'var(--text-muted)',
+          }}
+        >
+          {isPlayingTrack ? (
+            <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+              <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
+              <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
+              <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
+            </span>
+          ) : (
+            index + 1
+          )}
+        </span>
+        <div className="min-w-0">
+          <div
+            className="text-sm font-medium truncate"
+            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+          >
+            {track.title}
+          </div>
+          <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+            {track.artist}
+            {track.album ? ` · ${track.album}` : ''}
+          </div>
+        </div>
+      </button>
+
+      <div
+        className="flex items-center gap-1.5 sm:gap-2 shrink-0 text-xs"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <span
+          className="hidden sm:inline px-2 py-0.5 rounded-full"
+          style={{ backgroundColor: 'var(--bg-app)' }}
+        >
+          {track.sourceName}
+        </span>
+        <span className="font-tabular">
+          {track.durationSec ? formatTime(track.durationSec) : '--:--'}
+        </span>
+        {!active && (
+          <button
+            type="button"
+            onClick={() => onEnqueueNext(track)}
+            title={playNextLabel}
+            aria-label={playNextLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ListPlus className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(track.id)}
+          aria-label={favAriaLabel}
+          className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+          style={{ color: isFav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+        >
+          <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+        </button>
+      </div>
+    </div>
+  )
+);
+
 export const MusicView: React.FC = () => {
   const { t, showToast: notify } = useEchoShelf();
   const {
@@ -41,7 +148,6 @@ export const MusicView: React.FC = () => {
     tracks,
     setTracks,
     favoriteIds,
-    isFavorite,
     toggleFavorite,
     currentTrackId,
     currentTrack,
@@ -69,16 +175,18 @@ export const MusicView: React.FC = () => {
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
   const favoriteCount = useMemo(
-    () => tracks.filter((tr) => favoriteIds.includes(tr.id)).length,
-    [tracks, favoriteIds]
+    () => tracks.filter((tr) => favoriteIdSet.has(tr.id)).length,
+    [tracks, favoriteIdSet]
   );
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((tr) => {
       if (selectedSourceId === 'favorites') {
-        if (!isFavorite(tr.id)) return false;
+        if (!favoriteIdSet.has(tr.id)) return false;
       } else if (selectedSourceId !== 'all' && tr.sourceId !== selectedSourceId) {
         return false;
       }
@@ -90,7 +198,21 @@ export const MusicView: React.FC = () => {
         tr.sourceName.toLowerCase().includes(q)
       );
     });
-  }, [tracks, selectedSourceId, searchQuery, isFavorite]);
+  }, [tracks, selectedSourceId, searchQuery, favoriteIdSet]);
+
+  const hasRemoteTracks = useMemo(
+    () => filteredTracks.some((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')),
+    [filteredTracks]
+  );
+
+  const handlePlayTrack = useCallback(
+    (tr: MusicTrack) => playTrack(tr, filteredTracks),
+    [playTrack, filteredTracks]
+  );
+
+  const handlePickLrcFile = useCallback(() => {
+    lrcFileInputRef.current?.click();
+  }, []);
 
   const importLocalFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -598,7 +720,7 @@ export const MusicView: React.FC = () => {
       {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar (isolated from track-list renders) */}
       <MusicNowPlayingBar
         filteredTracks={filteredTracks}
-        onPickLrcFile={() => lrcFileInputRef.current?.click()}
+        onPickLrcFile={handlePickLrcFile}
       />
 
       {/* Sources Strip + Favorites Filter + Search */}
@@ -685,7 +807,7 @@ export const MusicView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          {filteredTracks.some((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')) && (
+          {hasRemoteTracks && (
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
@@ -770,88 +892,21 @@ export const MusicView: React.FC = () => {
         >
           {filteredTracks.map((tr, idx) => {
             const active = tr.id === currentTrackId;
-            const fav = isFavorite(tr.id);
+            const fav = favoriteIdSet.has(tr.id);
             return (
-              <div
+              <MusicTrackRow
                 key={tr.id}
-                className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
-                style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-              >
-                <button
-                  type="button"
-                  onClick={() => playTrack(tr, filteredTracks)}
-                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                >
-                  <span
-                    className="w-6 text-xs flex items-center justify-center font-tabular shrink-0 font-semibold"
-                    style={{
-                      color: active
-                        ? isPlaying
-                          ? 'var(--brand-coral)'
-                          : 'var(--accent)'
-                        : 'var(--text-muted)',
-                    }}
-                  >
-                    {active && isPlaying ? (
-                      <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
-                        <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
-                        <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
-                        <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
-                      </span>
-                    ) : (
-                      idx + 1
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <div
-                      className="text-sm font-medium truncate"
-                      style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
-                    >
-                      {tr.title}
-                    </div>
-                    <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                      {tr.artist}
-                      {tr.album ? ` · ${tr.album}` : ''}
-                    </div>
-                  </div>
-                </button>
-
-                <div
-                  className="flex items-center gap-1.5 sm:gap-2 shrink-0 text-xs"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <span
-                    className="hidden sm:inline px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: 'var(--bg-app)' }}
-                  >
-                    {tr.sourceName}
-                  </span>
-                  <span className="font-tabular">
-                    {tr.durationSec ? formatTime(tr.durationSec) : '--:--'}
-                  </span>
-                  {!active && (
-                    <button
-                      type="button"
-                      onClick={() => enqueueNext(tr)}
-                      title={t('music.playNext')}
-                      aria-label={t('music.playNext')}
-                      className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <ListPlus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(tr.id)}
-                    aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
-                    className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
-                    style={{ color: fav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${fav ? 'fill-current' : ''}`} />
-                  </button>
-                </div>
-              </div>
+                track={tr}
+                index={idx}
+                active={active}
+                isPlayingTrack={active && isPlaying}
+                isFav={fav}
+                playNextLabel={t('music.playNext')}
+                favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                onPlay={handlePlayTrack}
+                onEnqueueNext={enqueueNext}
+                onToggleFavorite={toggleFavorite}
+              />
             );
           })}
         </div>

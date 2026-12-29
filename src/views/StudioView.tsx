@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import { chapterTextKey, saveChapterText } from '../storage/mediaDb';
+import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
 import {
   cleanChapterTextForSpeech,
   DEFAULT_CLEANING_RULES,
@@ -25,6 +25,7 @@ import {
   exportM4bChapterPackage,
   exportMergedBookMp3,
   loadBookChapterText,
+  loadBookChapterTexts,
   synthesizeChapterToMp3Blob,
 } from '../studio/audiobookBuilder';
 import { COMPAT_TTS_PRESETS } from '../tts/adapters';
@@ -99,25 +100,31 @@ export const StudioView: React.FC = () => {
     setJobMap({});
   }, [book?.id]);
 
-  // Load raw text for selected preview chapter
+  // Load raw text for selected preview chapter — depend on chapter text identity rather than
+  // the whole `book` object so 3s playback progress saves or audio-blob attachments do not
+  // redundantly reload IndexedDB text and re-run text cleaning.
+  const previewChapter = book?.chapters[previewChapterIdx] ?? null;
+  const previewBookId = book?.id ?? '';
+  const previewChapterId = previewChapter?.id ?? '';
+  const previewChapterInlineText = previewChapter?.textContent;
+  const previewChapterHasStoredText = previewChapter?.hasStoredText;
+  const previewChapterRef = useRef(previewChapter);
+  previewChapterRef.current = previewChapter;
+
   useEffect(() => {
-    if (!book) {
-      setRawPreviewText('');
-      return;
-    }
-    const ch = book.chapters[previewChapterIdx];
-    if (!ch) {
+    const ch = previewChapterRef.current;
+    if (!previewBookId || !ch) {
       setRawPreviewText('');
       return;
     }
     let cancelled = false;
-    void loadBookChapterText(book.id, ch).then((txt) => {
+    void loadBookChapterText(previewBookId, ch).then((txt) => {
       if (!cancelled) setRawPreviewText(txt);
     });
     return () => {
       cancelled = true;
     };
-  }, [book, previewChapterIdx]);
+  }, [previewBookId, previewChapterId, previewChapterInlineText, previewChapterHasStoredText]);
 
   const cleanedPreview = useMemo(
     () => cleanChapterTextForSpeech(rawPreviewText, cleaningRules),
@@ -132,11 +139,20 @@ export const StudioView: React.FC = () => {
     });
   }, [book, selectedIndices]);
 
-  const toggleIndex = (idx: number) => {
+  const toggleIndex = useCallback((idx: number) => {
     setSelectedIndices((prev) =>
       prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx].sort((a, b) => a - b)
     );
-  };
+  }, []);
+
+  const chapterCount = book?.chapters.length ?? 0;
+  const handleSelectAllChapters = useCallback(() => {
+    setSelectedIndices(Array.from({ length: chapterCount }, (_, i) => i));
+  }, [chapterCount]);
+
+  const handleClearChapters = useCallback(() => {
+    setSelectedIndices([]);
+  }, []);
 
   const handleApplyCleanToBook = async () => {
     if (!book || selectedIndices.length === 0) return;
@@ -144,20 +160,34 @@ export const StudioView: React.FC = () => {
     let cleanedCount = 0;
     let totalRemovedLines = 0;
     try {
+      const targetEntries = selectedIndices
+        .map((idx) => ({ idx, ch: book.chapters[idx] }))
+        .filter((item): item is { idx: number; ch: NonNullable<typeof item.ch> } => Boolean(item.ch));
+      const rawTexts = await loadBookChapterTexts(
+        book.id,
+        targetEntries.map((item) => item.ch)
+      );
       const updatedMap = new Map<number, string>();
-      for (const idx of selectedIndices) {
-        const ch = book.chapters[idx];
-        if (!ch) continue;
-        const raw = await loadBookChapterText(book.id, ch);
+      const storedEntriesToSave: Array<[string, string]> = [];
+      const cleanedByIdx = new Map<number, string>();
+
+      for (let i = 0; i < targetEntries.length; i++) {
+        const { idx, ch } = targetEntries[i];
+        const raw = rawTexts[i];
         if (!raw) continue;
         const res = cleanChapterTextForSpeech(raw, cleaningRules);
         totalRemovedLines += res.stats.removedLines;
+        cleanedByIdx.set(idx, res.cleanedText);
         if (ch.hasStoredText) {
-          await saveChapterText(chapterTextKey(book.id, ch.id), res.cleanedText);
+          storedEntriesToSave.push([chapterTextKey(book.id, ch.id), res.cleanedText]);
         } else {
           updatedMap.set(idx, res.cleanedText);
         }
         cleanedCount++;
+      }
+
+      if (storedEntriesToSave.length > 0) {
+        await saveChapterTexts(storedEntriesToSave);
       }
 
       if (updatedMap.size > 0) {
@@ -168,10 +198,11 @@ export const StudioView: React.FC = () => {
         );
       }
 
-      // Refresh preview
+      // Refresh preview without an extra IDB round-trip when already cleaned in memory
       const curCh = book.chapters[previewChapterIdx];
       if (curCh) {
-        const latest = updatedMap.get(previewChapterIdx) ?? (await loadBookChapterText(book.id, curCh));
+        const latest =
+          cleanedByIdx.get(previewChapterIdx) ?? (await loadBookChapterText(book.id, curCh));
         setRawPreviewText(latest);
       }
       showToast(`已清洗 ${cleanedCount} 个章节（移除 ${totalRemovedLines} 行页码/干扰文本）`, 'success');
@@ -377,8 +408,8 @@ export const StudioView: React.FC = () => {
           book={book}
           selectedIndices={selectedIndices}
           onToggleIndex={toggleIndex}
-          onSelectAll={() => setSelectedIndices(book.chapters.map((_, i) => i))}
-          onClear={() => setSelectedIndices([])}
+          onSelectAll={handleSelectAllChapters}
+          onClear={handleClearChapters}
           studioTab={studioTab}
           previewChapterIdx={previewChapterIdx}
           onPreview={setPreviewChapterIdx}

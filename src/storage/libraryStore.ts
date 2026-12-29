@@ -10,8 +10,8 @@ import type {
 } from '../types/book';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
-  deleteAudioBlob,
-  deleteChapterText,
+  deleteAudioBlobs,
+  deleteChapterTexts,
   chapterTextKey,
   listAudioBlobKeys,
   listChapterTextKeys,
@@ -31,14 +31,10 @@ import {
   KEY_VOICE_PRESETS,
   KEY_COLLECTIONS,
 } from './migrations';
-import { sanitizeBookForExport } from '../sources/audiobookshelfProvider';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import {
-  exportReaderBackupSlice,
-  type ReaderBackupSlice,
-} from '../reader/readerPrefs';
-import { loadBookSpeedMap, type BookSpeedOverride } from '../context/bookSpeedHelpers';
-import { clampLyricsOffsetSec } from '../music/musicSources';
+import type { ReaderBackupSlice } from '../reader/readerPrefs';
+import type { BookSpeedOverride } from '../context/bookSpeedHelpers';
+import { clampLyricsOffsetSec } from '../music/musicStore';
 import {
   applySettingsSecrets,
   emptySecretMap,
@@ -365,21 +361,38 @@ export function collectReferencedMediaKeys(
 }
 
 /**
+ * Delete one or more books' IndexedDB media in at most two batch transactions while
+ * protecting keys still referenced by surviving books (e.g. a shared M4B blob).
+ */
+export async function cleanupBooksMedia(
+  targets: Book[],
+  survivingBooks: Book[] = []
+): Promise<void> {
+  if (targets.length === 0) return;
+  const own = collectReferencedMediaKeys(targets);
+  const keep = collectReferencedMediaKeys(survivingBooks);
+
+  const audioToDelete: string[] = [];
+  for (const key of own.audioKeys) {
+    if (!keep.audioKeys.has(key)) audioToDelete.push(key);
+  }
+  const textToDelete: string[] = [];
+  for (const key of own.textKeys) {
+    if (!keep.textKeys.has(key)) textToDelete.push(key);
+  }
+
+  await Promise.all([
+    deleteAudioBlobs(audioToDelete).catch(() => 0),
+    deleteChapterTexts(textToDelete).catch(() => 0),
+  ]);
+}
+
+/**
  * Delete an entire book's IndexedDB media while protecting keys still referenced by
  * surviving books (e.g. a single M4B blob shared across chapters / books).
  */
 export async function cleanupBookMedia(book: Book, survivingBooks: Book[] = []): Promise<void> {
-  const own = collectReferencedMediaKeys([book]);
-  const keep = collectReferencedMediaKeys(survivingBooks);
-
-  for (const key of own.audioKeys) {
-    if (keep.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-  }
-  for (const key of own.textKeys) {
-    if (keep.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-  }
+  await cleanupBooksMedia([book], survivingBooks);
 }
 
 export interface OrphanCleanupResult {
@@ -395,19 +408,13 @@ export async function cleanupOrphanedMedia(books: Book[]): Promise<OrphanCleanup
   const referenced = collectReferencedMediaKeys(books);
   const [audioKeys, textKeys] = await Promise.all([listAudioBlobKeys(), listChapterTextKeys()]);
 
-  let removedAudio = 0;
-  for (const key of audioKeys) {
-    if (referenced.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-    removedAudio++;
-  }
+  const orphanAudio = audioKeys.filter((key) => !referenced.audioKeys.has(key));
+  const orphanText = textKeys.filter((key) => !referenced.textKeys.has(key));
 
-  let removedText = 0;
-  for (const key of textKeys) {
-    if (referenced.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-    removedText++;
-  }
+  const [removedAudio, removedText] = await Promise.all([
+    deleteAudioBlobs(orphanAudio).catch(() => 0),
+    deleteChapterTexts(orphanText).catch(() => 0),
+  ]);
 
   return { removedAudio, removedText };
 }
@@ -449,14 +456,17 @@ export async function cleanupChapterMediaDiff(
     }
   }
 
-  for (const key of audioToDelete) {
-    if (nextRefs.audioKeys.has(key) || protectedRefs.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-  }
-  for (const key of textToDelete) {
-    if (nextRefs.textKeys.has(key) || protectedRefs.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-  }
+  const finalAudio = Array.from(audioToDelete).filter(
+    (key) => !nextRefs.audioKeys.has(key) && !protectedRefs.audioKeys.has(key)
+  );
+  const finalText = Array.from(textToDelete).filter(
+    (key) => !nextRefs.textKeys.has(key) && !protectedRefs.textKeys.has(key)
+  );
+
+  await Promise.all([
+    deleteAudioBlobs(finalAudio).catch(() => 0),
+    deleteChapterTexts(finalText).catch(() => 0),
+  ]);
 }
 
 export function loadNotes(): BookmarkNote[] {
@@ -636,86 +646,4 @@ export function loadInitialSnapshot(): InitialStorageSnapshot {
   };
 }
 
-export function createLibraryBackup(params: {
-  books: Book[];
-  notes: BookmarkNote[];
-  dailyStats: DailyListeningStat[];
-  history: ListeningHistoryEntry[];
-  settings: PlayerSettings;
-  playQueue?: PlayQueueItem[];
-  voicePresets?: VoicePreset[];
-  collections?: string[];
-}): EchoShelfBackupPayload {
-  // Never export sensitive remote API keys or WebDAV passwords inside plaintext shareable backups unless explicitly kept
-  const sanitizedSettings: PlayerSettings = {
-    ...params.settings,
-    ttsConfig: { ...params.settings.ttsConfig, compatApiKey: '' },
-    aiConfig: { ...params.settings.aiConfig, apiKey: '' },
-    webdavConfig: { ...params.settings.webdavConfig, password: '' },
-    audiobookshelfConfig: {
-      ...(params.settings.audiobookshelfConfig ?? DEFAULT_SETTINGS.audiobookshelfConfig),
-      apiToken: '',
-    },
-  };
-  // Sanitize credential-bearing URLs baked into books (e.g. Audiobookshelf ?token=...) so a
-  // shareable/exported/WebDAV snapshot never carries a live remote API token.
-  const sanitizedBooks = params.books.map((b) => sanitizeBookForExport(b));
-  return {
-    app: 'EchoShelf',
-    schemaVersion: 2,
-    exportedAt: new Date().toISOString(),
-    books: sanitizedBooks,
-    notes: params.notes,
-    dailyStats: params.dailyStats,
-    history: params.history,
-    settings: sanitizedSettings,
-    playQueue: params.playQueue ?? [],
-    voicePresets: params.voicePresets ?? [],
-    collections: params.collections ?? [],
-    readerState: exportReaderBackupSlice(),
-    bookSpeeds: loadBookSpeedMap(),
-    lyricsOffsets: loadLyricsOffsetsForBackup(),
-  };
-}
-
-export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    throw new Error('备份文件不是有效的 JSON 格式。');
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('备份文件内容格式无效。');
-  }
-
-  const obj = parsed as Partial<EchoShelfBackupPayload>;
-  if (obj.app !== 'EchoShelf' || (obj.schemaVersion !== 1 && obj.schemaVersion !== 2)) {
-    throw new Error('不支持的备份文件版本，请选择由 EchoShelf 导出的备份文件。');
-  }
-
-  if (!Array.isArray(obj.books) || !Array.isArray(obj.notes)) {
-    throw new Error('备份文件缺少必需的书架或笔记字段。');
-  }
-
-  return {
-    app: 'EchoShelf',
-    schemaVersion: 2,
-    exportedAt: obj.exportedAt || new Date().toISOString(),
-    books: migrateBooksV1ToV2(obj.books),
-    notes: obj.notes,
-    dailyStats: Array.isArray(obj.dailyStats) ? obj.dailyStats : [],
-    history: Array.isArray(obj.history) ? obj.history : [],
-    settings: migrateSettingsV1ToV2(obj.settings ?? {}, DEFAULT_SETTINGS),
-    playQueue: Array.isArray(obj.playQueue) ? obj.playQueue : [],
-    voicePresets: Array.isArray(obj.voicePresets) ? obj.voicePresets : undefined,
-    collections: Array.isArray(obj.collections) ? obj.collections : undefined,
-    readerState:
-      obj.readerState && typeof obj.readerState === 'object' ? obj.readerState : undefined,
-    bookSpeeds:
-      obj.bookSpeeds && typeof obj.bookSpeeds === 'object' ? obj.bookSpeeds : undefined,
-    lyricsOffsets:
-      obj.lyricsOffsets && typeof obj.lyricsOffsets === 'object' ? obj.lyricsOffsets : undefined,
-  };
-}
+export { createLibraryBackup, parseLibraryBackup } from './libraryBackup';

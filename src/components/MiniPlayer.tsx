@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import {
   BookmarkPlus,
   BookOpen,
@@ -19,11 +19,147 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
-import { hasReadableText } from '../reader/readerPrefs';
+import { hasReadableText } from '../reader/readerLight';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
 
-export const MiniPlayer: React.FC = () => {
+/** Isolated 4-10Hz music progress bar leaf so MiniPlayer shell never re-renders on timeupdate. */
+const MusicMiniProgressBar: React.FC = () => {
+  const { currentTime, duration } = useMusicProgress();
+  const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  return (
+    <div
+      className="h-1 w-full rounded-t-2xl overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-subtle)' }}
+    >
+      <div
+        className="h-full transition-all duration-300"
+        style={{
+          width: `${progress}%`,
+          backgroundColor: 'var(--brand-coral)',
+        }}
+      />
+    </div>
+  );
+};
+
+/** Isolated music sleep countdown badge. */
+const MusicMiniSleepBadge: React.FC = () => {
+  const { sleepRemainingSec } = useMusicProgress();
+  if (sleepRemainingSec === null) return null;
+  return (
+    <span
+      className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
+      style={{
+        backgroundColor: 'var(--bg-elevated)',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <Moon className="w-2.5 h-2.5" />
+      <span>{formatTime(sleepRemainingSec)}</span>
+    </span>
+  );
+};
+
+/** Isolated music elapsed/total time leaf. */
+const MusicMiniTimeDisplay: React.FC<{ artist: string }> = ({ artist }) => {
+  const { currentTime, duration } = useMusicProgress();
+  return (
+    <div
+      className="text-xs truncate mt-0.5 font-tabular"
+      style={{ color: 'var(--text-secondary)' }}
+    >
+      {artist}
+      <span className="mx-1.5 opacity-40">·</span>
+      {formatTime(currentTime)} / {duration > 0 ? formatTime(duration) : '--:--'}
+    </div>
+  );
+};
+
+/** Isolated 4-10Hz audiobook/TTS progress bar leaf so MiniPlayer shell never re-renders on ticks. */
+const BookMiniProgressBar: React.FC<{ mode: 'audio' | 'tts'; sentenceCount: number }> = ({
+  mode,
+  sentenceCount,
+}) => {
+  const { currentTime, duration, currentSentenceIndex } = usePlaybackProgress();
+  const progressRatio =
+    mode === 'audio'
+      ? duration > 0
+        ? Math.min(100, (currentTime / duration) * 100)
+        : 0
+      : sentenceCount > 0
+        ? Math.min(100, ((currentSentenceIndex + 1) / sentenceCount) * 100)
+        : 0;
+
+  return (
+    <div
+      className="h-1 w-full rounded-t-2xl overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-subtle)' }}
+    >
+      <div
+        className="h-full transition-all duration-300"
+        style={{
+          width: `${progressRatio}%`,
+          background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+        }}
+      />
+    </div>
+  );
+};
+
+/** Isolated audiobook sleep countdown badge. */
+const BookMiniSleepBadge: React.FC<{
+  sleepType: 'off' | 'minutes' | 'end-of-chapter';
+  resolvedLocale: 'zh' | 'en';
+}> = ({ sleepType, resolvedLocale }) => {
+  const { sleepRemainingSec } = usePlaybackProgress();
+  if (sleepType === 'off') return null;
+  return (
+    <span
+      className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
+      style={{
+        backgroundColor: 'var(--bg-elevated)',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <Moon className="w-2.5 h-2.5" />
+      {sleepType === 'end-of-chapter'
+        ? resolvedLocale === 'en'
+          ? 'End of Ch.'
+          : '本章末停'
+        : sleepRemainingSec !== null
+          ? formatTime(sleepRemainingSec)
+          : ''}
+    </span>
+  );
+};
+
+/** Isolated audiobook/TTS chapter + elapsed time / sentence leaf. */
+const BookMiniTimeDisplay: React.FC<{
+  chapterTitle: string;
+  mode: 'audio' | 'tts';
+  sentenceCount: number;
+  resolvedLocale: 'zh' | 'en';
+}> = ({ chapterTitle, mode, sentenceCount, resolvedLocale }) => {
+  const { currentTime, duration, currentSentenceIndex } = usePlaybackProgress();
+  return (
+    <div className="text-xs truncate mt-0.5 font-tabular" style={{ color: 'var(--text-secondary)' }}>
+      {chapterTitle}
+      <span className="mx-1.5 opacity-40">·</span>
+      {mode === 'audio'
+        ? `${formatTime(currentTime)} / ${formatTime(duration)}`
+        : sentenceCount > 0
+          ? resolvedLocale === 'en'
+            ? `Line ${currentSentenceIndex + 1} / ${sentenceCount}`
+            : `第 ${currentSentenceIndex + 1} / ${sentenceCount} 句`
+          : resolvedLocale === 'en'
+            ? 'Ready'
+            : '准备就绪'}
+    </div>
+  );
+};
+
+export const MiniPlayer: React.FC = React.memo(() => {
   const {
     activeTab,
     setActiveTab,
@@ -44,7 +180,6 @@ export const MiniPlayer: React.FC = () => {
     toggleFloatingMiniBar,
     setOpenQuickNoteModal,
   } = useEchoShelf();
-  const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
   const {
     currentTrack: currentMusicTrack,
     isPlaying: isMusicPlaying,
@@ -55,11 +190,6 @@ export const MiniPlayer: React.FC = () => {
     playPrev: playPrevMusic,
     openImmersive: openMusicImmersive,
   } = useMusicPlayer();
-  const {
-    currentTime: musicCurrentTime,
-    duration: musicDuration,
-    sleepRemainingSec: musicSleepRemainingSec,
-  } = useMusicProgress();
 
   // Persistent Global Music MiniPlayer when music is active/playing outside the Music view
   const showMusicMini =
@@ -68,8 +198,6 @@ export const MiniPlayer: React.FC = () => {
     (isMusicPlaying || !activeBook || activeTab === 'player');
 
   if (showMusicMini && currentMusicTrack) {
-    const musicProgress =
-      musicDuration > 0 ? Math.min(100, (musicCurrentTime / musicDuration) * 100) : 0;
     const musicFav = isMusicFavorite(currentMusicTrack.id);
 
     return (
@@ -82,18 +210,7 @@ export const MiniPlayer: React.FC = () => {
           boxShadow: 'var(--shadow-float)',
         }}
       >
-        <div
-          className="h-1 w-full rounded-t-2xl overflow-hidden"
-          style={{ backgroundColor: 'var(--bg-subtle)' }}
-        >
-          <div
-            className="h-full transition-all duration-300"
-            style={{
-              width: `${musicProgress}%`,
-              backgroundColor: 'var(--brand-coral)',
-            }}
-          />
-        </div>
+        <MusicMiniProgressBar />
 
         <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
           <button
@@ -136,7 +253,6 @@ export const MiniPlayer: React.FC = () => {
             title={t('music.openMusicView')}
             className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
           >
-
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
@@ -151,28 +267,9 @@ export const MiniPlayer: React.FC = () => {
                 >
                   {t('nav.musicShort')}
                 </span>
-                {musicSleepRemainingSec !== null && (
-                  <span
-                    className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    <Moon className="w-2.5 h-2.5" />
-                    <span>{formatTime(musicSleepRemainingSec)}</span>
-                  </span>
-                )}
+                <MusicMiniSleepBadge />
               </div>
-              <div
-                className="text-xs truncate mt-0.5 font-tabular"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {currentMusicTrack.artist}
-                <span className="mx-1.5 opacity-40">·</span>
-                {formatTime(musicCurrentTime)} /{' '}
-                {musicDuration > 0 ? formatTime(musicDuration) : '--:--'}
-              </div>
+              <MusicMiniTimeDisplay artist={currentMusicTrack.artist} />
             </div>
           </button>
 
@@ -240,15 +337,6 @@ export const MiniPlayer: React.FC = () => {
   // Hide audiobook mini player when already inside the dedicated standalone immersive player page
   if (!activeBook || !activeChapter || activeTab === 'player') return null;
 
-  const progressRatio =
-    mode === 'audio'
-      ? duration > 0
-        ? Math.min(100, (currentTime / duration) * 100)
-        : 0
-      : sentences.length > 0
-        ? Math.min(100, ((currentSentenceIndex + 1) / sentences.length) * 100)
-        : 0;
-
   return (
     <aside
       aria-label="全局播放控制条"
@@ -260,18 +348,7 @@ export const MiniPlayer: React.FC = () => {
       }}
     >
       {/* Top hairline progress */}
-      <div
-        className="h-1 w-full rounded-t-2xl overflow-hidden"
-        style={{ backgroundColor: 'var(--bg-subtle)' }}
-      >
-        <div
-          className="h-full transition-all duration-300"
-          style={{
-            width: `${progressRatio}%`,
-            background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
-          }}
-        />
-      </div>
+      <BookMiniProgressBar mode={mode} sentenceCount={sentences.length} />
 
       <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
         {/* Clickable Book Info -> Open Standalone Immersive Player */}
@@ -321,37 +398,19 @@ export const MiniPlayer: React.FC = () => {
                   }}
                 >
                   <ListOrdered className="w-2.5 h-2.5" />
-                  <span>{resolvedLocale === 'en' ? `Queue ${playQueue.length}` : `队列 ${playQueue.length}`}</span>
+                  <span>
+                    {resolvedLocale === 'en' ? `Queue ${playQueue.length}` : `队列 ${playQueue.length}`}
+                  </span>
                 </span>
               )}
-              {sleepTimer.type !== 'off' && (
-                <span
-                  className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <Moon className="w-2.5 h-2.5" />
-                  {sleepTimer.type === 'end-of-chapter'
-                    ? resolvedLocale === 'en' ? 'End of Ch.' : '本章末停'
-                    : sleepRemainingSec !== null
-                      ? formatTime(sleepRemainingSec)
-                      : ''}
-                </span>
-              )}
+              <BookMiniSleepBadge sleepType={sleepTimer.type} resolvedLocale={resolvedLocale} />
             </div>
-            <div className="text-xs truncate mt-0.5 font-tabular" style={{ color: 'var(--text-secondary)' }}>
-              {activeChapter.title}
-              <span className="mx-1.5 opacity-40">·</span>
-              {mode === 'audio'
-                ? `${formatTime(currentTime)} / ${formatTime(duration)}`
-                : sentences.length > 0
-                  ? resolvedLocale === 'en'
-                    ? `Line ${currentSentenceIndex + 1} / ${sentences.length}`
-                    : `第 ${currentSentenceIndex + 1} / ${sentences.length} 句`
-                  : resolvedLocale === 'en' ? 'Ready' : '准备就绪'}
-            </div>
+            <BookMiniTimeDisplay
+              chapterTitle={activeChapter.title}
+              mode={mode}
+              sentenceCount={sentences.length}
+              resolvedLocale={resolvedLocale}
+            />
           </div>
         </button>
 
@@ -442,4 +501,4 @@ export const MiniPlayer: React.FC = () => {
       </div>
     </aside>
   );
-};
+});

@@ -34,13 +34,15 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { BrandLogo } from './components/BrandLogo';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
-import { WebFloatingMiniBar } from './components/FloatingMiniBar';
+import { ToastStack } from './components/ToastStack';
+import { loadAllHighlights } from './reader/readerLight';
 
 const DesktopMiniBarWindowApp = lazy(() =>
   import('./components/FloatingMiniBar').then((m) => ({ default: m.DesktopMiniBarWindowApp }))
 );
-import { ToastStack } from './components/ToastStack';
-import { loadAllHighlights } from './reader/readerPrefs';
+const WebFloatingMiniBar = lazy(() =>
+  import('./components/FloatingMiniBar').then((m) => ({ default: m.WebFloatingMiniBar }))
+);
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
 
@@ -148,6 +150,10 @@ const WORKBENCH_NAV_ITEMS: {
   { id: 'companion', labelKey: 'nav.companion', shortKey: 'nav.companionShort', icon: Brain },
 ];
 
+const NAV_ITEM_BY_ID = new Map(
+  [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].map((item) => [item.id, item])
+);
+
 const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'music', 'player', 'companion', 'stats'];
 const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'studio', 'voices', 'drama', 'notes'];
 
@@ -169,6 +175,8 @@ const AppShell: React.FC = () => {
     notes,
     books,
     activeBook,
+    activeChapter,
+    showFloatingMiniBar,
     isPlaying,
     isPlayerExpanded,
     setIsPlayerExpanded,
@@ -787,7 +795,7 @@ const AppShell: React.FC = () => {
         }}
       >
         {MOBILE_QUICK_TABS.map((tabId) => {
-          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
+          const item = NAV_ITEM_BY_ID.get(tabId)!;
           const Icon = item.icon;
           const active = activeTab === tabId;
           return (
@@ -855,7 +863,7 @@ const AppShell: React.FC = () => {
         }}
       >
         {MOBILE_BAR_TABS.map((tabId) => {
-          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
+          const item = NAV_ITEM_BY_ID.get(tabId)!;
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
@@ -883,8 +891,8 @@ const AppShell: React.FC = () => {
 
       {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
       <MiniPlayer />
-      <WebFloatingMiniBar />
       <Suspense fallback={null}>
+        {showFloatingMiniBar && activeBook && activeChapter && <WebFloatingMiniBar />}
         {musicImmersiveOpen && (
           <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
         )}

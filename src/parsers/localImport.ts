@@ -3,7 +3,7 @@ import {
   audioBlobKey,
   chapterTextKey,
   saveAudioBlob,
-  saveChapterText,
+  saveChapterTexts,
 } from '../storage/mediaDb';
 import {
   estimateTextDurationSec,
@@ -353,10 +353,11 @@ export async function importTxtFile(
 
   const bookId = generateId('txt');
   const chapters: BookChapter[] = [];
+  const textEntries: Array<[string, string]> = [];
 
   for (let i = 0; i < rawChapters.length; i++) {
     const chId = generateId(`tch${i}`);
-    await saveChapterText(chapterTextKey(bookId, chId), rawChapters[i].text);
+    textEntries.push([chapterTextKey(bookId, chId), rawChapters[i].text]);
     chapters.push({
       id: chId,
       index: i,
@@ -365,6 +366,7 @@ export async function importTxtFile(
       hasStoredText: true,
     });
   }
+  await saveChapterTexts(textEntries);
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
 
@@ -652,6 +654,7 @@ export async function importEpubFile(
 
   const bookId = generateId('epub');
   const chapters: BookChapter[] = [];
+  const textEntries: Array<[string, string]> = [];
   let sampleText = '';
 
   for (const idref of spineRefs) {
@@ -670,7 +673,7 @@ export async function importEpubFile(
     if (!sampleText) sampleText = text.slice(0, 600);
     const chIndex = chapters.length;
     const chId = generateId(`ech${chIndex}`);
-    await saveChapterText(chapterTextKey(bookId, chId), text);
+    textEntries.push([chapterTextKey(bookId, chId), text]);
 
     const tocLabel = tocTitles.get(path);
     const chTitle =
@@ -686,6 +689,7 @@ export async function importEpubFile(
       hasStoredText: true,
     });
   }
+  await saveChapterTexts(textEntries);
 
   if (chapters.length === 0) {
     throw new Error('未能从该 EPUB 文件中提取到可读文本章节（可能为纯扫描图片版或加密 DRM 文件）。');

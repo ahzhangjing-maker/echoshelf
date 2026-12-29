@@ -19,7 +19,7 @@ import {
   toggleDesktopMiniBar,
 } from '../utils/desktopBridge';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import { usePlaybackSentenceIndex } from '../context/PlaybackProgressContext';
 import { resolveLocale, translate, type I18nKey } from '../i18n';
 
 /**
@@ -189,7 +189,7 @@ export const WebFloatingMiniBar: React.FC = () => {
     openImmersivePlayer,
     t,
   } = useEchoShelf();
-  const { currentSentenceIndex } = usePlaybackProgress();
+  const currentSentenceIndex = usePlaybackSentenceIndex();
 
   const [pos, setPos] = useState({ x: 24, y: 24 });
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(

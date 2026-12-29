@@ -81,4 +81,22 @@ describe('pronunciation rule safety (P1-19)', () => {
     const rules: PronunciationRule[] = [rule({ pattern: 'a.b', replacement: 'X' })];
     expect(applyPronunciationRules('a.b axb', rules)).toBe('X axb');
   });
+
+  it('preserves capture groups, backreferences, and zero-match fast path', () => {
+    const rules: PronunciationRule[] = [
+      rule({ id: 'cap', pattern: '\\bv(\\d+)\\b', replacement: 'version $1', isRegex: true }),
+      rule({ id: 'lit', pattern: '重生', replacement: '虫生' }),
+    ];
+    expect(applyPronunciationRules('plain text with no hits', rules)).toBe(
+      'plain text with no hits'
+    );
+    expect(applyPronunciationRules('升级到 v2 后重生了', rules)).toBe('升级到 version 2 后虫生了');
+
+    // Backreferences fall back cleanly to the per-position engine without crashing
+    const backrefRules: PronunciationRule[] = [
+      rule({ id: 'br', pattern: '(\\b\\w+)\\s+\\1\\b', replacement: '$1', isRegex: true }),
+      rule({ id: 'g', pattern: 'hello', replacement: 'hi' }),
+    ];
+    expect(applyPronunciationRules('hello world world', backrefRules)).toBe('hi world');
+  });
 });

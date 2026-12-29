@@ -11,7 +11,6 @@ import type {
   VoicePreset,
 } from '../types/book';
 import {
-  createLibraryBackup,
   type EchoShelfBackupPayload,
   applySettingsSecrets,
   loadInitialSnapshot,
@@ -27,7 +26,7 @@ import {
   saveSettings,
   saveVoicePresets,
 } from '../storage/libraryStore';
-import { chapterTextKey, getChapterText } from '../storage/mediaDb';
+import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import { flushScheduledPersists, schedulePersist } from '../storage/persistScheduler';
 import { saveBookSpeed } from './bookSpeedHelpers';
 import {
@@ -119,6 +118,12 @@ export function useLibraryStore(toast: ToastCenter) {
   settingsRef.current = settings;
   const booksRef = useRef<Book[]>(books);
   booksRef.current = books;
+  const notesRef = useRef<BookmarkNote[]>(notes);
+  notesRef.current = notes;
+  const dailyStatsRef = useRef<DailyListeningStat[]>(dailyStats);
+  dailyStatsRef.current = dailyStats;
+  const historyRef = useRef<ListeningHistoryEntry[]>(history);
+  historyRef.current = history;
   const playQueueRef = useRef<PlayQueueItem[]>(playQueue);
   playQueueRef.current = playQueue;
   const voicePresetsRef = useRef<VoicePreset[]>(voicePresets);
@@ -202,42 +207,56 @@ export function useLibraryStore(toast: ToastCenter) {
       totalSent: number,
       markCompleted?: number
     ) => {
-      setBooks((prev) =>
-        prev.map((book) => {
-          if (book.id !== bookId) return book;
-          const completed = new Set(book.progress.completedChapters);
-          if (typeof markCompleted === 'number') completed.add(markCompleted);
-          const percent = computeBookPercent(
-            book,
-            chIndex,
-            playMode,
-            posSec,
-            durSec,
-            sentIdx,
-            totalSent,
-            completed.size
-          );
-          // Progress ticks arrive every ~3s. Rewriting `lastPlayedAt` on every tick would
-          // force needless object churn (and downstream re-renders); refreshing it at most
-          // once a minute — plus whenever a chapter completes — keeps "recently played"
-          // ordering accurate without touching every tick.
-          const now = Date.now();
-          const touchLastPlayed =
-            typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
-          return {
-            ...book,
-            lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
-            progress: {
-              chapterIndex: chIndex,
-              positionSec: Math.round(posSec),
-              sentenceIndex: sentIdx,
-              mode: playMode,
-              completedChapters: Array.from(completed),
-              percent,
-            },
-          };
-        })
-      );
+      setBooks((prev) => {
+        const idx = prev.findIndex((b) => b.id === bookId);
+        if (idx === -1) return prev;
+        const book = prev[idx];
+        const completed = new Set(book.progress.completedChapters);
+        if (typeof markCompleted === 'number') completed.add(markCompleted);
+        const percent = computeBookPercent(
+          book,
+          chIndex,
+          playMode,
+          posSec,
+          durSec,
+          sentIdx,
+          totalSent,
+          completed.size
+        );
+        const roundedPos = Math.round(posSec);
+        // Progress ticks arrive every ~3s. Rewriting `lastPlayedAt` on every tick would
+        // force needless object churn (and downstream re-renders); refreshing it at most
+        // once a minute — plus whenever a chapter completes — keeps "recently played"
+        // ordering accurate without touching every tick.
+        const now = Date.now();
+        const touchLastPlayed =
+          typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
+        if (
+          book.progress.chapterIndex === chIndex &&
+          book.progress.positionSec === roundedPos &&
+          book.progress.sentenceIndex === sentIdx &&
+          book.progress.mode === playMode &&
+          book.progress.percent === percent &&
+          book.progress.completedChapters.length === completed.size &&
+          !touchLastPlayed
+        ) {
+          return prev;
+        }
+        const next = prev.slice();
+        next[idx] = {
+          ...book,
+          lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
+          progress: {
+            chapterIndex: chIndex,
+            positionSec: roundedPos,
+            sentenceIndex: sentIdx,
+            mode: playMode,
+            completedChapters: Array.from(completed),
+            percent,
+          },
+        };
+        return next;
+      });
     },
     []
   );
@@ -246,39 +265,42 @@ export function useLibraryStore(toast: ToastCenter) {
     (bookId: string, chIndex: number, chapterRatio: number, deltaReadSec = 0) => {
       const clampedRatio = Math.max(0, Math.min(1, chapterRatio));
       const markCompleted = clampedRatio >= 0.95 ? chIndex : undefined;
-      setBooks((prev) =>
-        prev.map((book) => {
-          if (book.id !== bookId) return book;
-          const totalChapters = Math.max(1, book.chapters.length);
-          const clampedCh = Math.max(0, Math.min(totalChapters - 1, chIndex));
-          const completed = new Set(book.progress.completedChapters);
-          if (typeof markCompleted === 'number') completed.add(markCompleted);
-          const computedPct = Math.min(
-            100,
-            Math.max(0, Math.round(((clampedCh + clampedRatio) / totalChapters) * 100))
-          );
-          const now = Date.now();
-          const touchLastPlayed =
-            typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
-          if (
-            book.progress.chapterIndex === clampedCh &&
-            book.progress.percent === computedPct &&
-            !touchLastPlayed
-          ) {
-            return book;
-          }
-          return {
-            ...book,
-            lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
-            progress: {
-              ...book.progress,
-              chapterIndex: clampedCh,
-              completedChapters: Array.from(completed),
-              percent: computedPct,
-            },
-          };
-        })
-      );
+      setBooks((prev) => {
+        const idx = prev.findIndex((b) => b.id === bookId);
+        if (idx === -1) return prev;
+        const book = prev[idx];
+        const totalChapters = Math.max(1, book.chapters.length);
+        const clampedCh = Math.max(0, Math.min(totalChapters - 1, chIndex));
+        const completed = new Set(book.progress.completedChapters);
+        if (typeof markCompleted === 'number') completed.add(markCompleted);
+        const computedPct = Math.min(
+          100,
+          Math.max(0, Math.round(((clampedCh + clampedRatio) / totalChapters) * 100))
+        );
+        const now = Date.now();
+        const touchLastPlayed =
+          typeof markCompleted === 'number' || now - (book.lastPlayedAt ?? 0) > 60_000;
+        if (
+          book.progress.chapterIndex === clampedCh &&
+          book.progress.percent === computedPct &&
+          book.progress.completedChapters.length === completed.size &&
+          !touchLastPlayed
+        ) {
+          return prev;
+        }
+        const next = prev.slice();
+        next[idx] = {
+          ...book,
+          lastPlayedAt: touchLastPlayed ? now : book.lastPlayedAt,
+          progress: {
+            ...book.progress,
+            chapterIndex: clampedCh,
+            completedChapters: Array.from(completed),
+            percent: computedPct,
+          },
+        };
+        return next;
+      });
       if (deltaReadSec > 0) {
         recordListeningDelta(deltaReadSec, typeof markCompleted === 'number');
       }
@@ -571,41 +593,51 @@ export function useLibraryStore(toast: ToastCenter) {
     [showToast]
   );
 
+  // Read all slices via refs so 5s dailyStats ticks and history updates never invalidate
+  // exportBackupPayload's identity or re-render EchoShelfContext consumers.
   const exportBackupPayload = useCallback(
     async (options?: { includeStoredText?: boolean }): Promise<EchoShelfBackupPayload> => {
-      let booksForExport = books;
+      const currentBooks = booksRef.current;
+      let booksForExport = currentBooks;
       if (options?.includeStoredText) {
-        // Hydrate IndexedDB-stored chapter texts so the exported JSON is self-contained.
-        booksForExport = await Promise.all(
-          books.map(async (book) => {
-            const chapters = await Promise.all(
-              book.chapters.map(async (ch) => {
-                if (ch.hasStoredText && ch.textContent === undefined) {
-                  const text = await getChapterText(chapterTextKey(book.id, ch.id)).catch(
-                    () => null
-                  );
-                  // Embed as inline text so the restored device does not depend on local IDB.
-                  if (text !== null) return { ...ch, textContent: text, hasStoredText: false };
-                }
-                return ch;
-              })
-            );
-            return { ...book, chapters };
-          })
-        );
+        // Hydrate all IndexedDB-stored chapter texts in a single readonly transaction.
+        const keysToFetch: string[] = [];
+        for (const book of currentBooks) {
+          for (const ch of book.chapters) {
+            if (ch.hasStoredText && ch.textContent === undefined) {
+              keysToFetch.push(chapterTextKey(book.id, ch.id));
+            }
+          }
+        }
+        const storedMap = await getChapterTexts(keysToFetch).catch(() => new Map<string, string>());
+        booksForExport = currentBooks.map((book) => {
+          let changed = false;
+          const chapters = book.chapters.map((ch) => {
+            if (ch.hasStoredText && ch.textContent === undefined) {
+              const text = storedMap.get(chapterTextKey(book.id, ch.id));
+              if (text !== undefined) {
+                changed = true;
+                return { ...ch, textContent: text, hasStoredText: false };
+              }
+            }
+            return ch;
+          });
+          return changed ? { ...book, chapters } : book;
+        });
       }
+      const { createLibraryBackup } = await import('../storage/libraryBackup');
       return createLibraryBackup({
         books: booksForExport,
-        notes,
-        dailyStats,
-        history,
-        settings,
-        playQueue,
-        voicePresets,
-        collections,
+        notes: notesRef.current,
+        dailyStats: dailyStatsRef.current,
+        history: historyRef.current,
+        settings: settingsRef.current,
+        playQueue: playQueueRef.current,
+        voicePresets: voicePresetsRef.current,
+        collections: collectionsRef.current,
       });
     },
-    [books, collections, dailyStats, history, notes, playQueue, settings, voicePresets]
+    []
   );
 
   const restoreSeedBooks = useCallback(() => {

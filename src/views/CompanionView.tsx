@@ -16,10 +16,10 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { CompanionHeader } from './companion/CompanionHeader';
 import { CompanionTabs, type CompanionTab } from './companion/CompanionTabs';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import {
   analyzeCharactersOffline,
   type ChapterTextRecord,
-  extractKeyTakeawaysOffline,
   type GroundedQuote,
   organizeNotesOffline,
   retrieveGroundedPassages,
@@ -129,58 +129,101 @@ export const CompanionView: React.FC = () => {
     setAiChapterSummary(null);
   }, [chapterIdx]);
 
-  // Load up to 40 chapters of text for offline & grounded analysis
+  const bookRef = useRef(book);
+  bookRef.current = book;
+
+  // Stable content signature for the eagerly loaded first 40 chapters so 3s playback progress
+  // saves or metadata edits never flash the loading spinner, re-read IndexedDB 40 times, or
+  // re-run all offline NLP analyzers.
+  const bookChaptersKey = useMemo(() => {
+    if (!book) return '';
+    const limit = Math.min(book.chapters.length, COMPANION_CHAPTER_LOAD_LIMIT);
+    const parts: string[] = [book.id, String(book.chapters.length)];
+    for (let i = 0; i < limit; i++) {
+      const ch = book.chapters[i];
+      parts.push(
+        `${ch.id}:${ch.title}:${ch.hasStoredText ? 1 : 0}:${ch.textContent?.length ?? 0}`
+      );
+    }
+    return parts.join('|');
+  }, [book]);
+
+  // Load up to 40 chapters of text in a single IndexedDB readonly transaction
   useEffect(() => {
-    if (!book) {
+    const curBook = bookRef.current;
+    if (!bookChaptersKey || !curBook) {
       setChapterRecords([]);
       return;
     }
     let cancelled = false;
     setIsLoadingBookText(true);
     void (async () => {
+      const slice = curBook.chapters.slice(0, COMPANION_CHAPTER_LOAD_LIMIT);
+      const storedKeys: string[] = [];
+      for (const ch of slice) {
+        if (!ch.textContent && ch.hasStoredText) {
+          storedKeys.push(chapterTextKey(curBook.id, ch.id));
+        }
+      }
+      const storedMap =
+        storedKeys.length > 0
+          ? await getChapterTexts(storedKeys).catch(() => new Map<string, string>())
+          : new Map<string, string>();
+      if (cancelled) return;
       const records: ChapterTextRecord[] = [];
-      const limit = Math.min(book.chapters.length, COMPANION_CHAPTER_LOAD_LIMIT);
-      for (let i = 0; i < limit; i++) {
-        const ch = book.chapters[i];
-        const txt = await loadBookChapterText(book.id, ch);
+      for (let i = 0; i < slice.length; i++) {
+        const ch = slice[i];
+        const txt = ch.textContent ?? (ch.hasStoredText ? (storedMap.get(chapterTextKey(curBook.id, ch.id)) ?? '') : '');
         if (txt.trim()) {
           records.push({ chapterIndex: i, chapterTitle: ch.title, text: txt });
         }
       }
-      if (!cancelled) {
-        setChapterRecords(records);
-        setIsLoadingBookText(false);
-      }
+      setChapterRecords(records);
+      setIsLoadingBookText(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [book]);
+  }, [bookChaptersKey]);
 
   // Single-chapter summary works for ANY chapter on demand, even when the
   // chapter is beyond the eagerly loaded 40-chapter window (P2-09).
+  const onDemandTargetChapter = book?.chapters[chapterIdx] ?? null;
+  const onDemandBookId = book?.id ?? '';
+  const onDemandChapterId = onDemandTargetChapter?.id ?? '';
+  const onDemandChapterTitle = onDemandTargetChapter?.title ?? '';
+  const onDemandChapterHasStored = Boolean(onDemandTargetChapter?.hasStoredText);
+  const onDemandChapterInlineLen = onDemandTargetChapter?.textContent?.length ?? 0;
+
   useEffect(() => {
-    if (!book) {
-      setOnDemandChapter(null);
-      return;
-    }
-    const ch = book.chapters[chapterIdx];
-    if (!ch || chapterRecords.some((r) => r.chapterIndex === chapterIdx)) {
+    const curBook = bookRef.current;
+    const ch = curBook?.chapters[chapterIdx];
+    if (!onDemandBookId || !ch || chapterRecords.some((r) => r.chapterIndex === chapterIdx)) {
       setOnDemandChapter(null);
       return;
     }
     let cancelled = false;
     void (async () => {
-      const txt = await loadBookChapterText(book.id, ch);
+      const txt = await loadBookChapterText(onDemandBookId, ch);
       if (cancelled) return;
       setOnDemandChapter(
-        txt.trim() ? { chapterIndex: chapterIdx, chapterTitle: ch.title, text: txt } : null
+        txt.trim()
+          ? { chapterIndex: chapterIdx, chapterTitle: onDemandChapterTitle, text: txt }
+          : null
       );
     })();
     return () => {
       cancelled = true;
     };
-  }, [book, chapterIdx, chapterRecords]);
+  }, [
+    onDemandBookId,
+    chapterIdx,
+    onDemandChapterId,
+    onDemandChapterTitle,
+    onDemandChapterHasStored,
+    onDemandChapterInlineLen,
+    chapterRecords,
+  ]);
 
   const currentChapterRecord = useMemo(
     () =>
@@ -204,15 +247,30 @@ export const CompanionView: React.FC = () => {
     [currentChapterRecord]
   );
 
-  const offlineBookSum = useMemo(() => summarizeBookOffline(chapterRecords), [chapterRecords]);
+  const offlineBookSum = useMemo(() => summarizeBookOffline(chapterRecords, 8), [chapterRecords]);
+  const offlineTakeaways = offlineBookSum.topTakeaways;
   const characterGraph = useMemo(() => analyzeCharactersOffline(chapterRecords), [chapterRecords]);
-  const offlineTakeaways = useMemo(
-    () => extractKeyTakeawaysOffline(chapterRecords, 8),
-    [chapterRecords]
-  );
+  const characterGraphLayout = useMemo(() => {
+    const cx = 230;
+    const cy = 160;
+    const radius = 112;
+    const count = characterGraph.nodes.length;
+    const positions = new Map<string, { x: number; y: number }>();
+    let maxMentions = 1;
+    characterGraph.nodes.forEach((n, idx) => {
+      if (n.mentions > maxMentions) maxMentions = n.mentions;
+      const angle = (idx / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
+      positions.set(n.name, {
+        x: count === 1 ? cx : cx + Math.cos(angle) * radius,
+        y: count === 1 ? cy : cy + Math.sin(angle) * radius,
+      });
+    });
+    return { positions, maxMentions };
+  }, [characterGraph.nodes]);
+  const bookTitle = book?.title ?? '';
   const offlineNotesMd = useMemo(
-    () => (book ? organizeNotesOffline(book.title, bookNotes) : ''),
-    [book, bookNotes]
+    () => (bookTitle ? organizeNotesOffline(bookTitle, bookNotes) : ''),
+    [bookTitle, bookNotes]
   );
 
   const updateAiConfig = (partial: Partial<typeof settings.aiConfig>) => {
@@ -766,77 +824,60 @@ export const CompanionView: React.FC = () => {
                       role="img"
                       aria-label="书籍人物关系网络图"
                     >
-                      {(() => {
-                        const cx = 230;
-                        const cy = 160;
-                        const radius = 112;
-                        const count = characterGraph.nodes.length;
-                        const positions = new Map<string, { x: number; y: number }>();
-                        characterGraph.nodes.forEach((n, idx) => {
-                          const angle = (idx / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
-                          positions.set(n.name, {
-                            x: count === 1 ? cx : cx + Math.cos(angle) * radius,
-                            y: count === 1 ? cy : cy + Math.sin(angle) * radius,
-                          });
-                        });
-                        const maxMentions = Math.max(1, ...characterGraph.nodes.map((n) => n.mentions));
-
+                      {characterGraph.edges.map((edge) => {
+                        const p1 = characterGraphLayout.positions.get(edge.source);
+                        const p2 = characterGraphLayout.positions.get(edge.target);
+                        if (!p1 || !p2) return null;
+                        const highlighted =
+                          selectedCharacterName === edge.source ||
+                          selectedCharacterName === edge.target;
                         return (
-                          <>
-                            {characterGraph.edges.map((edge) => {
-                              const p1 = positions.get(edge.source);
-                              const p2 = positions.get(edge.target);
-                              if (!p1 || !p2) return null;
-                              const highlighted =
-                                selectedCharacterName === edge.source ||
-                                selectedCharacterName === edge.target;
-                              return (
-                                <line
-                                  key={`${edge.source}-${edge.target}`}
-                                  x1={p1.x}
-                                  y1={p1.y}
-                                  x2={p2.x}
-                                  y2={p2.y}
-                                  stroke={highlighted ? 'var(--accent)' : 'var(--border-strong)'}
-                                  strokeWidth={Math.min(5, 1.2 + edge.weight * 0.7)}
-                                  strokeOpacity={highlighted ? 0.9 : 0.55}
-                                />
-                              );
-                            })}
-                            {characterGraph.nodes.map((node) => {
-                              const pos = positions.get(node.name)!;
-                              const r = 16 + Math.round((node.mentions / maxMentions) * 14);
-                              const active = selectedCharacterName === node.name;
-                              return (
-                                <g
-                                  key={node.name}
-                                  onClick={() => setSelectedCharacterName(node.name)}
-                                  className="cursor-pointer"
-                                >
-                                  <circle
-                                    cx={pos.x}
-                                    cy={pos.y}
-                                    r={r}
-                                    fill={active ? 'var(--accent)' : 'var(--bg-surface)'}
-                                    stroke="var(--accent)"
-                                    strokeWidth={active ? 3 : 1.8}
-                                  />
-                                  <text
-                                    x={pos.x}
-                                    y={pos.y + 4}
-                                    textAnchor="middle"
-                                    fontSize="11"
-                                    fontWeight="600"
-                                    fill={active ? '#fff' : 'var(--text-primary)'}
-                                  >
-                                    {node.name.slice(0, 6)}
-                                  </text>
-                                </g>
-                              );
-                            })}
-                          </>
+                          <line
+                            key={`${edge.source}-${edge.target}`}
+                            x1={p1.x}
+                            y1={p1.y}
+                            x2={p2.x}
+                            y2={p2.y}
+                            stroke={highlighted ? 'var(--accent)' : 'var(--border-strong)'}
+                            strokeWidth={Math.min(5, 1.2 + edge.weight * 0.7)}
+                            strokeOpacity={highlighted ? 0.9 : 0.55}
+                          />
                         );
-                      })()}
+                      })}
+                      {characterGraph.nodes.map((node) => {
+                        const pos = characterGraphLayout.positions.get(node.name);
+                        if (!pos) return null;
+                        const r =
+                          16 +
+                          Math.round((node.mentions / characterGraphLayout.maxMentions) * 14);
+                        const active = selectedCharacterName === node.name;
+                        return (
+                          <g
+                            key={node.name}
+                            onClick={() => setSelectedCharacterName(node.name)}
+                            className="cursor-pointer"
+                          >
+                            <circle
+                              cx={pos.x}
+                              cy={pos.y}
+                              r={r}
+                              fill={active ? 'var(--accent)' : 'var(--bg-surface)'}
+                              stroke="var(--accent)"
+                              strokeWidth={active ? 3 : 1.8}
+                            />
+                            <text
+                              x={pos.x}
+                              y={pos.y + 4}
+                              textAnchor="middle"
+                              fontSize="11"
+                              fontWeight="600"
+                              fill={active ? '#fff' : 'var(--text-primary)'}
+                            >
+                              {node.name.slice(0, 6)}
+                            </text>
+                          </g>
+                        );
+                      })}
                     </svg>
                   </div>
 

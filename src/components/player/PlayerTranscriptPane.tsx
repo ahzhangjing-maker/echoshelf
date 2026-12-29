@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { translate } from '../../i18n/index';
 import { BookmarkPlus, Eye, FileText, Share2 } from 'lucide-react';
 import type { PlaybackMode, TranscriptFontSize } from '../../types/book';
@@ -32,7 +31,96 @@ interface PlayerTranscriptPaneProps {
   onShareQuote: (sentence: string) => void;
 }
 
-export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
+interface TranscriptSentenceRowProps {
+  idx: number;
+  sentence: string;
+  isCurrent: boolean;
+  inTtsLoop: boolean;
+  focusMode: boolean;
+  fontSizeClass: string;
+  activeSentenceRef: React.RefObject<HTMLDivElement | null>;
+  shareTitle: string;
+  bookmarkTitle: string;
+  onJumpSentence: (idx: number) => void;
+  onBookmarkSentence: (sentence: string) => void;
+  onShareQuote: (sentence: string) => void;
+}
+
+const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
+  ({
+    idx,
+    sentence,
+    isCurrent,
+    inTtsLoop,
+    focusMode,
+    fontSizeClass,
+    activeSentenceRef,
+    shareTitle,
+    bookmarkTitle,
+    onJumpSentence,
+    onBookmarkSentence,
+    onShareQuote,
+  }) => (
+    <div
+      ref={isCurrent ? activeSentenceRef : null}
+      onClick={() => onJumpSentence(idx)}
+      className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-all duration-200 cursor-pointer font-serif-editorial ${fontSizeClass} ${focusMode && !isCurrent ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
+      style={
+        isCurrent
+          ? {
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--text-primary)',
+              boxShadow: 'inset 3px 0 0 var(--accent)',
+            }
+          : inTtsLoop
+            ? {
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--text-primary)',
+                boxShadow: 'inset 2px 0 0 var(--accent)',
+              }
+            : { color: 'var(--text-secondary)' }
+      }
+    >
+      <span>{sentence}</span>
+      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 absolute right-2 top-2 flex items-center gap-1 transition-opacity">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onShareQuote(sentence);
+          }}
+          title={shareTitle}
+          className="p-1.5 rounded-lg cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            color: 'var(--text-secondary)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <Share2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onBookmarkSentence(sentence);
+          }}
+          title={bookmarkTitle}
+          className="p-1.5 rounded-lg cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            color: 'var(--accent)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <BookmarkPlus className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+);
+
+export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.memo(({
   sentences,
   renderedSentences,
   winStart,
@@ -143,76 +231,39 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
         </button>
       )}
 
-      {renderedSentences.map((sentence, offset) => {
-        const idx = winStart + offset;
-        const isCurrent = idx === currentSentenceIndex;
-        const inTtsLoop =
-          mode === 'tts' &&
-          abLoop.active &&
-          abLoop.a !== null &&
-          abLoop.b !== null &&
-          idx >= abLoop.a &&
-          idx <= abLoop.b;
-        return (
-          <div
-            key={idx}
-            ref={isCurrent ? activeSentenceRef : null}
-            onClick={() => onJumpSentence(idx)}
-            className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-all duration-200 cursor-pointer font-serif-editorial ${FONT_SIZE_CLASS[fontSize]} ${focusMode && !isCurrent ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
-            style={
-              isCurrent
-                ? {
-                    backgroundColor: 'var(--accent-soft)',
-                    color: 'var(--text-primary)',
-                    boxShadow: 'inset 3px 0 0 var(--accent)',
-                  }
-                : inTtsLoop
-                  ? {
-                      backgroundColor: 'var(--bg-elevated)',
-                      color: 'var(--text-primary)',
-                      boxShadow: 'inset 2px 0 0 var(--accent)',
-                    }
-                  : { color: 'var(--text-secondary)' }
-            }
-          >
-            <span>{sentence}</span>
-            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 absolute right-2 top-2 flex items-center gap-1 transition-opacity">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onShareQuote(sentence);
-                }}
-                title={translate(locale, 'pTranscript.createQuoteCardPng')}
-                className="p-1.5 rounded-lg cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--text-secondary)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <Share2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onBookmarkSentence(sentence);
-                }}
-                title={translate(locale, 'pTranscript.saveSentenceAsBookmark')}
-                className="p-1.5 rounded-lg cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--accent)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <BookmarkPlus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        );
-      })}
+      {(() => {
+        const shareTitle = translate(locale, 'pTranscript.createQuoteCardPng');
+        const bookmarkTitle = translate(locale, 'pTranscript.saveSentenceAsBookmark');
+        const fontSizeClass = FONT_SIZE_CLASS[fontSize];
+        return renderedSentences.map((sentence, offset) => {
+          const idx = winStart + offset;
+          const isCurrent = idx === currentSentenceIndex;
+          const inTtsLoop =
+            mode === 'tts' &&
+            abLoop.active &&
+            abLoop.a !== null &&
+            abLoop.b !== null &&
+            idx >= abLoop.a &&
+            idx <= abLoop.b;
+          return (
+            <TranscriptSentenceRow
+              key={idx}
+              idx={idx}
+              sentence={sentence}
+              isCurrent={isCurrent}
+              inTtsLoop={inTtsLoop}
+              focusMode={focusMode}
+              fontSizeClass={fontSizeClass}
+              activeSentenceRef={activeSentenceRef}
+              shareTitle={shareTitle}
+              bookmarkTitle={bookmarkTitle}
+              onJumpSentence={onJumpSentence}
+              onBookmarkSentence={onBookmarkSentence}
+              onShareQuote={onShareQuote}
+            />
+          );
+        });
+      })()}
 
       {isWindowed && winEnd < sentences.length && (
         <button
@@ -226,4 +277,4 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
       )}
     </div>
   );
-};
+});

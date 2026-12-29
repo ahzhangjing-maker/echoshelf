@@ -3,13 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   chapterTextKey,
   deleteAudioBlob,
+  deleteAudioBlobs,
   deleteChapterText,
+  deleteChapterTexts,
   getAudioBlob,
   getChapterText,
+  getChapterTexts,
   listAudioBlobKeys,
   listChapterTextKeys,
   saveAudioBlob,
   saveChapterText,
+  saveChapterTexts,
 } from './mediaDb';
 import {
   cleanupBookMedia,
@@ -63,6 +67,34 @@ describe('mediaDb robustness (P1-04)', () => {
     expect(loaded?.size).toBe(blob.size);
     await deleteAudioBlob('aud:rt:1');
     expect(await getAudioBlob('aud:rt:1')).toBeNull();
+  });
+
+  it('batch-saves, batch-reads, and batch-deletes records in single transactions', async () => {
+    await saveChapterTexts([
+      ['txt:batch:1', 'alpha'],
+      ['txt:batch:2', 'beta'],
+      ['txt:batch:3', 'gamma'],
+    ]);
+    const map = await getChapterTexts(['txt:batch:1', 'txt:batch:2', 'txt:batch:missing']);
+    expect(map.size).toBe(2);
+    expect(map.get('txt:batch:1')).toBe('alpha');
+    expect(map.get('txt:batch:2')).toBe('beta');
+    expect(map.has('txt:batch:missing')).toBe(false);
+
+    expect(await deleteChapterTexts(['txt:batch:1', 'txt:batch:2', 'txt:batch:3'])).toBe(3);
+    expect((await getChapterTexts(['txt:batch:1', 'txt:batch:2', 'txt:batch:3'])).size).toBe(0);
+
+    await saveAudioBlob('aud:batch:1', new Blob(['a']));
+    await saveAudioBlob('aud:batch:2', new Blob(['b']));
+    expect(await deleteAudioBlobs(['aud:batch:1', 'aud:batch:2'])).toBe(2);
+    expect(await getAudioBlob('aud:batch:1')).toBeNull();
+    expect(await getAudioBlob('aud:batch:2')).toBeNull();
+
+    // Empty inputs are fast no-ops
+    await expect(saveChapterTexts([])).resolves.toBeUndefined();
+    expect((await getChapterTexts([])).size).toBe(0);
+    expect(await deleteChapterTexts([])).toBe(0);
+    expect(await deleteAudioBlobs([])).toBe(0);
   });
 
   it('does not cache a failed open — the next operation reopens successfully', async () => {

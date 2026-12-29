@@ -21,3 +21,13 @@ export const PlaybackProgressContext = createContext<PlaybackProgressValue>({
 export function usePlaybackProgress(): PlaybackProgressValue {
   return useContext(PlaybackProgressContext);
 }
+
+export const PlaybackSentenceContext = createContext<number>(0);
+
+/**
+ * Subscribe only to the active TTS sentence index (primitive number).
+ * Consumers stay completely isolated from 4-10Hz audio currentTime ticks and 1Hz sleep countdowns.
+ */
+export function usePlaybackSentenceIndex(): number {
+  return useContext(PlaybackSentenceContext);
+}

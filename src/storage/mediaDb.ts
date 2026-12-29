@@ -149,10 +149,38 @@ export async function deleteAudioBlob(key: string): Promise<void> {
   );
 }
 
+/** Delete multiple audio blobs inside a single IndexedDB readwrite transaction. */
+export async function deleteAudioBlobs(keys: Iterable<string>): Promise<number> {
+  const list = Array.from(keys);
+  if (list.length === 0) return 0;
+  await withDb((db) =>
+    runTx(db, STORE_BLOBS, 'readwrite', (store) => {
+      for (const key of list) {
+        store.delete(key);
+      }
+    })
+  );
+  return list.length;
+}
+
 export async function saveChapterText(key: string, text: string): Promise<void> {
   await withDb((db) =>
     runTx(db, STORE_TEXTS, 'readwrite', (store) => {
       store.put(text, key);
+    })
+  );
+}
+
+/** Persist multiple chapter texts inside a single IndexedDB readwrite transaction. */
+export async function saveChapterTexts(
+  entries: ReadonlyArray<readonly [string, string]>
+): Promise<void> {
+  if (entries.length === 0) return;
+  await withDb((db) =>
+    runTx(db, STORE_TEXTS, 'readwrite', (store) => {
+      for (const [key, text] of entries) {
+        store.put(text, key);
+      }
     })
   );
 }
@@ -164,12 +192,69 @@ export async function getChapterText(key: string): Promise<string | null> {
   });
 }
 
+/** Fetch multiple chapter texts inside a single IndexedDB readonly transaction. */
+export async function getChapterTexts(keys: ReadonlyArray<string>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (keys.length === 0) return out;
+  await withDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        let tx: IDBTransaction;
+        try {
+          tx = db.transaction(STORE_TEXTS, 'readonly');
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        let settled = false;
+        const fail = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        };
+        tx.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        tx.onerror = () => fail(tx.error ?? new Error('IndexedDB batch read failed'));
+        tx.onabort = () => fail(tx.error ?? new Error('IndexedDB batch read aborted'));
+
+        const store = tx.objectStore(STORE_TEXTS);
+        for (const key of keys) {
+          const req = store.get(key);
+          req.onsuccess = () => {
+            if (typeof req.result === 'string') {
+              out.set(key, req.result);
+            }
+          };
+          req.onerror = () => fail(req.error ?? new Error('IndexedDB get failed'));
+        }
+      })
+  );
+  return out;
+}
+
 export async function deleteChapterText(key: string): Promise<void> {
   await withDb((db) =>
     runTx(db, STORE_TEXTS, 'readwrite', (store) => {
       store.delete(key);
     })
   );
+}
+
+/** Delete multiple chapter texts inside a single IndexedDB readwrite transaction. */
+export async function deleteChapterTexts(keys: Iterable<string>): Promise<number> {
+  const list = Array.from(keys);
+  if (list.length === 0) return 0;
+  await withDb((db) =>
+    runTx(db, STORE_TEXTS, 'readwrite', (store) => {
+      for (const key of list) {
+        store.delete(key);
+      }
+    })
+  );
+  return list.length;
 }
 
 export async function listAudioBlobKeys(): Promise<string[]> {

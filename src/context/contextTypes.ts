@@ -113,7 +113,7 @@ export interface EchoShelfContextValue {
   exportBackupPayload: (options?: {
     includeStoredText?: boolean;
   }) => Promise<EchoShelfBackupPayload>;
-  restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => void;
+  restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => Promise<void>;
 
   // Play Queue
   enqueueBook: (bookId: string, chapterIndex?: number) => void;

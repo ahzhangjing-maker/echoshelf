@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Copy,
@@ -108,6 +107,51 @@ const EMOTION_CHIPS = [
   '悬疑低沉、节奏紧凑',
   '明快生动、富有对话表现力',
 ];
+
+const VoiceCatalogRow = React.memo<{
+  voice: UnifiedVoice;
+  isSelected: boolean;
+  onSelect: (voice: UnifiedVoice) => void;
+  onAudition: (voice: UnifiedVoice) => void;
+}>(({ voice: v, isSelected, onSelect, onAudition }) => (
+  <div
+    onClick={() => onSelect(v)}
+    className="p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all"
+    style={{
+      backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-app)',
+      borderColor: isSelected ? 'var(--accent)' : 'var(--border-subtle)',
+    }}
+  >
+    <div className="min-w-0">
+      <div className="font-medium text-xs sm:text-sm truncate">{v.name}</div>
+      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+        <span
+          className="px-1.5 py-0.5 rounded"
+          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+        >
+          {v.category}
+        </span>
+        <span style={{ color: 'var(--text-muted)' }}>{v.lang}</span>
+        {v.isLocal && <span style={{ color: 'var(--success)' }}>· 本地</span>}
+        {v.supportsAudioExport && (
+          <span style={{ color: 'var(--accent)' }}>· 可导出MP3</span>
+        )}
+      </div>
+    </div>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onAudition(v);
+      }}
+      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
+      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }}
+    >
+      <Play className="w-3 h-3 fill-current" />
+      <span>试听</span>
+    </button>
+  </div>
+));
 
 export const VoiceWorkshopView: React.FC = () => {
   const {
@@ -224,6 +268,14 @@ export const VoiceWorkshopView: React.FC = () => {
       setIsAuditioning(false);
     }
   };
+
+  const handleAuditionRef = useRef(handleAudition);
+  handleAuditionRef.current = handleAudition;
+
+  const handleAuditionVoice = useCallback((v: UnifiedVoice) => {
+    setSelectedVoice(v);
+    void handleAuditionRef.current(v);
+  }, []);
 
   const handleStopAudition = () => {
     stopAllTtsAuditions();
@@ -822,52 +874,17 @@ export const VoiceWorkshopView: React.FC = () => {
                 未找到匹配的音色，请调整筛选条件或点击右上角「检测引擎状态」刷新。
               </div>
             ) : (
-              filteredVoices.map((v) => {
-                const isSelected = selectedVoice?.id === v.id && selectedVoice?.engineId === v.engineId;
-                return (
-                  <div
-                    key={`${v.engineId}:${v.id}`}
-                    onClick={() => setSelectedVoice(v)}
-                    className="p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all"
-                    style={{
-                      backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-app)',
-                      borderColor: isSelected ? 'var(--accent)' : 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-xs sm:text-sm truncate">{v.name}</div>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
-                        <span
-                          className="px-1.5 py-0.5 rounded"
-                          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                        >
-                          {v.category}
-                        </span>
-                        <span style={{ color: 'var(--text-muted)' }}>{v.lang}</span>
-                        {v.isLocal && (
-                          <span style={{ color: 'var(--success)' }}>· 本地</span>
-                        )}
-                        {v.supportsAudioExport && (
-                          <span style={{ color: 'var(--accent)' }}>· 可导出MP3</span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedVoice(v);
-                        void handleAudition(v);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
-                      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }}
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>试听</span>
-                    </button>
-                  </div>
-                );
-              })
+              filteredVoices.map((v) => (
+                <VoiceCatalogRow
+                  key={`${v.engineId}:${v.id}`}
+                  voice={v}
+                  isSelected={
+                    selectedVoice?.id === v.id && selectedVoice?.engineId === v.engineId
+                  }
+                  onSelect={setSelectedVoice}
+                  onAudition={handleAuditionVoice}
+                />
+              ))
             )}
           </div>
         </section>

@@ -8,7 +8,11 @@ import { MusicPlayerProvider, useMusicPlayer } from '../src/context/MusicPlayerC
 import { useMusicProgress } from '../src/context/MusicProgressContext';
 import { useToastState } from '../src/context/ToastContext';
 import { useListeningStats } from '../src/context/ListeningStatsContext';
-import { usePlaybackProgress } from '../src/context/PlaybackProgressContext';
+import {
+  usePlaybackProgress,
+  usePlaybackSentenceIndex,
+} from '../src/context/PlaybackProgressContext';
+import { MiniPlayer } from '../src/components/MiniPlayer';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,8 +56,10 @@ class FakeAudio {
 let fakeAudios: FakeAudio[] = [];
 const OriginalAudio = globalThis.Audio;
 
-const counts = { shelf: 0, toast: 0, stats: 0, progress: 0 };
+const counts = { shelf: 0, toast: 0, stats: 0, progress: 0, sentence: 0 };
 let triggerShowToast: ((message: string) => void) | null = null;
+let triggerSyncReadingProgress: ((bookId: string, ch: number, ratio: number, deltaSec?: number) => void) | null = null;
+let latestExportBackupPayload: unknown = null;
 let mainContextKeys: string[] = [];
 
 const ShelfProbe: React.FC = () => {
@@ -84,27 +90,43 @@ const ProgressProbe: React.FC = () => {
   return <div data-testid="progress">{currentTime}</div>;
 };
 
+const SentenceIndexProbe: React.FC = () => {
+  counts.sentence += 1;
+  const sentenceIndex = usePlaybackSentenceIndex();
+  return <div data-testid="sentence">{sentenceIndex}</div>;
+};
+
 const ActionProbe: React.FC = () => {
   const ctx = useEchoShelf();
   triggerShowToast = ctx.showToast;
+  triggerSyncReadingProgress = ctx.syncReadingProgress;
+  latestExportBackupPayload = ctx.exportBackupPayload;
   mainContextKeys = Object.keys(ctx);
   return null;
 };
 
 const musicCounts = { shell: 0, progress: 0 };
 let musicCtxKeys: string[] = [];
+let triggerMusicSleepMinutes: ((min: number | null) => void) | null = null;
+let triggerMusicCycleSleep: (() => void) | null = null;
 
 const MusicShellProbe: React.FC = () => {
   musicCounts.shell += 1;
   const ctx = useMusicPlayer();
   musicCtxKeys = Object.keys(ctx);
+  triggerMusicSleepMinutes = ctx.setSleepMinutes;
+  triggerMusicCycleSleep = ctx.cycleSleepTimer;
   return <div data-testid="music-shell">{ctx.isPlaying ? '1' : '0'}</div>;
 };
 
 const MusicProgressProbe: React.FC = () => {
   musicCounts.progress += 1;
-  const { currentTime } = useMusicProgress();
-  return <div data-testid="music-progress">{currentTime}</div>;
+  const { currentTime, sleepRemainingSec } = useMusicProgress();
+  return (
+    <div data-testid="music-progress" data-sleep={sleepRemainingSec ?? ''}>
+      {currentTime}
+    </div>
+  );
 };
 
 function seedLibrary(): void {
@@ -129,6 +151,7 @@ function seedLibrary(): void {
     totalDurationSec: 100,
     isFavorite: false,
     addedAt: 1,
+    lastPlayedAt: Date.now(),
     progress: {
       chapterIndex: 0,
       positionSec: 0,
@@ -152,6 +175,7 @@ describe('EchoShelfContext render isolation', () => {
     counts.toast = 0;
     counts.stats = 0;
     counts.progress = 0;
+    counts.sentence = 0;
     triggerShowToast = null;
     mainContextKeys = [];
     localStorage.clear();
@@ -179,6 +203,7 @@ describe('EchoShelfContext render isolation', () => {
           <ToastProbe />
           <StatsProbe />
           <ProgressProbe />
+          <SentenceIndexProbe />
           <ActionProbe />
         </EchoShelfProvider>
       );
@@ -232,6 +257,7 @@ describe('EchoShelfContext render isolation', () => {
     expect(counts.shelf).toBe(baseline.shelf);
     expect(counts.toast).toBe(baseline.toast);
     expect(counts.stats).toBe(baseline.stats);
+    expect(counts.sentence).toBe(baseline.sentence);
   });
 
   it('isolates high-frequency music timeupdate ticks from MusicPlayerContext consumers', async () => {
@@ -267,5 +293,72 @@ describe('EchoShelfContext render isolation', () => {
     expect(musicCounts.progress).toBeGreaterThan(baseProgress);
     expect(container.querySelector('[data-testid="music-progress"]')?.textContent).toBe('12.5');
     expect(musicCounts.shell).toBe(baseShell);
+
+    // Music sleep timer changes must also stay isolated from MusicPlayerContext consumers
+    const beforeSleepShell = musicCounts.shell;
+    const beforeSleepProgress = musicCounts.progress;
+    await act(async () => {
+      triggerMusicSleepMinutes?.(15);
+    });
+    expect(musicCounts.progress).toBeGreaterThan(beforeSleepProgress);
+    expect(container.querySelector('[data-testid="music-progress"]')?.getAttribute('data-sleep')).toBe(
+      '900'
+    );
+    expect(musicCounts.shell).toBe(beforeSleepShell);
+
+    await act(async () => {
+      triggerMusicCycleSleep?.();
+    });
+    expect(container.querySelector('[data-testid="music-progress"]')?.getAttribute('data-sleep')).toBe(
+      '1800'
+    );
+    expect(musicCounts.shell).toBe(beforeSleepShell);
+  });
+
+  it('updates MiniPlayer progress leaf on audio ticks without re-rendering shelf consumers', async () => {
+    await act(async () => {
+      root.render(
+        <EchoShelfProvider>
+          <MusicPlayerProvider>
+            <ShelfProbe />
+            <MiniPlayer />
+          </MusicPlayerProvider>
+        </EchoShelfProvider>
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const baseShelf = counts.shelf;
+    const aside = container.querySelector('aside');
+    expect(aside).toBeTruthy();
+
+    const audioEl = fakeAudios.find((a) => a.src.includes('example.com/ch1.mp3'));
+    expect(audioEl).toBeTruthy();
+
+    await act(async () => {
+      audioEl!.currentTime = 2;
+      audioEl!.dispatch('timeupdate');
+    });
+
+    expect(aside!.textContent).toContain('00:02');
+    expect(counts.shelf).toBe(baseShelf);
+  });
+
+  it('keeps exportBackupPayload stable and skips EchoShelfContext re-renders on dailyStats ticks', async () => {
+    await mountProvider();
+    const baseShelf = counts.shelf;
+    const baseStats = counts.stats;
+    const initialExportFn = latestExportBackupPayload;
+
+    await act(async () => {
+      // Identical reading progress (0%) bails out of books update while recording +5s listening delta
+      triggerSyncReadingProgress?.('test-book', 0, 0, 5);
+    });
+
+    expect(counts.stats).toBeGreaterThan(baseStats);
+    expect(counts.shelf).toBe(baseShelf);
+    expect(latestExportBackupPayload).toBe(initialExportFn);
   });
 });

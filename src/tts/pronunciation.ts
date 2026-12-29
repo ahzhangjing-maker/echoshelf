@@ -107,6 +107,19 @@ interface CompiledRule {
   isRegex: boolean;
 }
 
+interface CompiledRuleSet {
+  rules: CompiledRule[];
+  /**
+   * Combined alternation scanner (`gu`) that jumps directly to the next candidate match position
+   * in native regex speed instead of testing every rule at every character index.
+   * Null when any regex rule uses backreferences or named capture groups that cannot be merged.
+   */
+  scanRe: RegExp | null;
+}
+
+/** Detect backreferences (`\1`, `\k<name>`) or named capture groups (`(?<name>...)`) that can collide when merged. */
+const UNMERGEABLE_REGEX_FEATURE_RE = /\\[1-9]|\\k<|\(\?<(?![=!])/;
+
 /** Expand `$&`, `$$`, `$1..$99`, `$<name>` for regex rules (same semantics as String.replace). */
 function expandRegexReplacement(template: string, match: RegExpExecArray): string {
   return template.replace(/\$(\$|&|\d{1,2}|<[^>]*>)/g, (whole, token: string) => {
@@ -122,14 +135,14 @@ function expandRegexReplacement(template: string, match: RegExpExecArray): strin
   });
 }
 
-const compiledRuleCache = new Map<string, CompiledRule[]>();
+const compiledRuleCache = new Map<string, CompiledRuleSet>();
 
 /** Clear compiled rule cache (tests / rule edits). */
 export function clearPronunciationRuleCache(): void {
   compiledRuleCache.clear();
 }
 
-function getCompiledRules(rules: PronunciationRule[], bookId?: string): CompiledRule[] {
+function getCompiledRuleSet(rules: PronunciationRule[], bookId?: string): CompiledRuleSet | null {
   // Priority: book-specific rules first, then global rules.
   const ordered: PronunciationRule[] = [];
   for (const r of rules) {
@@ -140,7 +153,7 @@ function getCompiledRules(rules: PronunciationRule[], bookId?: string): Compiled
     if (!r.enabled || !r.pattern.trim()) continue;
     if (r.scope === 'global') ordered.push(r);
   }
-  if (ordered.length === 0) return [];
+  if (ordered.length === 0) return null;
 
   const cacheKey =
     `${bookId ?? ''}|` +
@@ -151,6 +164,9 @@ function getCompiledRules(rules: PronunciationRule[], bookId?: string): Compiled
   if (cached) return cached;
 
   const compiled: CompiledRule[] = [];
+  const scanSources: string[] = [];
+  let canBuildScanner = true;
+
   for (const rule of ordered) {
     try {
       if (rule.isRegex) {
@@ -160,21 +176,38 @@ function getCompiledRules(rules: PronunciationRule[], bookId?: string): Compiled
           replacement: rule.replacement,
           isRegex: true,
         });
+        if (UNMERGEABLE_REGEX_FEATURE_RE.test(rule.pattern)) {
+          canBuildScanner = false;
+        } else {
+          scanSources.push(`(?:${rule.pattern})`);
+        }
       } else {
+        const escaped = escapeRegExp(rule.pattern);
         compiled.push({
-          re: new RegExp(escapeRegExp(rule.pattern), 'uy'),
+          re: new RegExp(escaped, 'uy'),
           replacement: rule.replacement,
           isRegex: false,
         });
+        scanSources.push(`(?:${escaped})`);
       }
     } catch {
       // Safely ignore malformed regex rules so playback never interrupts
     }
   }
 
+  let scanRe: RegExp | null = null;
+  if (canBuildScanner && scanSources.length > 0) {
+    try {
+      scanRe = new RegExp(scanSources.join('|'), 'gu');
+    } catch {
+      scanRe = null;
+    }
+  }
+
+  const entry: CompiledRuleSet = { rules: compiled, scanRe };
   if (compiledRuleCache.size >= 40) compiledRuleCache.clear();
-  compiledRuleCache.set(cacheKey, compiled);
-  return compiled;
+  compiledRuleCache.set(cacheKey, entry);
+  return entry;
 }
 
 /**
@@ -194,8 +227,46 @@ export function applyPronunciationRules(
   bookId?: string
 ): string {
   if (!text || !rules || rules.length === 0) return text;
-  const compiled = getCompiledRules(rules, bookId);
-  if (compiled.length === 0) return text;
+  const ruleSet = getCompiledRuleSet(rules, bookId);
+  if (!ruleSet || ruleSet.rules.length === 0) return text;
+
+  const { rules: compiled, scanRe } = ruleSet;
+
+  // Fast path: jump directly between candidate match offsets using the combined scanner regex.
+  // Returns the original string with zero allocations when no rule matches anywhere in `text`.
+  if (scanRe) {
+    scanRe.lastIndex = 0;
+    const firstScan = scanRe.exec(text);
+    if (!firstScan) return text;
+
+    let output = '';
+    let copiedUntil = 0;
+    let scan: RegExpExecArray | null = firstScan;
+
+    while (scan) {
+      const idx = scan.index;
+      let matchedLen = 0;
+      for (const rule of compiled) {
+        rule.re.lastIndex = idx;
+        const match = rule.re.exec(text);
+        if (match && match[0].length > 0) {
+          if (idx > copiedUntil) output += text.slice(copiedUntil, idx);
+          output += rule.isRegex
+            ? expandRegexReplacement(rule.replacement, match)
+            : rule.replacement;
+          matchedLen = match[0].length;
+          copiedUntil = idx + matchedLen;
+          break;
+        }
+      }
+      scanRe.lastIndex = matchedLen > 0 ? idx + matchedLen : idx + 1;
+      scan = scanRe.exec(text);
+    }
+
+    if (copiedUntil === 0) return text;
+    if (copiedUntil < text.length) output += text.slice(copiedUntil);
+    return output;
+  }
 
   let output = '';
   let pos = 0;

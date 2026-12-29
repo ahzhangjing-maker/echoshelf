@@ -1,11 +1,27 @@
 import type React from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BookmarkPlus, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import {
+  usePlaybackProgress,
+  usePlaybackSentenceIndex,
+} from '../context/PlaybackProgressContext';
 import { formatTime } from '../utils/format';
 
 const QUICK_TAGS = ['金句', '灵感', '重点回听', '人物伏笔', '书评'];
+
+const QuickNoteTimeBadge: React.FC<{ timeRef: React.MutableRefObject<number> }> = ({
+  timeRef,
+}) => {
+  const { currentTime } = usePlaybackProgress();
+  timeRef.current = currentTime;
+  return <>{formatTime(currentTime)}</>;
+};
+
+const QuickNoteFallbackExcerpt: React.FC<{ chapterTitle: string }> = ({ chapterTitle }) => {
+  const { currentTime } = usePlaybackProgress();
+  return <>“{chapterTitle}（{formatTime(currentTime)}）” </>;
+};
 
 export const QuickNoteModal: React.FC = () => {
   const {
@@ -17,19 +33,20 @@ export const QuickNoteModal: React.FC = () => {
     sentences,
     addNote,
   } = useEchoShelf();
-  const { currentTime, currentSentenceIndex } = usePlaybackProgress();
+  const currentSentenceIndex = usePlaybackSentenceIndex();
+  const latestTimeRef = useRef(0);
 
   const [noteText, setNoteText] = useState('');
   const [selectedTag, setSelectedTag] = useState('金句');
 
   if (!openQuickNoteModal || !activeBook || !activeChapter) return null;
 
-  const autoExcerpt =
-    sentences[currentSentenceIndex] ||
-    `${activeChapter.title}（${formatTime(currentTime)}）`;
+  const matchedSentence = sentences[currentSentenceIndex];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const autoExcerpt =
+      matchedSentence || `${activeChapter.title}（${formatTime(latestTimeRef.current)}）`;
     addNote(noteText, selectedTag, autoExcerpt);
     setNoteText('');
     setOpenQuickNoteModal(false);
@@ -73,7 +90,11 @@ export const QuickNoteModal: React.FC = () => {
             《{activeBook.title}》 · {activeChapter.title}
           </span>
           <span className="font-mono shrink-0 ml-2 text-[var(--accent)]">
-            {mode === 'audio' ? formatTime(currentTime) : `第 ${currentSentenceIndex + 1} 句`}
+            {mode === 'audio' ? (
+              <QuickNoteTimeBadge timeRef={latestTimeRef} />
+            ) : (
+              `第 ${currentSentenceIndex + 1} 句`
+            )}
           </span>
         </div>
 
@@ -81,7 +102,11 @@ export const QuickNoteModal: React.FC = () => {
           className="text-xs sm:text-sm pl-3 py-1 border-l-2 leading-relaxed max-h-24 overflow-y-auto"
           style={{ borderColor: 'var(--accent)', color: 'var(--text-secondary)' }}
         >
-          “{autoExcerpt}”
+          {matchedSentence ? (
+            `“${matchedSentence}”`
+          ) : (
+            <QuickNoteFallbackExcerpt chapterTitle={activeChapter.title} />
+          )}
         </blockquote>
 
         <div>

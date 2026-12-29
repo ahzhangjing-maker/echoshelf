@@ -62,6 +62,20 @@ function cleanRoleCandidate(raw: string): string | null {
   return cleaned;
 }
 
+const ZH_SPEAKER_BEFORE_RE = new RegExp(`^(.{1,16}?)${ZH_SPEECH_VERBS}[：:,，\\s]*$`);
+const EN_SPEAKER_BEFORE_RE = new RegExp(
+  `((?:[A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2}))\\s+(?:[a-z]+ly\\s+)?${EN_SPEECH_VERBS}[,:\\s]*$`
+);
+const ZH_SPEAKER_AFTER_RE = new RegExp(
+  `^[，,\\s]*([\\u4e00-\\u9fff]{1,10}?)${ZH_SPEECH_VERBS}`
+);
+const EN_SPEAKER_AFTER_1_RE = new RegExp(
+  `^[,\\s]*${EN_SPEECH_VERBS}\\s+(?:the\\s+)?([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2})`
+);
+const EN_SPEAKER_AFTER_2_RE = new RegExp(
+  `^[,\\s]*([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2})\\s+${EN_SPEECH_VERBS}`
+);
+
 function detectSpeakerBefore(contextBefore: string): string | null {
   const rawTail = contextBefore.slice(-48).trim();
   if (!rawTail) return null;
@@ -70,8 +84,7 @@ function detectSpeakerBefore(contextBefore: string): string | null {
   const clause = rawTail.split(/[。！？；!?;]/).pop()?.trim() || rawTail;
 
   // Chinese pattern: "...王生拱手笑道：" or "...道士微微颔首道："
-  const zhRegex = new RegExp(`^(.{1,16}?)${ZH_SPEECH_VERBS}[：:,，\\s]*$`);
-  const zhMatch = clause.match(zhRegex);
+  const zhMatch = clause.match(ZH_SPEAKER_BEFORE_RE);
   if (zhMatch) {
     let subject = zhMatch[1].split(/[，,\s]/).pop()?.trim() || zhMatch[1].trim();
     subject = subject.replace(ZH_TRAILING_ACTIONS, '').trim();
@@ -90,10 +103,7 @@ function detectSpeakerBefore(contextBefore: string): string | null {
   }
 
   // English pattern: "Alice said," / "The White Rabbit cried:"
-  const enRegex = new RegExp(
-    `((?:[A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2}))\\s+(?:[a-z]+ly\\s+)?${EN_SPEECH_VERBS}[,:\\s]*$`
-  );
-  const enMatch = clause.match(enRegex);
+  const enMatch = clause.match(EN_SPEAKER_BEFORE_RE);
   if (enMatch) {
     const role = cleanRoleCandidate(enMatch[1]);
     if (role) return role;
@@ -108,10 +118,7 @@ function detectSpeakerAfter(contextAfter: string): string | null {
 
   // Chinese post-quote: "王生低声答道。" — strip trailing action modifiers from the name
   // (e.g. "王生低声" -> "王生") instead of letting the greedy group swallow them.
-  const zhRegex = new RegExp(
-    `^[，,\\s]*([\\u4e00-\\u9fff]{1,10}?)${ZH_SPEECH_VERBS}`
-  );
-  const zhMatch = head.match(zhRegex);
+  const zhMatch = head.match(ZH_SPEAKER_AFTER_RE);
   if (zhMatch) {
     const subject = zhMatch[1].replace(ZH_TRAILING_ACTIONS, '').trim();
     const role = cleanRoleCandidate(subject);
@@ -119,16 +126,12 @@ function detectSpeakerAfter(contextAfter: string): string | null {
   }
 
   // English post-quote: "said Alice" or "Alice replied"
-  const enPost1 = head.match(
-    new RegExp(`^[,\\s]*${EN_SPEECH_VERBS}\\s+(?:the\\s+)?([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2})`)
-  );
+  const enPost1 = head.match(EN_SPEAKER_AFTER_1_RE);
   if (enPost1) {
     const role = cleanRoleCandidate(enPost1[1]);
     if (role) return role;
   }
-  const enPost2 = head.match(
-    new RegExp(`^[,\\s]*([A-Z][a-z]+(?:\\s+[A-Z][a-z]+){0,2})\\s+${EN_SPEECH_VERBS}`)
-  );
+  const enPost2 = head.match(EN_SPEAKER_AFTER_2_RE);
   if (enPost2) {
     const role = cleanRoleCandidate(enPost2[1]);
     if (role) return role;

@@ -1,6 +1,10 @@
 import type React from 'react';
 import { createContext, useContext, useMemo } from 'react';
-import { PlaybackProgressContext, type PlaybackProgressValue } from './PlaybackProgressContext';
+import {
+  PlaybackProgressContext,
+  PlaybackSentenceContext,
+  type PlaybackProgressValue,
+} from './PlaybackProgressContext';
 import { ToastStateContext } from './ToastContext';
 import { ListeningStatsContext } from './ListeningStatsContext';
 import type { EchoShelfContextValue } from './contextTypes';
@@ -361,9 +365,11 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <EchoShelfContext.Provider value={value}>
       <ToastStateContext.Provider value={toastStateValue}>
         <ListeningStatsContext.Provider value={statsValue}>
-          <PlaybackProgressContext.Provider value={progressValue}>
-            {children}
-          </PlaybackProgressContext.Provider>
+          <PlaybackSentenceContext.Provider value={engine.currentSentenceIndex}>
+            <PlaybackProgressContext.Provider value={progressValue}>
+              {children}
+            </PlaybackProgressContext.Provider>
+          </PlaybackSentenceContext.Provider>
         </ListeningStatsContext.Provider>
       </ToastStateContext.Provider>
     </EchoShelfContext.Provider>

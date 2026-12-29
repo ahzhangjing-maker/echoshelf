@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Disc3,
   FileText,
@@ -22,7 +21,7 @@ import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
 import { useMusicProgress } from '../../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../../music/musicSources';
-import type { MusicTrack } from '../../types/music';
+import type { LrcLine, MusicTrack } from '../../types/music';
 import { formatTime } from '../../utils/format';
 
 interface MusicNowPlayingBarProps {
@@ -35,7 +34,140 @@ interface MusicNowPlayingBarProps {
  * Subscribes to MusicProgressContext here so 4-10Hz audio timeupdate ticks never
  * re-render the surrounding MusicView track list or source filters.
  */
-export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
+const NowPlayingSleepButton: React.FC<{ onCycle: () => void; title: string }> = ({
+  onCycle,
+  title,
+}) => {
+  const { sleepRemainingSec } = useMusicProgress();
+  return (
+    <button
+      type="button"
+      onClick={onCycle}
+      title={title}
+      aria-label={title}
+      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+      style={
+        sleepRemainingSec !== null
+          ? {
+              backgroundColor: 'var(--brand-coral-soft)',
+              color: 'var(--brand-coral)',
+              fontWeight: 600,
+            }
+          : { color: 'var(--text-secondary)' }
+      }
+    >
+      <Moon className="w-3.5 h-3.5" />
+      {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
+    </button>
+  );
+};
+
+const NowPlayingScrubber: React.FC<{ onSeek: (sec: number) => void }> = ({ onSeek }) => {
+  const { currentTime, duration } = useMusicProgress();
+  const maxDur = duration > 0 ? duration : 100;
+  return (
+    <div
+      className="flex items-center gap-2 text-[11px] font-tabular"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      <span>{formatTime(currentTime)}</span>
+      <input
+        type="range"
+        min={0}
+        max={maxDur}
+        value={Math.min(currentTime, maxDur)}
+        onChange={(e) => onSeek(Number(e.target.value))}
+        className="flex-1 echo-slider"
+      />
+      <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
+    </div>
+  );
+};
+
+const NowPlayingLyricsList = React.memo<{
+  lrcLines: LrcLine[];
+  activeLrcIdx: number;
+  onSeek: (sec: number) => void;
+  onPickLrcFile: () => void;
+  noLyricsLabel: string;
+  loadLrcLabel: string;
+}>(({ lrcLines, activeLrcIdx, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
+  const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    if (activeLrcIdx < 0) return;
+    const el = lrcLineRefs.current[activeLrcIdx];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [activeLrcIdx]);
+
+  return (
+    <div
+      className="lg:col-span-3 rounded-xl px-3 py-2 max-h-24 overflow-y-auto text-xs space-y-1"
+      style={{ backgroundColor: 'var(--bg-app)' }}
+    >
+      {lrcLines.length > 0 ? (
+        lrcLines.map((line, i) => (
+          <button
+            key={`${line.timeSec}-${i}`}
+            ref={(el) => {
+              lrcLineRefs.current[i] = el;
+            }}
+            type="button"
+            onClick={() => onSeek(line.timeSec)}
+            className="block w-full text-left truncate cursor-pointer transition-colors"
+            style={{
+              color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
+              fontWeight: i === activeLrcIdx ? 600 : 400,
+            }}
+          >
+            {line.text}
+          </button>
+        ))
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span style={{ color: 'var(--text-muted)' }}>{noLyricsLabel}</span>
+          <button
+            type="button"
+            onClick={onPickLrcFile}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
+            style={{ color: 'var(--accent)' }}
+          >
+            <FileText className="w-3 h-3" />
+            <span>{loadLrcLabel}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
+const NowPlayingLyricsPreview: React.FC<{
+  lrcContent?: string;
+  lyricsOffsetSec: number;
+  onSeek: (sec: number) => void;
+  onPickLrcFile: () => void;
+  noLyricsLabel: string;
+  loadLrcLabel: string;
+}> = ({ lrcContent, lyricsOffsetSec, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
+  const { currentTime } = useMusicProgress();
+  const lrcLines = useMemo(() => (lrcContent ? parseLrc(lrcContent) : []), [lrcContent]);
+  const activeLrcIdx = findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec);
+
+  return (
+    <NowPlayingLyricsList
+      lrcLines={lrcLines}
+      activeLrcIdx={activeLrcIdx}
+      onSeek={onSeek}
+      onPickLrcFile={onPickLrcFile}
+      noLyricsLabel={noLyricsLabel}
+      loadLrcLabel={loadLrcLabel}
+    />
+  );
+};
+
+export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(({
   filteredTracks,
   onPickLrcFile,
 }) => {
@@ -63,28 +195,8 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
     toggleMute,
     cycleRepeatMode,
   } = useMusicPlayer();
-  const { currentTime, duration, sleepRemainingSec } = useMusicProgress();
 
   const [showQueue, setShowQueue] = useState(false);
-  const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const lrcLines = useMemo(
-    () => (currentTrack?.lrcContent ? parseLrc(currentTrack.lrcContent) : []),
-    [currentTrack?.lrcContent]
-  );
-
-  const activeLrcIdx = useMemo(
-    () => findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec),
-    [lrcLines, currentTime, lyricsOffsetSec]
-  );
-
-  useEffect(() => {
-    if (activeLrcIdx < 0) return;
-    const el = lrcLineRefs.current[activeLrcIdx];
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [activeLrcIdx]);
 
   if (!currentTrack) return null;
 
@@ -214,25 +326,7 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
             >
               <SkipForward className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={cycleSleepTimer}
-              title={t('music.sleepTimer')}
-              aria-label={t('music.sleepTimer')}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-              style={
-                sleepRemainingSec !== null
-                  ? {
-                      backgroundColor: 'var(--brand-coral-soft)',
-                      color: 'var(--brand-coral)',
-                      fontWeight: 600,
-                    }
-                  : { color: 'var(--text-secondary)' }
-              }
-            >
-              <Moon className="w-3.5 h-3.5" />
-              {sleepRemainingSec !== null && <span>{formatTime(sleepRemainingSec)}</span>}
-            </button>
+            <NowPlayingSleepButton onCycle={cycleSleepTimer} title={t('music.sleepTimer')} />
             <button
               type="button"
               onClick={() => setShowQueue((v) => !v)}
@@ -276,61 +370,18 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
             </div>
           </div>
 
-          <div
-            className="flex items-center gap-2 text-[11px] font-tabular"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span>{formatTime(currentTime)}</span>
-            <input
-              type="range"
-              min={0}
-              max={duration > 0 ? duration : 100}
-              value={Math.min(currentTime, duration > 0 ? duration : 100)}
-              onChange={(e) => seekTo(Number(e.target.value))}
-              className="flex-1 echo-slider"
-            />
-            <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
-          </div>
+          <NowPlayingScrubber onSeek={seekTo} />
         </div>
 
         {/* Auto-Scrolling Synced .lrc Lyrics Preview */}
-        <div
-          className="lg:col-span-3 rounded-xl px-3 py-2 max-h-24 overflow-y-auto text-xs space-y-1"
-          style={{ backgroundColor: 'var(--bg-app)' }}
-        >
-          {lrcLines.length > 0 ? (
-            lrcLines.map((line, i) => (
-              <button
-                key={`${line.timeSec}-${i}`}
-                ref={(el) => {
-                  lrcLineRefs.current[i] = el;
-                }}
-                type="button"
-                onClick={() => seekTo(line.timeSec)}
-                className="block w-full text-left truncate cursor-pointer transition-colors"
-                style={{
-                  color: i === activeLrcIdx ? 'var(--accent)' : 'var(--text-muted)',
-                  fontWeight: i === activeLrcIdx ? 600 : 400,
-                }}
-              >
-                {line.text}
-              </button>
-            ))
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <span style={{ color: 'var(--text-muted)' }}>{t('music.noLyrics')}</span>
-              <button
-                type="button"
-                onClick={onPickLrcFile}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
-                style={{ color: 'var(--accent)' }}
-              >
-                <FileText className="w-3 h-3" />
-                <span>{t('music.loadLrc')}</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <NowPlayingLyricsPreview
+          lrcContent={currentTrack.lrcContent}
+          lyricsOffsetSec={lyricsOffsetSec}
+          onSeek={seekTo}
+          onPickLrcFile={onPickLrcFile}
+          noLyricsLabel={t('music.noLyrics')}
+          loadLrcLabel={t('music.loadLrc')}
+        />
       </div>
 
       {/* Collapsible Up Next Queue Drawer */}
@@ -405,4 +456,4 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = ({
       )}
     </div>
   );
-};
+});

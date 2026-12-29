@@ -78,15 +78,19 @@ export function parseLrc(raw: string): LrcLine[] {
 
 export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): number {
   if (lines.length === 0 || !Number.isFinite(currentTimeSec)) return -1;
-  let active = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].timeSec <= currentTimeSec + 0.05) {
-      active = i;
+  const target = currentTimeSec + 0.05;
+  if (lines[0].timeSec > target) return -1;
+  let lo = 0;
+  let hi = lines.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lines[mid].timeSec <= target) {
+      lo = mid;
     } else {
-      break;
+      hi = mid - 1;
     }
   }
-  return active;
+  return lo;
 }
 
 function resolveFeedUrl(raw: string, feedUrl?: string): string | undefined {

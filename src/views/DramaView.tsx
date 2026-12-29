@@ -1,6 +1,5 @@
-import type React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { translate } from '../i18n/index';
-import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudRain,
   Download,
@@ -32,6 +31,178 @@ import { auditionWithFallback, listAllUnifiedVoices, stopAllTtsAuditions } from 
 import { applyPronunciationRules } from '../tts/pronunciation';
 import type { UnifiedVoice } from '../tts/adapters';
 import { exportTextFile } from '../utils/exportHelper';
+
+const DramaRoleCard = React.memo<{
+  role: DramaRoleCast;
+  voices: UnifiedVoice[];
+  onUpdateCast: (roleName: string, partial: Partial<DramaRoleCast>) => void;
+}>(({ role: r, voices, onUpdateCast }) => (
+  <div
+    className="p-3 rounded-2xl border space-y-2"
+    style={{
+      backgroundColor: 'var(--bg-app)',
+      borderColor: 'var(--border-subtle)',
+    }}
+  >
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
+        <span className="font-semibold text-xs sm:text-sm truncate">{r.role}</span>
+        <span
+          className="text-[10px] px-1.5 py-0.5 rounded-full"
+          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+        >
+          {r.lineCount} 句
+        </span>
+      </div>
+    </div>
+
+    <select
+      value={r.voiceId}
+      onChange={(e) => onUpdateCast(r.role, { voiceId: e.target.value })}
+      className="w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none"
+      style={{
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: 'var(--border-subtle)',
+        color: 'var(--text-primary)',
+      }}
+    >
+      <option value="">跟随默认语音（自动区分音调）</option>
+      {voices.map((v) => (
+        <option key={`${v.engineId}:${v.id}`} value={v.id}>
+          {v.name} ({v.lang})
+        </option>
+      ))}
+    </select>
+
+    <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+      <label className="flex items-center gap-1.5 min-w-0">
+        <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
+          语速 {r.rate.toFixed(2)}x
+        </span>
+        <input
+          type="range"
+          min={0.7}
+          max={1.6}
+          step={0.05}
+          value={r.rate}
+          onChange={(e) => onUpdateCast(r.role, { rate: Number(e.target.value) })}
+          className="echo-slider flex-1 min-w-0"
+        />
+      </label>
+      <label className="flex items-center gap-1.5 min-w-0">
+        <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
+          音调 {r.pitch.toFixed(2)}
+        </span>
+        <input
+          type="range"
+          min={0.7}
+          max={1.4}
+          step={0.05}
+          value={r.pitch}
+          onChange={(e) => onUpdateCast(r.role, { pitch: Number(e.target.value) })}
+          className="echo-slider flex-1 min-w-0"
+        />
+      </label>
+    </div>
+  </div>
+));
+
+const DramaScriptLineRow = React.memo<{
+  line: DramaScriptLine;
+  idx: number;
+  roleColor: string;
+  roleNames: string[];
+  isActive: boolean;
+  activeLineElRef: React.MutableRefObject<HTMLDivElement | null>;
+  onUpdateLineRole: (lineId: string, nextRole: string) => void;
+  onPreviewLine: (line: DramaScriptLine) => void;
+  onStartFrom: (idx: number) => void;
+}>(
+  ({
+    line,
+    idx,
+    roleColor,
+    roleNames,
+    isActive,
+    activeLineElRef,
+    onUpdateLineRole,
+    onPreviewLine,
+    onStartFrom,
+  }) => (
+    <div
+      ref={isActive ? activeLineElRef : null}
+      className="p-3 rounded-2xl border transition-all space-y-1.5"
+      style={{
+        backgroundColor: isActive ? 'var(--accent-soft)' : 'var(--bg-app)',
+        borderColor: isActive ? 'var(--accent)' : 'var(--border-subtle)',
+        borderLeftWidth: '3px',
+        borderLeftColor: roleColor,
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+            #{idx + 1}
+          </span>
+          <select
+            value={line.role}
+            onChange={(e) => onUpdateLineRole(line.id, e.target.value)}
+            aria-label={`第 ${idx + 1} 句归属角色`}
+            className="px-2 py-0.5 rounded-lg text-xs font-semibold border outline-none cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: roleColor,
+            }}
+          >
+            {roleNames.map((roleName) => (
+              <option key={roleName} value={roleName}>
+                {roleName}
+              </option>
+            ))}
+          </select>
+          {line.emotion && (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+            >
+              {line.emotion}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPreviewLine(line)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ color: 'var(--accent)' }}
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>试听</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onStartFrom(idx)}
+            className="px-2 py-1 rounded-lg text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            从此演播
+          </button>
+        </div>
+      </div>
+
+      <p
+        className={`text-xs sm:text-sm leading-relaxed font-serif-editorial ${
+          line.type === 'dialogue' ? 'font-medium' : ''
+        }`}
+      >
+        {line.type === 'dialogue' ? `“${line.text}”` : line.text}
+      </p>
+    </div>
+  )
+);
 
 export const DramaView: React.FC = () => {
   const { books, activeBook, activeChapterIndex, settings, resolvedLocale, showToast } =
@@ -126,6 +297,22 @@ export const DramaView: React.FC = () => {
     return map;
   }, [roles]);
 
+  // Keep roleNames referentially stable when only voice/rate/pitch change so 400+ script
+  // line rows do not re-render when dragging a role's sliders.
+  const roleNamesKey = roles.map((r) => r.role).join('\0');
+  const roleNames = useMemo(
+    () => (roleNamesKey ? roleNamesKey.split('\0') : []),
+    [roleNamesKey]
+  );
+
+  const voiceById = useMemo(() => {
+    const map = new Map<string, UnifiedVoice>();
+    voices.forEach((v) => {
+      if (!map.has(v.id)) map.set(v.id, v);
+    });
+    return map;
+  }, [voices]);
+
   const stopDramaPlayback = () => {
     playbackGenRef.current++;
     pauseRef.current = false;
@@ -138,10 +325,8 @@ export const DramaView: React.FC = () => {
 
   const speakSingleLine = async (line: DramaScriptLine) => {
     const cast = roleMap.get(line.role);
-    const engineId =
-      cast?.voiceId && voices.find((v) => v.id === cast.voiceId)?.engineId
-        ? voices.find((v) => v.id === cast.voiceId)!.engineId
-        : settings.ttsConfig.primaryEngine;
+    const matchedVoice = cast?.voiceId ? voiceById.get(cast.voiceId) : undefined;
+    const engineId = matchedVoice?.engineId ?? settings.ttsConfig.primaryEngine;
 
     const spokenText = applyPronunciationRules(line.text, settings.pronunciationRules, book?.id);
 
@@ -228,14 +413,29 @@ export const DramaView: React.FC = () => {
     }
   };
 
-  const updateRoleCast = (roleName: string, partial: Partial<DramaRoleCast>) => {
+  const handlePreviewLineRef = useRef(handlePreviewLine);
+  handlePreviewLineRef.current = handlePreviewLine;
+  const startDramaPlaybackRef = useRef(startDramaPlayback);
+  startDramaPlaybackRef.current = startDramaPlayback;
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+
+  const onPreviewLineStable = useCallback((line: DramaScriptLine) => {
+    void handlePreviewLineRef.current(line);
+  }, []);
+
+  const onStartFromStable = useCallback((idx: number) => {
+    void startDramaPlaybackRef.current(idx);
+  }, []);
+
+  const updateRoleCast = useCallback((roleName: string, partial: Partial<DramaRoleCast>) => {
     setRoles((prev) =>
       prev.map((r) => (r.role === roleName ? { ...r, ...partial } : r))
     );
-  };
+  }, []);
 
-  const updateLineRole = (lineId: string, nextRole: string) => {
-    const updated = lines.map((l) =>
+  const updateLineRole = useCallback((lineId: string, nextRole: string) => {
+    const updated = linesRef.current.map((l) =>
       l.id === lineId
         ? { ...l, role: nextRole, type: nextRole === '旁白' ? ('narrator' as const) : ('dialogue' as const) }
         : l
@@ -249,7 +449,7 @@ export const DramaView: React.FC = () => {
     setRoles((prevRoles) =>
       prevRoles.map((r) => ({ ...r, lineCount: counts.get(r.role) ?? 0 }))
     );
-  };
+  }, []);
 
   const handleAddCustomRole = (e: React.FormEvent) => {
     e.preventDefault();
@@ -623,79 +823,12 @@ export const DramaView: React.FC = () => {
 
             <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
               {roles.map((r) => (
-                <div
+                <DramaRoleCard
                   key={r.role}
-                  className="p-3 rounded-2xl border space-y-2"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: r.color }}
-                      />
-                      <span className="font-semibold text-xs sm:text-sm truncate">{r.role}</span>
-                      <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-full"
-                        style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                      >
-                        {r.lineCount} 句
-                      </span>
-                    </div>
-                  </div>
-
-                  <select
-                    value={r.voiceId}
-                    onChange={(e) => updateRoleCast(r.role, { voiceId: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <option value="">跟随默认语音（自动区分音调）</option>
-                    {voices.map((v) => (
-                      <option key={`${v.engineId}:${v.id}`} value={v.id}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="grid grid-cols-2 gap-2.5 text-[11px]">
-                    <label className="flex items-center gap-1.5 min-w-0">
-                      <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
-                        语速 {r.rate.toFixed(2)}x
-                      </span>
-                      <input
-                        type="range"
-                        min={0.7}
-                        max={1.6}
-                        step={0.05}
-                        value={r.rate}
-                        onChange={(e) => updateRoleCast(r.role, { rate: Number(e.target.value) })}
-                        className="echo-slider flex-1 min-w-0"
-                      />
-                    </label>
-                    <label className="flex items-center gap-1.5 min-w-0">
-                      <span className="whitespace-nowrap shrink-0" style={{ color: 'var(--text-muted)' }}>
-                        音调 {r.pitch.toFixed(2)}
-                      </span>
-                      <input
-                        type="range"
-                        min={0.7}
-                        max={1.4}
-                        step={0.05}
-                        value={r.pitch}
-                        onChange={(e) => updateRoleCast(r.role, { pitch: Number(e.target.value) })}
-                        className="echo-slider flex-1 min-w-0"
-                      />
-                    </label>
-                  </div>
-                </div>
+                  role={r}
+                  voices={voices}
+                  onUpdateCast={updateRoleCast}
+                />
               ))}
             </div>
           </section>
@@ -718,80 +851,19 @@ export const DramaView: React.FC = () => {
             <div className="space-y-2 max-h-[570px] overflow-y-auto pr-1">
               {lines.map((line, idx) => {
                 const cast = roleMap.get(line.role);
-                const isActive = idx === activeLineIdx;
                 return (
-                  <div
+                  <DramaScriptLineRow
                     key={line.id}
-                    ref={isActive ? activeLineElRef : null}
-                    className="p-3 rounded-2xl border transition-all space-y-1.5"
-                    style={{
-                      backgroundColor: isActive ? 'var(--accent-soft)' : 'var(--bg-app)',
-                      borderColor: isActive ? 'var(--accent)' : 'var(--border-subtle)',
-                      borderLeftWidth: '3px',
-                      borderLeftColor: cast?.color ?? '#6E665C',
-                    }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                          #{idx + 1}
-                        </span>
-                        <select
-                          value={line.role}
-                          onChange={(e) => updateLineRole(line.id, e.target.value)}
-                          aria-label={`第 ${idx + 1} 句归属角色`}
-                          className="px-2 py-0.5 rounded-lg text-xs font-semibold border outline-none cursor-pointer"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderColor: 'var(--border-subtle)',
-                            color: cast?.color ?? 'var(--text-primary)',
-                          }}
-                        >
-                          {roles.map((r) => (
-                            <option key={r.role} value={r.role}>
-                              {r.role}
-                            </option>
-                          ))}
-                        </select>
-                        {line.emotion && (
-                          <span
-                            className="text-[10px] px-1.5 py-0.5 rounded-full"
-                            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                          >
-                            {line.emotion}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void handlePreviewLine(line)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-                          style={{ color: 'var(--accent)' }}
-                        >
-                          <Play className="w-3 h-3 fill-current" />
-                          <span>试听</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void startDramaPlayback(idx)}
-                          className="px-2 py-1 rounded-lg text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          从此演播
-                        </button>
-                      </div>
-                    </div>
-
-                    <p
-                      className={`text-xs sm:text-sm leading-relaxed font-serif-editorial ${
-                        line.type === 'dialogue' ? 'font-medium' : ''
-                      }`}
-                    >
-                      {line.type === 'dialogue' ? `“${line.text}”` : line.text}
-                    </p>
-                  </div>
+                    line={line}
+                    idx={idx}
+                    roleColor={cast?.color ?? '#6E665C'}
+                    roleNames={roleNames}
+                    isActive={idx === activeLineIdx}
+                    activeLineElRef={activeLineElRef}
+                    onUpdateLineRole={updateLineRole}
+                    onPreviewLine={onPreviewLineStable}
+                    onStartFrom={onStartFromStable}
+                  />
                 );
               })}
             </div>

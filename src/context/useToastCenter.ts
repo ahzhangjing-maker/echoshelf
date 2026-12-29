@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { ToastItem, ToastLevel } from '../types/book';
 import { generateId } from '../utils/format';
 
 export function useToastCenter() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const toastTimersInitRef = useRef<Map<string, number> | null>(null);
+  if (!toastTimersInitRef.current) {
+    toastTimersInitRef.current = new Map();
+  }
+  const toastTimersRef = toastTimersInitRef as MutableRefObject<Map<string, number>>;
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);

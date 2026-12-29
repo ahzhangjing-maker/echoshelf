@@ -12,6 +12,7 @@ import {
   listAudioBlobKeys,
   listChapterTextKeys,
   saveAudioBlob,
+  saveAudioBlobs,
   saveChapterText,
   saveChapterTexts,
 } from './mediaDb';
@@ -84,14 +85,19 @@ describe('mediaDb robustness (P1-04)', () => {
     expect(await deleteChapterTexts(['txt:batch:1', 'txt:batch:2', 'txt:batch:3'])).toBe(3);
     expect((await getChapterTexts(['txt:batch:1', 'txt:batch:2', 'txt:batch:3'])).size).toBe(0);
 
-    await saveAudioBlob('aud:batch:1', new Blob(['a']));
-    await saveAudioBlob('aud:batch:2', new Blob(['b']));
+    await saveAudioBlobs([
+      ['aud:batch:1', new Blob(['a'])],
+      ['aud:batch:2', new Blob(['bb'])],
+    ]);
+    expect((await getAudioBlob('aud:batch:1'))?.size).toBe(1);
+    expect((await getAudioBlob('aud:batch:2'))?.size).toBe(2);
     expect(await deleteAudioBlobs(['aud:batch:1', 'aud:batch:2'])).toBe(2);
     expect(await getAudioBlob('aud:batch:1')).toBeNull();
     expect(await getAudioBlob('aud:batch:2')).toBeNull();
 
     // Empty inputs are fast no-ops
     await expect(saveChapterTexts([])).resolves.toBeUndefined();
+    await expect(saveAudioBlobs([])).resolves.toBeUndefined();
     expect((await getChapterTexts([])).size).toBe(0);
     expect(await deleteChapterTexts([])).toBe(0);
     expect(await deleteAudioBlobs([])).toBe(0);

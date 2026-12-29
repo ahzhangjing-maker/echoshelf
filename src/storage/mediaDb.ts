@@ -134,6 +134,20 @@ export async function saveAudioBlob(key: string, blob: Blob): Promise<void> {
   );
 }
 
+/** Persist multiple audio blobs inside a single IndexedDB readwrite transaction. */
+export async function saveAudioBlobs(
+  entries: ReadonlyArray<readonly [string, Blob]>
+): Promise<void> {
+  if (entries.length === 0) return;
+  await withDb((db) =>
+    runTx(db, STORE_BLOBS, 'readwrite', (store) => {
+      for (const [key, blob] of entries) {
+        store.put(blob, key);
+      }
+    })
+  );
+}
+
 export async function getAudioBlob(key: string): Promise<Blob | null> {
   return withDb(async (db) => {
     const result = await runTx<Blob>(db, STORE_BLOBS, 'readonly', (store) => store.get(key));

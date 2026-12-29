@@ -589,11 +589,37 @@ export function paginateParagraphs(
  * Estimate reading time in minutes (calibrated for both CJK and Latin text).
  */
 export function estimateReadingMinutes(rawText: string): number {
-  const cleaned = rawText.trim();
-  if (!cleaned) return 0;
-  const cjkCount = (cleaned.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
-  const nonCjk = cleaned.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, ' ').trim();
-  const latinWords = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0;
+  let cjkCount = 0;
+  let latinWords = 0;
+  let inWord = false;
+  let hasNonSpace = false;
+  for (let i = 0; i < rawText.length; i++) {
+    const code = rawText.charCodeAt(i);
+    const isCjk =
+      (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0x3040 && code <= 0x30ff) ||
+      (code >= 0xac00 && code <= 0xd7af);
+    if (isCjk) {
+      hasNonSpace = true;
+      cjkCount++;
+      inWord = false;
+    } else if (
+      code <= 0x20 ||
+      code === 0x00a0 ||
+      code === 0x3000 ||
+      code === 0xfeff ||
+      (code >= 0x2000 && code <= 0x200b)
+    ) {
+      inWord = false;
+    } else {
+      hasNonSpace = true;
+      if (!inWord) {
+        latinWords++;
+        inWord = true;
+      }
+    }
+  }
+  if (!hasNonSpace) return 0;
   const minutes = cjkCount / 380 + latinWords / 220;
   return Math.max(1, Math.round(minutes));
 }

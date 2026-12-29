@@ -33,12 +33,13 @@ export function getTodayDateKey(date = new Date()): string {
 }
 
 export function getPastDateKeys(days: number): string[] {
+  if (days <= 0) return [];
   const result: string[] = [];
-  const now = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(now.getDate() - i);
-    result.push(getTodayDateKey(d));
+  const cursor = new Date();
+  cursor.setDate(cursor.getDate() - (days - 1));
+  for (let i = 0; i < days; i++) {
+    result.push(getTodayDateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
   }
   return result;
 }
@@ -138,13 +139,34 @@ export function estimateTextDurationSec(text: string, lang = 'zh-CN'): number {
     // ~240 Chinese chars / min => 4 chars / sec
     return Math.max(15, Math.round(clean.length / 4));
   }
-  // ~150 English words / min => 2.5 words / sec
-  const words = clean.split(/\s+/).filter(Boolean).length;
+  // ~150 English words / min => 2.5 words / sec (zero-alloc word count)
+  let words = 0;
+  let inWord = false;
+  for (let i = 0; i < clean.length; i++) {
+    const code = clean.charCodeAt(i);
+    const isWs =
+      code <= 0x20 ||
+      code === 0x00a0 ||
+      code === 0x3000 ||
+      code === 0xfeff ||
+      (code >= 0x2000 && code <= 0x200b);
+    if (isWs) {
+      inWord = false;
+    } else if (!inWord) {
+      words++;
+      inWord = true;
+    }
+  }
   return Math.max(15, Math.round(words / 2.5));
 }
 
+const NATURAL_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
 export function naturalCompare(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  return NATURAL_COLLATOR.compare(a, b);
 }
 
 const COVER_PALETTES: [string, string, string][] = [

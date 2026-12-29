@@ -3,6 +3,7 @@ import {
   audioBlobKey,
   chapterTextKey,
   saveAudioBlob,
+  saveAudioBlobs,
   saveChapterTexts,
 } from '../storage/mediaDb';
 import {
@@ -159,17 +160,34 @@ export async function importLocalAudioFiles(
       });
     }
   } else {
-    for (let i = 0; i < sorted.length; i++) {
-      const file = sorted[i];
+    const prepared = sorted.map((file, i) => {
       const chId = generateId(`ch${i}`);
       const key = audioBlobKey(bookId, chId);
-      await saveAudioBlob(key, file);
-      const durationSec = await probeAudioDuration(file);
+      return { file, i, chId, key };
+    });
+    // Persist all audio files in a single IndexedDB transaction instead of N sequential ones.
+    await saveAudioBlobs(prepared.map((item) => [item.key, item.file] as const));
+    // Probe durations with bounded concurrency (4) so multi-chapter albums import much faster
+    // without spawning dozens of simultaneous <audio> decoders.
+    const durations = new Array<number>(prepared.length).fill(0);
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < prepared.length) {
+        const idx = cursor++;
+        durations[idx] = await probeAudioDuration(prepared[idx].file);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, prepared.length) }, () => worker())
+    );
+    for (let i = 0; i < prepared.length; i++) {
+      const { file, chId, key } = prepared[i];
       chapters.push({
         id: chId,
         index: i,
         title: stripExtension(file.name),
-        durationSec,
+        durationSec: durations[i],
         localBlobKey: key,
       });
     }

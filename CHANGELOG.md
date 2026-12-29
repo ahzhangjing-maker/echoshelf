@@ -4,6 +4,15 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-29
+
+### EchoShelf · 回声 UI/UX Upgrade, Unified Playback Bar & New App Icons
+
+- **Brand Refresh**: Rebranded to **EchoShelf · 回声** with a new book + soundwave logo, terracotta accent tokens and refreshed app icons across web, desktop (macOS/Windows/Linux) and mobile (Android/iOS).
+- **Unified Playback Bar**: Unified the audiobook and music playback bar with session persistence and a mode switcher (`MiniPlayer`, `MusicPlayerContext`, `musicSession`).
+- **Comprehensive Bookshelf Home**: Upgraded the home view into a full bookshelf experience with density toggles and multi-space discovery sections (`BookshelfView`, `HomeDiscoverySections`).
+- **Music Spaces**: Added a music album cover wall and a recently played filter (`MusicView`).
+
 ## [2.12.0] - 2026-12-29
 
 ### Hot-Path Performance Pass (Rounds 15–24) & Allocation Reduction

@@ -17,6 +17,11 @@ import {
   type MusicEqPreset,
 } from '../music/musicEq';
 import {
+  clearPluginRuntimeCache,
+  resolveDynamicTrackLyric,
+  resolveDynamicTrackStream,
+} from '../music/pluginEngine';
+import {
   clampLyricsOffsetSec,
   insertTrackNextInQueue,
   loadSavedMusicSources,
@@ -194,6 +199,7 @@ export interface MusicPlayerContextValue {
   toggleFavorite: (trackId: string) => void;
   currentTrackId: string | null;
   currentTrack: MusicTrack | null;
+  resolvingTrackId: string | null;
   isPlaying: boolean;
   volume: number;
   muted: boolean;
@@ -231,9 +237,13 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const initialSession = useMemo(() => loadSavedMusicSession(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
+  const sourcesRef = useRef<MusicSourceConfig[]>(sources);
+  sourcesRef.current = sources;
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
   const tracksRef = useRef<MusicTrack[]>(tracks);
   tracksRef.current = tracks;
+  const [resolvingTrackId, setResolvingTrackId] = useState<string | null>(null);
+  const playRequestIdRef = useRef(0);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
 
   const initialTrackById = useMemo(() => {
@@ -509,6 +519,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
+      // Ensure dynamic search tracks are present in the active library so MiniPlayer & lyrics see them
+      if (!tracksRef.current.some((tr) => tr.id === track.id)) {
+        const nextTracks = [track, ...tracksRef.current];
+        tracksRef.current = nextTracks;
+        setTracks(nextTracks);
+      }
       let resolvedQueue = queueRef.current;
       if (nextQueue && nextQueue.length > 0) {
         updateQueue(nextQueue);
@@ -541,17 +557,85 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
       const el = audioRef.current;
       if (!el) return;
-      if (el.src !== track.streamUrl) {
-        el.src = track.streamUrl;
+
+      const reqId = ++playRequestIdRef.current;
+      const source = sourcesRef.current.find((s) => s.id === track.sourceId);
+      const needsResolve = Boolean(
+        source &&
+          (source.type === 'plugin-js' || source.type === 'api-manifest') &&
+          (track.lazyResolve || !track.streamUrl)
+      );
+
+      const startAudioPlayback = (streamUrl: string) => {
+        if (playRequestIdRef.current !== reqId) return;
+        if (el.src !== streamUrl) {
+          el.src = streamUrl;
+        }
+        el.volume = volumeRef.current;
+        el.muted = mutedRef.current;
+        void el
+          .play()
+          .then(() => {
+            if (playRequestIdRef.current === reqId) setIsPlaying(true);
+          })
+          .catch(() => {
+            if (playRequestIdRef.current === reqId) {
+              setIsPlaying(false);
+              showToast(t('music.playError'), 'error');
+            }
+          });
+      };
+
+      // Fetch synced lyrics in the background for dynamic sources when not yet present
+      if (
+        source &&
+        (source.type === 'plugin-js' || source.type === 'api-manifest') &&
+        !track.lrcContent
+      ) {
+        void resolveDynamicTrackLyric(source, track).then((lrc) => {
+          if (!lrc) return;
+          setTracks((prev) =>
+            prev.map((tr) => (tr.id === track.id ? { ...tr, lrcContent: lrc } : tr))
+          );
+          updateQueue(
+            queueRef.current.map((tr) => (tr.id === track.id ? { ...tr, lrcContent: lrc } : tr))
+          );
+        });
       }
-      el.volume = volumeRef.current;
-      el.muted = mutedRef.current;
-      void el
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => {
+
+      if (!needsResolve) {
+        setResolvingTrackId(null);
+        startAudioPlayback(track.streamUrl);
+        return;
+      }
+
+      el.pause();
+      setIsPlaying(false);
+      setResolvingTrackId(track.id);
+      void resolveDynamicTrackStream(source!, track)
+        .then((resolvedUrl) => {
+          if (playRequestIdRef.current !== reqId) return;
+          setResolvingTrackId(null);
+          setTracks((prev) =>
+            prev.map((tr) => (tr.id === track.id ? { ...tr, streamUrl: resolvedUrl } : tr))
+          );
+          updateQueue(
+            queueRef.current.map((tr) =>
+              tr.id === track.id ? { ...tr, streamUrl: resolvedUrl } : tr
+            )
+          );
+          startAudioPlayback(resolvedUrl);
+        })
+        .catch((err) => {
+          if (playRequestIdRef.current !== reqId) return;
+          setResolvingTrackId(null);
           setIsPlaying(false);
-          showToast(t('music.playError'), 'error');
+          showToast(
+            t('music.resolveStreamError', {
+              msg: err instanceof Error ? err.message : t('music.playError'),
+            }),
+            'error'
+          );
         });
     },
     [isBookPlaying, pauseBook, persistSessionNow, showToast, t, updateQueue]
@@ -616,6 +700,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       } else {
         if (isBookPlaying) {
           pauseBook();
+        }
+        if (!currentTrack.streamUrl) {
+          playTrack(currentTrack);
+          return;
         }
         if (!el.src || el.src !== currentTrack.streamUrl) {
           el.src = currentTrack.streamUrl;
@@ -703,6 +791,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const stopIfSource = useCallback(
     (sourceId: string) => {
+      clearPluginRuntimeCache(sourceId);
       const nextQueue = queueRef.current.filter((tr) => tr.sourceId !== sourceId);
       updateQueue(nextQueue);
       if (currentTrack?.sourceId === sourceId) {
@@ -846,6 +935,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleFavorite,
       currentTrackId,
       currentTrack,
+      resolvingTrackId,
       isPlaying,
       volume,
       muted,
@@ -885,6 +975,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleFavorite,
       currentTrackId,
       currentTrack,
+      resolvingTrackId,
       isPlaying,
       volume,
       muted,

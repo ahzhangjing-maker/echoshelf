@@ -3,9 +3,12 @@ import {
   Clock,
   Disc3,
   Download,
+  FileCode2,
   FileJson,
   FolderOpen,
+  Globe,
   Heart,
+  Link2,
   ListMusic,
   ListPlus,
   Loader2,
@@ -32,17 +35,29 @@ import {
   parseM3uPlaylist,
   SAMPLE_MUSIC_JSON,
 } from '../music/musicSources';
-import type { MusicSourceConfig, MusicSourceType, MusicTrack } from '../types/music';
+import {
+  clearPluginRuntimeCache,
+  importSingleUrlSource,
+  isDynamicSearchableSource,
+  SAMPLE_API_MANIFEST_JSON,
+  SAMPLE_PLUGIN_JS,
+  searchDynamicSource,
+} from '../music/pluginEngine';
+import type { MusicSourceConfig, MusicTrack } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
+
+type AddSourceTab = 'single-url' | 'subsonic' | 'm3u' | 'custom-json';
 
 interface MusicTrackRowProps {
   track: MusicTrack;
   index: number;
   active: boolean;
   isPlayingTrack: boolean;
+  isResolving: boolean;
   isFav: boolean;
   playNextLabel: string;
   favAriaLabel: string;
+  resolvingLabel: string;
   onPlay: (track: MusicTrack) => void;
   onEnqueueNext: (track: MusicTrack) => void;
   onToggleFavorite: (trackId: string) => void;
@@ -54,9 +69,11 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
     index,
     active,
     isPlayingTrack,
+    isResolving,
     isFav,
     playNextLabel,
     favAriaLabel,
+    resolvingLabel,
     onPlay,
     onEnqueueNext,
     onToggleFavorite,
@@ -80,7 +97,9 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
               : 'var(--text-muted)',
           }}
         >
-          {isPlayingTrack ? (
+          {isResolving ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent)' }} />
+          ) : isPlayingTrack ? (
             <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
               <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
               <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
@@ -98,8 +117,14 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
             {track.title}
           </div>
           <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-            {track.artist}
-            {track.album ? ` · ${track.album}` : ''}
+            {isResolving ? (
+              <span style={{ color: 'var(--accent)' }}>{resolvingLabel}</span>
+            ) : (
+              <>
+                {track.artist}
+                {track.album ? ` · ${track.album}` : ''}
+              </>
+            )}
           </div>
         </div>
       </button>
@@ -155,6 +180,7 @@ export const MusicView: React.FC = () => {
     toggleFavorite,
     currentTrackId,
     currentTrack,
+    resolvingTrackId,
     isPlaying,
     playTrack,
     enqueueNext,
@@ -166,9 +192,14 @@ export const MusicView: React.FC = () => {
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Online dynamic source search state
+  const [onlineQuery, setOnlineQuery] = useState('');
+  const [onlineSearching, setOnlineSearching] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<MusicTrack[] | null>(null);
+
   // Add source form state
   const [showAddPanel, setShowAddPanel] = useState(() => sources.length === 0);
-  const [sourceTab, setSourceTab] = useState<MusicSourceType>('subsonic');
+  const [sourceTab, setSourceTab] = useState<AddSourceTab>('single-url');
   const [sourceName, setSourceName] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [subsonicUser, setSubsonicUser] = useState('');
@@ -179,8 +210,14 @@ export const MusicView: React.FC = () => {
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pluginFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const searchableDynamicSources = useMemo(
+    () => sources.filter((src) => isDynamicSearchableSource(src)),
+    [sources]
+  );
 
   const favoriteCount = useMemo(
     () => tracks.filter((tr) => favoriteIdSet.has(tr.id)).length,
@@ -265,9 +302,47 @@ export const MusicView: React.FC = () => {
     [playTrack, filteredTracks]
   );
 
+  const handlePlayOnlineTrack = useCallback(
+    (tr: MusicTrack) => {
+      playTrack(tr, onlineResults ?? [tr]);
+    },
+    [playTrack, onlineResults]
+  );
+
   const handlePickLrcFile = useCallback(() => {
     lrcFileInputRef.current?.click();
   }, []);
+
+  const handleOnlineSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = onlineQuery.trim();
+    if (!q || searchableDynamicSources.length === 0) return;
+
+    const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
+    const targets = selectedDyn ? [selectedDyn] : searchableDynamicSources;
+
+    setOnlineSearching(true);
+    try {
+      const settled = await Promise.allSettled(
+        targets.map((src) => searchDynamicSource(src, q, 1, 25))
+      );
+      const merged: MusicTrack[] = [];
+      let lastError: string | null = null;
+      for (const item of settled) {
+        if (item.status === 'fulfilled') {
+          merged.push(...item.value);
+        } else {
+          lastError = item.reason instanceof Error ? item.reason.message : String(item.reason);
+        }
+      }
+      setOnlineResults(merged);
+      if (merged.length === 0 && lastError) {
+        notify(lastError, 'error');
+      }
+    } finally {
+      setOnlineSearching(false);
+    }
+  };
 
   const importLocalFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -311,10 +386,60 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handlePluginFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setInlinePayload(text);
+      if (!sourceName.trim()) {
+        setSourceName(file.name.replace(/\.(js|json)$/i, ''));
+      }
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleAddSource = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
+      if (sourceTab === 'single-url') {
+        if (!sourceUrl.trim() && !inlinePayload.trim()) {
+          throw new Error(t('music.enterUrlOrContent'));
+        }
+        const imported = await importSingleUrlSource({
+          url: sourceUrl.trim() || undefined,
+          rawContent: sourceUrl.trim() ? undefined : inlinePayload.trim(),
+          name: sourceName.trim() || undefined,
+        });
+        setSources((prev) => [...imported.sources, ...prev]);
+        if (imported.tracks.length > 0) {
+          setTracks((prev) => [...imported.tracks, ...prev]);
+        }
+        if (imported.sources[0]) {
+          setSelectedSourceId(imported.sources[0].id);
+        }
+        setSourceName('');
+        setSourceUrl('');
+        setInlinePayload('');
+        setShowAddPanel(false);
+        if (imported.sources.length > 1) {
+          notify(t('music.pluginsAddedMulti', { count: imported.sources.length }), 'success');
+        } else if (imported.tracks.length > 0) {
+          notify(
+            t('music.sourceAdded', {
+              name: imported.sources[0].name,
+              count: imported.tracks.length,
+            }),
+            'success'
+          );
+        } else {
+          notify(t('music.pluginAdded', { name: imported.sources[0].name }), 'success');
+        }
+        return;
+      }
+
       const id = generateId('msrc');
       const fallbackName =
         sourceTab === 'subsonic'
@@ -432,6 +557,21 @@ export const MusicView: React.FC = () => {
     }
     setBusy(true);
     try {
+      if (src.type === 'plugin-js' || src.type === 'api-manifest') {
+        const refreshed = await importSingleUrlSource({
+          url: src.url,
+          name: src.name,
+          idGenerator: () => src.id,
+        });
+        const updated = refreshed.sources[0];
+        if (updated) {
+          clearPluginRuntimeCache(src.id);
+          setSources((prev) => prev.map((s) => (s.id === src.id ? { ...updated, id: src.id } : s)));
+          notify(t('music.pluginAdded', { name: updated.name }), 'success');
+        }
+        return;
+      }
+
       const fresh = await fetchMusicSourceTracks(src);
       setTracks((prev) => [...fresh, ...prev.filter((tr) => tr.sourceId !== src.id)]);
       setSources((prev) =>
@@ -461,6 +601,7 @@ export const MusicView: React.FC = () => {
     }
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
+    setOnlineResults((prev) => (prev ? prev.filter((tr) => tr.sourceId !== src.id) : null));
     if (selectedSourceId === src.id) setSelectedSourceId('all');
     stopIfSource(src.id);
     notify(t('music.sourceRemoved', { name: src.name }), 'info');
@@ -511,7 +652,10 @@ export const MusicView: React.FC = () => {
     a.download = `echoshelf-playlist.${format}`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify(t('music.exportedPlaylist', { count: remoteCount, format: format.toUpperCase() }), 'success');
+    notify(
+      t('music.exportedPlaylist', { count: remoteCount, format: format.toUpperCase() }),
+      'success'
+    );
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -532,6 +676,15 @@ export const MusicView: React.FC = () => {
     e.stopPropagation();
     setIsDraggingOver(false);
     void importLocalFiles(Array.from(e.dataTransfer.files));
+  };
+
+  const getSourceBadge = (src: MusicSourceConfig): string | null => {
+    if (src.type === 'api-manifest') return t('music.badgeApiManifest');
+    if (src.type === 'plugin-js') {
+      if (src.pluginFormat === 'lx') return t('music.badgeLxPlugin');
+      return t('music.badgeJsPlugin');
+    }
+    return null;
   };
 
   return (
@@ -568,6 +721,13 @@ export const MusicView: React.FC = () => {
         type="file"
         accept=".lrc,text/plain"
         onChange={(e) => void handleLrcFilePicked(e)}
+        className="hidden"
+      />
+      <input
+        ref={pluginFileInputRef}
+        type="file"
+        accept=".js,.json,application/json,text/javascript,application/javascript"
+        onChange={(e) => void handlePluginFilePicked(e)}
         className="hidden"
       />
 
@@ -623,6 +783,7 @@ export const MusicView: React.FC = () => {
           <div className="flex flex-wrap gap-2">
             {(
               [
+                { id: 'single-url', icon: Link2, label: t('music.tabSingleUrl') },
                 { id: 'subsonic', icon: Server, label: t('music.tabSubsonic') },
                 { id: 'm3u', icon: Radio, label: t('music.tabM3u') },
                 { id: 'custom-json', icon: FileJson, label: t('music.tabJson') },
@@ -650,7 +811,7 @@ export const MusicView: React.FC = () => {
           </div>
 
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {t('music.zeroBuiltinNotice')}
+            {sourceTab === 'single-url' ? t('music.singleUrlHint') : t('music.zeroBuiltinNotice')}
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -671,11 +832,13 @@ export const MusicView: React.FC = () => {
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
               placeholder={
-                sourceTab === 'subsonic'
-                  ? t('music.subsonicUrlPlaceholder')
-                  : sourceTab === 'm3u'
-                    ? t('music.m3uUrlPlaceholder')
-                    : t('music.jsonUrlPlaceholder')
+                sourceTab === 'single-url'
+                  ? t('music.singleUrlPlaceholder')
+                  : sourceTab === 'subsonic'
+                    ? t('music.subsonicUrlPlaceholder')
+                    : sourceTab === 'm3u'
+                      ? t('music.m3uUrlPlaceholder')
+                      : t('music.jsonUrlPlaceholder')
               }
               className="px-3.5 py-2 rounded-xl border text-sm"
               style={{
@@ -716,29 +879,66 @@ export const MusicView: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {sourceTab === 'm3u' ? t('music.pasteM3uLabel') : t('music.pasteJsonLabel')}
+                  {sourceTab === 'single-url'
+                    ? t('music.pastePluginLabel')
+                    : sourceTab === 'm3u'
+                      ? t('music.pasteM3uLabel')
+                      : t('music.pasteJsonLabel')}
                 </span>
-                {sourceTab === 'custom-json' && (
-                  <button
-                    type="button"
-                    onClick={() => setInlinePayload(SAMPLE_MUSIC_JSON)}
-                    className="text-xs font-medium cursor-pointer hover:underline"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    {t('music.loadSampleJson')}
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {sourceTab === 'single-url' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => pluginFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
+                        style={{ color: 'var(--brand-terracotta)' }}
+                      >
+                        <FileCode2 className="w-3.5 h-3.5" />
+                        <span>{t('music.uploadPluginFile')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInlinePayload(SAMPLE_API_MANIFEST_JSON)}
+                        className="text-xs font-medium cursor-pointer hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {t('music.loadSampleManifest')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInlinePayload(SAMPLE_PLUGIN_JS)}
+                        className="text-xs font-medium cursor-pointer hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {t('music.loadSamplePlugin')}
+                      </button>
+                    </>
+                  )}
+                  {sourceTab === 'custom-json' && (
+                    <button
+                      type="button"
+                      onClick={() => setInlinePayload(SAMPLE_MUSIC_JSON)}
+                      className="text-xs font-medium cursor-pointer hover:underline"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {t('music.loadSampleJson')}
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 rows={4}
                 value={inlinePayload}
                 onChange={(e) => setInlinePayload(e.target.value)}
                 placeholder={
-                  sourceTab === 'm3u'
-                    ? '#EXTM3U\n#EXTINF:210,Artist - Song Title\nhttps://example.com/song.mp3'
-                    : '{"name":"My Feed","tracks":[{"title":"Song","artist":"Artist","streamUrl":"https://..."}]}'
+                  sourceTab === 'single-url'
+                    ? 'module.exports = { platform: "My Source", search(q) { ... }, getMediaSource(item) { ... } }'
+                    : sourceTab === 'm3u'
+                      ? '#EXTM3U\n#EXTINF:210,Artist - Song Title\nhttps://example.com/song.mp3'
+                      : '{"name":"My Feed","tracks":[{"title":"Song","artist":"Artist","streamUrl":"https://..."}]}'
                 }
                 className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
                 style={{
@@ -772,11 +972,123 @@ export const MusicView: React.FC = () => {
         </form>
       )}
 
-      {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar (isolated from track-list renders) */}
-      <MusicNowPlayingBar
-        filteredTracks={filteredTracks}
-        onPickLrcFile={handlePickLrcFile}
-      />
+      {/* Active Music Contextual Lyrics / Sleep / Queue Strip */}
+      <MusicNowPlayingBar filteredTracks={filteredTracks} onPickLrcFile={handlePickLrcFile} />
+
+      {/* Online Search Bar for Single-URL Dynamic Sources */}
+      {searchableDynamicSources.length > 0 && (
+        <section
+          className="rounded-2xl border p-4 space-y-3"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <form onSubmit={(e) => void handleOnlineSearch(e)} className="flex items-center gap-2">
+            <div
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+              <input
+                type="text"
+                value={onlineQuery}
+                onChange={(e) => setOnlineQuery(e.target.value)}
+                placeholder={t('music.onlineSearchPlaceholder')}
+                className="bg-transparent text-sm outline-none w-full"
+                style={{ color: 'var(--text-primary)' }}
+              />
+              {onlineQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlineQuery('');
+                    setOnlineResults(null);
+                  }}
+                  aria-label={t('shelf.cancel')}
+                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={onlineSearching || !onlineQuery.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {onlineSearching ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Search className="w-3.5 h-3.5" />
+              )}
+              <span>{onlineSearching ? t('music.onlineSearching') : t('music.onlineSearchBtn')}</span>
+            </button>
+          </form>
+
+          {onlineResults !== null && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {t('music.onlineResultsTitle', { count: onlineResults.length })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOnlineResults(null)}
+                  className="text-xs font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {t('music.onlineSearchClear')}
+                </button>
+              </div>
+
+              {onlineResults.length === 0 ? (
+                <div
+                  className="rounded-xl border border-dashed py-6 px-4 text-center text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                >
+                  {t('music.onlineSearchEmpty')}
+                </div>
+              ) : (
+                <div
+                  className="rounded-xl border divide-y overflow-hidden max-h-96 overflow-y-auto"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {onlineResults.map((tr, idx) => {
+                    const active = tr.id === currentTrackId;
+                    const fav = favoriteIdSet.has(tr.id);
+                    return (
+                      <MusicTrackRow
+                        key={tr.id}
+                        track={tr}
+                        index={idx}
+                        active={active}
+                        isPlayingTrack={active && isPlaying}
+                        isResolving={resolvingTrackId === tr.id}
+                        isFav={fav}
+                        playNextLabel={t('music.playNext')}
+                        favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                        resolvingLabel={t('music.resolvingStream')}
+                        onPlay={handlePlayOnlineTrack}
+                        onEnqueueNext={enqueueNext}
+                        onToggleFavorite={toggleFavorite}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
       {albums.length > 0 && (
@@ -957,6 +1269,8 @@ export const MusicView: React.FC = () => {
 
           {sources.map((src) => {
             const active = selectedSourceId === src.id;
+            const badge = getSourceBadge(src);
+            const isDynamic = src.type === 'plugin-js' || src.type === 'api-manifest';
             return (
               <div
                 key={src.id}
@@ -970,9 +1284,34 @@ export const MusicView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedSourceId(src.id)}
-                  className="font-medium cursor-pointer"
+                  className="font-medium cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  {src.name} ({src.trackCount})
+                  <span>
+                    {src.name}
+                    {!isDynamic ? ` (${src.trackCount})` : ''}
+                  </span>
+                  {badge && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                      style={{
+                        backgroundColor: active ? 'var(--accent)' : 'var(--bg-elevated)',
+                        color: active ? '#fff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                  {isDynamic && !src.capabilities?.search && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {t('music.pluginNoSearchBadge')}
+                    </span>
+                  )}
                 </button>
                 {src.url && (
                   <button
@@ -1030,34 +1369,34 @@ export const MusicView: React.FC = () => {
               </button>
             </div>
           )}
-        <div
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 sm:w-64 transition-colors focus-within:border-[var(--accent)]"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('music.searchPlaceholder')}
-            className="bg-transparent text-xs outline-none w-full"
-            style={{ color: 'var(--text-primary)' }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label={t('shelf.cancel')}
-              className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
+          <div
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 sm:w-64 transition-colors focus-within:border-[var(--accent)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('music.searchPlaceholder')}
+              className="bg-transparent text-xs outline-none w-full"
+              style={{ color: 'var(--text-primary)' }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('shelf.cancel')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1091,9 +1430,11 @@ export const MusicView: React.FC = () => {
                 index={idx}
                 active={active}
                 isPlayingTrack={active && isPlaying}
+                isResolving={resolvingTrackId === tr.id}
                 isFav={fav}
                 playNextLabel={t('music.playNext')}
                 favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                resolvingLabel={t('music.resolvingStream')}
                 onPlay={handlePlayTrack}
                 onEnqueueNext={enqueueNext}
                 onToggleFavorite={toggleFavorite}
@@ -1102,7 +1443,6 @@ export const MusicView: React.FC = () => {
           })}
         </div>
       )}
-
     </div>
   );
 };

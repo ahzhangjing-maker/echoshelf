@@ -1,6 +1,43 @@
-export type MusicSourceType = 'subsonic' | 'm3u' | 'custom-json' | 'local';
+export type MusicSourceType =
+  | 'subsonic'
+  | 'm3u'
+  | 'custom-json'
+  | 'plugin-js'
+  | 'api-manifest'
+  | 'local';
 
 export type MusicRepeatMode = 'list' | 'one' | 'shuffle';
+
+export type MusicPluginFormat = 'musicfree' | 'lx' | 'echoshelf';
+
+export interface MusicSourceCapabilities {
+  search?: boolean;
+  resolveStream?: boolean;
+  lyrics?: boolean;
+}
+
+export interface MusicSourceManifest {
+  name: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  /** Search endpoint template supporting {{query}}, {{page}}, {{limit}} */
+  searchUrl?: string;
+  /** Optional HTTP method for search (default GET) */
+  searchMethod?: 'GET' | 'POST';
+  /** Optional JSON dot-path to the track array in search response */
+  tracksPath?: string;
+  /** On-demand stream resolution endpoint template supporting {{id}}, {{quality}}, {{platform}} */
+  streamUrl?: string;
+  /** Optional JSON dot-path to extract audio URL from streamUrl JSON response */
+  streamField?: string;
+  /** Optional lyrics endpoint template supporting {{id}}, {{title}}, {{artist}} */
+  lyricUrl?: string;
+  /** Optional JSON dot-path to extract .lrc text from lyricUrl JSON response */
+  lyricField?: string;
+  /** Optional custom HTTP headers sent with manifest requests */
+  headers?: Record<string, string>;
+}
 
 export interface LrcLine {
   timeSec: number;
@@ -13,24 +50,45 @@ export interface MusicTrack {
   artist: string;
   album?: string;
   durationSec?: number;
+  /** Direct audio URL, or empty string when resolved lazily on playback */
   streamUrl: string;
   coverUrl?: string;
   lyricsUrl?: string;
   lrcContent?: string;
   sourceId: string;
   sourceName: string;
+  /** Original plugin/API track object preserved for on-demand stream & lyric resolution */
+  rawTrack?: Record<string, unknown>;
+  /** Sub-platform identifier for multi-platform plugins (e.g. 'kw', 'kg', 'tx', 'wy', 'mg') */
+  platform?: string;
+  /** When true, streamUrl is resolved on-demand right before playback */
+  lazyResolve?: boolean;
 }
 
 export interface MusicSourceConfig {
   id: string;
   name: string;
   type: MusicSourceType;
-  /** Server URL (Subsonic), playlist URL (M3U), or feed URL (Custom JSON). Empty when pasted inline. */
+  /** Server URL (Subsonic), playlist URL (M3U), feed URL (JSON), plugin JS URL, or API manifest URL */
   url?: string;
   /** Optional Subsonic username (stored locally only) */
   username?: string;
   /** Optional Subsonic password/token (stored locally only, never exported) */
   password?: string;
+  /** Cached JS plugin code for `plugin-js` sources (stored locally only) */
+  pluginCode?: string;
+  /** Parsed Open JSON API manifest for `api-manifest` sources */
+  manifest?: MusicSourceManifest;
+  /** Optional metadata parsed from plugin header or manifest */
+  version?: string;
+  author?: string;
+  description?: string;
+  /** Detected JS plugin flavor */
+  pluginFormat?: MusicPluginFormat;
+  /** Supported sub-platforms declared by LX-style plugins */
+  supportedPlatforms?: string[];
+  /** Runtime capabilities advertised by dynamic sources */
+  capabilities?: MusicSourceCapabilities;
   addedAt: number;
   lastSyncedAt?: number;
   trackCount: number;

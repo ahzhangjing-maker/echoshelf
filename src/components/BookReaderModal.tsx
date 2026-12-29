@@ -1114,6 +1114,14 @@ export const BookReaderModal: React.FC = () => {
     setEditingNoteParaIdx(null);
   }, []);
 
+  const handleCloseDrawer = useCallback(() => {
+    setShowDrawer(false);
+  }, []);
+
+  const handleRunSearch = useCallback(() => {
+    void runBookSearch();
+  }, [runBookSearch]);
+
   const handleOpenQuoteCard = useCallback(
     (para: string) => {
       if (!book || !chapter) return;
@@ -1459,7 +1467,7 @@ export const BookReaderModal: React.FC = () => {
             chapterIndex={chapterIndex}
             drawerTab={drawerTab}
             onChangeTab={setDrawerTab}
-            onClose={() => setShowDrawer(false)}
+            onClose={handleCloseDrawer}
             tocQuery={tocQuery}
             onChangeTocQuery={setTocQuery}
             visibleChapters={visibleChapters}
@@ -1472,7 +1480,7 @@ export const BookReaderModal: React.FC = () => {
             searching={searching}
             searchRan={searchRan}
             searchHits={searchHits}
-            onRunSearch={() => void runBookSearch()}
+            onRunSearch={handleRunSearch}
             onGoToChapter={goToChapter}
             tokens={tokens}
             t={t}

@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { BookMarked, Check, CheckCircle2, Sparkles, Trash2 } from 'lucide-react';
 import type { Book, PlayerSettings, VoicePreset } from '../../types/book';
 
@@ -12,14 +12,15 @@ interface VoicePresetBindingPanelProps {
 }
 
 /** Saved voice presets (global activation) and per-book voice binding. */
-export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = ({
-  voicePresets,
-  settings,
-  books,
-  applyVoicePreset,
-  deleteVoicePreset,
-  bindVoicePresetToBook,
-}) => (
+export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = React.memo(
+  ({
+    voicePresets,
+    settings,
+    books,
+    applyVoicePreset,
+    deleteVoicePreset,
+    bindVoicePresetToBook,
+  }) => (
 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
   <section
     className="lg:col-span-6 rounded-3xl border p-5 space-y-3"
@@ -147,4 +148,5 @@ export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = (
     </div>
   </section>
 </div>
+  )
 );

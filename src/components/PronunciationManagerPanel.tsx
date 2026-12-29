@@ -1,6 +1,5 @@
-import type React from 'react';
+import React, { useMemo, useState } from 'react';
 import { translate } from '../i18n/index';
-import { useMemo, useState } from 'react';
 import { BookMarked, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import {
@@ -10,9 +9,15 @@ import {
   validatePronunciationRule,
 } from '../tts/pronunciation';
 
-export const PronunciationManagerPanel: React.FC = () => {
+export const PronunciationManagerPanel: React.FC = React.memo(() => {
   const { books, settings, updateSettings, showToast, resolvedLocale } = useEchoShelf();
   const rules = settings.pronunciationRules ?? [];
+
+  const bookTitleById = useMemo(() => new Map(books.map((b) => [b.id, b.title])), [books]);
+  const enabledRuleCount = useMemo(
+    () => rules.reduce((n, r) => n + (r.enabled ? 1 : 0), 0),
+    [rules]
+  );
 
   const [pattern, setPattern] = useState('');
   const [replacement, setReplacement] = useState('');
@@ -174,7 +179,7 @@ export const PronunciationManagerPanel: React.FC = () => {
             {translate(resolvedLocale, 'pron.liveSpokenPreview')}
           </span>
           <span style={{ color: 'var(--text-muted)' }}>
-            {translate(resolvedLocale, 'pron.activeRules', { p0: rules.filter((r) => r.enabled).length })}
+            {translate(resolvedLocale, 'pron.activeRules', { p0: enabledRuleCount })}
           </span>
         </div>
         <input
@@ -203,7 +208,7 @@ export const PronunciationManagerPanel: React.FC = () => {
             const bookName =
               r.scope === 'global'
                 ? translate(resolvedLocale, 'pron.global')
-                : books.find((b) => b.id === r.scope)?.title || (translate(resolvedLocale, 'pron.book2'));
+                : bookTitleById.get(r.scope) || translate(resolvedLocale, 'pron.book2');
             return (
               <div
                 key={r.id}
@@ -263,4 +268,4 @@ export const PronunciationManagerPanel: React.FC = () => {
       )}
     </section>
   );
-};
+});

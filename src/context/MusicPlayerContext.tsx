@@ -158,6 +158,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
+  const tracksRef = useRef<MusicTrack[]>(tracks);
+  tracksRef.current = tracks;
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -373,7 +375,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (nextQueue && nextQueue.length > 0) {
         updateQueue(nextQueue);
       } else if (queueRef.current.length === 0) {
-        updateQueue(tracks.length > 0 ? tracks : [track]);
+        updateQueue(tracksRef.current.length > 0 ? tracksRef.current : [track]);
       }
       if (isBookPlaying) {
         pauseBook();
@@ -396,7 +398,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           showToast(t('music.playError'), 'error');
         });
     },
-    [isBookPlaying, muted, pauseBook, showToast, t, tracks, updateQueue, volume]
+    [isBookPlaying, muted, pauseBook, showToast, t, updateQueue, volume]
   );
 
   const enqueueNext = useCallback(
@@ -406,11 +408,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return;
       }
       if (track.id === currentTrackId) return;
-      const base = queueRef.current.length > 0 ? queueRef.current : tracks;
+      const base = queueRef.current.length > 0 ? queueRef.current : tracksRef.current;
       updateQueue(insertTrackNextInQueue(base, currentTrackId, track));
       showToast(t('music.queuedNext', { title: track.title }), 'info');
     },
-    [currentTrackId, playTrack, showToast, t, tracks, updateQueue]
+    [currentTrackId, playTrack, showToast, t, updateQueue]
   );
 
   const removeFromQueue = useCallback(
@@ -441,7 +443,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const el = audioRef.current;
       if (!el) return;
       if (!currentTrack) {
-        const list = fallbackQueue && fallbackQueue.length > 0 ? fallbackQueue : tracks;
+        const list = fallbackQueue && fallbackQueue.length > 0 ? fallbackQueue : tracksRef.current;
         if (list.length > 0) {
           playTrack(list[0], list);
         }
@@ -471,7 +473,6 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playTrack,
       showToast,
       t,
-      tracks,
       volume,
     ]
   );
@@ -481,8 +482,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (q.length > 0 && currentTrackId && q.some((tr) => tr.id === currentTrackId)) {
       return q;
     }
-    return tracks;
-  }, [currentTrackId, tracks]);
+    return tracksRef.current;
+  }, [currentTrackId]);
 
   const playNext = useCallback(() => {
     const list = getActiveQueue();

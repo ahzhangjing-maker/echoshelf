@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { BookOpen, Download, Highlighter, Loader2, Search, Trash2, X } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import {
@@ -62,29 +62,30 @@ function renderMatchSnippet(text: string, query: string): React.ReactNode {
   );
 }
 
-export const ReaderDrawer: React.FC<ReaderDrawerProps> = ({
-  book,
-  chapterIndex,
-  drawerTab,
-  onChangeTab,
-  onClose,
-  tocQuery,
-  onChangeTocQuery,
-  visibleChapters,
-  highlights,
-  onExportHighlightsMd,
-  onRemoveHighlight,
-  searchQuery,
-  onChangeSearchQuery,
-  searchInputRef,
-  searching,
-  searchRan,
-  searchHits,
-  onRunSearch,
-  onGoToChapter,
-  tokens,
-  t,
-}) => {
+export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
+  ({
+    book,
+    chapterIndex,
+    drawerTab,
+    onChangeTab,
+    onClose,
+    tocQuery,
+    onChangeTocQuery,
+    visibleChapters,
+    highlights,
+    onExportHighlightsMd,
+    onRemoveHighlight,
+    searchQuery,
+    onChangeSearchQuery,
+    searchInputRef,
+    searching,
+    searchRan,
+    searchHits,
+    onRunSearch,
+    onGoToChapter,
+    tokens,
+    t,
+  }) => {
   return (
     <aside
       className="absolute inset-y-0 left-0 z-20 w-72 sm:w-80 border-r flex flex-col shadow-2xl"
@@ -386,4 +387,4 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = ({
       )}
     </aside>
   );
-};
+});

@@ -475,7 +475,22 @@ export const MiniPlayer: React.FC = React.memo(() => {
               </button>
             )}
 
-            <div className="hidden xl:flex items-center gap-1 pl-0.5">
+            <div
+              onWheel={(e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.05 : -0.05;
+                const base = musicMuted ? 0 : musicVolume;
+                const next = Math.max(0, Math.min(1, Number((base + delta).toFixed(2))));
+                if (musicMuted && next > 0) toggleMusicMute();
+                setMusicVolume(next);
+              }}
+              title={
+                resolvedLocale === 'en'
+                  ? `Volume ${Math.round((musicMuted ? 0 : musicVolume) * 100)}% (Scroll to adjust)`
+                  : `音量 ${Math.round((musicMuted ? 0 : musicVolume) * 100)}%（滚轮调节）`
+              }
+              className="hidden xl:flex items-center gap-1 pl-0.5"
+            >
               <button
                 type="button"
                 onClick={toggleMusicMute}

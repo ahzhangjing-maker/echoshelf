@@ -2,6 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALargeSmall,
+  Copy,
   ExternalLink,
   GripHorizontal,
   Lock,
@@ -159,7 +160,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
  * Isolates `useMusicProgress()` inside itself so AppShell / MiniPlayer never re-render on ticks.
  */
 export const WebFloatingLyricsBar: React.FC = () => {
-  const { t } = useEchoShelf();
+  const { t, showToast, resolvedLocale } = useEchoShelf();
   const {
     currentTrack,
     isPlaying,
@@ -357,6 +358,28 @@ export const WebFloatingLyricsBar: React.FC = () => {
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
+
+          {display.hasLyrics && display.currentLine && (
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(display.currentLine).then(() => {
+                    showToast(
+                      resolvedLocale === 'en' ? 'Current lyric copied' : '已复制当前歌词',
+                      'success'
+                    );
+                  });
+                }
+              }}
+              title={resolvedLocale === 'en' ? 'Copy current lyric' : '复制当前歌词'}
+              aria-label={resolvedLocale === 'en' ? 'Copy current lyric' : '复制当前歌词'}
+              className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"

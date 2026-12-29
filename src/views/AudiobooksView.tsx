@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioWaveform,
   BookOpen,
@@ -45,6 +45,15 @@ export const AudiobooksView: React.FC = () => {
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [busy, setBusy] = useState(false);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!showImportPanel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowImportPanel(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showImportPanel]);
 
   const { nativeAudiobooks, ttsReadableBooks } = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -146,6 +155,7 @@ export const AudiobooksView: React.FC = () => {
             <h3 className="text-sm font-semibold">选择听书源导入方式</h3>
             <button
               type="button"
+              aria-label="关闭导入面板"
               onClick={() => setShowImportPanel(false)}
               className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={{ color: 'var(--text-muted)' }}

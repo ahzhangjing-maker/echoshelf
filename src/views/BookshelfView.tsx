@@ -13,6 +13,7 @@ import {
   Pause,
   Play,
   Plus,
+  Rss,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -158,9 +159,23 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
   const deferredQuery = useDeferredValue(query);
 
+  const { shelfBooks, podcastCount } = useMemo(() => {
+    const nonPodcasts: Book[] = [];
+    let podcasts = 0;
+    for (let i = 0; i < books.length; i++) {
+      const book = books[i];
+      if (book.sourceKind === 'rss') {
+        podcasts++;
+      } else {
+        nonPodcasts.push(book);
+      }
+    }
+    return { shelfBooks: nonPodcasts, podcastCount: podcasts };
+  }, [books]);
+
   const filteredBooks = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    const matched = books.filter((b) => {
+    const matched = shelfBooks.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
       if (filter === 'readable' && !hasReadableText(b)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
@@ -178,7 +193,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       );
     });
     return sortBooksList(matched, sortBy);
-  }, [books, filter, deferredQuery, selectedCollection, sortBy]);
+  }, [shelfBooks, filter, deferredQuery, selectedCollection, sortBy]);
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -223,8 +238,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const { readableCount, collectionCountMap } = useMemo(() => {
     let readable = 0;
     const counts = new Map<string, number>();
-    for (let i = 0; i < books.length; i++) {
-      const book = books[i];
+    for (let i = 0; i < shelfBooks.length; i++) {
+      const book = shelfBooks[i];
       if (hasReadableText(book)) readable++;
       const cols = book.collections;
       if (cols) {
@@ -235,7 +250,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       }
     }
     return { readableCount: readable, collectionCountMap: counts };
-  }, [books]);
+  }, [shelfBooks]);
 
   const activeBookReadable = useMemo(
     () => (activeBook ? hasReadableText(activeBook) : false),
@@ -243,7 +258,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   );
 
   const filterChips: { id: ShelfFilter; label: string }[] = [
-    { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
+    { id: 'all', label: `${t('shelf.filterAll')} (${shelfBooks.length})` },
     { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
     { id: 'listening', label: t('shelf.filterListening') },
     { id: 'favorite', label: t('shelf.filterFavorite') },
@@ -581,6 +596,21 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 {chip.label}
               </button>
             ))}
+            {podcastCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('podcasts')}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <Rss className="w-3 h-3 shrink-0" />
+                <span>{`${t('nav.pillar.podcasts')} (${podcastCount})`}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

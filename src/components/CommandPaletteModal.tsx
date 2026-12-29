@@ -12,6 +12,7 @@ import {
   Disc3,
   Drama,
   FolderPlus,
+  Headphones,
   Info,
   Keyboard,
   Link2,
@@ -22,10 +23,13 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Rss,
   ScrollText,
   Search,
+  Settings,
   SlidersHorizontal,
   Sun,
+  Trophy,
   Wrench,
   X,
 } from 'lucide-react';
@@ -255,17 +259,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       kw: string;
       icon: React.ComponentType<{ className?: string }>;
     }[] = [
-      { id: 'shelf', zh: '前往：我的书架', en: 'Go to: Bookshelf', kw: 'shelf 书架 首页', icon: BookOpen },
+      { id: 'shelf', zh: '板块 · 阅读（书架 / 书源）', en: 'Pillar · Reading (Bookshelf)', kw: 'reading shelf book 阅读 书架 首页', icon: BookOpen },
+      { id: 'audiobooks', zh: '板块 · 听书（有声书库 / 本地音频）', en: 'Pillar · Audiobooks (Audio Library)', kw: 'audiobooks listen m4b mp3 听书 有声书 音频', icon: Headphones },
+      { id: 'podcasts', zh: '板块 · 播客（RSS 订阅 / 节目）', en: 'Pillar · Podcasts (RSS Feeds)', kw: 'podcasts rss feed 播客 订阅 节目 xml', icon: Rss },
+      { id: 'music', zh: '板块 · 音乐（插件 / 音源 / 歌词）', en: 'Pillar · Music & Sources', kw: 'music navidrome subsonic m3u lrc lx 音乐 音源 歌词 电台', icon: Music },
+      { id: 'settings', zh: '板块 · 设置（主题 / 播放 / 快捷键）', en: 'Pillar · Settings & Preferences', kw: 'settings preferences theme shortcut 设置 偏好 主题 快捷键', icon: Settings },
       { id: 'player', zh: '前往：沉浸播放页', en: 'Go to: Immersive Player', kw: 'player 沉浸 播放', icon: Disc3 },
-      { id: 'music', zh: '前往：音乐与音源（本地 / Navidrome / M3U）', en: 'Go to: Music & Sources', kw: 'music navidrome subsonic m3u lrc 音乐 音源 歌词 电台', icon: Music },
-      { id: 'discover', zh: '前往：公版书库（中文古籍 / LibriVox）', en: 'Go to: Public Domain Catalog', kw: 'discover public domain 公版 书库 古籍 librivox', icon: Compass },
-      { id: 'import', zh: '前往：导入 / 网页速听 / NAS 书源', en: 'Go to: Import / Web / NAS', kw: 'import nas audiobookshelf opds rss 导入 书源', icon: FolderPlus },
+      { id: 'import', zh: '前往：导入书源（本地 / OPDS / Legado / NAS）', en: 'Go to: Import Book Sources', kw: 'import nas audiobookshelf opds legado 导入 书源', icon: FolderPlus },
+      { id: 'rankings', zh: '前往：热门榜单', en: 'Go to: Popular Rankings', kw: 'rankings charts top 榜单 排行 热门', icon: Trophy },
+      { id: 'discover', zh: '前往：公版发现（中文古籍 / LibriVox）', en: 'Go to: Public Domain Catalog', kw: 'discover public domain 公版 书库 古籍 librivox', icon: Compass },
       { id: 'voices', zh: '前往：AI 音色工坊 & 发音词典', en: 'Go to: AI Voice Workshop & Lexicon', kw: 'voice tts pronunciation 音色 发音 词典 多音字', icon: AudioWaveform },
       { id: 'studio', zh: '前往：有声书制作工坊', en: 'Go to: Audiobook Studio', kw: 'studio mp3 m4b export 工坊 合成 导出', icon: Wrench },
       { id: 'drama', zh: '前往：AI 广播剧演播台', en: 'Go to: AI Radio Drama', kw: 'drama 广播剧 角色', icon: Drama },
       { id: 'companion', zh: '前往：AI 智能伴读', en: 'Go to: AI Reading Companion', kw: 'companion ai summary qa 伴读 总结 问答', icon: Brain },
       { id: 'notes', zh: '前往：书签笔记 & 金句海报', en: 'Go to: Bookmarks & Quote Cards', kw: 'notes bookmark quote poster 书签 笔记 海报', icon: Bookmark },
-      { id: 'stats', zh: '前往：收听统计 & 备份同步', en: 'Go to: Stats, Backup & WebDAV', kw: 'stats backup webdav 统计 备份 同步', icon: BarChart3 },
+      { id: 'stats', zh: '前往：听读统计 & 备份同步', en: 'Go to: Stats, Backup & WebDAV', kw: 'stats backup webdav 统计 备份 同步', icon: BarChart3 },
     ];
 
     const navItems: PaletteAction[] = navDefs.map((n) => ({

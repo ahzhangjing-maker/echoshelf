@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowDown,
   ArrowUp,
@@ -32,6 +33,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { AddToPlaylistButton } from '../components/music/AddToPlaylistButton';
+import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import {
   buildLocalMusicTracks,
   exportTracksToJson,
@@ -53,6 +55,7 @@ import {
 } from '../music/pluginEngine';
 import type { MusicQuality, MusicSourceConfig, MusicTrack } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
+import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 type AddSourceTab = 'single-url' | 'subsonic' | 'm3u' | 'custom-json';
 
@@ -280,6 +283,8 @@ export const MusicView: React.FC = () => {
   const [addSourceError, setAddSourceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshingSourceId, setRefreshingSourceId] = useState<string | null>(null);
+  const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
+  const [isProbingSources, setIsProbingSources] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
@@ -311,6 +316,14 @@ export const MusicView: React.FC = () => {
 
   const searchableDynamicSources = useMemo(
     () => sources.filter((src) => isDynamicSearchableSource(src)),
+    [sources]
+  );
+
+  const remoteSourceUrls = useMemo(
+    () =>
+      Array.from(
+        new Set(sources.map((s) => s.url?.trim()).filter((u): u is string => Boolean(u)))
+      ),
     [sources]
   );
 
@@ -740,6 +753,25 @@ export const MusicView: React.FC = () => {
       setConfirmingRemoveSourceId(null);
       confirmRemoveTimerRef.current = null;
     }, 3500);
+  };
+
+  const handleCheckAllMusicSources = async () => {
+    if (remoteSourceUrls.length === 0 || isProbingSources) return;
+    setIsProbingSources(true);
+    setSourceHealthMap((prev) => {
+      const next = { ...prev };
+      for (const u of remoteSourceUrls) {
+        next[u] = { status: 'checking' };
+      }
+      return next;
+    });
+    try {
+      await probeSourcesBatch(remoteSourceUrls, (url, result) => {
+        setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
+      });
+    } finally {
+      setIsProbingSources(false);
+    }
   };
 
   const handleCopySourceUrl = (src: MusicSourceConfig) => {
@@ -1864,6 +1896,9 @@ export const MusicView: React.FC = () => {
                     </span>
                   )}
                 </button>
+                {src.url && sourceHealthMap[src.url.trim()] && (
+                  <SourceHealthBadge health={sourceHealthMap[src.url.trim()]} compact />
+                )}
                 {src.url && (
                   <>
                     <button
@@ -1906,6 +1941,27 @@ export const MusicView: React.FC = () => {
               </div>
             );
           })}
+
+          {remoteSourceUrls.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleCheckAllMusicSources()}
+              disabled={isProbingSources}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60 transition-colors"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {isProbingSources ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Activity className="w-3 h-3" />
+              )}
+              <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">

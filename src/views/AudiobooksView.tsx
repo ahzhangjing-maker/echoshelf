@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Check,
   Download,
   FolderOpen,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
+import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { AUDIO_EXTENSIONS, importLocalAudioFiles } from '../parsers/localImport';
 import {
   type AbsItemSummary,
@@ -26,7 +28,11 @@ import {
 } from '../sources/audiobookshelfProvider';
 import { sourceRegistry } from '../sources/registry';
 import type { CatalogBookItem } from '../sources/types';
+import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import { formatTime } from '../utils/format';
+import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+
+const LIBRIVOX_HEALTH_URL = RSS_PUBLIC_PRESETS.find((p) => p.id === 'librivox-latest')?.url ?? '';
 
 const AUDIOBOOK_SOURCE_KINDS = new Set([
   'local-audio',
@@ -76,6 +82,8 @@ export const AudiobooksView: React.FC = () => {
   const [lvLoadedOnce, setLvLoadedOnce] = useState(false);
 
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
+  const [isProbingSources, setIsProbingSources] = useState(false);
 
   useEffect(() => {
     if (!showImportPanel) return;
@@ -167,6 +175,17 @@ export const AudiobooksView: React.FC = () => {
           libraryId: nextLibId || '',
         },
       });
+      const trimmedAbs = absUrl.trim();
+      if (trimmedAbs) {
+        setSourceHealthMap((prev) => ({
+          ...prev,
+          [trimmedAbs]: {
+            status: 'ok',
+            latencyMs: res.latencyMs,
+            checkedAt: Date.now(),
+          },
+        }));
+      }
       showToast(`已连接 Audiobookshelf（${res.libraries.length} 个书库，${res.latencyMs}ms）`, 'success');
       if (nextLibId) {
         setAbsLoadingItems(true);
@@ -235,6 +254,26 @@ export const AudiobooksView: React.FC = () => {
       setSourceError(err instanceof Error ? err.message : '搜索 LibriVox 有声书失败');
     } finally {
       setLvLoading(false);
+    }
+  };
+
+  const handleCheckAudiobookSources = async () => {
+    const urls = [absUrl.trim(), LIBRIVOX_HEALTH_URL].filter(Boolean);
+    if (urls.length === 0 || isProbingSources) return;
+    setIsProbingSources(true);
+    setSourceHealthMap((prev) => {
+      const next = { ...prev };
+      for (const u of urls) {
+        next[u] = { status: 'checking' };
+      }
+      return next;
+    });
+    try {
+      await probeSourcesBatch(urls, (url, result) => {
+        setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
+      });
+    } finally {
+      setIsProbingSources(false);
     }
   };
 
@@ -316,15 +355,35 @@ export const AudiobooksView: React.FC = () => {
               <Headphones className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
               <h3 className="text-sm font-semibold">专属听书源中心</h3>
             </div>
-            <button
-              type="button"
-              aria-label="关闭导入面板"
-              onClick={() => setShowImportPanel(false)}
-              className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCheckAudiobookSources()}
+                disabled={isProbingSources}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60 transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {isProbingSources ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Activity className="w-3.5 h-3.5" />
+                )}
+                <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="关闭导入面板"
+                onClick={() => setShowImportPanel(false)}
+                className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* 3 Audiobook-only Source Tabs */}
@@ -338,6 +397,13 @@ export const AudiobooksView: React.FC = () => {
             ).map((item) => {
               const Icon = item.icon;
               const active = sourceTab === item.id;
+              const healthUrl =
+                item.id === 'abs'
+                  ? absUrl.trim()
+                  : item.id === 'librivox'
+                    ? LIBRIVOX_HEALTH_URL
+                    : '';
+              const health = healthUrl ? sourceHealthMap[healthUrl] : undefined;
               return (
                 <button
                   key={item.id}
@@ -363,6 +429,13 @@ export const AudiobooksView: React.FC = () => {
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
+                  {health && (
+                    <span
+                      className={active ? 'rounded-full bg-white/90 px-1 py-0.5 inline-flex' : 'inline-flex'}
+                    >
+                      <SourceHealthBadge health={health} compact />
+                    </span>
+                  )}
                 </button>
               );
             })}

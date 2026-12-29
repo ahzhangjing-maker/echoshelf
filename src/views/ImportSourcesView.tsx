@@ -2,6 +2,7 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
+  Activity,
   ArrowLeft,
   BookDown,
   Bookmark,
@@ -43,6 +44,8 @@ import {
   saveBookSource,
 } from '../sources/smartBookImport';
 import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
+import { SourceHealthBadge } from '../components/SourceHealthBadge';
+import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 import {
   ImportCapabilityMatrix,
   ImportErrorBanner,
@@ -66,6 +69,8 @@ export const ImportSourcesView: React.FC = () => {
   const [savedSources, setSavedSources] = useState<SavedBookSource[]>(() =>
     loadSavedBookSources().filter((s) => s.kind !== 'rss')
   );
+  const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
+  const [isProbingSources, setIsProbingSources] = useState(false);
   const [pasteContent, setPasteContent] = useState('');
 
   // Local ebook import state
@@ -168,6 +173,26 @@ export const ImportSourcesView: React.FC = () => {
   const handleRemoveSavedSource = (id: string) => {
     setSavedSources(removeSavedBookSource(id).filter((s) => s.kind !== 'rss'));
     showToast('已移出已保存书源', 'info');
+  };
+
+  const handleCheckAllSources = async () => {
+    if (isProbingSources) return;
+    const allUrls = [
+      ...savedSources.map((s) => s.url),
+      ...OPDS_PUBLIC_PRESETS.map((p) => p.url),
+    ];
+    if (allUrls.length === 0) return;
+    setIsProbingSources(true);
+    let okCount = 0;
+    try {
+      await probeSourcesBatch(allUrls, (url, result) => {
+        if (result.status === 'ok') okCount++;
+        setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
+      });
+      showToast(`连通性检测完成：${okCount} / ${new Set(allUrls).size} 个书源可用`, 'info');
+    } finally {
+      setIsProbingSources(false);
+    }
   };
 
   const handlePasteRawSubmit = (e: React.FormEvent) => {
@@ -610,6 +635,7 @@ export const ImportSourcesView: React.FC = () => {
                           {SOURCE_KIND_LABELS[src.kind]}
                         </span>
                         <span className="font-medium max-w-[180px] truncate">{src.name}</span>
+                        <SourceHealthBadge health={sourceHealthMap[src.url]} compact />
                       </button>
                       <button
                         type="button"
@@ -648,12 +674,32 @@ export const ImportSourcesView: React.FC = () => {
                   覆盖中文公版古籍、全球经典名著、精排英文与开放获取学术专著，纯书籍内容无播客干扰
                 </p>
               </div>
-              <span
-                className="text-[11px] px-2.5 py-1 rounded-full font-medium"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-              >
-                {OPDS_PUBLIC_PRESETS.length} 个开放书库
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isProbingSources}
+                  onClick={() => void handleCheckAllSources()}
+                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {isProbingSources ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Activity className="w-3 h-3" />
+                  )}
+                  <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+                </button>
+                <span
+                  className="text-[11px] px-2.5 py-1 rounded-full font-medium"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                >
+                  {OPDS_PUBLIC_PRESETS.length} 个开放书库
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -676,17 +722,20 @@ export const ImportSourcesView: React.FC = () => {
                     <span className="text-xs font-semibold text-[var(--accent-text)]">
                       {preset.name}
                     </span>
-                    {preset.category && (
-                      <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {preset.category}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <SourceHealthBadge health={sourceHealthMap[preset.url]} compact />
+                      {preset.category && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {preset.category}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div
                     className="text-[11px] mt-1 line-clamp-2"

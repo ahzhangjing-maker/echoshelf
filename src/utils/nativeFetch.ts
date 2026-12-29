@@ -78,12 +78,23 @@ function normalizeTimeout(timeoutMs: number | undefined): number {
  * Previously the Web / PWA / Android path ignored `timeoutMs` entirely, so a black-hole
  * connection could hang forever.
  */
-function canUseDevCorsProxy(url: string): boolean {
-  if (!import.meta.env?.DEV || import.meta.env?.MODE === 'test') return false;
-  if (typeof window === 'undefined') return false;
-  const host = window.location.hostname;
-  if (host !== 'localhost' && host !== '127.0.0.1') return false;
-  return /^https?:\/\//i.test(url);
+function getCorsProxyEndpoint(url: string): string | null {
+  if (typeof window === 'undefined') return null;
+  if (!/^https?:\/\//i.test(url)) return null;
+  // In local Vite dev server, use the dev middleware proxy.
+  if (import.meta.env?.DEV && import.meta.env?.MODE !== 'test') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return `/__dev_proxy?url=${encodeURIComponent(url)}`;
+    }
+    return null;
+  }
+  // In production Web / Docker deployments, attempt same-origin `/__proxy` fallback.
+  // Static hosts (e.g. GitHub Pages) return 404/405 without the proxy marker header,
+  // in which case we keep the original error.
+  if (import.meta.env?.MODE === 'test') return null;
+  if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return null;
+  return `/__proxy?url=${encodeURIComponent(url)}`;
 }
 
 function fetchWithTimeout(
@@ -110,14 +121,22 @@ function fetchWithTimeout(
     .catch((err) => {
       if (timedOut) throw createTimeoutError(timeoutMs);
       if (external?.aborted) throw createAbortError();
-      // In local Vite dev server, automatically retry CORS-blocked cross-origin requests via `/__dev_proxy`.
-      if (err instanceof TypeError && canUseDevCorsProxy(url)) {
-        const proxyUrl = `/__dev_proxy?url=${encodeURIComponent(url)}`;
-        return fetch(proxyUrl, { ...fetchInit, signal: controller.signal }).catch((proxyErr) => {
-          if (timedOut) throw createTimeoutError(timeoutMs);
-          if (external?.aborted) throw createAbortError();
-          throw proxyErr;
-        });
+      const proxyUrl = err instanceof TypeError ? getCorsProxyEndpoint(url) : null;
+      if (proxyUrl) {
+        return fetch(proxyUrl, { ...fetchInit, signal: controller.signal })
+          .then((proxyRes) => {
+            if (proxyRes.status === 404 || proxyRes.status === 405) {
+              const marker = proxyRes.headers.get('X-EchoShelf-Proxy');
+              if (!marker) throw err;
+            }
+            return proxyRes;
+          })
+          .catch((proxyErr) => {
+            if (timedOut) throw createTimeoutError(timeoutMs);
+            if (external?.aborted) throw createAbortError();
+            if (proxyErr === err) throw err;
+            throw proxyErr;
+          });
       }
       throw err;
     })

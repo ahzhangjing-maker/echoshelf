@@ -67,6 +67,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         <button
           type="button"
           onClick={onClose}
+          aria-label="关闭"
           className="p-1 rounded-lg cursor-pointer hover:opacity-75"
           style={{ color: tokens.muted }}
         >

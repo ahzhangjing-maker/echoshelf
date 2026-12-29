@@ -139,6 +139,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
         <button
           type="button"
           onClick={onClose}
+          aria-label="关闭"
           className="p-1 rounded-lg cursor-pointer shrink-0"
           style={{ color: tokens.muted }}
         >

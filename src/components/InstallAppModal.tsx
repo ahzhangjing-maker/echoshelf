@@ -97,6 +97,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭"
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >

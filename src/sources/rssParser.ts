@@ -20,11 +20,13 @@ function parseItunesDuration(raw?: string | null): number {
   return parts[0] || 0;
 }
 
-function stripHtmlSafely(html: string): string {
+function stripHtmlSafely(html: string, parser?: DOMParser): string {
   if (!html) return '';
+  if (!html.includes('<') && !html.includes('&')) {
+    return html.replace(/\s+/g, ' ').trim();
+  }
   // Use inert DOMParser instead of innerHTML so untrusted third-party RSS feeds can never execute XSS payloads
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
+  const doc = (parser ?? new DOMParser()).parseFromString(html, 'text/html');
   return (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
@@ -57,14 +59,19 @@ function extractItemAudioUrl(item: Element, sourceUrl?: string): string | undefi
   if (rawEnclosure) return sanitizeUrlFromFeed(rawEnclosure, sourceUrl);
 
   // Some RSS feeds publish audio via <media:content> instead of <enclosure>.
-  const mediaContent = Array.from(item.getElementsByTagName('*')).find((el) => {
-    if (el.localName !== 'content') return false;
+  const directMedia = item.getElementsByTagName('media:content');
+  const candidates = directMedia.length > 0 ? directMedia : item.getElementsByTagName('*');
+  for (let i = 0; i < candidates.length; i++) {
+    const el = candidates[i];
+    if (el.localName !== 'content') continue;
     const type = el.getAttribute('type') || '';
     const url = el.getAttribute('url') || '';
-    return /^audio\//i.test(type) || /\.(mp3|m4b|m4a|ogg|opus|wav|flac)(\?|$)/i.test(url);
-  });
-  const rawMedia = mediaContent?.getAttribute('url')?.trim();
-  return rawMedia ? sanitizeUrlFromFeed(rawMedia, sourceUrl) : undefined;
+    if (/^audio\//i.test(type) || /\.(mp3|m4b|m4a|ogg|opus|wav|flac)(\?|$)/i.test(url)) {
+      const rawMedia = url.trim();
+      if (rawMedia) return sanitizeUrlFromFeed(rawMedia, sourceUrl);
+    }
+  }
+  return undefined;
 }
 
 function stripInvalidXmlChars(text: string): string {
@@ -112,11 +119,12 @@ export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book 
     throw new Error('未在 RSS 内容中找到 <channel> 节点。');
   }
 
+  const htmlParser = new DOMParser();
   const title = getXmlTagText(channel, ['title']) || '未命名 RSS 有声专辑';
   const author =
     getXmlTagText(channel, ['itunes:author', 'author', 'managingEditor']) || 'RSS 播客源';
   const rawDesc = getXmlTagText(channel, ['description', 'itunes:summary']);
-  const description = stripHtmlSafely(rawDesc) || '通过标准 RSS 2.0 播客/有声书源导入。';
+  const description = stripHtmlSafely(rawDesc, htmlParser) || '通过标准 RSS 2.0 播客/有声书源导入。';
   const language = getXmlTagText(channel, ['language']) || 'zh-CN';
 
   const itunesImage = getItunesImageHref(channel);
@@ -140,7 +148,7 @@ export function tryParseRssXmlToBook(xmlText: string, sourceUrl?: string): Book 
     const epTitle = getXmlTagText(item, ['title']) || `第 ${chapters.length + 1} 集`;
     const durRaw = getXmlTagText(item, ['itunes:duration', 'duration']);
     const durationSec = parseItunesDuration(durRaw);
-    const epDesc = stripHtmlSafely(getXmlTagText(item, ['description', 'itunes:summary']));
+    const epDesc = stripHtmlSafely(getXmlTagText(item, ['description', 'itunes:summary']), htmlParser);
 
     chapters.push({
       id: generateId(`rssch${chapters.length}`),

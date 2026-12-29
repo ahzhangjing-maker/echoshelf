@@ -192,7 +192,11 @@ function parseOpds2Json(rawJson: string, feedUrl: string): OpdsFeed {
 }
 
 function atomChildByLocalName(parent: Element, localName: string): Element | undefined {
-  return Array.from(parent.children).find((child) => child.localName === localName);
+  const children = parent.children;
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].localName === localName) return children[i];
+  }
+  return undefined;
 }
 
 /** Collect descendants by case-insensitive localName (namespace-prefix agnostic). */
@@ -200,9 +204,11 @@ function atomCollectByLocalName(root: Element, localName: string): Element[] {
   const out: Element[] = [];
   const target = localName.toLowerCase();
   const visit = (el: Element) => {
-    for (const child of Array.from(el.children)) {
+    const children = el.children;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
       if ((child.localName || '').toLowerCase() === target) out.push(child);
-      visit(child);
+      if (child.children.length > 0) visit(child);
     }
   };
   visit(root);

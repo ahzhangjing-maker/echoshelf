@@ -1560,6 +1560,8 @@ export function resolveLocale(setting?: AppLocale): ResolvedLocale {
   return 'zh';
 }
 
+const I18N_PARAM_RE = /\{(\w+)\}/g;
+
 export function translate(
   locale: ResolvedLocale,
   key: I18nKey,
@@ -1567,7 +1569,7 @@ export function translate(
 ): string {
   let text: string = (locale === 'en' ? EN_DICT[key] : ZH_DICT[key]) ?? ZH_DICT[key];
   if (params) {
-    text = text.replace(/\{(\w+)\}/g, (match, name: string) =>
+    text = text.replace(I18N_PARAM_RE, (match, name: string) =>
       name in params ? String(params[name]) : match
     );
   }

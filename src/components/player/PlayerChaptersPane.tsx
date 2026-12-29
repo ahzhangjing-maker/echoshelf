@@ -132,7 +132,7 @@ const ChapterRow: React.FC<ChapterRowProps> = React.memo(
   }
 );
 
-export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
+export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(({
   book,
   activeChapterIndex,
   isPlaying,
@@ -229,4 +229,4 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
       )}
     </div>
   );
-};
+});

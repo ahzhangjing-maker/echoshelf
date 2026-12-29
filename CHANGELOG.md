@@ -4,6 +4,17 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-29
+
+### Single-URL Music & Book Sources, 4-Category Rankings, Floating Desktop Lyrics, Auto Online `.lrc` Matching & Custom Playlists
+
+- **Single-URL Music Source Engine & Audio Quality Switcher**: Added LX Music / MusicFree-style single-URL JS plugin & open JSON API manifest subscription (`src/music/pluginEngine.ts`), online dynamic search, and Standard / 320k / Lossless FLAC quality selection passed to plugins and manifests on playback (`MusicView`, `MusicPlayerContext`).
+- **Auto Online `.lrc` Lyrics Matching**: Added multi-tier automatic lyrics resolver (`src/music/lyricsFetcher.ts`) checking local cache → source plugin `getLyric` → free open LRCLIB API (`/api/get` with `/api/search` fallback), running automatically on track play plus manual match triggers in `ImmersiveMusicModal` and `MusicNowPlayingBar`.
+- **Custom Cross-Source Playlist Management**: Added full playlist CRUD, cross-source track collection (`AddToPlaylistButton`), track reordering (up/down), Play All, and named M3U/JSON export persisted locally (`src/music/playlistStore.ts`, `MusicView`).
+- **4-Category Rankings Hub & Floating Desktop Lyrics**: Added unified Books, Audiobooks, Podcasts, and Music rankings view (`RankingsView`, `src/sources/rankingsData.ts`) and draggable floating desktop lyrics overlay (`DesktopLyricsBar`, `src/music/desktopLyrics.ts`) with Tauri window sync.
+- **Smart Single-URL Book & Audiobook Importer**: Streamlined source import tabs with 1-click smart URL detection for OPDS, RSS/Podcasts, JSON catalogs, and web articles (`src/sources/smartBookImport.ts`, `ImportSourcesView`).
+- **Unified Bottom MiniPlayer**: Removed the duplicate top music player bar in favor of a single unified bottom `MiniPlayer` across audiobook and music modes.
+
 ## [2.13.0] - 2026-12-29
 
 ### EchoShelf · 回声 UI/UX Upgrade, Unified Playback Bar & New App Icons

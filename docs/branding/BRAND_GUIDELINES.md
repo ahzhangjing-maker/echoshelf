@@ -130,7 +130,7 @@ EchoShelf · 回声最终确立 **「墨黑书页 + 5 根对称声波」** 原�
 
 ## 6. 应用图标与跨平台规范
 
-所有平台图标均基于同一套定稿方案 B 透明矢量源渲染，背景填充画布 **95.3%**，外圆角矩形之外均为 **100% 纯透明 Alpha 通道（`RGBA = 0,0,0,0`）**，杜绝 Windows 桌面出现白底方块或视觉偏小问题（修改前后实测对比见 [desktop-icon-comparison.png](assets/marketing/desktop-icon-comparison.png)）。
+所有平台图标均基于同一套定稿方案 B 透明矢量源渲染，背景填充画布 **95.3%**，外圆角矩形之外均为 **100% 纯透明 Alpha 通道（`RGBA = 0,0,0,0`）**，杜绝 Windows 桌面出现白底方块或视觉偏小问题。
 
 - **标准 PNG 全套**：`assets/icons/icon-{16,24,32,48,64,96,128,256,512,1024}.png`（`16/24` 由 `logo-16px.svg`、`32/48` 由 `logo-32px.svg`、`64..1024` 由 `logo.svg` 渲染）
 - **Windows 多分辨率 ICO**：`assets/icons/icon.ico` 与 `src-tauri/icons/icon.ico`（真正包含 **8 层分辨率**：`16/24/32/48/64px` 为 Microsoft 规范 32 位 BGRA DIB + 1 位透明掩码，`96/128/256px` 为高分 PNG；同步在 `tauri.conf.json` 显式配置 NSIS 安装程序图标）

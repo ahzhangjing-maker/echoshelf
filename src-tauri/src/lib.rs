@@ -153,6 +153,54 @@ fn toggle_mini_bar(show: bool, app: tauri::AppHandle) -> Result<bool, String> {
     }
 }
 
+/// Toggle a borderless always-on-top floating desktop lyrics window on Desktop.
+#[tauri::command]
+fn toggle_desktop_lyrics(show: bool, app: tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+        if let Some(win) = app.get_webview_window("desktop-lyrics") {
+            if show {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+                return Ok(true);
+            } else {
+                let _ = win.hide();
+                return Ok(false);
+            }
+        }
+
+        if !show {
+            return Ok(false);
+        }
+
+        WebviewWindowBuilder::new(
+            &app,
+            "desktop-lyrics",
+            WebviewUrl::App("index.html?mode=desktop-lyrics".into()),
+        )
+        .title("EchoShelf · 桌面歌词")
+        .inner_size(680.0, 116.0)
+        .min_inner_size(420.0, 92.0)
+        .resizable(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .center()
+        .build()
+        .map_err(|e| format!("Failed to open desktop lyrics window: {e}"))?;
+
+        Ok(true)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (show, app);
+        Ok(false)
+    }
+}
+
 const NEURAL_TTS_TIMEOUT: Duration = Duration::from_secs(20);
 const NEURAL_TTS_MAX_CHARS: usize = 3000;
 
@@ -786,7 +834,7 @@ pub fn run() {
         // 2. Remember window size & position across sessions
         builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&["mini-bar"])
+                .with_denylist(&["mini-bar", "desktop-lyrics"])
                 .build(),
         );
     }
@@ -806,6 +854,7 @@ pub fn run() {
             quit_app,
             show_main_window,
             toggle_mini_bar,
+            toggle_desktop_lyrics,
             set_media_hotkeys_enabled,
             native_neural_tts_voices,
             native_neural_tts_synthesize,
@@ -838,6 +887,8 @@ pub fn run() {
                     MenuItem::with_id(handle, "show", "显示 / 隐藏 EchoShelf", true, None::<&str>)?;
                 let mini_item =
                     MenuItem::with_id(handle, "mini-bar", "悬浮字幕小窗 (置顶)", true, None::<&str>)?;
+                let lyrics_item =
+                    MenuItem::with_id(handle, "desktop-lyrics", "桌面歌词 (置顶)", true, None::<&str>)?;
                 let play_item =
                     MenuItem::with_id(handle, "toggle-play", "播放 / 暂停", true, None::<&str>)?;
                 let prev_item =
@@ -853,6 +904,7 @@ pub fn run() {
                     &[
                         &show_item,
                         &mini_item,
+                        &lyrics_item,
                         &play_item,
                         &prev_item,
                         &next_item,
@@ -881,6 +933,13 @@ pub fn run() {
                                 .and_then(|w| w.is_visible().ok())
                                 .unwrap_or(false);
                             let _ = toggle_mini_bar(!is_open, app.clone());
+                        }
+                        "desktop-lyrics" => {
+                            let is_open = app
+                                .get_webview_window("desktop-lyrics")
+                                .and_then(|w| w.is_visible().ok())
+                                .unwrap_or(false);
+                            let _ = toggle_desktop_lyrics(!is_open, app.clone());
                         }
                         "toggle-play" => {
                             let _ = app.emit("echoshelf://tray-action", "toggle-play");
@@ -946,7 +1005,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "mini-bar" {
+                if window.label() == "mini-bar" || window.label() == "desktop-lyrics" {
                     api.prevent_close();
                     let _ = window.hide();
                     return;

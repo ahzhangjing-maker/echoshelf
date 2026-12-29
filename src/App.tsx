@@ -22,6 +22,7 @@ import {
   Search,
   SlidersHorizontal,
   Sun,
+  Trophy,
   WifiOff,
   Wrench,
 } from 'lucide-react';
@@ -43,6 +44,16 @@ const DesktopMiniBarWindowApp = lazy(() =>
 const WebFloatingMiniBar = lazy(() =>
   import('./components/FloatingMiniBar').then((m) => ({ default: m.WebFloatingMiniBar }))
 );
+const DesktopLyricsWindowApp = lazy(() =>
+  import('./components/DesktopLyricsBar').then((m) => ({ default: m.DesktopLyricsWindowApp }))
+);
+const WebFloatingLyricsBar = lazy(() =>
+  import('./components/DesktopLyricsBar').then((m) => ({ default: m.WebFloatingLyricsBar }))
+);
+const DesktopLyricsSyncBridge = lazy(() =>
+  import('./components/DesktopLyricsBar').then((m) => ({ default: m.DesktopLyricsSyncBridge }))
+);
+import { isTauriDesktop } from './utils/nativeFetch';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
 
@@ -91,6 +102,9 @@ const MusicView = lazy(() =>
 const DiscoverView = lazy(() =>
   import('./views/DiscoverView').then((m) => ({ default: m.DiscoverView }))
 );
+const RankingsView = lazy(() =>
+  import('./views/RankingsView').then((m) => ({ default: m.RankingsView }))
+);
 const ImportSourcesView = lazy(() =>
   import('./views/ImportSourcesView').then((m) => ({ default: m.ImportSourcesView }))
 );
@@ -132,6 +146,7 @@ const CORE_NAV_ITEMS: {
   { id: 'shelf', labelKey: 'nav.shelf', shortKey: 'nav.shelfShort', icon: BookOpen },
   { id: 'player', labelKey: 'nav.player', shortKey: 'nav.playerShort', icon: Disc3 },
   { id: 'music', labelKey: 'nav.music', shortKey: 'nav.musicShort', icon: Music },
+  { id: 'rankings', labelKey: 'nav.rankings', shortKey: 'nav.rankingsShort', icon: Trophy },
   { id: 'discover', labelKey: 'nav.discover', shortKey: 'nav.discoverShort', icon: Compass },
   { id: 'import', labelKey: 'nav.import', shortKey: 'nav.importShort', icon: FolderPlus },
   { id: 'notes', labelKey: 'nav.notes', shortKey: 'nav.notesShort', icon: Bookmark },
@@ -155,7 +170,7 @@ const NAV_ITEM_BY_ID = new Map(
 );
 
 const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'music', 'player', 'companion', 'stats'];
-const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'studio', 'voices', 'drama', 'notes'];
+const MOBILE_QUICK_TABS: ActiveTab[] = ['rankings', 'discover', 'import', 'studio', 'voices', 'drama', 'notes'];
 
 const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'system', labelKey: 'theme.system', icon: Monitor },
@@ -193,6 +208,7 @@ const AppShell: React.FC = () => {
     isPlaying: isMusicPlaying,
     immersiveOpen: musicImmersiveOpen,
     closeImmersive: closeMusicImmersive,
+    desktopLyricsOpen,
   } = useMusicPlayer();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
@@ -845,6 +861,7 @@ const AppShell: React.FC = () => {
             )}
             {activeTab === 'player' && <ImmersivePlayerView />}
             {activeTab === 'music' && <MusicView />}
+            {activeTab === 'rankings' && <RankingsView />}
             {activeTab === 'discover' && <DiscoverView />}
             {activeTab === 'import' && <ImportSourcesView />}
             {activeTab === 'voices' && <VoiceWorkshopView />}
@@ -893,10 +910,12 @@ const AppShell: React.FC = () => {
         })}
       </nav>
 
-      {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
+      {/* Persistent Mini Player, Floating Subtitle Bar, Desktop Lyrics & Overlays */}
       <MiniPlayer />
       <Suspense fallback={null}>
         {showFloatingMiniBar && activeBook && activeChapter && <WebFloatingMiniBar />}
+        {desktopLyricsOpen && !isTauriDesktop() && currentMusicTrack && <WebFloatingLyricsBar />}
+        {isTauriDesktop() && currentMusicTrack && <DesktopLyricsSyncBridge />}
         {musicImmersiveOpen && (
           <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
         )}
@@ -993,14 +1012,21 @@ const AppShell: React.FC = () => {
 };
 
 export function App() {
-  const isMiniBarMode =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('mode') === 'mini-bar';
+  const windowMode =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mode') : null;
 
-  if (isMiniBarMode) {
+  if (windowMode === 'mini-bar') {
     return (
       <Suspense fallback={null}>
         <DesktopMiniBarWindowApp />
+      </Suspense>
+    );
+  }
+
+  if (windowMode === 'desktop-lyrics') {
+    return (
+      <Suspense fallback={null}>
+        <DesktopLyricsWindowApp />
       </Suspense>
     );
   }

@@ -206,6 +206,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
     repeatMode: musicRepeatMode,
     audioQuality: musicAudioQuality,
     cycleAudioQuality: cycleMusicAudioQuality,
+    desktopLyricsOpen,
+    toggleDesktopLyrics,
     isFavorite: isMusicFavorite,
     toggleFavorite: toggleMusicFavorite,
     togglePlayPause: toggleMusicPlayPause,
@@ -481,6 +483,24 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 className="w-16 accent-[var(--accent)] cursor-pointer"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => void toggleDesktopLyrics()}
+              title={t('lyrics.desktopToggle')}
+              aria-label={t('lyrics.desktopToggle')}
+              className="flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={
+                desktopLyricsOpen
+                  ? {
+                      backgroundColor: 'var(--brand-coral-soft)',
+                      color: 'var(--brand-coral)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              {t('lyrics.shortBadge')}
+            </button>
 
             <button
               type="button"

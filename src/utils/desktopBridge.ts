@@ -39,6 +39,30 @@ export interface MiniBarSyncState {
   locale?: 'zh' | 'en';
 }
 
+export interface DesktopLyricsSyncState {
+  trackId: string | null;
+  title: string;
+  artist: string;
+  currentLine: string;
+  nextLine: string;
+  hasLyrics: boolean;
+  isPlaying: boolean;
+  theme: 'paper' | 'sepia' | 'vinyl';
+  accentHex?: string;
+  lyricsOffsetSec: number;
+  locale?: 'zh' | 'en';
+}
+
+export type DesktopMusicAction =
+  | 'toggle-play'
+  | 'prev-track'
+  | 'next-track'
+  | 'nudge-early'
+  | 'nudge-late'
+  | 'reset-offset'
+  | 'show-main'
+  | 'close-lyrics';
+
 export async function syncDesktopCloseToTray(enabled: boolean): Promise<void> {
   if (!isTauriDesktop()) return;
   try {
@@ -82,6 +106,86 @@ export async function toggleDesktopMiniBar(show: boolean): Promise<boolean> {
     return await invoke<boolean>('toggle_mini_bar', { show });
   } catch {
     return false;
+  }
+}
+
+export async function toggleDesktopLyricsWindow(show: boolean): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('toggle_desktop_lyrics', { show });
+  } catch {
+    return false;
+  }
+}
+
+export async function emitDesktopLyricsState(state: DesktopLyricsSyncState): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://lyrics-state', state);
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenDesktopLyricsState(
+  handler: (state: DesktopLyricsSyncState) => void
+): Promise<() => void> {
+  if (!isTauriDesktop()) return () => {};
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen<DesktopLyricsSyncState>('echoshelf://lyrics-state', (ev) => {
+      if (ev.payload) handler(ev.payload);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+export async function requestDesktopLyricsInitialState(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://lyrics-request-state', {});
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenDesktopLyricsStateRequests(
+  handler: () => void
+): Promise<() => void> {
+  if (!isTauriDesktop()) return () => {};
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen('echoshelf://lyrics-request-state', () => handler());
+  } catch {
+    return () => {};
+  }
+}
+
+export async function emitDesktopMusicAction(action: DesktopMusicAction): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit('echoshelf://music-action', action);
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenDesktopMusicActions(
+  handler: (action: DesktopMusicAction) => void
+): Promise<() => void> {
+  if (!isTauriDesktop()) return () => {};
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    return await listen<string>('echoshelf://music-action', (ev) => {
+      if (ev.payload) handler(ev.payload as DesktopMusicAction);
+    });
+  } catch {
+    return () => {};
   }
 }
 

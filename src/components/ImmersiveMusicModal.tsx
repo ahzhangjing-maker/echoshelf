@@ -296,6 +296,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     cycleEqPreset,
     audioQuality,
     cycleAudioQuality,
+    desktopLyricsOpen,
+    toggleDesktopLyrics,
     isFavorite,
     toggleFavorite,
     attachLrcToCurrent,
@@ -506,6 +508,23 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 : audioQuality === 'high'
                   ? t('music.qualityHigh')
                   : t('music.qualityStandard')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleDesktopLyrics()}
+              title={t('lyrics.desktopToggle')}
+              aria-label={t('lyrics.desktopToggle')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={
+                desktopLyricsOpen
+                  ? {
+                      backgroundColor: 'var(--brand-coral-soft)',
+                      color: 'var(--brand-coral)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <span>{t('lyrics.desktopShort')}</span>
             </button>
             <button
               type="button"

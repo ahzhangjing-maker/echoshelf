@@ -271,6 +271,7 @@ export type ActiveTab =
   | 'player'
   | 'music'
   | 'discover'
+  | 'rankings'
   | 'import'
   | 'voices'
   | 'studio'

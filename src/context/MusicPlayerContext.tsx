@@ -34,6 +34,12 @@ import {
 } from '../music/musicStore';
 import { schedulePersist } from '../storage/persistScheduler';
 import type { MusicQuality, MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
+import {
+  listenDesktopMusicActions,
+  showDesktopMainWindow,
+  toggleDesktopLyricsWindow,
+} from '../utils/desktopBridge';
+import { isTauriDesktop } from '../utils/nativeFetch';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
 const PREFS_STORAGE_KEY = 'echoshelf_music_prefs_v1';
@@ -213,6 +219,9 @@ export interface MusicPlayerContextValue {
   immersiveOpen: boolean;
   openImmersive: () => void;
   closeImmersive: () => void;
+  desktopLyricsOpen: boolean;
+  toggleDesktopLyrics: () => Promise<void>;
+  closeDesktopLyrics: () => Promise<void>;
   cycleSleepTimer: () => void;
   setSleepMinutes: (minutes: number | null) => void;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
@@ -321,6 +330,26 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const openImmersive = useCallback(() => setImmersiveOpen(true), []);
   const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
+  const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false);
+  const desktopLyricsOpenRef = useRef(desktopLyricsOpen);
+  desktopLyricsOpenRef.current = desktopLyricsOpen;
+
+  const toggleDesktopLyrics = useCallback(async () => {
+    const next = !desktopLyricsOpenRef.current;
+    if (isTauriDesktop()) {
+      const opened = await toggleDesktopLyricsWindow(next);
+      setDesktopLyricsOpen(opened);
+    } else {
+      setDesktopLyricsOpen(next);
+    }
+  }, []);
+
+  const closeDesktopLyrics = useCallback(async () => {
+    if (isTauriDesktop()) {
+      await toggleDesktopLyricsWindow(false);
+    }
+    setDesktopLyricsOpen(false);
+  }, []);
   const [lyricsOffsets, setLyricsOffsets] = useState<Record<string, number>>(() =>
     loadSavedLyricsOffsets()
   );
@@ -996,6 +1025,27 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     togglePlayPause,
   ]);
 
+  // Listen for actions emitted from the standalone Tauri Desktop Lyrics window
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    let unlisten: (() => void) | null = null;
+    void listenDesktopMusicActions((action) => {
+      if (action === 'toggle-play') togglePlayPause();
+      else if (action === 'prev-track') playPrev();
+      else if (action === 'next-track') playNext();
+      else if (action === 'nudge-early') nudgeLyricsOffset(-0.5);
+      else if (action === 'nudge-late') nudgeLyricsOffset(0.5);
+      else if (action === 'reset-offset') resetLyricsOffset();
+      else if (action === 'show-main') void showDesktopMainWindow();
+      else if (action === 'close-lyrics') setDesktopLyricsOpen(false);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [nudgeLyricsOffset, playNext, playPrev, resetLyricsOffset, togglePlayPause]);
+
   const mediaSessionSecond = Math.floor(currentTime);
 
   // Keep OS lock-screen scrub bar synced at ~1Hz while music plays
@@ -1037,6 +1087,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       immersiveOpen,
       openImmersive,
       closeImmersive,
+      desktopLyricsOpen,
+      toggleDesktopLyrics,
+      closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,
@@ -1085,6 +1138,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       immersiveOpen,
       openImmersive,
       closeImmersive,
+      desktopLyricsOpen,
+      toggleDesktopLyrics,
+      closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
       playTrack,

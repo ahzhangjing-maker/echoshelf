@@ -12,6 +12,7 @@ import {
   Sparkles,
   Square,
   Volume2,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { PronunciationManagerPanel } from '../components/PronunciationManagerPanel';
@@ -845,10 +846,25 @@ export const VoiceWorkshopView: React.FC = () => {
                 type="text"
                 value={voiceQuery}
                 onChange={(e) => setVoiceQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && voiceQuery) setVoiceQuery('');
+                }}
                 placeholder="筛选音色名称或语言（zh / en / Xiaoxiao）..."
+                aria-label="筛选音色名称或语言"
                 className="bg-transparent text-xs outline-none w-full"
                 style={{ color: 'var(--text-primary)' }}
               />
+              {voiceQuery && (
+                <button
+                  type="button"
+                  aria-label="清空音色筛选"
+                  onClick={() => setVoiceQuery('')}
+                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
             <select
               value={categoryFilter}

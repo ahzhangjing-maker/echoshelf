@@ -562,7 +562,11 @@ export const ImportSourcesView: React.FC = () => {
               type="text"
               value={opdsFilterQuery}
               onChange={(e) => setOpdsFilterQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && opdsFilterQuery) setOpdsFilterQuery('');
+              }}
               placeholder="在当前书库目录内筛选书名、作者或简介..."
+              aria-label="在当前书库目录内筛选书名、作者或简介"
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: 'var(--text-primary)' }}
             />

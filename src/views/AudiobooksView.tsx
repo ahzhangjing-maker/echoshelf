@@ -601,7 +601,14 @@ export const AudiobooksView: React.FC = () => {
                           setAbsSearch(e.target.value);
                           if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, e.target.value);
                         }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' && absSearch) {
+                            setAbsSearch('');
+                            if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, '');
+                          }
+                        }}
                         placeholder="筛选有声书..."
+                        aria-label="筛选有声书"
                         className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
                         style={{ color: 'var(--text-primary)' }}
                       />

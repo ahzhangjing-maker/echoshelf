@@ -690,7 +690,11 @@ export const SourceManagementCenter: React.FC<{
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && searchQuery) setSearchQuery('');
+            }}
             placeholder="搜索名称或地址..."
+            aria-label="搜索名称或地址"
             className="bg-transparent text-[11px] outline-none w-full min-w-0"
             style={{ color: 'var(--text-primary)' }}
           />

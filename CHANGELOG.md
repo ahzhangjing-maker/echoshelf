@@ -4,6 +4,20 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-29
+
+### Render Isolation, High-Frequency Tick Containment & Expanded Test Coverage
+
+#### Render & State Isolation
+- **Audio Tick Containment**: Isolated `PlayerWorkspace`, `ImmersiveMusicModal`, `MusicNowPlayingBar`, `BookReaderModal`, `FloatingMiniBar`, `MiniPlayer`, `QuickNoteModal`, `PlayerChaptersPane` and `PlayerTranscriptPane` from 4–10Hz `currentTime`/progress updates; decoupled sleep timer ticks and throttled `MediaSession` updates to 1Hz.
+- **Store & Lifecycle Stability**: Stopped 5s `dailyStats` and 3s companion/notes polling from invalidating `EchoShelfContext`; bailed out unchanged progress writes, skipped mount-time music storage writes, and stabilized global `keydown`/`MediaSession` listeners.
+- **Memoized Lists & Views**: Memoized `MusicTrackRow`, `TranscriptSentenceRow`, `ChapterRow`, `BookCover`, `ListeningHeatmap` (365-cell grid), `StatsOverview`, `DiscoverView` cards, note cards and drama/studio/voice list rows; replaced repeated scans with O(1) Set/Map lookups and batched IndexedDB transactions across imports, cleanup and backup.
+- **Reader & Search Efficiency**: Prevented chapter IDB reload and scroll resets on progress ticks, memoized reader paragraphs, batched IDB chapter search/cleanup, single-pass offline analyzer, binary-search active lyric line, hoisted drama regexes, and combined regex scanning for pronunciation rules.
+
+#### Quality Assurance & Release Reliability
+- **Expanded Unit Coverage**: Added tests for `exportHelper` (100% coverage), `format`, `scriptParser`, and `readerPrefs` backup/merge/pagination/highlight paths (48 test files passing).
+- **Reliable macOS Release Runners**: Pinned both iOS and desktop macOS release jobs to the `macos-15-intel` pool to avoid arm64 runner queue starvation.
+
 ## [2.10.0] - 2026-12-29
 
 ### Performance (-40.4% Boot Bundle), Music Render Isolation, Reader Pro & Brand Unification (`EchoShelf · 回音`)

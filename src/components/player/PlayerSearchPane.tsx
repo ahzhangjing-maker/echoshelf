@@ -47,6 +47,13 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
             type="text"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.stopPropagation();
+                onQueryChange('');
+              }
+            }}
+            aria-label={translate(locale, 'pSearch.searchKeywordsAcrossAllChapters')}
             placeholder={
               translate(locale, 'pSearch.searchKeywordsAcrossAllChapters')
             }

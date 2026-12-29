@@ -171,6 +171,13 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
             type="text"
             value={chapterQuery}
             onChange={(e) => onQueryChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && chapterQuery) {
+                e.stopPropagation();
+                onQueryChange('');
+              }
+            }}
+            aria-label={translate(locale, 'pChapters.filterChaptersTotal', { p0: book.chapters.length })}
             placeholder={
               translate(locale, 'pChapters.filterChaptersTotal', { p0: book.chapters.length })
             }

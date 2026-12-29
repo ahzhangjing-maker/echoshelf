@@ -406,7 +406,10 @@ jobs:
   build-ios:
     needs: prepare-release
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'ios'
-    runs-on: macos-15
+    # macOS arm64 GitHub-hosted runners are frequently starved (queued jobs are
+    # dropped after 15 min). The Intel pool builds the same unsigned iOS device
+    # archive reliably, so pin this job there.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
 

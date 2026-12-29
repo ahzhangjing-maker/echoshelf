@@ -98,6 +98,10 @@ export function saveBookSource(input: {
   return persistSavedBookSources([entry, ...rest]);
 }
 
+export function saveSavedBookSources(sources: SavedBookSource[]): SavedBookSource[] {
+  return persistSavedBookSources(sources);
+}
+
 export function removeSavedBookSource(id: string): SavedBookSource[] {
   const next = loadSavedBookSources().filter((s) => s.id !== id);
   return persistSavedBookSources(next);

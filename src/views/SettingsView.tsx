@@ -26,6 +26,7 @@ import {
   Rss,
   Sliders,
   Sparkles,
+  Upload,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
@@ -37,6 +38,15 @@ import { quitDesktopApp } from '../utils/desktopBridge';
 import { APP_VERSION, type AvailableUpdateInfo } from '../utils/updater';
 import { SUPPORTED_LOCALES } from '../i18n';
 import { testCustomAiApi, transcribeAudioWithAi } from '../ai/customAiApi';
+import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
+import {
+  buildConfigBundle,
+  mergeAiConfigSafe,
+  mergeAudiobookshelfConfigSafe,
+  mergeBookSourcesForImport,
+  mergeMusicSourcesForImport,
+  parseConfigBundle,
+} from '../utils/configBundle';
 import type {
   AccentPresetId,
   AppLocale,
@@ -163,11 +173,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload } =
     useEchoShelf();
-  const { sources: musicSources } = useMusicPlayer();
+  const { sources: musicSources, setSources: setMusicSources } = useMusicPlayer();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('basic');
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
   const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [includeSecretsInBundle, setIncludeSecretsInBundle] = useState(false);
+  const configBundleInputRef = useRef<HTMLInputElement | null>(null);
 
   // Custom AI API states
   const [showApiKey, setShowApiKey] = useState(false);
@@ -224,6 +236,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       window.setTimeout(() => setCopiedTranscript(false), 1800);
     } catch {
       showToast('复制失败，请手动选中复制', 'error');
+    }
+  };
+
+  const handleExportConfigBundle = async () => {
+    try {
+      const bundle = buildConfigBundle({
+        bookSources: loadSavedBookSources(),
+        musicSources,
+        aiConfig: settings.aiConfig,
+        audiobookshelfConfig: settings.audiobookshelfConfig,
+        includeSecrets: includeSecretsInBundle,
+      });
+      const json = JSON.stringify(bundle, null, 2);
+      const filename = `echoshelf-sources-ai-${getTodayDateKey()}.json`;
+      const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+      if (result === 'cancelled') return;
+      const secretNote = includeSecretsInBundle ? '含密钥' : '已脱敏';
+      showToast(
+        `已导出源与 AI 配置（${bundle.bookSources.length} 个书源 · ${bundle.musicSources.length} 个音源 · ${secretNote}）`,
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '导出配置失败', 'error');
+    }
+  };
+
+  const handleImportConfigBundle = async (file: File) => {
+    try {
+      const text = await file.text();
+      const bundle = parseConfigBundle(text);
+
+      const bookMerge = mergeBookSourcesForImport(loadSavedBookSources(), bundle.bookSources);
+      if (bookMerge.added > 0) {
+        saveSavedBookSources(bookMerge.merged);
+      }
+
+      const musicMerge = mergeMusicSourcesForImport(musicSources, bundle.musicSources);
+      if (musicMerge.added > 0) {
+        setMusicSources(musicMerge.merged);
+      }
+
+      const nextPatch: Partial<typeof settings> = {};
+      if (bundle.aiConfig) {
+        nextPatch.aiConfig = mergeAiConfigSafe(settings.aiConfig, bundle.aiConfig);
+      }
+      if (bundle.audiobookshelfConfig) {
+        const mergedAbs = mergeAudiobookshelfConfigSafe(
+          settings.audiobookshelfConfig,
+          bundle.audiobookshelfConfig
+        );
+        if (mergedAbs) nextPatch.audiobookshelfConfig = mergedAbs;
+      }
+      if (Object.keys(nextPatch).length > 0) {
+        updateSettings(nextPatch);
+      }
+
+      const parts = [`书源 +${bookMerge.added}`, `音源 +${musicMerge.added}`];
+      if (bundle.aiConfig) parts.push('AI 配置已合并');
+      if (bundle.audiobookshelfConfig) parts.push('Audiobookshelf 已合并');
+      showToast(`已导入配置：${parts.join(' · ')}`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '导入配置失败', 'error');
     }
   };
 
@@ -1084,6 +1158,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
                     <span>WebDAV 与恢复</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border p-4 space-y-3"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold">书源 / 音源 / 自定义 AI API 迁移</div>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    仅导出与合并已保存的书源、远程音源、AI API 与 Audiobookshelf 配置，方便多设备快速迁移；导入时自动去重且不会覆盖本地已有密钥。
+                  </p>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeSecretsInBundle}
+                    onChange={(e) => setIncludeSecretsInBundle(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer"
+                  />
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    导出时包含 API Key / Token / 密码（默认脱敏）
+                  </span>
+                </label>
+
+                <input
+                  ref={configBundleInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleImportConfigBundle(file);
+                    e.target.value = '';
+                  }}
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleExportConfigBundle()}
+                    className="echo-btn-secondary !h-9 !text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>导出源与 AI 配置</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => configBundleInputRef.current?.click()}
+                    className="echo-btn-secondary !h-9 !text-xs"
+                  >
+                    <Upload className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                    <span>导入源与 AI 配置</span>
                   </button>
                 </div>
               </div>

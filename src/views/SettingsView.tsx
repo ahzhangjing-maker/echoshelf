@@ -1,11 +1,14 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   BarChart3,
   BookOpen,
+  Cloud,
   Compass,
   Download,
   Globe,
+  HardDriveDownload,
   Headphones,
   Info,
   Keyboard,
@@ -25,6 +28,8 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
+import { exportTextFile } from '../utils/exportHelper';
+import { getTodayDateKey } from '../utils/format';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { quitDesktopApp } from '../utils/desktopBridge';
 import { APP_VERSION } from '../utils/updater';
@@ -84,10 +89,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenInstall,
   onReplayOnboarding,
 }) => {
-  const { settings, updateSettings, showToast, books, setActiveTab } = useEchoShelf();
+  const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload } = useEchoShelf();
   const { sources: musicSources } = useMusicPlayer();
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
   const isDesktop = isTauriDesktop();
+
+  const handleQuickBackup = async () => {
+    if (isExportingBackup) return;
+    setIsExportingBackup(true);
+    try {
+      const payload = await exportBackupPayload({ includeStoredText: false });
+      const json = JSON.stringify(payload, null, 2);
+      const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
+      const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+      if (result === 'cancelled') return;
+      if (result === 'copied') {
+        showToast(`已复制备份 JSON（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`, 'success');
+      } else if (result === 'shared') {
+        showToast(`已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`, 'success');
+      } else {
+        showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`, 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '导出备份失败', 'error');
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
 
   useEffect(() => {
     if (!recordingKey) return;
@@ -165,59 +194,89 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </header>
 
       {/* Four Modules Source Overview */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {(
           [
             {
               label: '阅读书库',
               count: `${moduleCounts.reading} 本`,
+              formats: 'EPUB / TXT / PDF / OPDS / Legado',
               icon: BookOpen,
               tab: 'shelf' as const,
+              sourceTab: 'import' as const,
+              sourceActionLabel: '导入书源',
               color: 'var(--accent-text)',
             },
             {
               label: '听书空间',
               count: `${moduleCounts.audiobooks} 部`,
+              formats: 'MP3 / M4B / FLAC / Audiobookshelf',
               icon: Headphones,
               tab: 'audiobooks' as const,
+              sourceTab: 'audiobooks' as const,
+              sourceActionLabel: '管理听书源',
               color: 'var(--brand-terracotta)',
             },
             {
               label: '播客订阅',
               count: `${moduleCounts.podcasts} 档`,
+              formats: 'RSS 2.0 / XML / 精选预设',
               icon: Rss,
               tab: 'podcasts' as const,
+              sourceTab: 'podcasts' as const,
+              sourceActionLabel: '订阅播客源',
               color: 'var(--brand-terracotta)',
             },
             {
               label: '音乐音源',
               count: `${moduleCounts.music} 个`,
+              formats: 'LX / 插件 / Subsonic / M3U / 本地',
               icon: Music,
               tab: 'music' as const,
+              sourceTab: 'music' as const,
+              sourceActionLabel: '管理音源',
               color: 'var(--brand-coral)',
             },
           ] as const
         ).map((card) => {
           const Icon = card.icon;
           return (
-            <button
+            <div
               key={card.label}
-              type="button"
-              onClick={() => setActiveTab(card.tab)}
-              className="rounded-2xl border p-4 text-left hover:border-[var(--accent)] transition-colors cursor-pointer"
+              className="rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors hover:border-[var(--accent)]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {card.label}
-                </span>
-                <Icon className="w-4 h-4" style={{ color: card.color }} />
+              <button
+                type="button"
+                onClick={() => setActiveTab(card.tab)}
+                className="text-left cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {card.label}
+                  </span>
+                  <Icon className="w-4 h-4" style={{ color: card.color }} />
+                </div>
+                <div className="text-lg font-bold font-tabular">{card.count}</div>
+                <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  {card.formats}
+                </div>
+              </button>
+              <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: 'var(--border-subtle)' }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(card.sourceTab)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <span>{card.sourceActionLabel}</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
               </div>
-              <div className="text-lg font-bold font-tabular mt-2">{card.count}</div>
-            </button>
+            </div>
           );
         })}
       </section>
@@ -613,6 +672,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Data Backup & WebDAV Sync Card */}
+      <section
+        className="rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="space-y-1">
+          <h3
+            className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>数据备份与 WebDAV 云同步</span>
+          </h3>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {settings.webdavConfig?.enabled && settings.webdavConfig?.endpointUrl
+              ? `已连接 WebDAV（${settings.webdavConfig.endpointUrl.replace(/^https?:\/\//, '').split('/')[0]}）${
+                  settings.webdavConfig.lastSyncedAt
+                    ? ` · 上次同步 ${new Date(settings.webdavConfig.lastSyncedAt).toLocaleString()}`
+                    : ''
+                }`
+              : '支持一键导出全库 JSON 备份（书架、进度、笔记、设置），或在统计页配置 WebDAV 自动同步。'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={isExportingBackup}
+            onClick={() => void handleQuickBackup()}
+            className="echo-btn-secondary !h-8 !text-xs disabled:opacity-60"
+          >
+            <HardDriveDownload className="w-3.5 h-3.5" />
+            <span>{isExportingBackup ? '导出中...' : '一键导出备份'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            className="echo-btn-secondary !h-8 !text-xs"
+          >
+            <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+            <span>WebDAV 与恢复</span>
+          </button>
         </div>
       </section>
 

@@ -1,6 +1,6 @@
 # EchoShelf · Package Manager Distribution Manifests
 
-This directory contains ready-to-use manifests for distributing **EchoShelf · 回声** through desktop package managers.
+This directory contains ready-to-use manifests for distributing **EchoShelf · 回音** through desktop package managers.
 
 ## macOS — Homebrew Cask
 

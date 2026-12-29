@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — Open-source AI Audiobook & Music Workspace" width="100%" />
+  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回音 — Open-source AI Audiobook & Music Workspace" width="100%" />
 </p>
 
-# EchoShelf · 回声
+# EchoShelf · 回音
 
 Every book and song deserves a voice.
 

@@ -25,7 +25,7 @@ const NOTES_3 = [
 ] as const;
 
 /**
- * EchoShelf · 回声 Official Brand Mark (I2 Ink Book + 5-Note Waveform).
+ * EchoShelf · 回音 Official Brand Mark (I2 Ink Book + 5-Note Waveform).
  * Automatically adapts between Ink Light (#FFFFFF / #18181B) and Night Dark (#17191D / #F5F2E8)
  * via CSS variables `--logo-plate` and `--logo-book-stroke`.
  */
@@ -37,7 +37,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 }) => {
   const ariaProps = decorative
     ? { 'aria-hidden': true as const }
-    : { role: 'img', 'aria-label': 'EchoShelf · 回声' };
+    : { role: 'img', 'aria-label': 'EchoShelf · 回音' };
 
   const isSmallOptical = size <= 20;
   const notes = isSmallOptical ? NOTES_3 : NOTES_5;

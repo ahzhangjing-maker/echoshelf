@@ -36,7 +36,7 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(tokensRaw.toUpperCase()).toContain(hex);
       expect(css.toUpperCase()).toContain(hex);
     }
-    expect(tokens.brand.fullName).toBe('EchoShelf · 回声');
+    expect(tokens.brand.fullName).toBe('EchoShelf · 回音');
     expect(tokens.logo.gradientStart).toBe('#8B5CF6');
     expect(tokens.logo.gradientEnd).toBe('#38BDF8');
     expect(tokens.logo.foreground).toBe('#FFFFFF');
@@ -116,7 +116,7 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
     expect(tauriConf.version).toBe('2.9.0');
-    expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
+    expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回音');
     expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 

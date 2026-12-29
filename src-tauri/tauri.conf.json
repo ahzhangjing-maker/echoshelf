@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "EchoShelf · 回声",
+        "title": "EchoShelf · 回音",
         "width": 1220,
         "height": 840,
         "minWidth": 420,
@@ -54,8 +54,8 @@
       }
     },
     "category": "Education",
-    "shortDescription": "EchoShelf · 回声 — Open-source AI Audiobook Workspace",
-    "longDescription": "EchoShelf · 回声 — Every book deserves a voice. An open-source, local-first AI audiobook workspace supporting local MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI, Audiobookshelf/OPDS/RSS, AI voice workshop, radio drama, and offline AI companion."
+    "shortDescription": "EchoShelf · 回音 — Open-source AI Audiobook Workspace",
+    "longDescription": "EchoShelf · 回音 — Every book deserves a voice. An open-source, local-first AI audiobook workspace supporting local MP3/M4B/TXT/EPUB/PDF/DOCX/MOBI, Audiobookshelf/OPDS/RSS, AI voice workshop, radio drama, and offline AI companion."
   },
   "plugins": {
     "updater": {

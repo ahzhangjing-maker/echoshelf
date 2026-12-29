@@ -199,7 +199,7 @@ public class MediaPlaybackService extends Service {
         String title = intent.getStringExtra(EXTRA_TITLE);
         String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
         boolean isPlaying = intent.getBooleanExtra(EXTRA_PLAYING, true);
-        if (title == null || title.isEmpty()) title = "EchoShelf · 回声";
+        if (title == null || title.isEmpty()) title = "EchoShelf · 回音";
         if (subtitle == null) subtitle = "正在听书";
 
         updateSessionState(title, subtitle, isPlaying);

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **EchoShelf · 回声** are documented in this file.
+All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 

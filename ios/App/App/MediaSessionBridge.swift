@@ -66,7 +66,7 @@ final class MediaSessionBridge {
     func updateNowPlaying(title: String, rate: Float, isPlaying: Bool, duration: TimeInterval) {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
-            MPMediaItemPropertyArtist: "EchoShelf · 回声",
+            MPMediaItemPropertyArtist: "EchoShelf · 回音",
             MPMediaItemPropertyPlaybackDuration: max(1, duration),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0

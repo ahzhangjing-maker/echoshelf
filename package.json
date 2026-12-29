@@ -2,7 +2,7 @@
   "name": "echoshelf",
   "private": false,
   "version": "2.9.0",
-  "description": "EchoShelf · 回声 — Open-source AI Audiobook & Music Workspace. Every book and song deserves a voice.",
+  "description": "EchoShelf · 回音 — Open-source AI Audiobook & Music Workspace. Every book and song deserves a voice.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://ahzhangjing-maker.github.io/echoshelf/",

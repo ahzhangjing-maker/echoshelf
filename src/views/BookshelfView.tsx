@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
@@ -126,9 +126,26 @@ export const BookshelfView: React.FC = () => {
     return sortBooksList(matched, sortBy);
   }, [books, filter, query, selectedCollection, sortBy]);
 
-  const toggleSelectBook = (id: string) => {
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const toggleSelectBook = useCallback((id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  }, []);
+
+  const handlePlayBook = useCallback(
+    (id: string) => playBook(id, { autoPlay: true, expandPlayer: true }),
+    [playBook]
+  );
+
+  const handleConfirmDelete = useCallback(
+    (id: string) => {
+      void removeBook(id);
+      setConfirmDeleteId(null);
+    },
+    [removeBook]
+  );
+
+  const handleCancelDelete = useCallback(() => setConfirmDeleteId(null), []);
 
   const readableCount = useMemo(() => books.filter((b) => hasReadableText(b)).length, [books]);
   const filterChips: { id: ShelfFilter; label: string }[] = [
@@ -676,23 +693,20 @@ export const BookshelfView: React.FC = () => {
               key={book.id}
               book={book}
               isCurrent={activeBook?.id === book.id}
-              isSelected={selectedIds.includes(book.id)}
+              isSelected={selectedIdSet.has(book.id)}
               batchMode={batchMode}
               t={t}
               locale={resolvedLocale}
-              onPlay={(id) => playBook(id, { autoPlay: true, expandPlayer: true })}
+              onPlay={handlePlayBook}
               onRead={openBookReader}
               onEnqueue={enqueueBook}
               onEdit={setEditingBook}
               onToggleFavorite={toggleFavorite}
               onToggleSelect={toggleSelectBook}
-              confirmDeleteId={confirmDeleteId}
+              isConfirmingDelete={confirmDeleteId === book.id}
               onRequestDelete={setConfirmDeleteId}
-              onConfirmDelete={(id) => {
-                void removeBook(id);
-                setConfirmDeleteId(null);
-              }}
-              onCancelDelete={() => setConfirmDeleteId(null)}
+              onConfirmDelete={handleConfirmDelete}
+              onCancelDelete={handleCancelDelete}
             />
           ))}
         </div>
@@ -705,18 +719,15 @@ export const BookshelfView: React.FC = () => {
               isCurrent={activeBook?.id === book.id}
               t={t}
               locale={resolvedLocale}
-              onPlay={(id) => playBook(id, { autoPlay: true, expandPlayer: true })}
+              onPlay={handlePlayBook}
               onRead={openBookReader}
               onEnqueue={enqueueBook}
               onEdit={setEditingBook}
               onToggleFavorite={toggleFavorite}
-              confirmDeleteId={confirmDeleteId}
+              isConfirmingDelete={confirmDeleteId === book.id}
               onRequestDelete={setConfirmDeleteId}
-              onConfirmDelete={(id) => {
-                void removeBook(id);
-                setConfirmDeleteId(null);
-              }}
-              onCancelDelete={() => setConfirmDeleteId(null)}
+              onConfirmDelete={handleConfirmDelete}
+              onCancelDelete={handleCancelDelete}
             />
           ))}
         </div>

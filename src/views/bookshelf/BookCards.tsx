@@ -34,7 +34,7 @@ interface BookCardBaseProps {
   onEnqueue: (bookId: string) => void;
   onEdit: (book: Book) => void;
   onToggleFavorite: (bookId: string) => void;
-  confirmDeleteId: string | null;
+  isConfirmingDelete: boolean;
   onRequestDelete: (bookId: string) => void;
   onConfirmDelete: (bookId: string) => void;
   onCancelDelete: () => void;
@@ -60,7 +60,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   onEdit,
   onToggleFavorite,
   onToggleSelect,
-  confirmDeleteId,
+  isConfirmingDelete,
   onRequestDelete,
   onConfirmDelete,
   onCancelDelete,
@@ -265,7 +265,7 @@ style={{
             className={`w-3.5 h-3.5 ${book.isFavorite ? 'fill-current' : ''}`}
           />
         </button>
-        {confirmDeleteId === book.id ? (
+        {isConfirmingDelete ? (
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
@@ -319,7 +319,7 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   onEnqueue,
   onEdit,
   onToggleFavorite,
-  confirmDeleteId,
+  isConfirmingDelete,
   onRequestDelete,
   onConfirmDelete,
   onCancelDelete,
@@ -437,7 +437,7 @@ style={{
   >
     <Heart className={`w-4 h-4 ${book.isFavorite ? 'fill-current' : ''}`} />
   </button>
-  {confirmDeleteId === book.id ? (
+  {isConfirmingDelete ? (
     <div className="inline-flex items-center gap-1">
       <button
         type="button"

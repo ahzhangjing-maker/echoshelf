@@ -8,7 +8,10 @@ import { MusicPlayerProvider, useMusicPlayer } from '../src/context/MusicPlayerC
 import { useMusicProgress } from '../src/context/MusicProgressContext';
 import { useToastState } from '../src/context/ToastContext';
 import { useListeningStats } from '../src/context/ListeningStatsContext';
-import { usePlaybackProgress } from '../src/context/PlaybackProgressContext';
+import {
+  usePlaybackProgress,
+  usePlaybackSentenceIndex,
+} from '../src/context/PlaybackProgressContext';
 import { MiniPlayer } from '../src/components/MiniPlayer';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +56,7 @@ class FakeAudio {
 let fakeAudios: FakeAudio[] = [];
 const OriginalAudio = globalThis.Audio;
 
-const counts = { shelf: 0, toast: 0, stats: 0, progress: 0 };
+const counts = { shelf: 0, toast: 0, stats: 0, progress: 0, sentence: 0 };
 let triggerShowToast: ((message: string) => void) | null = null;
 let mainContextKeys: string[] = [];
 
@@ -83,6 +86,12 @@ const ProgressProbe: React.FC = () => {
   counts.progress += 1;
   const { currentTime } = usePlaybackProgress();
   return <div data-testid="progress">{currentTime}</div>;
+};
+
+const SentenceIndexProbe: React.FC = () => {
+  counts.sentence += 1;
+  const sentenceIndex = usePlaybackSentenceIndex();
+  return <div data-testid="sentence">{sentenceIndex}</div>;
 };
 
 const ActionProbe: React.FC = () => {
@@ -153,6 +162,7 @@ describe('EchoShelfContext render isolation', () => {
     counts.toast = 0;
     counts.stats = 0;
     counts.progress = 0;
+    counts.sentence = 0;
     triggerShowToast = null;
     mainContextKeys = [];
     localStorage.clear();
@@ -180,6 +190,7 @@ describe('EchoShelfContext render isolation', () => {
           <ToastProbe />
           <StatsProbe />
           <ProgressProbe />
+          <SentenceIndexProbe />
           <ActionProbe />
         </EchoShelfProvider>
       );
@@ -233,6 +244,7 @@ describe('EchoShelfContext render isolation', () => {
     expect(counts.shelf).toBe(baseline.shelf);
     expect(counts.toast).toBe(baseline.toast);
     expect(counts.stats).toBe(baseline.stats);
+    expect(counts.sentence).toBe(baseline.sentence);
   });
 
   it('isolates high-frequency music timeupdate ticks from MusicPlayerContext consumers', async () => {

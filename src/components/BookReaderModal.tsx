@@ -32,7 +32,10 @@ import {
   saveAmbientPrefs,
 } from '../audio/ambientEngine';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import {
+  usePlaybackProgress,
+  usePlaybackSentenceIndex,
+} from '../context/PlaybackProgressContext';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { formatTime, splitIntoSentences } from '../utils/format';
@@ -81,6 +84,22 @@ const HIGHLIGHT_OPTIONS: {
   { color: 'blue', labelKey: 'reader.highlightBlue' },
 ];
 
+const ReaderAmbientSleepWatcher: React.FC<{ onExpire: () => void }> = ({ onExpire }) => {
+  const { sleepRemainingSec } = usePlaybackProgress();
+  useEffect(() => {
+    if (sleepRemainingSec === 0) {
+      onExpire();
+    }
+  }, [onExpire, sleepRemainingSec]);
+  return null;
+};
+
+const ReaderSleepCountdown: React.FC = () => {
+  const { sleepRemainingSec } = usePlaybackProgress();
+  if (sleepRemainingSec === null || sleepRemainingSec <= 0) return null;
+  return <span>{formatTime(sleepRemainingSec)}</span>;
+};
+
 export const BookReaderModal: React.FC = () => {
   const {
     books,
@@ -105,7 +124,7 @@ export const BookReaderModal: React.FC = () => {
     showToast,
     t,
   } = useEchoShelf();
-  const { currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
+  const currentSentenceIndex = usePlaybackSentenceIndex();
 
   const book = useMemo(
     () => (readerBookId ? books.find((b) => b.id === readerBookId) ?? null : null),
@@ -181,12 +200,10 @@ export const BookReaderModal: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (sleepRemainingSec === 0 && ambientPrefs.preset !== 'off') {
-      ambientEngine.stop();
-      setAmbientPrefs((prev) => ({ ...prev, preset: 'off' }));
-    }
-  }, [ambientPrefs.preset, sleepRemainingSec]);
+  const handleAmbientSleepExpire = useCallback(() => {
+    ambientEngine.stop();
+    setAmbientPrefs((prev) => (prev.preset === 'off' ? prev : { ...prev, preset: 'off' }));
+  }, []);
 
   // Initialize chapter, saved position & highlights when opening a book
   useEffect(() => {
@@ -1724,9 +1741,7 @@ export const BookReaderModal: React.FC = () => {
               }
             >
               <Moon className="w-3 h-3" />
-              {sleepRemainingSec !== null && sleepRemainingSec > 0 && (
-                <span>{formatTime(sleepRemainingSec)}</span>
-              )}
+              {sleepTimer.type !== 'off' && <ReaderSleepCountdown />}
             </button>
 
             <button
@@ -1783,6 +1798,10 @@ export const BookReaderModal: React.FC = () => {
         onCopy={handleCopySelection}
         t={t}
       />
+
+      {ambientPrefs.preset !== 'off' && (
+        <ReaderAmbientSleepWatcher onExpire={handleAmbientSleepExpire} />
+      )}
 
       <QuoteCardModal payload={quotePayload} onClose={() => setQuotePayload(null)} />
     </div>

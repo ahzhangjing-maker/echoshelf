@@ -59,6 +59,7 @@ export const BookCover: React.FC<BookCoverProps> = React.memo(({
           src={coverUrl}
           alt={title}
           loading="lazy"
+          decoding="async"
           onError={() => setFailedUrl(coverUrl)}
           className="w-full h-full object-cover"
         />

@@ -70,7 +70,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   return (
             <article
 key={book.id}
-className="group book-card-hover rounded-2xl border p-2.5 sm:p-3 flex flex-col relative"
+className="group book-card-hover echo-cv-card rounded-2xl border p-2.5 sm:p-3 flex flex-col relative"
 style={{
   backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
   borderColor:
@@ -330,7 +330,7 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   return (
             <article
 key={book.id}
-className="rounded-2xl border p-2.5 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition-all hover:border-[var(--border-strong)]"
+className="echo-cv-row rounded-2xl border p-2.5 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition-all hover:border-[var(--border-strong)]"
 style={{
   backgroundColor: 'var(--bg-surface)',
   borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',

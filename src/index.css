@@ -699,3 +699,19 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
 }
+
+/* Off-screen rendering optimizations for long chapters and large bookshelves */
+.echo-cv-paragraph {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
+.echo-cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+.echo-cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}

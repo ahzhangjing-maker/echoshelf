@@ -177,22 +177,70 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       setIsLoadingChapter(true);
 
       try {
-      // 1. Load text content (inline or IndexedDB)
-      let rawText = chapter.textContent ?? '';
-      if (!rawText && chapter.hasStoredText) {
-        rawText = (await getChapterText(chapterTextKey(book.id, chapter.id))) ?? '';
-      }
-      if (token !== loadTokenRef.current) return;
-
-      const parsedSentences = rawText ? splitIntoSentences(rawText) : [];
-      setSentences(parsedSentences);
-
+      // 1. Kick off text & audio source lookups in parallel so dual-mode chapter switches
+      // do not block audio preparation on IndexedDB text reads.
       const hasAud = Boolean(
         chapter.localFilePath ||
           chapter.audioUrl ||
           chapter.localBlobKey ||
           chapter.cachedAudioKey
       );
+      const mediaKey = chapter.localFilePath
+        ? `file:${chapter.localFilePath}`
+        : chapter.localBlobKey
+          ? `blob:${chapter.localBlobKey}`
+          : chapter.cachedAudioKey
+            ? `blob:${chapter.cachedAudioKey}`
+            : `url:${chapter.audioUrl ?? ''}`;
+
+      const textPromise: Promise<string> = chapter.textContent
+        ? Promise.resolve(chapter.textContent)
+        : chapter.hasStoredText
+          ? getChapterText(chapterTextKey(book.id, chapter.id)).then((t) => t ?? '')
+          : Promise.resolve('');
+
+      const needsAudioFetch =
+        hasAud &&
+        !(mediaKey && mediaKey === loadedMediaKeyRef.current && audioRef.current?.src);
+
+      const blobKey = chapter.localBlobKey || chapter.cachedAudioKey;
+      const audioFetchPromise: Promise<{
+        src: string;
+        blob: Blob | null;
+        errorMsg: string | null;
+      }> = !needsAudioFetch
+        ? Promise.resolve({ src: chapter.audioUrl ?? '', blob: null, errorMsg: null })
+        : chapter.localFilePath
+          ? convertDesktopFileToSrc(chapter.localFilePath)
+              .then((resolved) => ({ src: resolved, blob: null, errorMsg: null }))
+              .catch(() => ({
+                src: chapter.audioUrl ?? '',
+                blob: null,
+                errorMsg: bi(
+                  '无法读取本地硬盘路径音频，请确认文件未被移动或删除。',
+                  'Cannot read the local audio file — check that it has not been moved or deleted.'
+                ),
+              }))
+          : blobKey
+            ? getAudioBlob(blobKey).then((b) => ({
+                src: chapter.audioUrl ?? '',
+                blob: b ?? null,
+                errorMsg:
+                  !b && !chapter.audioUrl
+                    ? bi(
+                        '本地音频缓存已丢失，请重新导入或重新合成该章节音频。',
+                        'Cached local audio is missing — re-import or re-synthesize this chapter.'
+                      )
+                    : null,
+              }))
+            : Promise.resolve({ src: chapter.audioUrl ?? '', blob: null, errorMsg: null });
+
+      const [rawText, audioFetch] = await Promise.all([textPromise, audioFetchPromise]);
+      if (token !== loadTokenRef.current) return;
+
+      const parsedSentences = rawText ? splitIntoSentences(rawText) : [];
+      setSentences(parsedSentences);
+
       const hasTxt = parsedSentences.length > 0;
 
       let resolvedMode: PlaybackMode = preferredMode;
@@ -218,14 +266,6 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       let audio = audioRef.current;
       if (audio) {
         if (hasAud) {
-          const mediaKey = chapter.localFilePath
-            ? `file:${chapter.localFilePath}`
-            : chapter.localBlobKey
-              ? `blob:${chapter.localBlobKey}`
-              : chapter.cachedAudioKey
-                ? `blob:${chapter.cachedAudioKey}`
-                : `url:${chapter.audioUrl ?? ''}`;
-
           const rawTargetRel = opts?.positionSec ?? 0;
           const skipBounds = computeChapterSkipBounds({
             chapterStartSec: chStart,
@@ -243,6 +283,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
 
           // Fast path: switching chapters inside the SAME single-file M4B -> instant zero-reload seek!
           if (mediaKey && mediaKey === loadedMediaKeyRef.current && audio.src) {
+            audio.onloadedmetadata = null;
             const rawDur = Number.isFinite(audio.duration) ? audio.duration : chapter.durationSec ?? 0;
             const chDur =
               chEnd !== undefined ? Math.max(0, chEnd - chStart) : Math.max(0, rawDur - chStart);
@@ -256,35 +297,23 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
               }
             }
           } else {
+            audio.onloadedmetadata = null;
             if (activeObjectUrlRef.current) {
               URL.revokeObjectURL(activeObjectUrlRef.current);
               activeObjectUrlRef.current = null;
             }
             loadedMediaKeyRef.current = '';
 
-            let src = chapter.audioUrl ?? '';
-            if (chapter.localFilePath) {
-              try {
-                src = await convertDesktopFileToSrc(chapter.localFilePath);
-              } catch {
-                setPlayerError(bi('无法读取本地硬盘路径音频，请确认文件未被移动或删除。', 'Cannot read the local audio file — check that it has not been moved or deleted.'));
-              }
-            } else {
-              const blobKey = chapter.localBlobKey || chapter.cachedAudioKey;
-              if (blobKey) {
-                const blob = await getAudioBlob(blobKey);
-                if (token !== loadTokenRef.current) return;
-                if (blob) {
-                  const objUrl = URL.createObjectURL(blob);
-                  activeObjectUrlRef.current = objUrl;
-                  src = objUrl;
-                } else if (!chapter.audioUrl) {
-                  setPlayerError(bi('本地音频缓存已丢失，请重新导入或重新合成该章节音频。', 'Cached local audio is missing — re-import or re-synthesize this chapter.'));
-                }
-              }
+            if (audioFetch.errorMsg) {
+              setPlayerError(audioFetch.errorMsg);
             }
 
-            if (token !== loadTokenRef.current) return;
+            let src = audioFetch.src;
+            if (audioFetch.blob) {
+              const objUrl = URL.createObjectURL(audioFetch.blob);
+              activeObjectUrlRef.current = objUrl;
+              src = objUrl;
+            }
 
             const corsSafe = AudiobookAudioProcessor.isCorsSafeSource(src);
             setIsCurrentAudioCorsSafe(corsSafe);
@@ -331,6 +360,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
 
           preloadNextAudioChapter(book, chIndex);
         } else {
+          audio.onloadedmetadata = null;
           if (activeObjectUrlRef.current) {
             URL.revokeObjectURL(activeObjectUrlRef.current);
             activeObjectUrlRef.current = null;

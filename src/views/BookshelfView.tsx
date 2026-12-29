@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
@@ -156,8 +156,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [confirmDeleteId]);
 
+  const deferredQuery = useDeferredValue(query);
+
   const filteredBooks = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const matched = books.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
       if (filter === 'readable' && !hasReadableText(b)) return false;
@@ -176,7 +178,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       );
     });
     return sortBooksList(matched, sortBy);
-  }, [books, filter, query, selectedCollection, sortBy]);
+  }, [books, filter, deferredQuery, selectedCollection, sortBy]);
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 

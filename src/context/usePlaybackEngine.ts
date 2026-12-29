@@ -268,6 +268,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     }
     const preloader = preloadAudioRef.current;
     if (preloader) {
+      preloadedUrlRef.current = '';
       preloader.pause();
       preloader.src = '';
     }
@@ -278,21 +279,28 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     setIsLoadingChapter(false);
   }, [stopAllEngines]);
 
-  // Preload next remote audio chapter quietly in background when enabled
+  // Preload next remote audio chapter quietly in background when enabled.
+  // Track raw URL in a ref because browsers normalize `HTMLAudioElement.src`.
+  const preloadedUrlRef = useRef<string>('');
   const preloadNextAudioChapter = useCallback((book: Book, currentIdx: number) => {
     const preloader = preloadAudioRef.current;
     if (!preloader) return;
     if (!settingsRef.current.preloadNextChapter) {
-      preloader.src = '';
+      if (preloadedUrlRef.current) {
+        preloadedUrlRef.current = '';
+        preloader.src = '';
+      }
       return;
     }
     const nextCh = book.chapters[currentIdx + 1];
     if (nextCh?.audioUrl && !nextCh.localBlobKey && !nextCh.cachedAudioKey) {
-      if (preloader.src !== nextCh.audioUrl) {
+      if (preloadedUrlRef.current !== nextCh.audioUrl) {
+        preloadedUrlRef.current = nextCh.audioUrl;
         preloader.src = nextCh.audioUrl;
         preloader.load();
       }
-    } else {
+    } else if (preloadedUrlRef.current) {
+      preloadedUrlRef.current = '';
       preloader.src = '';
     }
   }, []);

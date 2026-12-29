@@ -155,12 +155,16 @@ const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
     t,
   }) => {
     const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
+    const setRowRef = React.useCallback(
+      (el: HTMLDivElement | null) => {
+        paragraphRefs.current[idx] = el;
+      },
+      [idx, paragraphRefs]
+    );
     return (
       <div
-        ref={(el) => {
-          paragraphRefs.current[idx] = el;
-        }}
-        className="group"
+        ref={setRowRef}
+        className={`group${selected || editingNote ? '' : ' echo-cv-paragraph'}`}
       >
         {isSpoken && (
           <div

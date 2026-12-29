@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Check,
   ChevronDown,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
+import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import {
   fetchAndParseRssBooks,
   parseRssXmlToBook,
@@ -29,6 +31,7 @@ import {
 import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import type { Book } from '../types/book';
 import { formatTime } from '../utils/format';
+import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 export const PodcastsView: React.FC = () => {
   const {
@@ -58,6 +61,8 @@ export const PodcastsView: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
+  const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
+  const [isProbingSources, setIsProbingSources] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedShowId, setExpandedShowId] = useState<string | null>(
     () => podcastBooks[0]?.id ?? null
@@ -169,6 +174,26 @@ export const PodcastsView: React.FC = () => {
     }
   };
 
+  const handleCheckPodcastSources = async (urls: string[]) => {
+    const unique = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean)));
+    if (unique.length === 0 || isProbingSources) return;
+    setIsProbingSources(true);
+    setSourceHealthMap((prev) => {
+      const next = { ...prev };
+      for (const u of unique) {
+        next[u] = { status: 'checking' };
+      }
+      return next;
+    });
+    try {
+      await probeSourcesBatch(unique, (url, result) => {
+        setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
+      });
+    } finally {
+      setIsProbingSources(false);
+    }
+  };
+
   const handleRefreshAll = async () => {
     const refreshable = podcastBooks.filter((b) => Boolean(b.sourceUrl));
     if (refreshable.length === 0) {
@@ -236,6 +261,25 @@ export const PodcastsView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
+            <button
+              type="button"
+              onClick={() =>
+                void handleCheckPodcastSources(
+                  podcastBooks.map((b) => b.sourceUrl ?? '').filter(Boolean)
+                )
+              }
+              disabled={isProbingSources}
+              className="echo-btn-secondary"
+            >
+              {isProbingSources ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Activity className="w-4 h-4" />
+              )}
+              <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+            </button>
+          )}
           {podcastBooks.length > 0 && (
             <button
               type="button"
@@ -403,6 +447,26 @@ export const PodcastsView: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
                 <span>精选中文播客 · 一键订阅</span>
               </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCheckPodcastSources(RSS_PUBLIC_PRESETS.slice(0, 6).map((p) => p.url))
+                }
+                disabled={isProbingSources}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {isProbingSources ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Activity className="w-3 h-3" />
+                )}
+                <span>检测预设</span>
+              </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => (
@@ -419,15 +483,20 @@ export const PodcastsView: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold truncate">{preset.name}</span>
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {preset.category.split('/')[0].trim()}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {sourceHealthMap[preset.url.trim()] && (
+                        <SourceHealthBadge health={sourceHealthMap[preset.url.trim()]} compact />
+                      )}
+                      <span
+                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {preset.category.split('/')[0].trim()}
+                      </span>
+                    </div>
                   </div>
                   <p
                     className="text-[11px] mt-1 line-clamp-1"
@@ -521,7 +590,7 @@ export const PodcastsView: React.FC = () => {
                       />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-sm sm:text-base font-bold truncate">{show.title}</h3>
                         <span
                           className="text-[11px] px-2 py-0.5 rounded-full font-tabular shrink-0"
@@ -532,6 +601,12 @@ export const PodcastsView: React.FC = () => {
                         >
                           {show.chapters.length} 集
                         </span>
+                        {show.sourceUrl && sourceHealthMap[show.sourceUrl.trim()] && (
+                          <SourceHealthBadge
+                            health={sourceHealthMap[show.sourceUrl.trim()]}
+                            compact
+                          />
+                        )}
                       </div>
                       <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                         {show.author}

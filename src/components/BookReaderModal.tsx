@@ -515,6 +515,14 @@ export const BookReaderModal: React.FC = () => {
   rawTextRef.current = rawText;
 
   const scriptMode = prefs.scriptMode ?? 'original';
+  const displayBookTitle = useMemo(
+    () => (book ? convertChineseScript(book.title, scriptMode) : ''),
+    [book, scriptMode]
+  );
+  const displayChapterTitle = useMemo(
+    () => (chapter ? convertChineseScript(chapter.title, scriptMode) : ''),
+    [chapter, scriptMode]
+  );
   const paragraphs = useMemo(
     () => {
       const list = splitChapterParagraphs(rawText);
@@ -1381,14 +1389,14 @@ export const BookReaderModal: React.FC = () => {
               <span className="hidden sm:inline">{t('player.back')}</span>
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold truncate leading-tight">{book.title}</div>
+              <div className="text-xs sm:text-sm font-semibold truncate leading-tight">{displayBookTitle}</div>
               <div className="text-[11px] truncate mt-0.5" style={{ color: tokens.muted }}>
                 {t('reader.chapterCounter', {
                   current: chapterIndex + 1,
                   total: book.chapters.length,
                 })}
                 {' · '}
-                {chapter.title}
+                {displayChapterTitle}
               </div>
             </div>
           </div>
@@ -1692,7 +1700,7 @@ export const BookReaderModal: React.FC = () => {
                   })}
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight">
-                  {chapter.title}
+                  {displayChapterTitle}
                 </h1>
                 {trimmedTextLen > 0 && (
                   <div

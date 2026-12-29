@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Copy,
   Globe,
   Heart,
@@ -59,6 +60,7 @@ export const PodcastsView: React.FC = () => {
   const [xmlPayload, setXmlPayload] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [activePresetUrl, setActivePresetUrl] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
@@ -132,9 +134,25 @@ export const PodcastsView: React.FC = () => {
     }
   };
 
+  const handlePasteFeedUrl = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        showToast('剪贴板为空', 'info');
+        return;
+      }
+      setFeedUrl(clip);
+      if (importError) setImportError(null);
+      showToast('已粘贴订阅链接', 'info');
+    } catch {
+      showToast('请直接在输入框按 Ctrl/Cmd+V 粘贴', 'info');
+    }
+  };
+
   const handleQuickSubscribePreset = async (url: string, name: string) => {
     setImportError(null);
     setImporting(true);
+    setActivePresetUrl(url);
     try {
       const imported = await fetchAndParseRssBooks(url);
       for (const b of imported) {
@@ -151,6 +169,7 @@ export const PodcastsView: React.FC = () => {
       showToast(msg, 'error');
     } finally {
       setImporting(false);
+      setActivePresetUrl(null);
     }
   };
 
@@ -337,9 +356,26 @@ export const PodcastsView: React.FC = () => {
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
+                <span>点下方精选播客或贴链接</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
+                <span>点「解析并订阅」</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
+                <span>自动展开单集直接听</span>
+              </span>
+            </div>
+
             <div className="flex flex-col sm:flex-row gap-2">
               <div
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
@@ -347,16 +383,38 @@ export const PodcastsView: React.FC = () => {
               >
                 <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   value={feedUrl}
                   onChange={(e) => {
                     setFeedUrl(e.target.value);
                     if (importError) setImportError(null);
                   }}
-                  placeholder="粘贴播客 RSS 2.0 链接，例如 https://feeds.storyfm.cn/storyfm.xml"
-                  className="bg-transparent text-sm outline-none w-full"
+                  placeholder="粘贴播客 RSS 订阅链接（不知道找哪条？点下面精选播客就行）"
+                  className="bg-transparent text-sm outline-none w-full min-w-0 py-0.5"
                   style={{ color: 'var(--text-primary)' }}
                 />
+                {feedUrl && (
+                  <button
+                    type="button"
+                    aria-label="清空订阅链接"
+                    onClick={() => setFeedUrl('')}
+                    className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="粘贴剪贴板链接"
+                  aria-label="粘贴剪贴板链接"
+                  onClick={() => void handlePasteFeedUrl()}
+                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                </button>
               </div>
               <button
                 type="submit"
@@ -373,36 +431,48 @@ export const PodcastsView: React.FC = () => {
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  或直接粘贴 RSS XML 内容（无跨域限制）
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setXmlPayload(SAMPLE_RSS_XML)}
-                  className="font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--accent-text)' }}
-                >
-                  载入示例 RSS
-                </button>
+            <details
+              className="rounded-xl border px-3.5 py-2.5"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              open={xmlPayload.length > 0}
+            >
+              <summary
+                className="text-xs font-medium cursor-pointer select-none"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                高级选项：没有链接？直接粘贴 RSS XML 内容（无跨域限制）
+              </summary>
+              <div className="mt-2.5 space-y-1.5">
+                <div className="flex items-center justify-end text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setXmlPayload(SAMPLE_RSS_XML)}
+                    className="font-medium cursor-pointer hover:underline"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    载入示例 RSS
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={xmlPayload}
+                  onChange={(e) => {
+                    setXmlPayload(e.target.value);
+                    if (importError) setImportError(null);
+                  }}
+                  placeholder="粘贴完整 RSS XML 内容..."
+                  className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
               </div>
-              <textarea
-                rows={3}
-                value={xmlPayload}
-                onChange={(e) => {
-                  setXmlPayload(e.target.value);
-                  if (importError) setImportError(null);
-                }}
-                placeholder="<rss version=&quot;2.0&quot;><channel>...</channel></rss>"
-                className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
+            </details>
 
             {importError && (
               <div
@@ -469,7 +539,9 @@ export const PodcastsView: React.FC = () => {
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => (
+              {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => {
+                const isCardLoading = activePresetUrl === preset.url;
+                return (
                 <button
                   key={preset.id}
                   type="button"
@@ -478,11 +550,14 @@ export const PodcastsView: React.FC = () => {
                   className="text-left p-3 rounded-xl border hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
+                    borderColor: isCardLoading ? 'var(--accent)' : 'var(--border-subtle)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold truncate">{preset.name}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
+                      {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                      <span className="truncate">{preset.name}</span>
+                    </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {sourceHealthMap[preset.url.trim()] && (
                         <SourceHealthBadge health={sourceHealthMap[preset.url.trim()]} compact />
@@ -505,7 +580,8 @@ export const PodcastsView: React.FC = () => {
                     {preset.description}
                   </p>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>

@@ -386,6 +386,23 @@ export const AudiobooksView: React.FC = () => {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+              <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
+              <span>选下面一种来源（没搭服务器选 LibriVox 或本地）</span>
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+              <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
+              <span>挑选有声书点「加入 / 导入」</span>
+            </span>
+            <span aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+              <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
+              <span>回到听书页直接播放</span>
+            </span>
+          </div>
+
           {/* 3 Audiobook-only Source Tabs */}
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -462,19 +479,35 @@ export const AudiobooksView: React.FC = () => {
                   连接自托管 Audiobookshelf 有声书服务器，直连播放 M4B / MP3 章节并支持进度同步。
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    type="url"
-                    required
-                    value={absUrl}
-                    onChange={(e) => setAbsUrl(e.target.value)}
-                    placeholder="服务器地址（如局域网 IP:13378）"
-                    className="px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
+                  <div
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border focus-within:border-[var(--accent)]"
                     style={{
                       backgroundColor: 'var(--bg-app)',
                       borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
                     }}
-                  />
+                  >
+                    <input
+                      type="text"
+                      inputMode="url"
+                      required
+                      value={absUrl}
+                      onChange={(e) => setAbsUrl(e.target.value)}
+                      placeholder="服务器地址（如局域网 IP:13378）"
+                      className="flex-1 bg-transparent text-xs font-mono outline-none min-w-0 py-0.5"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                    {absUrl && (
+                      <button
+                        type="button"
+                        aria-label="清空服务器地址"
+                        onClick={() => setAbsUrl('')}
+                        className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="password"
                     required
@@ -756,9 +789,29 @@ export const AudiobooksView: React.FC = () => {
             </div>
             <div className="text-sm font-semibold">暂无原声有声书</div>
             <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              点击上方「导入本地有声书」上传 MP3 / M4B 专辑，或点击「导入听书源」连接
-              Audiobookshelf / LibriVox 专属听书库。
+              没有现成的有声书文件？可以直接去免费公开库里挑，或者上传本地 MP3 / M4B 专辑。
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceTab('librivox');
+                  setShowImportPanel(true);
+                }}
+                className="echo-btn-primary !h-8 !text-xs"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>浏览免费有声书</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => audioInputRef.current?.click()}
+                className="echo-btn-secondary !h-8 !text-xs"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>选择本地音频</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

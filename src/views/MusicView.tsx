@@ -2,7 +2,9 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Clock,
+  Copy,
   Disc3,
   Download,
   FileCode2,
@@ -111,7 +113,7 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
             color: active
               ? isPlayingTrack
                 ? 'var(--brand-coral)'
-                : 'var(--accent)'
+                : 'var(--accent-text)'
               : 'var(--text-muted)',
           }}
         >
@@ -130,7 +132,7 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         <div className="min-w-0">
           <div
             className="text-sm font-medium truncate"
-            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+            style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
           >
             {track.title}
           </div>
@@ -274,6 +276,8 @@ export const MusicView: React.FC = () => {
   const [inlinePayload, setInlinePayload] = useState('');
   const [busy, setBusy] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
+  const confirmRemoveTimerRef = useRef<number | null>(null);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -675,6 +679,11 @@ export const MusicView: React.FC = () => {
   };
 
   const handleRemoveSource = (src: MusicSourceConfig) => {
+    if (confirmRemoveTimerRef.current !== null) {
+      window.clearTimeout(confirmRemoveTimerRef.current);
+      confirmRemoveTimerRef.current = null;
+    }
+    setConfirmingRemoveSourceId(null);
     if (src.type === 'local') {
       for (const tr of tracks) {
         if (tr.sourceId === src.id && tr.streamUrl.startsWith('blob:')) {
@@ -692,6 +701,69 @@ export const MusicView: React.FC = () => {
     if (selectedSourceId === src.id) setSelectedSourceId('all');
     stopIfSource(src.id);
     notify(t('music.sourceRemoved', { name: src.name }), 'info');
+  };
+
+  const handleRequestRemoveSource = (src: MusicSourceConfig) => {
+    if (confirmingRemoveSourceId === src.id) {
+      handleRemoveSource(src);
+      return;
+    }
+    if (confirmRemoveTimerRef.current !== null) {
+      window.clearTimeout(confirmRemoveTimerRef.current);
+    }
+    setConfirmingRemoveSourceId(src.id);
+    notify(`再次点击确认移除音源「${src.name}」`, 'info');
+    confirmRemoveTimerRef.current = window.setTimeout(() => {
+      setConfirmingRemoveSourceId(null);
+      confirmRemoveTimerRef.current = null;
+    }, 3500);
+  };
+
+  const handleCopySourceUrl = (src: MusicSourceConfig) => {
+    if (!src.url) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(src.url).then(() => {
+        notify(`已复制音源地址：${src.name}`, 'success');
+      });
+    }
+  };
+
+  const getSourceTooltip = (src: MusicSourceConfig): string => {
+    const lines: string[] = [src.name];
+    const typeLabel =
+      src.type === 'api-manifest'
+        ? 'API 清单源'
+        : src.type === 'plugin-js'
+          ? src.pluginFormat === 'lx'
+            ? 'LX 音源脚本'
+            : 'JS 插件音源'
+          : src.type === 'subsonic'
+            ? 'Subsonic / Navidrome'
+            : src.type === 'm3u'
+              ? 'M3U 播放列表'
+              : src.type === 'custom-json'
+                ? '自定义 JSON 源'
+                : '本地音乐文件';
+    lines.push(`类型：${typeLabel}`);
+    if (src.version) lines.push(`版本：${src.version}`);
+    if (src.author) lines.push(`作者：${src.author}`);
+    if (src.type === 'plugin-js' || src.type === 'api-manifest') {
+      const caps: string[] = [];
+      if (src.capabilities?.search) caps.push('搜索');
+      if (src.capabilities?.resolveStream) caps.push('解析播放');
+      if (src.capabilities?.lyrics) caps.push('歌词');
+      if (caps.length > 0) lines.push(`能力：${caps.join(' / ')}`);
+      if (src.supportedPlatforms && src.supportedPlatforms.length > 0) {
+        lines.push(`平台：${src.supportedPlatforms.join(', ')}`);
+      }
+    } else {
+      lines.push(`曲目：${src.trackCount}`);
+    }
+    if (src.url) lines.push(`地址：${src.url}`);
+    if (src.lastSyncedAt) {
+      lines.push(`更新：${new Date(src.lastSyncedAt).toLocaleString()}`);
+    }
+    return lines.join('\n');
   };
 
   const handleLocalFilesPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -854,6 +926,12 @@ export const MusicView: React.FC = () => {
       {showAddPanel && (
         <form
           onSubmit={(e) => void handleAddSource(e)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setShowAddPanel(false);
+            }
+          }}
           className="rounded-2xl border p-5 space-y-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -1281,7 +1359,7 @@ export const MusicView: React.FC = () => {
                           <Disc3
                             className={`w-10 h-10 opacity-75 ${isAlbumPlaying ? 'animate-spin' : ''}`}
                             style={{
-                              color: active ? 'var(--accent)' : 'var(--brand-terracotta)',
+                              color: active ? 'var(--accent-text)' : 'var(--brand-terracotta)',
                               animationDuration: '8s',
                             }}
                           />
@@ -1307,7 +1385,7 @@ export const MusicView: React.FC = () => {
                   >
                     <div
                       className="text-xs font-semibold truncate"
-                      style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                      style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
                     >
                       {alb.title}
                     </div>
@@ -1627,14 +1705,20 @@ export const MusicView: React.FC = () => {
             const active = selectedSourceId === src.id;
             const badge = getSourceBadge(src);
             const isDynamic = src.type === 'plugin-js' || src.type === 'api-manifest';
+            const isConfirming = confirmingRemoveSourceId === src.id;
             return (
               <div
                 key={src.id}
-                className="inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-xs border"
+                title={getSourceTooltip(src)}
+                className="inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-xs border transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                  borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  borderColor: isConfirming
+                    ? 'var(--brand-coral)'
+                    : active
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                  color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
                 }}
               >
                 <button
@@ -1670,22 +1754,40 @@ export const MusicView: React.FC = () => {
                   )}
                 </button>
                 {src.url && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRefreshSource(src)}
-                    title={t('music.refreshSource')}
-                    className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySourceUrl(src)}
+                      title={`复制音源地址：${src.name}`}
+                      aria-label={`复制音源地址：${src.name}`}
+                      className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRefreshSource(src)}
+                      title={t('music.refreshSource')}
+                      aria-label={t('music.refreshSource')}
+                      className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
-                  onClick={() => handleRemoveSource(src)}
-                  title={t('music.removeSource')}
+                  onClick={() => handleRequestRemoveSource(src)}
+                  title={isConfirming ? `再次点击确认移除「${src.name}」` : t('music.removeSource')}
+                  aria-label={isConfirming ? `确认移除「${src.name}」` : t('music.removeSource')}
                   className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  style={isConfirming ? { color: 'var(--brand-coral)' } : undefined}
                 >
-                  <Trash2 className="w-3 h-3" />
+                  {isConfirming ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <Trash2 className="w-3 h-3" />
+                  )}
                 </button>
               </div>
             );

@@ -4,6 +4,7 @@ import {
   detectAndImportBookUrl,
   loadSavedBookSources,
   removeSavedBookSource,
+  renameSavedBookSource,
   saveBookSource,
 } from './smartBookImport';
 import { parseCustomJsonBooks } from './customJsonProvider';
@@ -197,8 +198,21 @@ describe('saved book sources persistence', () => {
     expect(updated[0].name).toBe('书库 A 重命名');
     expect(loadSavedBookSources()).toHaveLength(2);
 
+    const renamed = renameSavedBookSource(updated[0].id, '  新书库名称  ');
+    expect(renamed[0].name).toBe('新书库名称');
+
+    const ignoredBlank = renameSavedBookSource(updated[0].id, '   ');
+    expect(ignoredBlank[0].name).toBe('新书库名称');
+
     const afterRemove = removeSavedBookSource(updated[0].id);
     expect(afterRemove).toHaveLength(1);
     expect(afterRemove[0].kind).toBe('rss');
+  });
+
+  it('reports a timeout message distinct from CORS errors', async () => {
+    const err = new Error('timed out');
+    err.name = 'TimeoutError';
+    mockedFetch.mockRejectedValueOnce(err);
+    await expect(detectAndImportBookUrl(testUrl('/slow.xml'))).rejects.toThrow(/超时/);
   });
 });

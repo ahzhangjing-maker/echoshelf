@@ -52,4 +52,43 @@ describe('sourceHealth', () => {
     expect(events.filter((e) => e.status === 'ok')).toHaveLength(2);
     expect(events.filter((e) => e.status === 'checking')).toHaveLength(2);
   });
+
+  it('falls back to GET when HEAD returns 403 or 501', async () => {
+    for (const status of [403, 501]) {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response(null, { status }))
+        .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+      const res = await probeSourceHealth(['https', '://', 'fallback.example/opds'].join(''));
+      expect(res.status).toBe('ok');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[1][1]?.method).toBe('GET');
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('maps TimeoutError to timeout status and generic errors to error status', async () => {
+    const timeoutErr = new Error('timed out');
+    timeoutErr.name = 'TimeoutError';
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(timeoutErr);
+    const timeoutRes = await probeSourceHealth(['https', '://', 'slow.example/opds'].join(''));
+    expect(timeoutRes.status).toBe('timeout');
+    expect(timeoutRes.message).toBe('连接超时');
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('network down'));
+    const errRes = await probeSourceHealth(['https', '://', 'down.example/opds'].join(''));
+    expect(errRes.status).toBe('error');
+    expect(errRes.message).toBe('network down');
+  });
+
+  it('treats 3xx responses as ok and handles empty batch gracefully', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 302 }));
+    const res = await probeSourceHealth(['https', '://', 'redir.example/opds'].join(''));
+    expect(res.status).toBe('ok');
+    expect(res.httpStatus).toBe(302);
+
+    const onResult = vi.fn();
+    await probeSourcesBatch([], onResult);
+    expect(onResult).not.toHaveBeenCalled();
+  });
 });

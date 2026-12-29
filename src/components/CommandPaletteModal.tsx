@@ -126,7 +126,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: BookOpen,
         run: closeAnd(() => openBookReader(b.id)),
       };
-      return [listenItem, readItem];
+      return [readItem, listenItem];
     });
 
     const musicItems: PaletteAction[] = musicTracks.map((tr) => ({

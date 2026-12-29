@@ -55,7 +55,7 @@ export function useLibraryActions(
     setCachingChapterKey,
     mode,
   } = store;
-  const { showToast, openImmersivePlayer, setIsPlayerExpanded } = ui;
+  const { showToast, openImmersivePlayer, openBookReader, setIsPlayerExpanded } = ui;
   const {
     stopAllEngines,
     clearActiveMedia,
@@ -504,6 +504,10 @@ export function useLibraryActions(
 
   const jumpToNote = useCallback(
     (note: BookmarkNote) => {
+      if (note.mode === 'tts') {
+        openBookReader(note.bookId);
+        return;
+      }
       playBook(note.bookId, {
         chapterIndex: note.chapterIndex,
         positionSec: note.positionSec,
@@ -513,7 +517,7 @@ export function useLibraryActions(
         expandPlayer: true,
       });
     },
-    [playBook]
+    [openBookReader, playBook]
   );
 
   return {

@@ -176,8 +176,8 @@ export const RankingsView: React.FC = () => {
       } else if (entry.actionType === 'rss-podcast' && entry.rssUrl) {
         const imported = await fetchAndParseRssBooks(entry.rssUrl);
         if (imported.length === 0) throw new Error('No playable episodes found in feed');
-        imported.forEach((b, idx) => {
-          addBook(b, idx === 0);
+        imported.forEach((b) => {
+          addBook(b, false);
         });
         setActiveTab('player');
         showToast(t('rankings.subscribedPodcast', { title: imported[0].title }), 'success');

@@ -33,7 +33,7 @@ import {
 } from '../ai/llmClient';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { clampCompanionPrompt } from '../ai/promptLimits';
-import { consumePendingCompanionPrompt } from '../reader/readerPrefs';
+import { consumePendingCompanionPrompt, setPendingReaderJump } from '../reader/readerPrefs';
 
 
 /** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
@@ -47,7 +47,7 @@ export const CompanionView: React.FC = () => {
     activeChapterIndex,
     settings,
     updateSettings,
-    playBook,
+    openBookReader,
     resolvedLocale,
     showToast,
   } = useEchoShelf();
@@ -291,13 +291,12 @@ export const CompanionView: React.FC = () => {
 
   const jumpToCitation = (q: GroundedQuote) => {
     if (!book) return;
-    playBook(book.id, {
+    setPendingReaderJump({
+      bookId: book.id,
       chapterIndex: q.chapterIndex,
-      sentenceIndex: q.sentenceIndex,
-      mode: 'tts',
-      autoPlay: true,
-      expandPlayer: true,
+      paragraphIndex: 0,
     });
+    openBookReader(book.id);
   };
 
   const runLlmTask = async (

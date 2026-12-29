@@ -40,6 +40,7 @@ export function usePlatformBridge(
     closeImmersivePlayer,
     isPlayerExpanded,
     setIsPlayerExpanded,
+    readerBookId,
     openQuickNoteModal,
     setOpenQuickNoteModal,
     resolvedTheme,
@@ -306,8 +307,9 @@ export function usePlatformBridge(
         }
         return;
       }
-      // Let MusicPlayerContext handle transport shortcuts when on the Music view
-      if (activeTab === 'music') return;
+      // Let BookReaderModal handle its own navigation keys without triggering audio playback,
+      // and let MusicPlayerContext handle transport shortcuts when on the Music view.
+      if (readerBookId || activeTab === 'music') return;
       const sc = settingsRef.current.shortcuts;
       if (matchesShortcut(e, sc.togglePlay)) {
         e.preventDefault();
@@ -353,6 +355,7 @@ export function usePlatformBridge(
     mode,
     openImmersivePlayer,
     openQuickNoteModal,
+    readerBookId,
     showToast,
     updateSettings,
   ]);

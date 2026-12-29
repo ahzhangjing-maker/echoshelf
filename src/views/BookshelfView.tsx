@@ -27,6 +27,8 @@ import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 type ShelfFilter = 'all' | 'readable' | 'listening' | 'favorite' | 'local' | 'public';
 export type ShelfSortKey = 'recent' | 'added' | 'title' | 'progress' | 'duration';
 
+const ZH_TITLE_COLLATOR = new Intl.Collator('zh-CN');
+
 export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
   const copy = [...list];
   if (sortBy === 'recent') {
@@ -36,7 +38,7 @@ export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
     return copy.sort((a, b) => b.addedAt - a.addedAt);
   }
   if (sortBy === 'title') {
-    return copy.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+    return copy.sort((a, b) => ZH_TITLE_COLLATOR.compare(a.title, b.title));
   }
   if (sortBy === 'progress') {
     return copy.sort((a, b) => b.progress.percent - a.progress.percent);
@@ -52,6 +54,15 @@ const LOCAL_KINDS = new Set([
   'local-docx',
   'local-mobi',
   'studio-synthesized',
+]);
+
+const PUBLIC_KINDS = new Set([
+  'librivox',
+  'builtin-demo',
+  'rss',
+  'audiobookshelf',
+  'opds',
+  'custom-provider',
 ]);
 
 export const BookshelfView: React.FC = () => {
@@ -107,12 +118,7 @@ export const BookshelfView: React.FC = () => {
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
       if (filter === 'local' && !LOCAL_KINDS.has(b.sourceKind)) return false;
-      if (
-        filter === 'public' &&
-        !['librivox', 'builtin-demo', 'rss', 'audiobookshelf', 'opds', 'custom-provider'].includes(
-          b.sourceKind
-        )
-      ) {
+      if (filter === 'public' && !PUBLIC_KINDS.has(b.sourceKind)) {
         return false;
       }
       if (!q) return true;

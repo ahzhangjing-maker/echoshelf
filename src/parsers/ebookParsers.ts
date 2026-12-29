@@ -57,6 +57,16 @@ export const EBOOK_FORMAT_MATRIX: FormatSupportSpec[] = [
   },
 ];
 
+const ASCII_DECODER = new TextDecoder('ascii');
+
+function isAsciiAlnumCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122)
+  );
+}
+
 function stripExt(name: string): string {
   return name.replace(/\.[^.]+$/, '').trim();
 }
@@ -281,22 +291,33 @@ export async function importPdfFile(
         try {
           const content = await page.getTextContent();
           let lastY: number | null = null;
-          let pageOut = '';
+          const pageParts: string[] = [];
+          let lastCharCode = 0;
           for (const item of content.items) {
             if (!('str' in item)) continue;
             const str = item.str;
             const y = Array.isArray(item.transform) ? item.transform[5] : null;
             if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
-              pageOut += '\n';
-            } else if (pageOut && !pageOut.endsWith(' ') && !pageOut.endsWith('\n') && str && !str.startsWith(' ')) {
-              if (/[A-Za-z0-9]$/.test(pageOut) && /^[A-Za-z0-9]/.test(str)) {
-                pageOut += ' ';
-              }
+              pageParts.push('\n');
+              lastCharCode = 10;
+            } else if (
+              lastCharCode !== 0 &&
+              lastCharCode !== 32 &&
+              lastCharCode !== 10 &&
+              str.length > 0 &&
+              str.charCodeAt(0) !== 32 &&
+              isAsciiAlnumCode(lastCharCode) &&
+              isAsciiAlnumCode(str.charCodeAt(0))
+            ) {
+              pageParts.push(' ');
             }
-            pageOut += str;
+            if (str.length > 0) {
+              pageParts.push(str);
+              lastCharCode = str.charCodeAt(str.length - 1);
+            }
             lastY = y;
           }
-          pageTexts.push(cleanExtractedEbookText(pageOut));
+          pageTexts.push(cleanExtractedEbookText(pageParts.join('')));
         } finally {
           await page.cleanup?.();
         }
@@ -451,22 +472,39 @@ export function decompressPalmDoc(
   maxOutputBytes = MOBI_MAX_RECORD_OUTPUT_BYTES
 ): Uint8Array {
   const cap = Math.max(1, maxOutputBytes);
-  const out: number[] = [];
+  let out = new Uint8Array(Math.min(cap, Math.max(4096, input.length * 2)));
+  let len = 0;
+
+  const ensureCapacity = (needed: number) => {
+    if (needed > cap) throw new Error('MOBI 记录解压体积超出安全上限');
+    if (needed <= out.length) return;
+    let nextSize = out.length * 2;
+    while (nextSize < needed) nextSize *= 2;
+    if (nextSize > cap) nextSize = cap;
+    const grown = new Uint8Array(nextSize);
+    grown.set(out.subarray(0, len));
+    out = grown;
+  };
+
   let i = 0;
   while (i < input.length) {
     const byte = input[i++];
     if (byte === 0) {
-      out.push(0);
+      ensureCapacity(len + 1);
+      out[len++] = 0;
     } else if (byte >= 1 && byte <= 8) {
-      for (let k = 0; k < byte && i < input.length; k++) {
-        out.push(input[i++]);
-        if (out.length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
+      const count = Math.min(byte, input.length - i);
+      ensureCapacity(len + count);
+      for (let k = 0; k < count; k++) {
+        out[len++] = input[i++];
       }
     } else if (byte <= 0x7f) {
-      out.push(byte);
+      ensureCapacity(len + 1);
+      out[len++] = byte;
     } else if (byte >= 0xc0) {
-      out.push(0x20);
-      out.push(byte ^ 0x80);
+      ensureCapacity(len + 2);
+      out[len++] = 0x20;
+      out[len++] = byte ^ 0x80;
     } else {
       // 0x80..0xbf: LZ77 back-reference pair
       if (i >= input.length) break;
@@ -474,15 +512,15 @@ export function decompressPalmDoc(
       const combined = ((byte << 8) | next) & 0x3fff;
       const distance = combined >> 3;
       const length = (combined & 0x07) + 3;
-      if (distance === 0 || distance > out.length) continue;
-      if (out.length + length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
+      if (distance === 0 || distance > len) continue;
+      ensureCapacity(len + length);
       for (let k = 0; k < length; k++) {
-        out.push(out[out.length - distance]);
+        out[len] = out[len - distance];
+        len++;
       }
     }
-    if (out.length > cap) throw new Error('MOBI 记录解压体积超出安全上限');
   }
-  return new Uint8Array(out);
+  return len === out.length ? out : out.subarray(0, len);
 }
 
 /**
@@ -542,7 +580,7 @@ export async function importMobiFile(
   }
 
   // Check MOBI header signature
-  const mobiSig = new TextDecoder('ascii').decode(bytes.slice(rec0Start + 16, rec0Start + 20));
+  const mobiSig = ASCII_DECODER.decode(bytes.subarray(rec0Start + 16, rec0Start + 20));
   if (mobiSig !== 'MOBI') {
     throw new Error('未能识别标准 MOBI 文件头（缺少 MOBI 标识）。');
   }
@@ -559,7 +597,7 @@ export async function importMobiFile(
   let mobiTitle = '';
   if (fullNameOffset > 0 && fullNameLength > 0 && rec0Start + fullNameOffset + fullNameLength <= rec0End) {
     mobiTitle = decoder
-      .decode(bytes.slice(rec0Start + fullNameOffset, rec0Start + fullNameOffset + fullNameLength))
+      .decode(bytes.subarray(rec0Start + fullNameOffset, rec0Start + fullNameOffset + fullNameLength))
       .trim();
   }
 
@@ -567,7 +605,7 @@ export async function importMobiFile(
   if ((exthFlags & 0x40) !== 0) {
     const exthStart = rec0Start + 16 + mobiHeaderLen;
     if (exthStart + 12 <= rec0End) {
-      const exthSig = new TextDecoder('ascii').decode(bytes.slice(exthStart, exthStart + 4));
+      const exthSig = ASCII_DECODER.decode(bytes.subarray(exthStart, exthStart + 4));
       if (exthSig === 'EXTH') {
         const exthCount = view.getUint32(exthStart + 8, false);
         if (exthCount > 1024) {
@@ -578,7 +616,7 @@ export async function importMobiFile(
           const recType = view.getUint32(cursor, false);
           const recLen = view.getUint32(cursor + 4, false);
           if (recLen < 8 || cursor + recLen > rec0End) break;
-          const valBytes = bytes.slice(cursor + 8, cursor + recLen);
+          const valBytes = bytes.subarray(cursor + 8, cursor + recLen);
           if (recType === 100 && !mobiAuthor) mobiAuthor = decoder.decode(valBytes).trim();
           if (recType === 503) mobiTitle = decoder.decode(valBytes).trim();
           cursor += recLen;
@@ -592,7 +630,7 @@ export async function importMobiFile(
   const maxRec = Math.min(textRecordCount, numRecords - 1);
   let totalLen = 0;
   for (let r = 1; r <= maxRec; r++) {
-    let recSlice = bytes.slice(offsets[r], offsets[r + 1]);
+    let recSlice = bytes.subarray(offsets[r], offsets[r + 1]);
     // Trim trailing extra data entries if flagged
     if (extraDataFlags > 0 && recSlice.length > 0) {
       let end = recSlice.length;
@@ -618,7 +656,7 @@ export async function importMobiFile(
         const multibyte = (recSlice[end - 1] & 0x03) + 1;
         end = Math.max(0, end - multibyte);
       }
-      recSlice = recSlice.slice(0, end);
+      recSlice = recSlice.subarray(0, end);
     }
     if (compression === 2 && recSlice.length > MOBI_MAX_RECORD_OUTPUT_BYTES) {
       throw new Error('无效的 MOBI 文件：单条压缩记录过大，已拒绝解压。');

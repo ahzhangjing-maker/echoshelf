@@ -3,6 +3,7 @@ import type {
   MusicSourceConfig,
   MusicTrack,
 } from '../types/music';
+import { naturalCompare } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
 import {
   sanitizeRemoteHttpUrl,
@@ -44,17 +45,18 @@ export const SAMPLE_MUSIC_JSON = JSON.stringify(
 /**
  * Parses standard `.lrc` lyrics supporting multiple `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps per line.
  */
+const LRC_TAG_RE = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+
 export function parseLrc(raw: string): LrcLine[] {
   if (!raw || typeof raw !== 'string') return [];
   const lines: LrcLine[] = [];
-  const tagRe = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 
   for (const rawLine of raw.split(/\r?\n/)) {
     const timestamps: number[] = [];
     let match: RegExpExecArray | null = null;
-    tagRe.lastIndex = 0;
+    LRC_TAG_RE.lastIndex = 0;
     while (true) {
-      match = tagRe.exec(rawLine);
+      match = LRC_TAG_RE.exec(rawLine);
       if (!match) break;
       const min = Number(match[1]);
       const sec = Number(match[2]);
@@ -65,7 +67,7 @@ export function parseLrc(raw: string): LrcLine[] {
       }
     }
     if (timestamps.length === 0) continue;
-    const text = rawLine.replace(tagRe, '').trim();
+    const text = rawLine.replace(LRC_TAG_RE, '').trim();
     if (!text) continue;
     for (const timeSec of timestamps) {
       lines.push({ timeSec, text });
@@ -486,7 +488,7 @@ export async function buildLocalMusicTracks(
 ): Promise<MusicTrack[]> {
   const audioFiles = files
     .filter((f) => LOCAL_AUDIO_EXT_RE.test(f.name) || f.type.startsWith('audio/'))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    .sort((a, b) => naturalCompare(a.name, b.name));
 
   if (audioFiles.length === 0) return [];
 

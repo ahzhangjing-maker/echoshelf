@@ -53,6 +53,7 @@ const STOPWORDS = new Set([
   'but', 'you', 'your', 'all', 'out', 'one', 'had', 'some', 'more', 'only',
 ]);
 
+const ASCII_LETTER_RE = /[A-Za-z]/;
 const EN_WORD_RE = /[a-z]{3,}/g;
 const ZH_RUN_RE = /[\u4e00-\u9fff]{2,}/g;
 const EN_CHAR_NAME_RE = /\b[A-Z][a-z]{2,14}(?:\s+[A-Z][a-z]{2,14})?\b/g;
@@ -60,13 +61,15 @@ const EN_NON_CHARACTER_RE =
   /^(Chapter|Part|Book|The|And|But|She|Her|His|They|What|When|Where|There|Here|Then|Now|Well|Very|Alice's)$/i;
 
 function forEachToken(text: string, visit: (token: string) => void): void {
-  // English words (>= 3 chars)
-  const lower = text.toLowerCase();
-  EN_WORD_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = EN_WORD_RE.exec(lower)) !== null) {
-    const w = match[0];
-    if (!STOPWORDS.has(w)) visit(w);
+  // English words (>= 3 chars); skip toLowerCase() allocation on pure-CJK text
+  if (ASCII_LETTER_RE.test(text)) {
+    const lower = text.toLowerCase();
+    EN_WORD_RE.lastIndex = 0;
+    while ((match = EN_WORD_RE.exec(lower)) !== null) {
+      const w = match[0];
+      if (!STOPWORDS.has(w)) visit(w);
+    }
   }
   // Chinese 2-char bigrams for topic salience
   ZH_RUN_RE.lastIndex = 0;
@@ -255,9 +258,11 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
 
   const paragraphs = fullText.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const names = Array.from(candidateMap.keys());
+  const multiHitParagraphs: Array<{ para: string; hits: string[] }> = [];
 
-  // Count exact paragraph mentions & capture sample context
+  // Single paragraph scan: count mentions, capture sample context, and cache multi-character paragraphs
   for (const para of paragraphs) {
+    let hits: string[] | null = null;
     for (const name of names) {
       if (para.includes(name)) {
         const entry = candidateMap.get(name)!;
@@ -265,7 +270,12 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
         if (!entry.sampleQuote) {
           entry.sampleQuote = para.slice(0, 90) + (para.length > 90 ? '…' : '');
         }
+        if (!hits) hits = [name];
+        else hits.push(name);
       }
+    }
+    if (hits && hits.length >= 2) {
+      multiHitParagraphs.push({ para, hits });
     }
   }
 
@@ -279,12 +289,17 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
     .sort((a, b) => b.mentions + b.dialogueLines * 2 - (a.mentions + a.dialogueLines * 2))
     .slice(0, 10);
 
-  const nodeNames = nodes.map((n) => n.name);
+  const nodeOrder = new Map(nodes.map((n, idx) => [n.name, idx]));
   const edgeMap = new Map<string, CharacterEdge>();
 
-  // Compute paragraph-level co-occurrence relationships
-  for (const para of paragraphs) {
-    const present = nodeNames.filter((n) => para.includes(n));
+  // Compute co-occurrence strictly from cached multi-hit paragraphs (no second full-text scan)
+  for (const { para, hits } of multiHitParagraphs) {
+    const present: string[] = [];
+    for (const n of hits) {
+      if (nodeOrder.has(n)) present.push(n);
+    }
+    if (present.length < 2) continue;
+    present.sort((a, b) => nodeOrder.get(a)! - nodeOrder.get(b)!);
     for (let i = 0; i < present.length; i++) {
       for (let j = i + 1; j < present.length; j++) {
         const key = `${present[i]}::${present[j]}`;

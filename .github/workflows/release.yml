@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach installers to (e.g. v2.12.0)'
+        description: 'Release tag to build and attach installers to (e.g. v2.13.0)'
         required: true
-        default: 'v2.12.0'
+        default: 'v2.13.0'
       target:
         description: 'Target platforms to build'
         type: choice

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回音 — 开源全平台 AI 听书与音乐工作台" width="100%" />
+  <img src="./assets/marketing/readme-banner.png" alt="EchoShelf · 回声 — 开源全平台 AI 听书与音乐工作台" width="100%" />
 </p>
 
-# EchoShelf · 回音
+# EchoShelf · 回声
 
 Every book and song deserves a voice.
 
@@ -30,7 +30,7 @@ Every book and song deserves a voice.
 ## 核心能力一览
 
 <p align="center">
-  <img src="./assets/marketing/features-overview.png" alt="EchoShelf · 回音 核心功能全景" width="100%" />
+  <img src="./assets/marketing/features-overview.png" alt="EchoShelf · 回声 核心功能全景" width="100%" />
 </p>
 
 ---

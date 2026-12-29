@@ -1,8 +1,8 @@
 {
-  "name": "EchoShelf · 回音",
+  "name": "EchoShelf · 回声",
   "identifier": "io.github.ahzhangjing.echoshelf.source",
   "subtitle": "Open-source, local-first AI Audiobook Workspace",
-  "description": "Official AltStore & SideStore source for EchoShelf · 回音 — Every book deserves a voice. Supports local MP3/M4B/EPUB/PDF/DOCX/MOBI, Web-to-Audiobook, Audiobookshelf/OPDS, native background audio & AVSpeechSynthesizer.",
+  "description": "Official AltStore & SideStore source for EchoShelf · 回声 — Every book deserves a voice. Supports local MP3/M4B/EPUB/PDF/DOCX/MOBI, Web-to-Audiobook, Audiobookshelf/OPDS, native background audio & AVSpeechSynthesizer.",
   "iconURL": "https://ahzhangjing-maker.github.io/echoshelf/icons/icon-512.png",
   "headerURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
   "website": "https://ahzhangjing-maker.github.io/echoshelf/home/",
@@ -16,7 +16,7 @@
       "bundleIdentifier": "io.github.ahzhangjing.echoshelf",
       "developerName": "EchoShelf Contributors",
       "subtitle": "Open-source AI Audiobook Workspace",
-      "localizedDescription": "EchoShelf · 回音 is an open-source, local-first AI audiobook reader & production studio. Import MP3/M4B (native embedded chapters), EPUB, PDF, DOCX, TXT, MOBI, or paste any web article URL. Connect to Audiobookshelf & OPDS catalogs, enjoy native iOS background audio & AVSpeechSynthesizer offline reading, custom pronunciation dictionary, 52-week listening heatmap, and zero telemetry.",
+      "localizedDescription": "EchoShelf · 回声 is an open-source, local-first AI audiobook reader & production studio. Import MP3/M4B (native embedded chapters), EPUB, PDF, DOCX, TXT, MOBI, or paste any web article URL. Connect to Audiobookshelf & OPDS catalogs, enjoy native iOS background audio & AVSpeechSynthesizer offline reading, custom pronunciation dictionary, 52-week listening heatmap, and zero telemetry.",
       "iconURL": "https://ahzhangjing-maker.github.io/echoshelf/icons/icon-512.png",
       "tintColor": "#4F46E5",
       "category": "entertainment",
@@ -26,6 +26,14 @@
         "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-dark.png"
       ],
       "versions": [
+        {
+          "version": "2.14.0",
+          "date": "2026-12-29T07:57:54Z",
+          "localizedDescription": "Single-URL Music & Book sources, 4-category Rankings hub, auto online .lrc lyrics matching (LRCLIB + plugin), custom cross-source playlists, unified bottom MiniPlayer, and EchoShelf · 回声 brand refresh.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.14.0/EchoShelf-v2.14.0-ios-unsigned.ipa",
+          "size": 1816170,
+          "minOSVersion": "16.0"
+        },
         {
           "version": "2.5.0",
           "date": "2026-12-27T00:18:00Z",
@@ -52,6 +60,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v2.14.0 Released — Music Sources, Rankings & Auto Lyrics",
+      "identifier": "echoshelf-v2140-launch",
+      "caption": "Single-URL Music & Book sources, 4-category Rankings, auto online .lrc lyrics matching, custom cross-source playlists, and unified MiniPlayer.",
+      "date": "2026-12-29T07:57:54Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v2.5.0 Now Available with Native iOS AVSpeech & 52-Week Heatmap",
       "identifier": "echoshelf-v250-launch",

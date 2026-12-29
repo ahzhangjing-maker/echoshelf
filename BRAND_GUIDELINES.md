@@ -1,7 +1,7 @@
-# EchoShelf · 回音 — 品牌视觉规范指南（Brand Guidelines）
+# EchoShelf · 回声 — 品牌视觉规范指南（Brand Guidelines）
 
-> **版本**：v2.6.0  
-> **适用范围**：EchoShelf · 回音桌面端（Windows / macOS / Linux）、移动端（Android）、Web / PWA 客户端、GitHub 开源仓库及所有官方宣传物料。
+> **版本**：v2.14.0  
+> **适用范围**：EchoShelf · 回声桌面端（Windows / macOS / Linux）、移动端（Android / iOS）、Web / PWA 客户端、Docker 自托管版、GitHub 开源仓库及所有官方宣传物料。
 
 ---
 
@@ -10,24 +10,24 @@
 | 维度 | 官方规范内容 |
 | --- | --- |
 | **英文品牌** | `EchoShelf` |
-| **中文品牌** | `回音` |
-| **完整品牌名称** | `EchoShelf · 回音` |
-| **产品定位（中文）** | 开源 AI 有声阅读工作台 |
-| **产品定位（英文）** | Open-source AI Audiobook Workspace |
+| **中文品牌** | `回声` |
+| **完整品牌名称** | `EchoShelf · 回声` |
+| **产品定位（中文）** | 开源全平台 AI 有声阅读与音乐工作台 |
+| **产品定位（英文）** | Open-source AI Audiobook & Music Workspace |
 | **中文宣传语** | 让每一本书，都被听见。 |
-| **英文宣传语** | Every book deserves a voice. |
+| **英文宣传语** | Every book and song deserves a voice. |
 
 ### 1.1 各场景统一显示规范
 
 | 使用场景 | 标准显示文本 | 备注 |
 | --- | --- | --- |
 | 桌面快捷方式 / 安装包产品名 | `EchoShelf` | 保持英文简短易识别 |
-| 软件窗口标题 / 系统托盘提示 | `EchoShelf · 回音` | 中间点两侧各留一个半角空格 |
+| 软件窗口标题 / 系统托盘提示 | `EchoShelf · 回声` | 中间点两侧各留一个半角空格 |
 | 左侧导航主标题 | `EchoShelf` | 使用 Inter / 现代无衬线粗体 |
-| 左侧导航副标题 | `回音 · AI有声阅读`（EN: `AI Audiobook Workspace`） | 辅助文字色，克制留白 |
-| 关于软件页面 | `EchoShelf 回音` | 展示完整品牌口号与许可证 |
+| 左侧导航副标题 | `回声 · 阅读 · 聆听 · 音乐`（EN: `AI Audiobook & Music Workspace`） | 辅助文字色，克制留白 |
+| 关于软件页面 | `EchoShelf 回声` | 展示完整品牌口号与许可证 |
 | GitHub 项目名称 | `EchoShelf` | 仓库 `ahzhangjing-maker/echoshelf` |
-| 中文品牌简称 | `回音` | 统一清理旧称「回声 / 回声书架」 |
+| 中文品牌简称 | `回声` | 统一清理旧称「回音 / 回声书架」 |
 
 ### 1.2 品牌命名冲突与风险核查记录（如实披露）
 
@@ -35,7 +35,7 @@
 
 1. **GitHub 开源同名检查（已核查）**：`ahzhangjing-maker/echoshelf` 在 GitHub 上为同名仓库中 Star 数最高项目（其余公开同名库均为 0 Star 个人练习库），在开源代码生态中辨识度明确。
 2. **应用商店同名风险（已发现，需关注）**：公开搜索显示 Apple App Store 与 Google Play 已存在第三方闭源客户端「EchoShelf - Audiobook Player」（LightPointEcho 出品的 Audiobookshelf 客户端）以及「EchoShelf: Voice Notes」。若未来计划上架官方 App Store / Google Play，需提前评估商店展示副标题差异化或区域命名策略。
-3. **官方注册商标库状态（待核查）**：本仓库维护环境无法直连中国国家知识产权局（CNIPA）、美国专利商标局（USPTO）及欧盟知识产权局（EUIPO）商标检索系统，中文「回音」与英文「EchoShelf」在第 9 类（计算机软件）与第 42 类（软件服务）的注册商标状态均标记为 **待核查**，商业化或上架官方商店前应委托专业渠道核验。
+3. **官方注册商标库状态（待核查）**：本仓库维护环境无法直连中国国家知识产权局（CNIPA）、美国专利商标局（USPTO）及欧盟知识产权局（EUIPO）商标检索系统，中文「回声」与英文「EchoShelf」在第 9 类（计算机软件）与第 42 类（软件服务）的注册商标状态均标记为 **待核查**，商业化或上架官方商店前应委托专业渠道核验。
 
 ---
 
@@ -48,9 +48,9 @@
 
 ---
 
-## 3. 最终定稿 Logo：书页与声波一体化（方案 B）
+## 3. 最终定稿 Logo：墨黑书页与 5 声波一体化（Book & Soundwave Fusion）
 
-EchoShelf · 回音最终确立 **「书页与声波一体化」** 原创几何品牌符号：彻底移除耳机元素与旧版悬浮分体声波，以饱满统一的暖奶油色线条（`#FFF7E8`）将打开的书本轮廓、中央书脊与贯穿两页的连续音频波形融为单一品牌符号，承载于温暖现代的圆角矩形渐变底（`#E88649 → #B44426`）中。
+EchoShelf · 回声最终确立 **「墨黑书页 + 5 根对称声波」** 原创几何品牌符号：在暖纸白圆角方底（`#FFFCF7`，深夜模式切换为 `#17191D`）上，以简洁舒展的墨黑书页轮廓（`#252321`，深夜模式 `#F7F3EB`）包裹 5 根竖向声波——两侧 4 根为靛蓝声波（`#4F46E5`，深夜模式 `#60A5FA`），中央书脊化作温暖的陶土橙主声波（`#C45D35`，深夜模式 `#E07A52`），兼具阅读人文感与现代音频质感。
 
 ### 3.1 精确视觉比例与防偏小规范
 
@@ -66,15 +66,15 @@ EchoShelf · 回音最终确立 **「书页与声波一体化」** 原创几何�
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `assets/brand/logo.svg` | 标准主标志（`#E88649 → #B44426` 圆角方底 + `#FFF7E8` 书页声波一体化图形） |
+| `assets/brand/logo.svg` | 标准主标志（`#FFFCF7` 暖纸白圆角方底 + `#252321` 书页 + `#4F46E5`/`#C45D35` 5 声波） |
 | `assets/brand/logo-32px.svg` | 中尺寸光学优化版（`32×32` / `48×48` 桌面与任务栏专用） |
 | `assets/brand/logo-16px.svg` | 极小尺寸光学优化版（`16×16` / `24×24` 系统托盘与标题栏专用） |
-| `assets/brand/logo-flat.svg` | 纯色版本（`#C45D35` 单色底），适用于印刷、极简徽章或禁用渐变场景 |
-| `assets/brand/logo-light.svg` | 浅色纸墨背景独立图形（`#C45D35` 书页 + `#B44426` 声波） |
-| `assets/brand/logo-dark.svg` | 深色深夜背景独立图形（`#FFF7E8` 书页 + `#E88649` 声波） |
+| `assets/brand/logo-flat.svg` | 纯色版本，适用于印刷、极简徽章场景 |
+| `assets/brand/logo-light.svg` | 浅色纸墨背景独立图形（`#252321` 书页 + `#4F46E5`/`#C45D35` 声波） |
+| `assets/brand/logo-dark.svg` | 深色深夜背景独立图形（`#17191D` 底 + `#F7F3EB` 书页 + `#60A5FA`/`#E07A52` 声波） |
 | `assets/brand/logo-mono.svg` | 单色图形（继承 CSS `currentColor`，适用于水印、反白或纯色图标系统） |
 | `assets/brand/wordmark.svg` | `EchoShelf` 英文品牌文字标志 |
-| `assets/brand/brand-horizontal.svg` | 横向完整品牌组合（图形 + `EchoShelf · 回音` + 双语宣传语） |
+| `assets/brand/brand-horizontal.svg` | 横向完整品牌组合（图形 + `EchoShelf · 回声` + 双语宣传语） |
 | `assets/brand/brand-vertical.svg` | 纵向完整品牌组合（适用于启动页、关于弹窗、海报居中排版） |
 
 ### 3.3 安全留白与最小尺寸
@@ -161,7 +161,7 @@ EchoShelf · 回音最终确立 **「书页与声波一体化」** 原创几何�
 2. **禁止**在 Logo 图形内部添加任何文字、字母（如 `AI`、`v2`）或版本号角标。
 3. **禁止**给图标添加复杂 3D 立体、廉价玻璃拟态、厚重多层外阴影或霓虹发光特效。
 4. **禁止**擅自改换非品牌色系底色或将白底矩形直接垫在图标外围。
-5. **禁止**在任何新页面中继续使用旧版耳机组合图标或旧称「回声 / 回声书架」。
+5. **禁止**在任何新页面中继续使用旧版耳机组合图标或旧称「回音 / 回声书架」。
 6. **禁止**在对外宣传物料中虚构用户数、虚构 Star 数或展示尚未实现的功能。
 
 ---

@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import {
   BookOpen,
   CheckSquare,
@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BookCover, getBookModeBadge } from '../../components/BookCover';
-import { hasReadableText } from '../../reader/readerPrefs';
+import { hasReadableText } from '../../reader/readerLight';
 import type { Book, CopyrightStatus } from '../../types/book';
 import type { I18nKey, ResolvedLocale } from '../../i18n';
 import { formatDurationHuman, formatRelativeTime } from '../../utils/format';
@@ -47,7 +47,7 @@ export interface BookGridCardProps extends BookCardBaseProps {
 }
 
 /** Grid card for one book: cover, progress, and quick actions (favorite / edit / queue / delete). */
-export const BookGridCard: React.FC<BookGridCardProps> = ({
+export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   book,
   isCurrent,
   isSelected,
@@ -304,12 +304,12 @@ style={{
 </div>
             </article>
   );
-};
+});
 
 export type BookListRowProps = BookCardBaseProps;
 
 /** Compact list row for one book (same actions as the grid card). */
-export const BookListRow: React.FC<BookListRowProps> = ({
+export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   book,
   isCurrent,
   t,
@@ -483,4 +483,4 @@ style={{
 </div>
             </article>
   );
-};
+});

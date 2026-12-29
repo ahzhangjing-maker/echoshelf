@@ -34,13 +34,15 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { BrandLogo } from './components/BrandLogo';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
-import { WebFloatingMiniBar } from './components/FloatingMiniBar';
+import { ToastStack } from './components/ToastStack';
+import { loadAllHighlights } from './reader/readerLight';
 
 const DesktopMiniBarWindowApp = lazy(() =>
   import('./components/FloatingMiniBar').then((m) => ({ default: m.DesktopMiniBarWindowApp }))
 );
-import { ToastStack } from './components/ToastStack';
-import { loadAllHighlights } from './reader/readerPrefs';
+const WebFloatingMiniBar = lazy(() =>
+  import('./components/FloatingMiniBar').then((m) => ({ default: m.WebFloatingMiniBar }))
+);
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
 
@@ -169,6 +171,8 @@ const AppShell: React.FC = () => {
     notes,
     books,
     activeBook,
+    activeChapter,
+    showFloatingMiniBar,
     isPlaying,
     isPlayerExpanded,
     setIsPlayerExpanded,
@@ -883,8 +887,8 @@ const AppShell: React.FC = () => {
 
       {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
       <MiniPlayer />
-      <WebFloatingMiniBar />
       <Suspense fallback={null}>
+        {showFloatingMiniBar && activeBook && activeChapter && <WebFloatingMiniBar />}
         {musicImmersiveOpen && (
           <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
         )}

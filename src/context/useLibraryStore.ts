@@ -11,7 +11,6 @@ import type {
   VoicePreset,
 } from '../types/book';
 import {
-  createLibraryBackup,
   type EchoShelfBackupPayload,
   applySettingsSecrets,
   loadInitialSnapshot,
@@ -594,6 +593,7 @@ export function useLibraryStore(toast: ToastCenter) {
           })
         );
       }
+      const { createLibraryBackup } = await import('../storage/libraryBackup');
       return createLibraryBackup({
         books: booksForExport,
         notes,

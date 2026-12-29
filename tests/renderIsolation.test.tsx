@@ -9,6 +9,7 @@ import { useMusicProgress } from '../src/context/MusicProgressContext';
 import { useToastState } from '../src/context/ToastContext';
 import { useListeningStats } from '../src/context/ListeningStatsContext';
 import { usePlaybackProgress } from '../src/context/PlaybackProgressContext';
+import { MiniPlayer } from '../src/components/MiniPlayer';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -267,5 +268,36 @@ describe('EchoShelfContext render isolation', () => {
     expect(musicCounts.progress).toBeGreaterThan(baseProgress);
     expect(container.querySelector('[data-testid="music-progress"]')?.textContent).toBe('12.5');
     expect(musicCounts.shell).toBe(baseShell);
+  });
+
+  it('updates MiniPlayer progress leaf on audio ticks without re-rendering shelf consumers', async () => {
+    await act(async () => {
+      root.render(
+        <EchoShelfProvider>
+          <MusicPlayerProvider>
+            <ShelfProbe />
+            <MiniPlayer />
+          </MusicPlayerProvider>
+        </EchoShelfProvider>
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const baseShelf = counts.shelf;
+    const aside = container.querySelector('aside');
+    expect(aside).toBeTruthy();
+
+    const audioEl = fakeAudios.find((a) => a.src.includes('example.com/ch1.mp3'));
+    expect(audioEl).toBeTruthy();
+
+    await act(async () => {
+      audioEl!.currentTime = 2;
+      audioEl!.dispatch('timeupdate');
+    });
+
+    expect(aside!.textContent).toContain('00:02');
+    expect(counts.shelf).toBe(baseShelf);
   });
 });

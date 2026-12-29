@@ -1,10 +1,24 @@
 import type { Book } from '../types/book';
+import {
+  hasReadableText,
+  loadAllHighlights,
+  READER_HIGHLIGHTS_KEY,
+  type HighlightColor,
+  type ReaderHighlight,
+} from './readerLight';
+
+export {
+  hasReadableText,
+  loadAllHighlights,
+  READER_HIGHLIGHTS_KEY,
+  type HighlightColor,
+  type ReaderHighlight,
+};
 
 export type ReaderTheme = 'paper' | 'sepia' | 'sage' | 'night';
 export type ReaderFontFamily = 'serif' | 'sans';
 export type ReaderWidth = 'narrow' | 'medium' | 'wide';
 export type ReaderViewMode = 'scroll' | 'paged';
-export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue';
 
 export interface ReaderPrefs {
   theme: ReaderTheme;
@@ -22,16 +36,7 @@ export interface ReaderPosition {
   updatedAt: number;
 }
 
-export interface ReaderHighlight {
-  id: string;
-  bookId: string;
-  chapterIndex: number;
-  paragraphIndex: number;
-  text: string;
-  color: HighlightColor;
-  note?: string;
-  createdAt: number;
-}
+
 
 export interface ReaderBackupSlice {
   prefs?: ReaderPrefs;
@@ -57,7 +62,6 @@ export interface ReaderPageSlice {
 
 export const READER_PREFS_KEY = 'echoshelf_reader_prefs_v1';
 export const READER_POSITIONS_KEY = 'echoshelf_reader_pos_v1';
-export const READER_HIGHLIGHTS_KEY = 'echoshelf_reader_highlights_v1';
 export const DAILY_GOAL_MINUTES_KEY = 'echoshelf_daily_goal_min_v1';
 export const DEFAULT_DAILY_GOAL_MINUTES = 30;
 
@@ -595,16 +599,6 @@ export function estimateReadingMinutes(rawText: string): number {
 }
 
 /**
- * True when at least one chapter of the book has readable inline or IndexedDB text.
- */
-export function hasReadableText(book: Book | null | undefined): boolean {
-  if (!book) return false;
-  return book.chapters.some(
-    (ch) => Boolean(ch.textContent && ch.textContent.trim().length > 0) || Boolean(ch.hasStoredText)
-  );
-}
-
-/**
  * Locate which reading paragraph contains the currently spoken TTS sentence.
  * Returns -1 when no confident match is found.
  */
@@ -620,20 +614,6 @@ export function findSpokenParagraphIndex(
   if (exactIdx >= 0) return exactIdx;
   const shortProbe = cleaned.slice(0, Math.min(14, cleaned.length));
   return paragraphs.findIndex((p) => p.includes(shortProbe) || cleaned.includes(p.slice(0, 18)));
-}
-
-/**
- * Load all reading highlights across every book, newest first.
- */
-export function loadAllHighlights(): ReaderHighlight[] {
-  const map = readAllHighlightsMap();
-  const all: ReaderHighlight[] = [];
-  for (const list of Object.values(map)) {
-    if (Array.isArray(list)) {
-      all.push(...list);
-    }
-  }
-  return all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 /**

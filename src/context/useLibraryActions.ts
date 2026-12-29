@@ -8,7 +8,6 @@ import {
   restoreLyricsOffsetsFromBackup,
   type EchoShelfBackupPayload,
 } from '../storage/libraryStore';
-import { restoreReaderBackupSlice } from '../reader/readerPrefs';
 import { restoreBookSpeedMap } from './bookSpeedHelpers';
 import { cachedAudioKey, deleteAudioBlob, saveAudioBlob } from '../storage/mediaDb';
 import {
@@ -16,15 +15,6 @@ import {
   chapterPlaybackContentChanged,
   mapChapterIndexAfterEdit,
 } from './bookStateHelpers';
-import {
-  mergeBooksByRecency,
-  mergeDailyStatsMax,
-  mergeHistoryUnique,
-  mergeNotesUnique,
-  mergeVoicePresetsUnique,
-  preserveLocalSecretsOnReplace,
-} from './backupHelpers';
-import { attachAbsTokenToBooks } from '../sources/audiobookshelfProvider';
 import { formatTime, generateId } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
 import type { LibraryStore } from './useLibraryStore';
@@ -315,8 +305,24 @@ export function useLibraryActions(
   );
 
   const restoreBackupPayload = useCallback(
-    (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
+    async (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => {
       stopAllEngines();
+      const [
+        { restoreReaderBackupSlice },
+        { attachAbsTokenToBooks },
+        {
+          mergeBooksByRecency,
+          mergeDailyStatsMax,
+          mergeHistoryUnique,
+          mergeNotesUnique,
+          mergeVoicePresetsUnique,
+          preserveLocalSecretsOnReplace,
+        },
+      ] = await Promise.all([
+        import('../reader/readerPrefs'),
+        import('../sources/audiobookshelfProvider'),
+        import('./backupHelpers'),
+      ]);
       restoreReaderBackupSlice(payload.readerState, strategy);
       restoreBookSpeedMap(payload.bookSpeeds, strategy);
       restoreLyricsOffsetsFromBackup(payload.lyricsOffsets, strategy);

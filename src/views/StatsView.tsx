@@ -135,7 +135,7 @@ export const StatsView: React.FC = () => {
     setIsSyncingDav(true);
     try {
       const payload = await downloadBackupFromWebDav(settings.webdavConfig);
-      restoreBackupPayload(payload, restoreStrategy);
+      await restoreBackupPayload(payload, restoreStrategy);
       updateWebdav({ lastSyncedAt: Date.now() });
       setDavStatusMsg(`已从 WebDAV 拉取并${restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复数据`);
     } catch (err) {
@@ -186,10 +186,10 @@ export const StatsView: React.FC = () => {
     );
   };
 
-  const handleRestoreRawJson = (rawText: string) => {
+  const handleRestoreRawJson = async (rawText: string) => {
     try {
       const payload = parseLibraryBackup(rawText);
-      restoreBackupPayload(payload, restoreStrategy);
+      await restoreBackupPayload(payload, restoreStrategy);
       setPastedBackupJson('');
       setShowPasteRestore(false);
     } catch (err) {
@@ -199,7 +199,7 @@ export const StatsView: React.FC = () => {
 
   const handleRestoreFile = async (file: File) => {
     const text = await file.text();
-    handleRestoreRawJson(text);
+    await handleRestoreRawJson(text);
   };
 
   const summary = useMemo(() => {

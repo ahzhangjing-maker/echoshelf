@@ -21,7 +21,7 @@ import type { Book } from '../types/book';
 const EditBookModal = lazy(() =>
   import('../components/EditBookModal').then((m) => ({ default: m.EditBookModal }))
 );
-import { hasReadableText } from '../reader/readerPrefs';
+import { hasReadableText } from '../reader/readerLight';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 
 type ShelfFilter = 'all' | 'readable' | 'listening' | 'favorite' | 'local' | 'public';

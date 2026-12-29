@@ -2,6 +2,7 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { BookmarkPlus, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
@@ -39,7 +40,10 @@ export const QuickNoteModal: React.FC = () => {
   const [noteText, setNoteText] = useState('');
   const [selectedTag, setSelectedTag] = useState('金句');
 
-  if (!openQuickNoteModal || !activeBook || !activeChapter) return null;
+  const isVisible = Boolean(openQuickNoteModal && activeBook && activeChapter);
+  useModalEscape(isVisible, () => setOpenQuickNoteModal(false));
+
+  if (!isVisible || !activeBook || !activeChapter) return null;
 
   const matchedSentence = sentences[currentSentenceIndex];
 
@@ -54,6 +58,9 @@ export const QuickNoteModal: React.FC = () => {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="添加听书书签与笔记"
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => setOpenQuickNoteModal(false)}
     >

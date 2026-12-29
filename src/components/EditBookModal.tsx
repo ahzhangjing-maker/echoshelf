@@ -2,6 +2,7 @@ import type React from 'react';
 import { translate } from '../i18n/index';
 import { useRef, useState } from 'react';
 import { FolderHeart, ImagePlus, ListOrdered, Loader2, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import type { Book, CopyrightStatus } from '../types/book';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from './BookCover';
@@ -22,6 +23,7 @@ const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
 ];
 
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
+  useModalEscape(Boolean(book), onClose);
   const { updateBookMeta, voicePresets, collections, createCollection, resolvedLocale, showToast } =
     useEchoShelf();
   const [title, setTitle] = useState(book?.title ?? '');

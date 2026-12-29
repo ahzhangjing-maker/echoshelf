@@ -13,6 +13,7 @@ import { GithubMark } from './GithubMark';
 import { BrandLogo } from './BrandLogo';
 import { APP_VERSION, GITHUB_REPO } from '../utils/updater';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 
 interface AboutModalProps {
   open: boolean;
@@ -28,6 +29,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   onReplayOnboarding,
 }) => {
   const { resolvedLocale } = useEchoShelf();
+  useModalEscape(open, onClose);
   if (!open) return null;
 
   return (

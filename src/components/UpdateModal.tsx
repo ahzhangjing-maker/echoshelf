@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   AlertCircle,
   CheckCircle2,
@@ -44,6 +45,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [isInstalling, setIsInstalling] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useModalEscape(open && !isInstalling, onClose);
 
   useEffect(() => {
     setInfo(initialInfo);
@@ -114,6 +117,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="检查与软件内更新"
       className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => {
         if (!isInstalling) onClose();

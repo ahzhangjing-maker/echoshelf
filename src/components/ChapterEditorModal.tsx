@@ -1,6 +1,7 @@
 import type React from 'react';
 import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   ArrowDown,
   ArrowUp,
@@ -28,6 +29,7 @@ interface ChapterEditorModalProps {
 }
 
 export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, onClose }) => {
+  useModalEscape(Boolean(book), onClose);
   const { updateBookChapters, resolvedLocale, showToast } = useEchoShelf();
 
   const [draftChapters, setDraftChapters] = useState<BookChapter[]>(() =>

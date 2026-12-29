@@ -2,6 +2,7 @@ import type React from 'react';
 import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, X } from 'lucide-react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   renderQuoteCardPngBlob,
   renderQuoteCardToCanvas,
@@ -29,6 +30,7 @@ const THEME_CHIPS: { id: QuoteCardTheme; labelZh: string; labelEn: string; swatc
 ];
 
 export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose }) => {
+  useModalEscape(Boolean(payload), onClose);
   const { resolvedLocale, showToast } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
   const [theme, setTheme] = useState<QuoteCardTheme>('paper');

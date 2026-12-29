@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useMemo } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   Download,
   ExternalLink,
@@ -39,6 +40,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   onPromptPwa,
 }) => {
   const platform = useMemo(() => detectPlatform(), []);
+  useModalEscape(open, onClose);
 
   if (!open) return null;
 
@@ -77,6 +79,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="安装客户端与下载离线包"
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={onClose}
     >

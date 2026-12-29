@@ -275,7 +275,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
                 type="button"
                 onClick={() => nudgeLyricsOffset(-0.5)}
                 title={t('music.lyricsOffsetEarly')}
-                className="px-1 py-0.5 rounded hover:text-[var(--accent)] cursor-pointer"
+                className="px-1 py-0.5 rounded hover:text-[var(--accent-text)] cursor-pointer"
               >
                 -0.5s
               </button>
@@ -294,7 +294,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
                 type="button"
                 onClick={() => nudgeLyricsOffset(0.5)}
                 title={t('music.lyricsOffsetLate')}
-                className="px-1 py-0.5 rounded hover:text-[var(--accent)] cursor-pointer"
+                className="px-1 py-0.5 rounded hover:text-[var(--accent-text)] cursor-pointer"
               >
                 +0.5s
               </button>
@@ -317,7 +317,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
             title={isPlaying ? t('mini.pause') : t('mini.play')}
             aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
-            style={{ color: 'var(--accent)' }}
+            style={{ color: 'var(--accent-text)' }}
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
           </button>
@@ -384,7 +384,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
       <div className="text-center px-2 py-0.5 space-y-0.5">
         <div
           className={`font-bold tracking-tight leading-snug truncate transition-all duration-200 ${fontClasses.main}`}
-          style={{ color: 'var(--accent)' }}
+          style={{ color: 'var(--accent-text)' }}
         >
           {display.hasLyrics ? display.currentLine : currentTrack.title}
         </div>
@@ -487,7 +487,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void emitDesktopMusicAction('nudge-early')}
-                className="px-1 py-0.5 hover:text-[var(--accent)] cursor-pointer"
+                className="px-1 py-0.5 hover:text-[var(--accent-text)] cursor-pointer"
               >
                 -0.5s
               </button>
@@ -506,7 +506,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void emitDesktopMusicAction('nudge-late')}
-                className="px-1 py-0.5 hover:text-[var(--accent)] cursor-pointer"
+                className="px-1 py-0.5 hover:text-[var(--accent-text)] cursor-pointer"
               >
                 +0.5s
               </button>
@@ -526,7 +526,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
             onClick={() => void emitDesktopMusicAction('toggle-play')}
             aria-label={translate(locale, state.isPlaying ? 'mini.pause' : 'mini.play')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
-            style={{ color: 'var(--accent)' }}
+            style={{ color: 'var(--accent-text)' }}
           >
             {state.isPlaying ? (
               <Pause className="w-3.5 h-3.5 fill-current" />
@@ -592,7 +592,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
       >
         <div
           className={`font-bold tracking-tight leading-snug truncate max-w-full ${fontClasses.main}`}
-          style={{ color: 'var(--accent)' }}
+          style={{ color: 'var(--accent-text)' }}
         >
           {state.hasLyrics
             ? state.currentLine

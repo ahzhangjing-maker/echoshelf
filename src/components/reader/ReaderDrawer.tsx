@@ -177,7 +177,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                     active
                       ? {
                           backgroundColor: tokens.accentSoft,
-                          color: 'var(--accent)',
+                          color: 'var(--accent-text)',
                           fontWeight: 600,
                         }
                       : { color: tokens.text }
@@ -215,7 +215,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                   border: `1px solid ${tokens.border}`,
                 }}
               >
-                <Download className="w-3 h-3 text-[var(--accent)]" />
+                <Download className="w-3 h-3 text-[var(--accent-text)]" />
                 <span>{t('reader.exportNotesMd')}</span>
               </button>
             </div>
@@ -335,7 +335,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
           <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
             {searching ? (
               <div className="py-12 flex flex-col items-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--accent)' }} />
+                <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--accent-text)' }} />
                 <span className="text-xs" style={{ color: tokens.muted }}>
                   {t('reader.searching')}
                 </span>
@@ -371,7 +371,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                   >
                     <div
                       className="text-[11px] font-medium truncate"
-                      style={{ color: 'var(--accent)' }}
+                      style={{ color: 'var(--accent-text)' }}
                     >
                       {hit.chapterIndex + 1}. {hit.chapterTitle}
                     </div>

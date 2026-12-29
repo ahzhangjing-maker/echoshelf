@@ -161,7 +161,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
 
   if (!open) return null;
 
-  const iconColor = { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' };
+  const iconColor = { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' };
 
   const previewVoice = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -318,7 +318,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                     locale={resolvedLocale}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+                    <div className="text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>
                       {translate(resolvedLocale, 'onb.publicDomainStarterBook')}
                     </div>
                     <div className="text-sm font-semibold mt-0.5 truncate">《{selectedBook.title}》</div>
@@ -384,7 +384,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 data-autofocus
                 onClick={previewVoice}
                 className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 <span>

@@ -318,7 +318,7 @@ export const DiscoverView: React.FC = () => {
                 className="px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
                 style={
                   isActiveKw
-                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                     : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                 }
               >
@@ -331,7 +331,7 @@ export const DiscoverView: React.FC = () => {
               type="button"
               onClick={() => void handleSearch('')}
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               {translate(resolvedLocale, 'discover.reset')}
             </button>
@@ -342,7 +342,7 @@ export const DiscoverView: React.FC = () => {
       {/* Catalog Results */}
       {isSearching ? (
         <div className="py-16 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
+          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent-text)]" />
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
             {translate(resolvedLocale, 'discover.loadingPublicDomainCatalog')}
           </p>

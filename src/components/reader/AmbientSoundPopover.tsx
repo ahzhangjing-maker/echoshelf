@@ -71,7 +71,7 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
                   ? {
                       borderColor: 'var(--accent)',
                       backgroundColor: tokens.accentSoft,
-                      color: 'var(--accent)',
+                      color: 'var(--accent-text)',
                       fontWeight: 600,
                     }
                   : {

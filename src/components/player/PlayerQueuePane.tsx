@@ -79,7 +79,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = React.memo(({
                   onClick={() => onPlayItem(item.id)}
                   className="min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <div className="text-sm font-semibold truncate hover:text-[var(--accent)]">
+                  <div className="text-sm font-semibold truncate hover:text-[var(--accent-text)]">
                     {qBook.title}
                   </div>
                   <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>

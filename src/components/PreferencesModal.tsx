@@ -105,6 +105,18 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, recordingKey, settings.shortcuts, showToast, updateSettings]);
 
+  useEffect(() => {
+    if (!open || recordingKey) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [open, recordingKey, onClose]);
+
   if (!open) return null;
 
   return (
@@ -222,7 +234,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   updateSettings({ accentPreset: 'terracotta', customAccentHex: undefined })
                 }
                 className="text-xs hover:underline cursor-pointer"
-                style={{ color: 'var(--accent)' }}
+                style={{ color: 'var(--accent-text)' }}
               >
                 {translate(resolvedLocale, 'pref.resetTerracotta')}
               </button>
@@ -337,10 +349,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               </div>
             </div>
             <div
-              className="p-3.5 rounded-2xl border flex items-center justify-between"
+              className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs font-semibold">
                   {translate(resolvedLocale, 'pref.sleepTimerFadeOut')}
                 </div>
@@ -348,13 +360,13 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   {translate(resolvedLocale, 'pref.gentleVolumeTaperBeforePause')}
                 </div>
               </div>
-              <div className="inline-flex gap-1">
+              <div className="inline-flex gap-1 shrink-0">
                 {[0, 10, 15, 30].map((sec) => (
                   <button
                     key={sec}
                     type="button"
                     onClick={() => updateSettings({ sleepFadeOutSec: sec })}
-                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular"
+                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular whitespace-nowrap"
                     style={
                       (settings.sleepFadeOutSec ?? 15) === sec
                         ? { backgroundColor: 'var(--accent)', color: '#fff' }
@@ -368,10 +380,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
 
             <div
-              className="p-3.5 rounded-2xl border flex items-center justify-between"
+              className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs font-semibold">
                   {translate(resolvedLocale, 'pref.smartRewind')}
                 </div>
@@ -379,13 +391,13 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   {translate(resolvedLocale, 'pref.autoRewindAfter5mPause')}
                 </div>
               </div>
-              <div className="inline-flex gap-1">
+              <div className="inline-flex gap-1 shrink-0">
                 {[0, 5, 8, 15].map((sec) => (
                   <button
                     key={sec}
                     type="button"
                     onClick={() => updateSettings({ smartRewindSec: sec })}
-                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular"
+                    className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular whitespace-nowrap"
                     style={
                       (settings.smartRewindSec ?? 8) === sec
                         ? { backgroundColor: 'var(--accent)', color: '#fff' }
@@ -551,7 +563,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 onReplayOnboarding();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-medium cursor-pointer"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Compass className="w-3.5 h-3.5" />
               <span>{translate(resolvedLocale, 'pref.replayQuickTour')}</span>

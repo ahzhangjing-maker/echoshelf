@@ -191,7 +191,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   type="button"
                   onClick={() => coverInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>上传本地图片</span>
@@ -364,7 +364,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             className="flex items-center gap-1.5 text-xs font-medium"
             style={{ color: 'var(--text-secondary)' }}
           >
-            <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <FolderHeart className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span>加入自定义书单分组（可多选）</span>
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -429,7 +429,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                     setQuickColName('');
                   }}
                   className="p-1 rounded-full cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   title="添加并勾选新书单"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -503,7 +503,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
             style={{
               borderColor: 'var(--border-subtle)',
-              color: 'var(--accent)',
+              color: 'var(--accent-text)',
             }}
           >
             <ListOrdered className="w-4 h-4" />

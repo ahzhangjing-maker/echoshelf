@@ -109,7 +109,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
           className="p-1.5 rounded-lg cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            color: 'var(--accent)',
+            color: 'var(--accent-text)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
@@ -193,7 +193,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
                 ? {
                     backgroundColor: 'var(--accent-soft)',
                     borderColor: 'var(--accent)',
-                    color: 'var(--accent)',
+                    color: 'var(--accent-text)',
                   }
                 : {
                     backgroundColor: 'transparent',
@@ -210,7 +210,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
               type="button"
               onClick={onShowFull}
               className="text-[11px] font-medium hover:underline cursor-pointer"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               {translate(locale, 'pTranscript.windowedExpandAll', { p0: winStart + 1, p1: winEnd, p2: sentences.length })}
             </button>

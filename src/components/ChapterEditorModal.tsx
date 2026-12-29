@@ -161,7 +161,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
         >
           <div className="min-w-0">
             <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
-              <ListOrdered className="w-5 h-5 text-[var(--accent)] shrink-0" />
+              <ListOrdered className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
               <span className="truncate">
                 {translate(resolvedLocale, 'chapEd.chapterManager', { p0: book.title })}
               </span>

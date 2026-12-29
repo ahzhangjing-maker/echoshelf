@@ -125,7 +125,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 className="font-semibold text-base flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-[var(--accent)]" />
+            <CalendarDays className="w-4 h-4 text-[var(--accent-text)]" />
             <span>{translate(locale, 'heat.52WeekListeningHeatmap')}</span>
           </h3>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -138,7 +138,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium"
             style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
           >
-            <Flame className="w-3 h-3 text-[var(--accent)]" />
+            <Flame className="w-3 h-3 text-[var(--accent-text)]" />
             <span>
               {translate(locale, 'heat.bestStreakD', { p0: data.longestStreak })}
             </span>
@@ -146,7 +146,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
           {data.peakDay && (
             <span
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Trophy className="w-3 h-3" />
               <span>

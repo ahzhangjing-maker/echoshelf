@@ -103,7 +103,7 @@ export const AddToPlaylistButton: React.FC<AddToPlaylistButtonProps> = ({ track 
                       <span className="text-[10px] font-tabular" style={{ color: 'var(--text-muted)' }}>
                         {pl.trackIds.length}
                       </span>
-                      {included && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />}
+                      {included && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />}
                     </span>
                   </button>
                 );

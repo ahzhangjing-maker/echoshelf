@@ -103,7 +103,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         mode === 'audio'
           ? {
               backgroundColor: 'var(--bg-surface)',
-              color: 'var(--accent)',
+              color: 'var(--accent-text)',
               boxShadow: 'var(--shadow-card)',
             }
           : { color: 'var(--text-secondary)' }
@@ -125,7 +125,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         mode === 'tts'
           ? {
               backgroundColor: 'var(--bg-surface)',
-              color: 'var(--accent)',
+              color: 'var(--accent-text)',
               boxShadow: 'var(--shadow-card)',
             }
           : { color: 'var(--text-secondary)' }
@@ -206,7 +206,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         title={`${t('reader.openBtn')} (R)`}
         aria-label={t('reader.openAria', { title: activeBook.title })}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
-        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
       >
         <BookOpen className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">{t('reader.openBtn')}</span>

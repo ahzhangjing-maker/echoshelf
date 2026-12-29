@@ -241,7 +241,7 @@ export const WebFloatingMiniBar: React.FC = () => {
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-semibold truncate" style={{ color: 'var(--accent)' }}>
+        <div className="text-[10px] font-semibold truncate" style={{ color: 'var(--accent-text)' }}>
           {activeBook.title} · {activeChapter.title}
         </div>
         <div className="text-xs font-serif-editorial truncate mt-0.5" title={liveLine}>

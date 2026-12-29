@@ -513,7 +513,7 @@ export const ImportSourcesView: React.FC = () => {
                 <span>返回上级</span>
               </button>
             )}
-            <Library className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <Library className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
             <h3 className="font-semibold text-sm truncate">
               {opdsFeed.title}（{opdsFeed.entries.length} 项）
             </h3>
@@ -552,7 +552,7 @@ export const ImportSourcesView: React.FC = () => {
                 ) : (
                   <div
                     className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent-text)' }}
                   >
                     {entry.navigationHref ? (
                       <FolderOpen className="w-5 h-5" />
@@ -584,7 +584,7 @@ export const ImportSourcesView: React.FC = () => {
                     disabled={opdsLoading}
                     onClick={() => void handleFetchOpds(entry.navigationHref!, true)}
                     className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     进入目录 →
                   </button>
@@ -643,7 +643,7 @@ export const ImportSourcesView: React.FC = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
-                  <Link2 className="w-5 h-5 text-[var(--accent)]" />
+                  <Link2 className="w-5 h-5 text-[var(--accent-text)]" />
                   <span>粘贴一个链接，自动识别导入</span>
                 </h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -701,7 +701,7 @@ export const ImportSourcesView: React.FC = () => {
                   className="flex items-center gap-1.5 text-xs font-medium"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span>我保存的书源 / 订阅（点一下直接打开或更新）</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -727,7 +727,7 @@ export const ImportSourcesView: React.FC = () => {
                           className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
                           style={{
                             backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent)',
+                            color: 'var(--accent-text)',
                           }}
                         >
                           {SOURCE_KIND_LABELS[src.kind]}
@@ -822,7 +822,7 @@ export const ImportSourcesView: React.FC = () => {
                     }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--accent)]">
+                      <span className="text-xs font-semibold text-[var(--accent-text)]">
                         {preset.name}
                       </span>
                       <span
@@ -861,7 +861,7 @@ export const ImportSourcesView: React.FC = () => {
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
-                    <div className="text-xs font-semibold text-[var(--accent)]">{preset.name}</div>
+                    <div className="text-xs font-semibold text-[var(--accent-text)]">{preset.name}</div>
                     <div
                       className="text-[11px] mt-1 line-clamp-2"
                       style={{ color: 'var(--text-muted)' }}
@@ -884,7 +884,7 @@ export const ImportSourcesView: React.FC = () => {
           >
             <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
               <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-[var(--accent)]" />
+                <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-sm">
                   高级：手动粘贴 JSON 书单 / RSS XML 原文
                 </span>
@@ -901,7 +901,7 @@ export const ImportSourcesView: React.FC = () => {
                     className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
                     style={
                       pasteMode === 'json'
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
@@ -913,7 +913,7 @@ export const ImportSourcesView: React.FC = () => {
                     className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
                     style={
                       pasteMode === 'rss'
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
@@ -933,7 +933,7 @@ export const ImportSourcesView: React.FC = () => {
                     }
                   }}
                   className="text-xs font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   填入示例
                 </button>
@@ -985,7 +985,7 @@ export const ImportSourcesView: React.FC = () => {
               <div className="space-y-1">
                 <div
                   className="inline-flex items-center gap-1.5 text-xs font-semibold"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   <HardDrive className="w-3.5 h-3.5" />
                   <span>桌面端专属 · 零拷贝硬盘直读</span>
@@ -1076,14 +1076,14 @@ export const ImportSourcesView: React.FC = () => {
 
               {isImporting ? (
                 <div className="flex flex-col items-center gap-3">
-                  <Loader2 className="w-8 h-8 animate-spin text-[var(--accent)]" />
+                  <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
                   <p className="text-sm font-medium">{importProgressText || '正在本地解析...'}</p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-3">
                   <div
                     className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     <FolderUp className="w-7 h-7" />
                   </div>
@@ -1129,7 +1129,7 @@ export const ImportSourcesView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <FileAudio className="w-4 h-4 text-[var(--accent)]" />
+                  <FileAudio className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>多集音频自动合并</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -1138,7 +1138,7 @@ export const ImportSourcesView: React.FC = () => {
               </div>
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <FileText className="w-4 h-4 text-[var(--accent)]" />
+                  <FileText className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>五种主流电子书格式</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -1147,7 +1147,7 @@ export const ImportSourcesView: React.FC = () => {
               </div>
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+                  <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>导入即享 AI 听读</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -1175,7 +1175,7 @@ export const ImportSourcesView: React.FC = () => {
           >
             <div>
               <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
-                <Server className="w-5 h-5 text-[var(--accent)]" />
+                <Server className="w-5 h-5 text-[var(--accent-text)]" />
                 <span>连接 Audiobookshelf 有声书服务器</span>
               </h2>
               <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -1317,7 +1317,7 @@ export const ImportSourcesView: React.FC = () => {
                     ) : (
                       <div
                         className="w-12 h-16 rounded-lg shrink-0 flex items-center justify-center"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                       >
                         <FileAudio className="w-5 h-5" />
                       </div>
@@ -1370,7 +1370,7 @@ export const ImportSourcesView: React.FC = () => {
           >
             <div>
               <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
-                <Library className="w-5 h-5 text-[var(--accent)]" />
+                <Library className="w-5 h-5 text-[var(--accent-text)]" />
                 <span>私有 OPDS 电子书库（Calibre-Web / Kavita / Komga）</span>
               </h3>
               <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>

@@ -296,7 +296,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2 text-[11px] font-medium">
-              <span className="inline-flex items-center gap-1.5 text-[var(--accent)]">
+              <span className="inline-flex items-center gap-1.5 text-[var(--accent-text)]">
                 {isPlaying ? (
                   <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
                     <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
@@ -653,7 +653,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     className="px-2 py-1 rounded-lg font-medium cursor-pointer transition-colors"
                     style={
                       density === opt.id
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                         : { color: 'var(--text-muted)' }
                     }
                   >
@@ -704,7 +704,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 className="p-1.5 rounded-lg cursor-pointer"
                 style={
                   viewMode === 'grid'
-                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                     : { color: 'var(--text-muted)' }
                 }
               >
@@ -717,7 +717,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 className="p-1.5 rounded-lg cursor-pointer"
                 style={
                   viewMode === 'list'
-                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                    ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                     : { color: 'var(--text-muted)' }
                 }
               >
@@ -733,7 +733,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             className="inline-flex items-center gap-1 mr-1 font-medium"
             style={{ color: 'var(--text-muted)' }}
           >
-            <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <FolderHeart className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span>{t('shelf.collections')}</span>
           </span>
           {collections.map((col) => {
@@ -820,7 +820,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             <button
               type="button"
               onClick={() => setShowNewCollection(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed text-xs cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed text-xs cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"
               style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
             >
               <Plus className="w-3 h-3" />
@@ -855,7 +855,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   ? t('shelf.unselectAll')
                   : t('shelf.batchSelectAll')}
               </button>
-              <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+              <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
                 {t('shelf.batchSelected')} {selectedIds.length} / {filteredBooks.length}
               </span>
             </div>
@@ -978,7 +978,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   type="button"
                   onClick={restoreSeedBooks}
                   className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   <span>{t('shelf.restoreDemo')}</span>
                 </button>

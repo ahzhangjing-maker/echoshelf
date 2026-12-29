@@ -105,7 +105,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
         <section aria-label={t('shelf.sectionRecentListen')} className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Headphones className="w-4 h-4 text-[var(--accent)]" />
+              <Headphones className="w-4 h-4 text-[var(--accent-text)]" />
               <h2 className="font-serif-editorial text-base sm:text-lg font-bold tracking-tight">
                 {t('shelf.sectionRecentListen')}
               </h2>
@@ -123,7 +123,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                 type="button"
                 onClick={onViewMoreListening}
                 className="inline-flex items-center gap-0.5 text-xs font-medium cursor-pointer hover:underline"
-                style={{ color: 'var(--accent)' }}
+                style={{ color: 'var(--accent-text)' }}
               >
                 <span>{t('shelf.viewMore')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -186,7 +186,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                       <button
                         type="button"
                         onClick={() => onPlayBook(book.id)}
-                        className="block w-full text-left font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors cursor-pointer"
+                        className="block w-full text-left font-semibold text-sm truncate group-hover:text-[var(--accent-text)] transition-colors cursor-pointer"
                       >
                         {book.title}
                       </button>
@@ -266,7 +266,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
               type="button"
               onClick={() => onNavigateTab('music')}
               className="inline-flex items-center gap-0.5 text-xs font-medium cursor-pointer hover:underline"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               <span>{t('shelf.viewMore')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
           <section aria-label={t('shelf.sectionRecentAdded')} className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[var(--accent)]" />
+                <Clock className="w-4 h-4 text-[var(--accent-text)]" />
                 <h2 className="font-serif-editorial text-base sm:text-lg font-bold tracking-tight">
                   {t('shelf.sectionRecentAdded')}
                 </h2>
@@ -419,7 +419,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                 type="button"
                 onClick={onViewMoreAdded}
                 className="inline-flex items-center gap-0.5 text-xs font-medium cursor-pointer hover:underline"
-                style={{ color: 'var(--accent)' }}
+                style={{ color: 'var(--accent-text)' }}
               >
                 <span>{t('shelf.viewMore')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -456,7 +456,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                       <button
                         type="button"
                         onClick={() => (readable ? onReadBook(book.id) : onPlayBook(book.id))}
-                        className="block w-full text-left text-xs font-semibold truncate group-hover:text-[var(--accent)] cursor-pointer"
+                        className="block w-full text-left text-xs font-semibold truncate group-hover:text-[var(--accent-text)] cursor-pointer"
                       >
                         {book.title}
                       </button>
@@ -486,7 +486,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                         className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
                         style={{
                           backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
+                          color: 'var(--accent-text)',
                         }}
                       >
                         <Play className="w-3 h-3 fill-current ml-0.5" />

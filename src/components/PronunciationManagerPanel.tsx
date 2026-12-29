@@ -85,7 +85,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
-            <BookMarked className="w-4 h-4 text-[var(--accent)]" />
+            <BookMarked className="w-4 h-4 text-[var(--accent-text)]" />
             <span>
               {translate(resolvedLocale, 'pron.ttsPronunciationPolyphoneDictionary')}
             </span>
@@ -98,7 +98,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           type="button"
           onClick={handleImportExamples}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+          style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>{translate(resolvedLocale, 'pron.loadExamples')}</span>
@@ -195,7 +195,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
         />
         <div className="text-xs leading-relaxed">
           <span style={{ color: 'var(--text-muted)' }}>{translate(resolvedLocale, 'pron.sentToTts')}</span>
-          <span className="font-medium" style={{ color: 'var(--accent)' }}>
+          <span className="font-medium" style={{ color: 'var(--accent-text)' }}>
             {previewSpoken}
           </span>
         </div>
@@ -236,7 +236,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
                     {r.pattern}
                   </code>
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
-                  <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                  <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
                     {r.replacement || (translate(resolvedLocale, 'pron.silence'))}
                   </span>
                   {r.isRegex && (

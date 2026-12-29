@@ -66,7 +66,7 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
 
       {isSearching ? (
         <div className="py-12 flex flex-col items-center gap-2">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {translate(locale, 'pSearch.searchingAllChaptersOf', { p0: book.chapters.length, p1: book.title })}
           </span>
@@ -100,7 +100,7 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
                   {translate(locale, 'pSearch.ch', { p0: hit.chapterIndex + 1 })} · {hit.chapterTitle}
                 </span>
                 <span className="font-tabular" style={{ color: 'var(--text-muted)' }}>

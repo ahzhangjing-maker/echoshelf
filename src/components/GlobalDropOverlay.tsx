@@ -175,14 +175,14 @@ export const GlobalDropOverlay: React.FC = () => {
           />
           <div className="relative">
             {busyText ? (
-              <Loader2 className="w-11 h-11 animate-spin text-[var(--accent)]" />
+              <Loader2 className="w-11 h-11 animate-spin text-[var(--accent-text)]" />
             ) : (
               <BrandLogo size={56} decorative />
             )}
           </div>
         </div>
         <h3 className="font-serif-editorial text-lg font-bold flex items-center justify-center gap-2">
-          {!busyText && <FolderUp className="w-5 h-5 text-[var(--accent)]" />}
+          {!busyText && <FolderUp className="w-5 h-5 text-[var(--accent-text)]" />}
           <span>
             {busyText || (translate(resolvedLocale, 'drop.dropToImportIntoEchoshelf'))}
           </span>

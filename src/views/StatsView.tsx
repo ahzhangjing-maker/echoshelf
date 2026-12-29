@@ -173,7 +173,7 @@ const StatsLiveDashboard: React.FC = () => {
             {goalReached ? (
               <CheckCircle2 className="w-4 h-4 text-[var(--success)]" />
             ) : (
-              <Target className="w-4 h-4 text-[var(--accent)]" />
+              <Target className="w-4 h-4 text-[var(--accent-text)]" />
             )}
             <span className="font-semibold text-sm">
               {translate(resolvedLocale, 'stats.dailyGoalTitle')}
@@ -256,7 +256,7 @@ const StatsLiveDashboard: React.FC = () => {
         }}
       >
         <div className="flex items-center gap-2 font-semibold text-base">
-          <History className="w-4 h-4 text-[var(--accent)]" />
+          <History className="w-4 h-4 text-[var(--accent-text)]" />
           <span>最近收听记录</span>
         </div>
 
@@ -289,7 +289,7 @@ const StatsLiveDashboard: React.FC = () => {
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
                         style={{
                           borderColor: 'var(--border-subtle)',
-                          color: 'var(--accent)',
+                          color: 'var(--accent-text)',
                         }}
                       >
                         <BookOpen className="w-3 h-3" />
@@ -493,7 +493,7 @@ export const StatsView: React.FC = () => {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
-              <DatabaseBackup className="w-4 h-4 text-[var(--accent)]" />
+              <DatabaseBackup className="w-4 h-4 text-[var(--accent-text)]" />
               <span>本地数据备份与恢复</span>
             </h3>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -553,7 +553,7 @@ export const StatsView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
                 restoreStrategy === 'merge'
-                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)', boxShadow: 'var(--shadow-card)' }
                   : { color: 'var(--text-muted)' }
               }
             >
@@ -565,7 +565,7 @@ export const StatsView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
                 restoreStrategy === 'replace'
-                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent)', boxShadow: 'var(--shadow-card)' }
+                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)', boxShadow: 'var(--shadow-card)' }
                   : { color: 'var(--text-muted)' }
               }
             >
@@ -660,7 +660,7 @@ export const StatsView: React.FC = () => {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
-              <Cloud className="w-4 h-4 text-[var(--accent)]" />
+              <Cloud className="w-4 h-4 text-[var(--accent-text)]" />
               <span>可选 WebDAV 同步（默认关闭 · 绝不自动上传）</span>
             </h3>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -818,7 +818,7 @@ export const StatsView: React.FC = () => {
                 disabled={isSyncingDav}
                 onClick={() => void handlePullWebDav()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
-                style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                style={{ borderColor: 'var(--accent)', color: 'var(--accent-text)' }}
               >
                 <CloudDownload className="w-3.5 h-3.5" />
                 <span>拉取并{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复</span>
@@ -849,7 +849,7 @@ export const StatsView: React.FC = () => {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-base flex items-center gap-2">
-            <Database className="w-4 h-4 text-[var(--accent)]" />
+            <Database className="w-4 h-4 text-[var(--accent-text)]" />
             <span>本地存储健康度与数据结构迁移</span>
           </h3>
           <span

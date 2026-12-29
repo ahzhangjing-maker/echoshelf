@@ -157,7 +157,7 @@ style={{
     <button
       type="button"
       onClick={() => onPlay(book.id)}
-      className="text-left cursor-pointer hover:text-[var(--accent)] transition-colors"
+      className="text-left cursor-pointer hover:text-[var(--accent-text)] transition-colors"
     >
       {book.title}
     </button>
@@ -183,7 +183,7 @@ style={{
           className="text-[10px] px-1.5 py-0.5 rounded-full"
           style={{
             backgroundColor: 'var(--accent-soft)',
-            color: 'var(--accent)',
+            color: 'var(--accent-text)',
           }}
         >
           {col}
@@ -227,7 +227,7 @@ style={{
             type="button"
             onClick={() => onRead(book.id)}
             className="lg:hidden p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-            style={{ color: 'var(--accent)' }}
+            style={{ color: 'var(--accent-text)' }}
             title={t('reader.openBtn')}
             aria-label={t('reader.openAria', { title: book.title })}
           >
@@ -350,7 +350,7 @@ style={{
       <button
         type="button"
         onClick={() => onPlay(book.id)}
-        className="text-left cursor-pointer hover:text-[var(--accent)]"
+        className="text-left cursor-pointer hover:text-[var(--accent-text)]"
       >
         {book.title}
       </button>
@@ -403,7 +403,7 @@ style={{
       onClick={() => onRead(book.id)}
       aria-label={t('reader.openAria', { title: book.title })}
       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-      style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+      style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
     >
       <BookOpen className="w-3.5 h-3.5" />
       <span className="hidden sm:inline">{t('reader.openBtn')}</span>

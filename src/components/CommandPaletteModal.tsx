@@ -414,7 +414,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           className="flex items-center gap-3 px-4 py-3.5 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
           <input
             ref={inputRef}
             type="text"
@@ -481,7 +481,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                             backgroundColor: 'var(--brand-coral-soft)',
                             color: 'var(--brand-coral)',
                           }
-                        : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                       : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
                   }
                 >

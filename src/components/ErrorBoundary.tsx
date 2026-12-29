@@ -41,7 +41,7 @@ export class ErrorBoundary extends React.Component<
         >
           <div className="flex items-center justify-center gap-2">
             <BrandLogo size={34} decorative />
-            <AlertTriangle className="w-6 h-6 text-[var(--accent)]" />
+            <AlertTriangle className="w-6 h-6 text-[var(--accent-text)]" />
           </div>
           <h2 className="font-serif-editorial text-lg font-bold">EchoShelf · 回声视图遇到意外异常</h2>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>

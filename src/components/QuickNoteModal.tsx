@@ -64,7 +64,7 @@ export const QuickNoteModal: React.FC = () => {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-base">
-            <BookmarkPlus className="w-5 h-5 text-[var(--accent)]" />
+            <BookmarkPlus className="w-5 h-5 text-[var(--accent-text)]" />
             <span>添加听书书签与笔记</span>
           </div>
           <button
@@ -84,7 +84,7 @@ export const QuickNoteModal: React.FC = () => {
           <span className="truncate">
             《{activeBook.title}》 · {activeChapter.title}
           </span>
-          <span className="font-mono shrink-0 ml-2 text-[var(--accent)]">
+          <span className="font-mono shrink-0 ml-2 text-[var(--accent-text)]">
             {mode === 'audio' ? (
               <QuickNoteTimeBadge timeRef={latestTimeRef} />
             ) : (

@@ -47,7 +47,7 @@ export const StatsOverview: React.FC<StatsOverviewProps> = React.memo(({
           </span>
           <span
             className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
           >
             <Icon className="w-3.5 h-3.5" />
           </span>

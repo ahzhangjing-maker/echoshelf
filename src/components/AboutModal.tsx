@@ -57,7 +57,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           <BrandLogo size={72} className="drop-shadow-sm" />
           <div>
             <h2 className="font-brand text-2xl font-bold tracking-tight">
-              EchoShelf <span style={{ color: 'var(--accent)' }}>{translate(resolvedLocale, 'app.brandEcho')}</span>
+              EchoShelf <span style={{ color: 'var(--accent-text)' }}>{translate(resolvedLocale, 'app.brandEcho')}</span>
             </h2>
             <p className="text-xs font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
               {translate(resolvedLocale, 'about.openSourceAiAudiobookWorkspace')}
@@ -71,7 +71,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           </p>
           <span
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold font-tabular"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
           >
             <span>v{APP_VERSION}</span>
             <span>·</span>
@@ -95,7 +95,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             className="flex items-start gap-2.5 p-3 rounded-2xl text-xs leading-relaxed"
             style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}
           >
-            <Scale className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+            <Scale className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-text)' }} />
             <span>
               <strong>{translate(resolvedLocale, 'about.freeOpenSourceArchitecture')}</strong>
               {translate(resolvedLocale, 'about.builtWithReactTypescriptTauri')}
@@ -139,7 +139,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             href={`https://github.com/${GITHUB_REPO}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] transition-colors"
+            className="inline-flex items-center gap-1.5 hover:text-[var(--accent-text)] transition-colors"
           >
             <GithubMark className="w-3.5 h-3.5" />
             <span>{translate(resolvedLocale, 'about.githubRepository')}</span>
@@ -149,7 +149,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             href={`https://github.com/${GITHUB_REPO}/blob/main/BRAND_GUIDELINES.md`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors"
+            className="inline-flex items-center gap-1 hover:text-[var(--accent-text)] transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>{translate(resolvedLocale, 'about.brandGuidelines')}</span>

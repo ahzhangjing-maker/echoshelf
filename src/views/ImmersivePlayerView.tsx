@@ -11,7 +11,7 @@ export const ImmersivePlayerView: React.FC = () => {
       <div className="echo-empty-state max-w-lg mx-auto mt-10">
         <div
           className="w-11 h-11 rounded-2xl flex items-center justify-center"
-          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
         >
           <Headphones className="w-5 h-5" />
         </div>

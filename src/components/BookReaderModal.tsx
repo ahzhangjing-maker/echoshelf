@@ -165,7 +165,7 @@ const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
         {isSpoken && (
           <div
             className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-full text-[10px] font-sans font-medium"
-            style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent)' }}
+            style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent-text)' }}
           >
             <Volume2 className="w-3 h-3 animate-pulse" />
             <span>{t('reader.speakingNow')}</span>
@@ -258,7 +258,7 @@ const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
                 color: tokens.text,
               }}
             >
-              <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span>{hl?.note ? t('reader.editNote') : t('reader.addNote')}</span>
             </button>
 
@@ -272,7 +272,7 @@ const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
                 color: tokens.text,
               }}
             >
-              <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span>{t('reader.saveExcerpt')}</span>
             </button>
 
@@ -1529,7 +1529,7 @@ export const BookReaderModal: React.FC = () => {
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
               style={{
                 backgroundColor: tokens.accentSoft,
-                color: 'var(--accent)',
+                color: 'var(--accent-text)',
               }}
             >
               <Headphones className="w-3.5 h-3.5" />
@@ -1699,7 +1699,7 @@ export const BookReaderModal: React.FC = () => {
             {/* Body Paragraphs (Single-Column or Desktop 2-Page Spread) */}
             {loadingText ? (
               <div className="py-20 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--accent)' }} />
+                <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--accent-text)' }} />
                 <span className="text-xs" style={{ color: tokens.muted }}>
                   {t('reader.loading')}
                 </span>
@@ -1901,7 +1901,7 @@ export const BookReaderModal: React.FC = () => {
                     ? {
                         backgroundColor: tokens.accentSoft,
                         borderColor: 'var(--accent)',
-                        color: 'var(--accent)',
+                        color: 'var(--accent-text)',
                       }
                     : {
                         backgroundColor: tokens.bg,
@@ -1962,7 +1962,7 @@ export const BookReaderModal: React.FC = () => {
                   ? {
                       backgroundColor: tokens.accentSoft,
                       borderColor: 'var(--accent)',
-                      color: 'var(--accent)',
+                      color: 'var(--accent-text)',
                     }
                   : {
                       backgroundColor: tokens.bg,

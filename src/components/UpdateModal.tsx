@@ -126,7 +126,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-serif-editorial font-bold text-lg">
-            <Sparkles className="w-5 h-5 text-[var(--accent)]" />
+            <Sparkles className="w-5 h-5 text-[var(--accent-text)]" />
             <span>检查与软件内更新</span>
           </div>
           <button
@@ -159,7 +159,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         {/* Checking spinner */}
         {isChecking && (
           <div className="py-8 flex flex-col items-center justify-center gap-2.5">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
             <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
               正在连接 GitHub 检查最新版本...
             </span>
@@ -175,7 +175,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               borderColor: 'rgba(200, 90, 50, 0.35)',
             }}
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent)]" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent-text)]" />
             <span>{error}</span>
           </div>
         )}
@@ -202,7 +202,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               }}
             >
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-sm text-[var(--accent)]">
+                <span className="font-semibold text-sm text-[var(--accent-text)]">
                   发现新版本 v{info.latestVersion}
                 </span>
                 <span className="text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>
@@ -232,7 +232,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                           : '正在校验签名并写入更新...'
                         : '正在下载更新包...'}
                   </span>
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--accent)' }}>
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--accent-text)' }}>
                     {progress.percent >= 0 ? `${progress.percent}%` : ''}
                     {progress.totalBytes > 0
                       ? ` (${formatBytes(progress.downloadedBytes)} / ${formatBytes(progress.totalBytes)})`

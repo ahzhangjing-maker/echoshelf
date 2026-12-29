@@ -147,7 +147,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
         <div className="flex flex-col justify-between gap-4 pt-1">
           <div className="space-y-4">
             <div className="flex items-center gap-2 pr-8">
-              <ImageIcon className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+              <ImageIcon className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
               <div>
                 <h2 className="font-serif-editorial text-lg font-bold leading-tight">
                   {translate(resolvedLocale, 'quote.shareableQuoteCard')}
@@ -174,7 +174,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
                         ? {
                             backgroundColor: 'var(--accent-soft)',
                             borderColor: 'var(--accent)',
-                            color: 'var(--accent)',
+                            color: 'var(--accent-text)',
                           }
                         : {
                             backgroundColor: 'var(--bg-app)',

@@ -85,7 +85,7 @@ export const ImportCapabilityMatrix: React.FC = () => (
   >
     <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
       <div className="flex items-center gap-2">
-        <Info className="w-4 h-4 text-[var(--accent)]" />
+        <Info className="w-4 h-4 text-[var(--accent-text)]" />
         <h3 className="font-semibold text-sm">查看支持的电子书与音频格式说明</h3>
       </div>
       <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -106,7 +106,7 @@ export const ImportCapabilityMatrix: React.FC = () => (
               style={
                 row.level === 'full'
                   ? { backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }
-                  : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                  : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
               }
             >
               {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}

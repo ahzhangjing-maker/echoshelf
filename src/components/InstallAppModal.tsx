@@ -86,7 +86,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-serif-editorial font-bold text-lg">
-            <Download className="w-5 h-5 text-[var(--accent)]" />
+            <Download className="w-5 h-5 text-[var(--accent-text)]" />
             <span>安装客户端与下载离线包</span>
           </div>
           <button
@@ -108,7 +108,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
           }}
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+            <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
             <span>方式一：浏览器秒装 PWA（推荐 · 全端 0 风险警告）</span>
           </div>
 
@@ -133,7 +133,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               </p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>
-                  点击 Safari 底部工具栏的 <Share className="inline w-3.5 h-3.5 mx-0.5 text-[var(--accent)]" />「分享」按钮
+                  点击 Safari 底部工具栏的 <Share className="inline w-3.5 h-3.5 mx-0.5 text-[var(--accent-text)]" />「分享」按钮
                 </li>
                 <li>向上滑动菜单，选择「添加到主屏幕」</li>
                 <li>确认图标名称为 EchoShelf，点击右上角「添加」即可像原生 App 一样打开</li>
@@ -176,7 +176,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                       className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
-                        color: 'var(--accent)',
+                        color: 'var(--accent-text)',
                       }}
                     >
                       <Icon className="w-4 h-4" />

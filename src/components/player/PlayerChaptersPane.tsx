@@ -193,7 +193,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
           type="button"
           onClick={onScrollToCurrent}
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
         >
           <Crosshair className="w-3.5 h-3.5" />
           <span>{translate(locale, 'pChapters.locate')}</span>

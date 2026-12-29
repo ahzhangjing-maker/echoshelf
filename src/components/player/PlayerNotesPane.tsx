@@ -54,7 +54,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = React.memo(
                 type="button"
                 onClick={() => onJumpNote(note)}
                 className="text-xs font-semibold hover:underline cursor-pointer"
-                style={{ color: 'var(--accent)' }}
+                style={{ color: 'var(--accent-text)' }}
               >
                 {note.chapterTitle} ·{' '}
                 {note.mode === 'audio'
@@ -94,7 +94,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = React.memo(
             {note.tag && (
               <span
                 className="inline-block px-2 py-0.5 rounded-full text-[11px]"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 #{note.tag}
               </span>

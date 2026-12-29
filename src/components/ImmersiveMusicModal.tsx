@@ -267,7 +267,7 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
                 style={{
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--accent)',
+                  color: 'var(--accent-text)',
                 }}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -495,7 +495,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
-                  color: 'var(--accent)',
+                  color: 'var(--accent-text)',
                 }}
               >
                 <Disc3
@@ -610,7 +610,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 audioQuality === 'lossless'
                   ? {
                       backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent)',
+                      color: 'var(--accent-text)',
                     }
                   : { color: 'var(--text-secondary)' }
               }

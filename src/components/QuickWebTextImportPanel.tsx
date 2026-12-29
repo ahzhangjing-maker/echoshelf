@@ -127,7 +127,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[var(--accent)]" />
+              <Globe className="w-4 h-4 text-[var(--accent-text)]" />
               <span>{translate(resolvedLocale, 'webtext.webArticleUrlToAudiobook')}</span>
             </h3>
             <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -188,7 +188,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
       >
         <div>
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[var(--accent)]" />
+            <FileText className="w-4 h-4 text-[var(--accent-text)]" />
             <span>{translate(resolvedLocale, 'webtext.pasteTextMarkdownToListen')}</span>
           </h3>
           <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>

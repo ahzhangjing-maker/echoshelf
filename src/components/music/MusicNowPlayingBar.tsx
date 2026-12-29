@@ -121,7 +121,7 @@ const NowPlayingLyricsList = React.memo<{
               type="button"
               onClick={onPickLrcFile}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               <FileText className="w-3 h-3" />
               <span>{loadLrcLabel}</span>
@@ -235,7 +235,7 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
                 ? {
                     backgroundColor: 'var(--accent-soft)',
                     borderColor: 'var(--accent)',
-                    color: 'var(--accent)',
+                    color: 'var(--accent-text)',
                   }
                 : {
                     backgroundColor: 'var(--bg-app)',
@@ -262,7 +262,7 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
                 ? {
                     backgroundColor: 'var(--accent-soft)',
                     borderColor: 'var(--accent)',
-                    color: 'var(--accent)',
+                    color: 'var(--accent-text)',
                     fontWeight: 600,
                   }
                 : {

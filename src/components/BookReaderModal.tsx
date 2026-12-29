@@ -58,6 +58,7 @@ import {
   loadReaderPrefs,
   paginateParagraphs,
   READER_THEME_TOKENS,
+  type ReaderTheme,
   type ReaderThemeTokens,
   READER_WIDTH_CLASS,
   type ReaderHighlight,
@@ -422,7 +423,11 @@ export const BookReaderModal: React.FC = () => {
 
   const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
     setPrefs((prev) => {
-      const next = { ...prev, ...patch };
+      const next: ReaderPrefs = {
+        ...prev,
+        ...patch,
+        ...('theme' in patch && !('followAppTheme' in patch) ? { followAppTheme: false } : {}),
+      };
       saveReaderPrefs(next);
       return next;
     });
@@ -1228,8 +1233,28 @@ export const BookReaderModal: React.FC = () => {
 
   if (!book || !chapter) return null;
 
-  const tokens = READER_THEME_TOKENS[prefs.theme];
-  const isNight = prefs.theme === 'night';
+  const effectiveTheme: ReaderTheme = (() => {
+    if (prefs.followAppTheme === false) return prefs.theme;
+    const appTheme = settings.theme;
+    if (appTheme === 'vinyl') return 'night';
+    if (appTheme === 'sepia') return 'sage';
+    if (appTheme === 'paper') return 'sepia';
+    const domTheme =
+      typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : null;
+    if (domTheme === 'vinyl') return 'night';
+    if (domTheme === 'sepia') return 'sage';
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'night';
+    }
+    return 'sepia';
+  })();
+
+  const tokens = READER_THEME_TOKENS[effectiveTheme];
+  const isNight = effectiveTheme === 'night';
   const isThisBookPlaying = activeBook?.id === book.id && isPlaying;
   const chapterPct = Math.round(effectiveRatio * 100);
   const bookPct =
@@ -1514,7 +1539,7 @@ export const BookReaderModal: React.FC = () => {
 
           {showSettings && (
             <ReaderSettingsPopover
-              prefs={prefs}
+              prefs={{ ...prefs, theme: effectiveTheme }}
               tokens={tokens}
               onUpdatePrefs={updatePrefs}
               onClose={handleCloseSettings}

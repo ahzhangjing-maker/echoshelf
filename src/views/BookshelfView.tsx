@@ -918,7 +918,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                       setConfirmBatchDelete(false);
                       setBatchMode(false);
                     }}
-                    className="px-2.5 py-1 rounded-lg font-semibold bg-red-600 text-white cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg font-semibold text-white cursor-pointer"
+                    style={{ backgroundColor: 'var(--danger)' }}
                   >
                     {t('shelf.batchRemoveConfirm', { n: selectedIds.length })}
                   </button>
@@ -936,8 +937,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   type="button"
                   disabled={selectedIds.length === 0}
                   onClick={() => setConfirmBatchDelete(true)}
-                  className="px-2.5 py-1 rounded-lg font-medium text-red-600 cursor-pointer disabled:opacity-40"
-                  style={{ backgroundColor: 'var(--bg-surface)' }}
+                  className="px-2.5 py-1 rounded-lg font-medium cursor-pointer disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--danger)' }}
                 >
                   {t('shelf.batchDelete')}
                 </button>

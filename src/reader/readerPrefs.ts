@@ -28,6 +28,7 @@ export interface ReaderPrefs {
   width: ReaderWidth;
   viewMode: ReaderViewMode;
   twoPageSpread?: boolean;
+  followAppTheme?: boolean;
 }
 
 export interface ReaderPosition {
@@ -193,6 +194,9 @@ export function loadReaderPrefs(): ReaderPrefs {
       width,
       viewMode,
       twoPageSpread: Boolean(parsed.twoPageSpread),
+      ...(typeof parsed.followAppTheme === 'boolean'
+        ? { followAppTheme: parsed.followAppTheme }
+        : {}),
     };
   } catch {
     return DEFAULT_READER_PREFS;

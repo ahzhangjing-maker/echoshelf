@@ -271,7 +271,8 @@ style={{
             <button
               type="button"
               onClick={() => onConfirmDelete(book.id)}
-              className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-600 text-white cursor-pointer"
+              className="px-2 py-0.5 rounded text-[10px] font-medium text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--danger)' }}
             >
               {t('shelf.confirm')}
             </button>
@@ -443,7 +444,8 @@ style={{
       <button
         type="button"
         onClick={() => onConfirmDelete(book.id)}
-        className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white cursor-pointer"
+        className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white cursor-pointer"
+        style={{ backgroundColor: 'var(--danger)' }}
       >
         {t('shelf.confirmDelete')}
       </button>

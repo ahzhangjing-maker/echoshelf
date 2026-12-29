@@ -45,6 +45,7 @@
 /* Theme 1: Paper / 纸墨浅色 (Default) */
 :root,
 [data-theme="paper"] {
+  color-scheme: light;
   --bg-app: #F7F3EB;
   --bg-surface: #FFFCF7;
   --bg-elevated: #F1EBE0;
@@ -70,6 +71,7 @@
 
 /* Theme 2: Eye-Care / 护眼森林绿 (#345448) */
 [data-theme="sepia"] {
+  color-scheme: light;
   --bg-app: #EEF2EC;
   --bg-surface: #F9FBF7;
   --bg-elevated: #E3EAE0;
@@ -95,6 +97,7 @@
 
 /* Theme 3: Night / 夜读深夜黑 (#17191D / #23262B) */
 [data-theme="vinyl"] {
+  color-scheme: dark;
   --bg-app: #17191D;
   --bg-surface: #23262B;
   --bg-elevated: #2C3037;
@@ -104,11 +107,11 @@
   --text-primary: #F7F3EB;
   --text-secondary: #C5C0B7;
   --text-muted: #8E8980;
-  --accent: #60A5FA;
-  --accent-hover: #93C5FD;
-  --accent-light: #38BDF8;
-  --accent-soft: rgba(96, 165, 250, 0.16);
-  --accent-ring: rgba(96, 165, 250, 0.34);
+  --accent: #3B6FF5;
+  --accent-hover: #60A5FA;
+  --accent-light: #60A5FA;
+  --accent-soft: rgba(59, 111, 245, 0.2);
+  --accent-ring: rgba(96, 165, 250, 0.38);
   --success: #52B788;
   --warning: #E09F3E;
   --danger: #E06363;

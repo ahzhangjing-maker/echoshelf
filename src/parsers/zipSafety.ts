@@ -24,6 +24,8 @@ const DEFAULT_LIMITS: Required<SafeZipLimits> = {
   maxEntries: 2000,
 };
 
+const UTF8_DECODER = new TextDecoder('utf-8');
+
 interface ZipInternalData {
   uncompressedSize?: number;
 }
@@ -82,9 +84,12 @@ export async function createSafeZipReader(
   return {
     zip,
     file: (path) => zip.file(path),
-    readText: async (path) => new TextDecoder('utf-8').decode(await readUint8Array(path)),
+    readText: async (path) => UTF8_DECODER.decode(await readUint8Array(path)),
     readArrayBuffer: async (path) => {
       const bytes = await readUint8Array(path);
+      if (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
+        return bytes.buffer as ArrayBuffer;
+      }
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     },
     readUint8Array,

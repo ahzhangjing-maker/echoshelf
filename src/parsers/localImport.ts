@@ -233,25 +233,30 @@ export async function importLocalAudioFiles(
  * to avoid Chinese mojibake. BOMs (UTF-8 / UTF-16LE / UTF-16BE) are stripped
  * explicitly so they never reach the chapter splitter or TTS engine.
  */
+const UTF8_DECODER = new TextDecoder('utf-8');
+const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true });
+const UTF16LE_DECODER = new TextDecoder('utf-16le');
+const UTF16BE_DECODER = new TextDecoder('utf-16be');
+let gb18030Decoder: TextDecoder | null | undefined;
+
 export async function decodeSmartText(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
 
   // 1) Explicit BOM is a definitive signal — honor it first.
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return new TextDecoder('utf-16le').decode(buf).replace(/^\uFEFF/, '');
+    return UTF16LE_DECODER.decode(buf).replace(/^\uFEFF/, '');
   }
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return new TextDecoder('utf-16be').decode(buf).replace(/^\uFEFF/, '');
+    return UTF16BE_DECODER.decode(buf).replace(/^\uFEFF/, '');
   }
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
-    const text = new TextDecoder('utf-8').decode(buf);
-    return text.replace(/^\uFEFF/, '');
+    return UTF8_DECODER.decode(buf).replace(/^\uFEFF/, '');
   }
 
   // 2) Try strict UTF-8 first; a valid UTF-8 file (incl. Chinese) wins.
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return UTF8_FATAL_DECODER.decode(buf);
   } catch {
     // 3) No BOM + not valid UTF-8. If the buffer shows the NUL-byte pattern
     //    of a UTF-16LE stream (data at even offsets, 0x00 at odd offsets),
@@ -263,13 +268,16 @@ export async function decodeSmartText(file: File): Promise<string> {
       bytes[0] !== 0 &&
       bytes[2] !== 0;
     if (nuls) {
-      return new TextDecoder('utf-16le').decode(buf);
+      return UTF16LE_DECODER.decode(buf);
     }
-    try {
-      return new TextDecoder('gb18030').decode(buf);
-    } catch {
-      return new TextDecoder('utf-8').decode(buf);
+    if (gb18030Decoder === undefined) {
+      try {
+        gb18030Decoder = new TextDecoder('gb18030');
+      } catch {
+        gb18030Decoder = null;
+      }
     }
+    return gb18030Decoder ? gb18030Decoder.decode(buf) : UTF8_DECODER.decode(buf);
   }
 }
 
@@ -289,12 +297,13 @@ export function splitTextIntoChapters(
   let currentLines: string[] = [];
 
   for (const line of lines) {
-    if (CHAPTER_HEADING_RE.test(line) && line.trim().length <= 60) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0 && trimmed.length <= 60 && CHAPTER_HEADING_RE.test(trimmed)) {
       const body = currentLines.join('\n').trim();
       if (body.length > 0) {
         chapters.push({ title: currentTitle, text: body });
       }
-      currentTitle = line.trim();
+      currentTitle = trimmed;
       currentLines = [];
     } else {
       currentLines.push(line);
@@ -343,10 +352,14 @@ export function splitTextIntoChapters(
  * which previously caused TTS to read the same passage twice.
  */
 export function extractLeafBlockLines(doc: Document, selector: string): string[] {
-  const els = Array.from(doc.querySelectorAll(selector));
+  const els = doc.querySelectorAll(selector);
   const lines: string[] = [];
-  for (const el of els) {
-    if (el.querySelector(selector)) continue; // has nested blocks -> container, skip
+  const len = els.length;
+  for (let i = 0; i < len; i++) {
+    const el = els[i];
+    // querySelectorAll returns nodes in pre-order tree order: el has a matching descendant
+    // if and only if the immediately following matched element is contained inside el.
+    if (i + 1 < len && el.contains(els[i + 1])) continue;
     const t = el.textContent?.replace(/\s+/g, ' ').trim();
     if (t) lines.push(t);
   }
@@ -361,8 +374,7 @@ export async function importTxtFile(
   meta?: { title?: string; author?: string }
 ): Promise<Book> {
   const text = await decodeSmartText(file);
-  const meaningful = text.replace(/\s+/g, '').length;
-  if (meaningful === 0) {
+  if (!/\S/.test(text)) {
     throw new Error('该 TXT 文件没有可朗读的正文内容（空文件），请换一个文件。');
   }
   const title = meta?.title?.trim() || stripExtension(file.name);
@@ -495,11 +507,13 @@ export function parseNavXhtmlToc(navXhtml: string, navBaseDir: string): Map<stri
   return tocMap;
 }
 
+const EPUB_BLOCK_SELECTOR = 'p, h1, h2, h3, h4, li, blockquote, div';
+
 function extractReadableTextFromXhtml(
   xhtml: string,
-  bookTitle: string
+  bookTitle: string,
+  parser = new DOMParser()
 ): { heading?: string; text: string } {
-  const parser = new DOMParser();
   const doc = parser.parseFromString(xhtml, 'application/xhtml+xml');
   const parseError = doc.querySelector('parsererror');
   const htmlDoc = parseError ? parser.parseFromString(xhtml, 'text/html') : doc;
@@ -517,13 +531,10 @@ function extractReadableTextFromXhtml(
     rawHeading ||
     (rawDocTitle && rawDocTitle.toLowerCase() !== bookTitle.toLowerCase() ? rawDocTitle : undefined);
 
-  const blockEls = htmlDoc.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div');
+  const leafLines = extractLeafBlockLines(htmlDoc, EPUB_BLOCK_SELECTOR);
   const paragraphs: string[] = [];
-
-  if (blockEls.length > 0) {
-    extractLeafBlockLines(htmlDoc, 'p, h1, h2, h3, h4, li, blockquote, div').forEach((txt) => {
-      if (txt.length > 1) paragraphs.push(txt);
-    });
+  for (const txt of leafLines) {
+    if (txt.length > 1) paragraphs.push(txt);
   }
 
   const text =
@@ -685,7 +696,7 @@ export async function importEpubFile(
     if (!zip.file(path)) continue;
 
     const xhtml = await zip.readText(path);
-    const { heading, text } = extractReadableTextFromXhtml(xhtml, title);
+    const { heading, text } = extractReadableTextFromXhtml(xhtml, title, parser);
     if (text.length < 30) continue;
 
     if (!sampleText) sampleText = text.slice(0, 600);

@@ -66,35 +66,38 @@ export function formatRelativeTime(timestamp?: number, locale: 'zh' | 'en' = 'zh
     : `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
+const SENTENCE_SPLIT_RE = /(?<=[。！？；!?])|(?<=\.)\s+(?=[A-Z“"‘'([])/g;
+const CLOSING_PUNCT_RE = /^([”’"'」』）)]+)(.*)$/;
+const CLAUSE_SPLIT_RE = /(?<=[，,、;：:])\s*/g;
+
 /**
  * Split chapter prose into readable, TTS-friendly sentences while preserving natural rhythm.
  * Handles both CJK punctuation (。！？；) and Latin punctuation (. ! ?).
  */
 export function splitIntoSentences(text: string): string[] {
-  if (!text || !text.trim()) return [];
+  if (!text) return [];
   const normalized = text
     .replace(/\r\n/g, '\n')
     .replace(/\u3000/g, ' ')
     .trim();
+  if (!normalized) return [];
 
-  const paragraphs = normalized
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
+  const paragraphs = normalized.split(/\n+/);
   const sentences: string[] = [];
 
-  for (const para of paragraphs) {
+  for (let p = 0; p < paragraphs.length; p++) {
+    const para = paragraphs[p].trim();
+    if (!para) continue;
+
     // Split on Chinese sentence-ending punctuation or English sentence boundaries
-    const rawParts = para
-      .split(/(?<=[。！？；!?])|(?<=\.)\s+(?=[A-Z“"‘'([])/g)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const rawParts = para.split(SENTENCE_SPLIT_RE);
 
     // Keep closing quotation marks/brackets attached to the preceding sentence
     const parts: string[] = [];
-    for (const chunk of rawParts) {
-      const m = chunk.match(/^([”’"'」』）)]+)(.*)$/);
+    for (let i = 0; i < rawParts.length; i++) {
+      const chunk = rawParts[i].trim();
+      if (!chunk) continue;
+      const m = chunk.match(CLOSING_PUNCT_RE);
       if (m && parts.length > 0) {
         parts[parts.length - 1] += m[1];
         const rest = m[2].trim();
@@ -104,24 +107,24 @@ export function splitIntoSentences(text: string): string[] {
       }
     }
 
-    for (const part of parts) {
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
       // If a single chunk is very long (>180 chars without punctuation), split gently on commas/spaces
       if (part.length > 180) {
-        const subParts = part
-          .split(/(?<=[，,、;：:])\s*/g)
-          .map((s) => s.trim())
-          .filter(Boolean);
-
+        const subParts = part.split(CLAUSE_SPLIT_RE);
         let buffer = '';
-        for (const sub of subParts) {
-          if ((buffer + sub).length > 120 && buffer.length > 35) {
+        for (let j = 0; j < subParts.length; j++) {
+          const sub = subParts[j].trim();
+          if (!sub) continue;
+          if (buffer.length + sub.length > 120 && buffer.length > 35) {
             sentences.push(buffer.trim());
             buffer = sub;
           } else {
             buffer = buffer ? `${buffer}${sub}` : sub;
           }
         }
-        if (buffer.trim()) sentences.push(buffer.trim());
+        const tail = buffer.trim();
+        if (tail) sentences.push(tail);
       } else {
         sentences.push(part);
       }

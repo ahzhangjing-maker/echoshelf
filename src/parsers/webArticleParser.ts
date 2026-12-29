@@ -64,33 +64,50 @@ export interface ExtractedWebArticle {
   excerpt: string;
 }
 
+const META_REGEX_CACHE = new Map<string, readonly [RegExp, RegExp]>();
+
 function extractMeta(html: string, attrName: string, attrValue: string): string {
-  const re1 = new RegExp(
-    `<meta[^>]+${attrName}=["']${attrValue}["'][^>]+content=["']([^"']+)["']`,
-    'i'
-  );
-  const re2 = new RegExp(
-    `<meta[^>]+content=["']([^"']+)["'][^>]+${attrName}=["']${attrValue}["']`,
-    'i'
-  );
-  const m = html.match(re1) || html.match(re2);
+  const key = `${attrName}:${attrValue}`;
+  let pair = META_REGEX_CACHE.get(key);
+  if (!pair) {
+    pair = [
+      new RegExp(
+        `<meta[^>]+${attrName}=["']${attrValue}["'][^>]+content=["']([^"']+)["']`,
+        'i'
+      ),
+      new RegExp(
+        `<meta[^>]+content=["']([^"']+)["'][^>]+${attrName}=["']${attrValue}["']`,
+        'i'
+      ),
+    ] as const;
+    META_REGEX_CACHE.set(key, pair);
+  }
+  const m = html.match(pair[0]) || html.match(pair[1]);
   return m ? decodeHtmlEntities(m[1]).trim() : '';
+}
+
+function totalChars(list: string[]): number {
+  let sum = 0;
+  for (let i = 0; i < list.length; i++) sum += list[i].length;
+  return sum;
 }
 
 function stripNoiseBlocks(html: string): string {
   // Prefer an inert DOM tree: handles nested / unclosed tags without regex backtracking
   if (typeof DOMParser !== 'undefined') {
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const removeComments = (node: Node) => {
-      for (const child of Array.from(node.childNodes)) {
-        if (child.nodeType === 8) {
-          child.remove();
-        } else {
-          removeComments(child);
-        }
+    if (typeof doc.createTreeWalker === 'function') {
+      const comments: Node[] = [];
+      const walker = doc.createTreeWalker(doc, 128 /* NodeFilter.SHOW_COMMENT */);
+      let current = walker.nextNode();
+      while (current) {
+        comments.push(current);
+        current = walker.nextNode();
       }
-    };
-    removeComments(doc);
+      for (const c of comments) {
+        c.parentNode?.removeChild(c);
+      }
+    }
     doc.body
       .querySelectorAll('script,style,noscript,iframe,svg,canvas,template,nav,header,footer,aside,form,button')
       .forEach((el) => {
@@ -163,19 +180,24 @@ export function extractArticleFromHtml(html: string, sourceUrl: string): Extract
   const bodyMatch = cleaned.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
 
   let bestParagraphs: string[] = [];
+  let bestLen = 0;
   for (const m of articleMatches) {
     const ps = htmlToCleanParagraphs(m[1]);
-    if (ps.join('').length > bestParagraphs.join('').length) {
+    const len = totalChars(ps);
+    if (len > bestLen) {
       bestParagraphs = ps;
+      bestLen = len;
     }
   }
-  if (bestParagraphs.join('').length < 220 && mainMatch) {
+  if (bestLen < 220 && mainMatch) {
     const mainPs = htmlToCleanParagraphs(mainMatch[1]);
-    if (mainPs.join('').length > bestParagraphs.join('').length) {
+    const mainLen = totalChars(mainPs);
+    if (mainLen > bestLen) {
       bestParagraphs = mainPs;
+      bestLen = mainLen;
     }
   }
-  if (bestParagraphs.join('').length < 180) {
+  if (bestLen < 180) {
     bestParagraphs = htmlToCleanParagraphs(bodyMatch ? bodyMatch[1] : cleaned);
   }
 

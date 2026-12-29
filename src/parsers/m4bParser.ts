@@ -24,6 +24,8 @@ export interface M4bParsedMetadata {
   chapters: M4bChapterEntry[];
 }
 
+const UTF8_DECODER = new TextDecoder('utf-8');
+
 interface Mp4Box {
   type: string;
   offset: number;
@@ -75,8 +77,30 @@ function iterBoxes(view: DataView, start: number, end: number): Mp4Box[] {
 }
 
 function findBox(view: DataView, start: number, end: number, type: string): Mp4Box | null {
-  for (const box of iterBoxes(view, start, end)) {
-    if (box.type === type) return box;
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = view.getUint32(pos, false);
+    const boxType = readFourCC(view, pos + 4);
+    let headerLen = 8;
+
+    if (size === 1) {
+      if (pos + 16 > end) break;
+      size = readUint64(view, pos + 8);
+      headerLen = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+
+    if (size < headerLen || pos + size > end) break;
+    if (boxType === type) {
+      return {
+        type: boxType,
+        offset: pos,
+        dataStart: pos + headerLen,
+        end: pos + size,
+      };
+    }
+    pos += size;
   }
   return null;
 }
@@ -101,7 +125,6 @@ function parseIlst(
   view: DataView,
   ilstBox: Mp4Box
 ): Pick<M4bParsedMetadata, 'title' | 'author' | 'album' | 'coverBytes' | 'coverMime'> {
-  const decoder = new TextDecoder('utf-8');
   const out: Pick<M4bParsedMetadata, 'title' | 'author' | 'album' | 'coverBytes' | 'coverMime'> = {};
 
   for (const item of iterBoxes(view, ilstBox.dataStart, ilstBox.end)) {
@@ -111,11 +134,11 @@ function parseIlst(
     const payload = bytes.subarray(dataBox.dataStart + 8, dataBox.end);
 
     if (item.type === '\u00a9nam') {
-      out.title = decoder.decode(payload).trim();
+      out.title = UTF8_DECODER.decode(payload).trim();
     } else if (item.type === '\u00a9ART') {
-      out.author = decoder.decode(payload).trim();
+      out.author = UTF8_DECODER.decode(payload).trim();
     } else if (item.type === '\u00a9alb') {
-      out.album = decoder.decode(payload).trim();
+      out.album = UTF8_DECODER.decode(payload).trim();
     } else if (item.type === 'covr' && payload.length > 16) {
       out.coverBytes = new Uint8Array(payload);
       out.coverMime = dataType === 14 ? 'image/png' : 'image/jpeg';
@@ -146,7 +169,6 @@ function parseNeroChpl(
     pos += 1;
   }
 
-  const decoder = new TextDecoder('utf-8');
   const rawEntries: { startSec: number; title: string }[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -157,7 +179,7 @@ function parseNeroChpl(
     const titleLen = view.getUint8(pos);
     pos += 1;
     if (pos + titleLen > chplBox.end) break;
-    const title = decoder.decode(bytes.subarray(pos, pos + titleLen)).trim();
+    const title = UTF8_DECODER.decode(bytes.subarray(pos, pos + titleLen)).trim();
     pos += titleLen;
     rawEntries.push({
       startSec: Math.max(0, ticks / 10_000_000),
@@ -299,11 +321,12 @@ function parseQuickTimeChapTrack(
 
   const sampleOffsets: number[] = [];
   let sampleCursor = 0;
+  let stscIdx = 0;
+  let samplesPerChunk = 1;
   for (let chunkIdx = 0; chunkIdx < offsets.length && sampleOffsets.length < 500; chunkIdx++) {
-    let samplesPerChunk = 1;
-    for (const entry of stscEntries) {
-      if (entry.firstChunk <= chunkIdx + 1) samplesPerChunk = entry.samplesPerChunk;
-      else break;
+    while (stscIdx < stscEntries.length && stscEntries[stscIdx].firstChunk <= chunkIdx + 1) {
+      samplesPerChunk = stscEntries[stscIdx].samplesPerChunk;
+      stscIdx++;
     }
     let cursor = offsets[chunkIdx];
     for (let s = 0; s < samplesPerChunk && sampleCursor < sampleSizes.length; s++) {
@@ -315,7 +338,6 @@ function parseQuickTimeChapTrack(
     if (sampleCursor >= sampleSizes.length) break;
   }
 
-  const decoder = new TextDecoder('utf-8');
   const rawEntries: { startSec: number; title: string }[] = [];
   let cursorSec = 0;
   const count = Math.min(sampleOffsets.length, sampleSizes.length);
@@ -327,7 +349,7 @@ function parseQuickTimeChapTrack(
     if (off >= 0 && off + 2 <= bytes.length && sz >= 2) {
       const strLen = view.getUint16(off, false);
       if (strLen > 0 && off + 2 + strLen <= bytes.length) {
-        title = decoder.decode(bytes.subarray(off + 2, off + 2 + strLen)).trim() || title;
+        title = UTF8_DECODER.decode(bytes.subarray(off + 2, off + 2 + strLen)).trim() || title;
       }
     }
     rawEntries.push({ startSec: cursorSec, title });

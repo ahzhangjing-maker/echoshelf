@@ -7,7 +7,6 @@ import {
   ClipboardPaste,
   Clock,
   Copy,
-  Disc3,
   Download,
   FileCode2,
   FileJson,
@@ -17,7 +16,6 @@ import {
   ListMusic,
   Loader2,
   Music,
-  Play,
   Plus,
   Radio,
   RefreshCw,
@@ -29,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
@@ -1237,109 +1236,15 @@ export const MusicView: React.FC = () => {
 
       {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
       {albums.length > 0 && (
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3
-              className="text-sm font-semibold tracking-tight flex items-center gap-1.5"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              <Disc3 className="w-4 h-4" style={{ color: 'var(--brand-terracotta)' }} />
-              <span>{t('music.albumWall')}</span>
-            </h3>
-            {selectedAlbum && (
-              <button
-                type="button"
-                onClick={() => setSelectedAlbum(null)}
-                className="text-xs font-medium px-2.5 py-1 rounded-full cursor-pointer transition-colors"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-              >
-                {t('music.allAlbums')}
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            {albums.map((alb) => {
-              const active = selectedAlbum === alb.key;
-              const isAlbumPlaying =
-                isPlaying && alb.tracks.some((tr) => tr.id === currentTrackId);
-              return (
-                <div
-                  key={alb.key}
-                  className="group rounded-2xl border p-2.5 transition-all hover:shadow-md"
-                  style={{
-                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="relative aspect-square rounded-xl overflow-hidden mb-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedAlbum((prev) => (prev === alb.key ? null : alb.key))
-                      }
-                      className="w-full h-full block cursor-pointer"
-                      aria-label={alb.title}
-                    >
-                      {alb.coverUrl ? (
-                        <img
-                          src={alb.coverUrl}
-                          alt={alb.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div
-                          className="w-full h-full flex items-center justify-center"
-                          style={{
-                            background:
-                              'linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--bg-elevated)), color-mix(in srgb, var(--brand-terracotta) 22%, var(--bg-elevated)))',
-                          }}
-                        >
-                          <Disc3
-                            className={`w-10 h-10 opacity-75 ${isAlbumPlaying ? 'animate-spin' : ''}`}
-                            style={{
-                              color: active ? 'var(--accent-text)' : 'var(--brand-terracotta)',
-                              animationDuration: '8s',
-                            }}
-                          />
-                        </div>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => playTrack(alb.tracks[0], alb.tracks)}
-                      aria-label={`${t('player.startPlaybackAria')} ${alb.title}`}
-                      className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent)' }}
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedAlbum((prev) => (prev === alb.key ? null : alb.key))
-                    }
-                    className="w-full text-left cursor-pointer"
-                  >
-                    <div
-                      className="text-xs font-semibold truncate"
-                      style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
-                    >
-                      {alb.title}
-                    </div>
-                    <div
-                      className="text-[11px] truncate mt-0.5"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {alb.artist} · {t('music.tracksCount', { n: alb.tracks.length })}
-                    </div>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <MusicAlbumWall
+          albums={albums}
+          selectedAlbum={selectedAlbum}
+          currentTrackId={currentTrackId}
+          isPlaying={isPlaying}
+          t={t}
+          onSelectAlbum={(key) => setSelectedAlbum(key)}
+          onPlayAlbum={(alb) => playTrack(alb.tracks[0], alb.tracks)}
+        />
       )}
 
       {/* Custom Playlists Strip */}

@@ -121,8 +121,8 @@ export const ImportSourcesView: React.FC = () => {
         return;
       }
 
-      result.books.forEach((book, idx) => {
-        addBook(book, idx === 0);
+      result.books.forEach((book) => {
+        addBook(book, false);
       });
 
       if (result.sourceType === 'json') {
@@ -175,9 +175,9 @@ export const ImportSourcesView: React.FC = () => {
     setImportError(null);
     try {
       const books = parseCustomJsonBooks(pasteContent);
-      books.forEach((b, idx) => {
+      books.forEach((b) => {
         b.copyrightStatus = 'custom-source';
-        addBook(b, idx === 0);
+        addBook(b, false);
       });
       showToast(
         books.length === 1
@@ -233,7 +233,7 @@ export const ImportSourcesView: React.FC = () => {
         opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined,
         opdsFeed?.feedUrl || opdsUrl
       );
-      addBook(book, true);
+      addBook(book, false);
       setActiveTab('shelf');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'OPDS 电子书下载解析失败');
@@ -256,8 +256,8 @@ export const ImportSourcesView: React.FC = () => {
         setImportError('所选文件夹内未解析到可入库的电子书文件（EPUB / TXT / PDF / DOCX / MOBI）。');
         return;
       }
-      ebookBooks.forEach((book, idx) => {
-        addBook(book, idx === 0);
+      ebookBooks.forEach((book) => {
+        addBook(book, false);
       });
       showToast(`扫描完成：已入库 ${ebookBooks.length} 本电子书`, 'success');
       setActiveTab('shelf');
@@ -293,7 +293,7 @@ export const ImportSourcesView: React.FC = () => {
           author: epubFiles.length === 1 && customAuthor ? customAuthor : undefined,
         });
         book.copyrightStatus = 'personal-local';
-        addBook(book, importedCount === 0);
+        addBook(book, false);
         importedCount++;
       }
 
@@ -304,7 +304,7 @@ export const ImportSourcesView: React.FC = () => {
           author: txtFiles.length === 1 && customAuthor ? customAuthor : undefined,
         });
         book.copyrightStatus = 'personal-local';
-        addBook(book, importedCount === 0);
+        addBook(book, false);
         importedCount++;
       }
 
@@ -319,7 +319,7 @@ export const ImportSourcesView: React.FC = () => {
           (cur, total) =>
             setImportProgressText(`正在提取 PDF 文本层：${pdf.name}（第 ${cur}/${total} 页）`)
         );
-        addBook(book, importedCount === 0);
+        addBook(book, false);
         importedCount++;
       }
 
@@ -329,7 +329,7 @@ export const ImportSourcesView: React.FC = () => {
           title: docxFiles.length === 1 && customTitle ? customTitle : undefined,
           author: docxFiles.length === 1 && customAuthor ? customAuthor : undefined,
         });
-        addBook(book, importedCount === 0);
+        addBook(book, false);
         importedCount++;
       }
 
@@ -339,7 +339,7 @@ export const ImportSourcesView: React.FC = () => {
           title: mobiFiles.length === 1 && customTitle ? customTitle : undefined,
           author: mobiFiles.length === 1 && customAuthor ? customAuthor : undefined,
         });
-        addBook(book, importedCount === 0);
+        addBook(book, false);
         importedCount++;
       }
 
@@ -464,7 +464,10 @@ export const ImportSourcesView: React.FC = () => {
                     进入目录 →
                   </button>
                 )}
-                {entry.acquisitions.slice(0, 3).map((acq) => (
+                {entry.acquisitions
+                  .filter((acq) => acq.label !== 'AUDIO')
+                  .slice(0, 3)
+                  .map((acq) => (
                   <button
                     key={acq.href}
                     type="button"

@@ -20,7 +20,6 @@ const ZH_KEYWORDS = ['苏轼', '世说新语', '陶渊明', '唐诗', '王国维
 
 interface DiscoverBookCardProps {
   item: CatalogBookItem;
-  isZhCatalog: boolean;
   alreadyAdded: boolean;
   isResolving: boolean;
   resolvedLocale: ResolvedLocale;
@@ -28,7 +27,7 @@ interface DiscoverBookCardProps {
 }
 
 const DiscoverBookCard = React.memo<DiscoverBookCardProps>(
-  ({ item, isZhCatalog, alreadyAdded, isResolving, resolvedLocale, onAdd }) => (
+  ({ item, alreadyAdded, isResolving, resolvedLocale, onAdd }) => (
     <article
       className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
       style={{
@@ -43,7 +42,6 @@ const DiscoverBookCard = React.memo<DiscoverBookCardProps>(
           author={item.author}
           coverUrl={item.coverUrl}
           palette={item.coverPalette}
-          modeBadge={isZhCatalog ? 'tts' : 'audio'}
           locale={resolvedLocale}
         />
       </div>
@@ -122,12 +120,10 @@ const DiscoverBookCard = React.memo<DiscoverBookCardProps>(
 );
 
 export const DiscoverView: React.FC = () => {
-  const { books, addBook, showToast, resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
-  const providers = sourceRegistry.getAll();
-  const defaultProviderId = isEn
-    ? providers.find((p) => p.id === 'librivox')?.id ?? providers[0]?.id ?? 'librivox'
-    : providers.find((p) => p.id === 'zh-public-domain')?.id ?? providers[0]?.id ?? 'librivox';
+  const { books, addBook, openBookReader, showToast, resolvedLocale } = useEchoShelf();
+  const providers = sourceRegistry.getAll().filter((p) => p.id !== 'librivox');
+  const defaultProviderId =
+    providers.find((p) => p.id === 'zh-public-domain')?.id ?? providers[0]?.id ?? 'zh-public-domain';
 
   const [selectedProviderId, setSelectedProviderId] = useState(defaultProviderId);
   const [query, setQuery] = useState('');
@@ -190,7 +186,8 @@ export const DiscoverView: React.FC = () => {
       setResolvingId(item.id);
       try {
         const resolved = await activeProvider.resolveBook(item);
-        addBook(resolved, true);
+        addBook(resolved, false);
+        openBookReader(resolved.id);
       } catch (err) {
         showToast(
           err instanceof Error
@@ -201,7 +198,7 @@ export const DiscoverView: React.FC = () => {
         setResolvingId(null);
       }
     },
-    [activeProvider, addBook, resolvedLocale, showToast]
+    [activeProvider, addBook, openBookReader, resolvedLocale, showToast]
   );
 
   const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;
@@ -385,7 +382,6 @@ export const DiscoverView: React.FC = () => {
               <DiscoverBookCard
                 key={item.id}
                 item={item}
-                isZhCatalog={isZhCatalog}
                 alreadyAdded={alreadyAdded}
                 isResolving={resolvingId === item.id}
                 resolvedLocale={resolvedLocale}

@@ -53,7 +53,7 @@ function getRankBadgeStyle(rank: number): React.CSSProperties {
 }
 
 export const RankingsView: React.FC = () => {
-  const { books, addBook, playBook, setActiveTab, t, showToast } = useEchoShelf();
+  const { books, addBook, openBookReader, setActiveTab, t, showToast } = useEchoShelf();
   const {
     sources,
     tracks,
@@ -141,7 +141,7 @@ export const RankingsView: React.FC = () => {
     if (busyEntryId) return;
 
     if (entry.actionType === 'shelf-book' && entry.shelfBookId) {
-      playBook(entry.shelfBookId, { autoPlay: true, expandPlayer: true });
+      openBookReader(entry.shelfBookId);
       return;
     }
 
@@ -160,18 +160,18 @@ export const RankingsView: React.FC = () => {
         const provider = sourceRegistry.get(entry.providerId);
         if (!provider) throw new Error('Provider unavailable');
         const resolved = await provider.resolveBook(entry.catalogItem);
-        addBook(resolved, true);
-        setActiveTab('player');
+        addBook(resolved, false);
+        openBookReader(resolved.id);
         showToast(t('rankings.addedToShelf', { title: resolved.title }), 'success');
       } else if (entry.actionType === 'opds-book' && entry.opdsEntry) {
         const preferred =
           entry.opdsEntry.acquisitions.find((a) => a.label === 'EPUB') ??
           entry.opdsEntry.acquisitions.find((a) => a.label === 'TXT') ??
-          entry.opdsEntry.acquisitions[0];
+          entry.opdsEntry.acquisitions.find((a) => a.label !== 'AUDIO');
         if (!preferred) throw new Error('No downloadable format available');
         const downloaded = await downloadOpdsAcquisitionToBook(entry.opdsEntry, preferred);
-        addBook(downloaded, true);
-        setActiveTab('player');
+        addBook(downloaded, false);
+        openBookReader(downloaded.id);
         showToast(t('rankings.addedToShelf', { title: downloaded.title }), 'success');
       } else if (entry.actionType === 'rss-podcast' && entry.rssUrl) {
         const imported = await fetchAndParseRssBooks(entry.rssUrl);

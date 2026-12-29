@@ -108,7 +108,7 @@ export const GlobalDropOverlay: React.FC = () => {
           else if (lower.endsWith('.pdf') && ebookParsersMod) book = await ebookParsersMod.importPdfFile(f);
           else if (lower.endsWith('.mobi') && ebookParsersMod) book = await ebookParsersMod.importMobiFile(f);
           if (book) {
-            addBook(book, i === ebookFiles.length - 1);
+            addBook(book, false);
             importedCount++;
           }
         }

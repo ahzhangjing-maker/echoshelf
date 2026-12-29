@@ -8,7 +8,7 @@ import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
 import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 
 export const QuickWebTextImportPanel: React.FC = () => {
-  const { addBook, showToast, resolvedLocale } = useEchoShelf();
+  const { addBook, setActiveTab, showToast, resolvedLocale } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
   const isDesktop = isTauriDesktop();
 
@@ -101,12 +101,13 @@ export const QuickWebTextImportPanel: React.FC = () => {
         sourceUrl: lastFetchedUrl,
         isMarkdown,
       });
-      addBook(book, true);
+      addBook(book, false);
       setTitle('');
       setAuthor('');
       setRawText('');
       setArticleUrl('');
       setLastFetchedUrl(undefined);
+      setActiveTab('shelf');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '创建速听文稿失败', 'warning');
     }

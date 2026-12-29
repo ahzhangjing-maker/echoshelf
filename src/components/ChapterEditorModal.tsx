@@ -279,7 +279,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                         if (editingTextIndex === idx) setEditingTextIndex(null);
                       }}
                       title={translate(resolvedLocale, 'chapEd.deleteChapter')}
-                      className="p-1.5 rounded-lg hover:bg-red-500/10 text-red-500 disabled:opacity-30 cursor-pointer"
+                      className="p-1.5 rounded-lg hover:bg-red-500/10 text-red-600 dark:text-red-400 disabled:opacity-30 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

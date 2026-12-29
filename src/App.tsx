@@ -682,7 +682,7 @@ const AppShell: React.FC = () => {
                 className="p-1.5 rounded-lg"
                 style={{ backgroundColor: 'color-mix(in srgb, #f59e0b 14%, var(--bg-elevated))' }}
               >
-                <WifiOff className="w-3.5 h-3.5 text-amber-500" />
+                <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               </div>
             )}
             <button
@@ -709,7 +709,7 @@ const AppShell: React.FC = () => {
                   border: '1px solid color-mix(in srgb, #f59e0b 32%, transparent)',
                 }}
               >
-                <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
                 <span className="truncate">{t('app.offlineBadge')}</span>
               </div>
             )}

@@ -485,7 +485,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <button
                 type="button"
                 onClick={() => void quitDesktopApp()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-red-500/10 text-red-500"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Power className="w-3.5 h-3.5" />

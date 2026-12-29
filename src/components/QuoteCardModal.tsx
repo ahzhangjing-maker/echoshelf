@@ -231,7 +231,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? (translate(resolvedLocale, 'quote.copied')) : translate(resolvedLocale, 'quote.copyImageToClipboard')}</span>
             </button>
           </div>

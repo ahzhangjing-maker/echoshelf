@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
+  ChevronDown,
   Disc3,
   FileText,
   Heart,
@@ -422,7 +423,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       role="dialog"
       aria-modal="true"
       aria-label={t('music.immersiveTitle')}
-      className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl"
+      className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl animate-player-sheet-up"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-app) 96%, transparent)',
         color: 'var(--text-primary)',
@@ -433,14 +434,37 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         className="flex items-center justify-between gap-4 px-5 sm:px-8 py-3.5 border-b"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className="min-w-0">
-          <div
-            className="text-[11px] font-semibold uppercase tracking-wider"
-            style={{ color: 'var(--brand-coral)' }}
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            title={`${t('player.collapse')} (Esc)`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            {t('music.immersiveTitle')}
+            <ChevronDown className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('player.collapse')}</span>
+          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--brand-coral-soft)',
+                  color: 'var(--brand-coral)',
+                }}
+              >
+                {t('mini.channelMusic')}
+              </span>
+              <span
+                className="text-[11px] font-semibold uppercase tracking-wider truncate"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('music.immersiveTitle')}
+              </span>
+            </div>
+            <div className="text-sm font-semibold truncate mt-0.5">{currentTrack.sourceName}</div>
           </div>
-          <div className="text-sm font-semibold truncate mt-0.5">{currentTrack.sourceName}</div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <span

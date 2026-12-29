@@ -521,12 +521,28 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   animation: toast-in 0.2s ease-out both;
 }
 
+@keyframes player-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-player-sheet-up {
+  animation: player-sheet-up 0.26s var(--ease-standard) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-vinyl-spin,
   .animate-eq-1,
   .animate-eq-2,
   .animate-eq-3,
   .animate-toast-in,
+  .animate-player-sheet-up,
   .book-card-hover {
     animation: none !important;
     transition: none !important;

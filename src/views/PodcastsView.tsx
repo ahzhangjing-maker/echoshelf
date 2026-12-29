@@ -552,7 +552,7 @@ export const PodcastsView: React.FC = () => {
                         playBook(show.id, {
                           chapterIndex: show.progress.chapterIndex,
                           autoPlay: true,
-                          expandPlayer: true,
+                          expandPlayer: false,
                         })
                       }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
@@ -646,7 +646,7 @@ export const PodcastsView: React.FC = () => {
                             playBook(show.id, {
                               chapterIndex: idx,
                               autoPlay: true,
-                              expandPlayer: true,
+                              expandPlayer: false,
                             })
                           }
                           className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"

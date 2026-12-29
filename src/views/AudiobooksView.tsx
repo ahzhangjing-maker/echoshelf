@@ -67,7 +67,7 @@ export const AudiobooksView: React.FC = () => {
       addBook(book);
       setShowImportPanel(false);
       showToast(`已导入有声书「${book.title}」（${book.chapters.length} 章）`, 'success');
-      playBook(book.id, { autoPlay: true, expandPlayer: true });
+      playBook(book.id, { autoPlay: true, expandPlayer: false });
     } catch (err) {
       showToast(err instanceof Error ? err.message : '导入本地有声书失败', 'error');
     } finally {
@@ -287,7 +287,7 @@ export const AudiobooksView: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: true })}
+                    onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: false })}
                     aria-label={`播放 ${book.title}`}
                     className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 cursor-pointer hover:scale-105 transition-transform"
                     style={{ backgroundColor: 'var(--accent)' }}

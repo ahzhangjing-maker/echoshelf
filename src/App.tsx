@@ -7,7 +7,6 @@ import {
   BookOpen,
   Brain,
   Compass,
-  Disc3,
   Download,
   Drama,
   FolderPlus,
@@ -217,7 +216,6 @@ const PILLAR_SUB_NAV: Partial<Record<PrimaryPillarId, SubNavItem[]>> = {
   ],
   audiobooks: [
     { id: 'audiobooks', labelKey: 'nav.sub.audiobooks', icon: Headphones },
-    { id: 'player', labelKey: 'nav.sub.player', icon: Disc3 },
     { id: 'voices', labelKey: 'nav.sub.voices', icon: AudioWaveform },
     { id: 'studio', labelKey: 'nav.sub.studio', icon: Wrench },
     { id: 'drama', labelKey: 'nav.sub.drama', icon: Drama },
@@ -510,8 +508,10 @@ const AppShell: React.FC = () => {
   };
 
   // Reserve sufficient bottom padding when Unified MiniPlayer is visible so shelf/content is never obscured
+  const isAudioPillar =
+    activeTab === 'audiobooks' || activeTab === 'podcasts' || activeTab === 'music';
   const hasFloatingMini =
-    (Boolean(currentMusicTrack) || Boolean(activeBook)) && activeTab !== 'player';
+    (Boolean(currentMusicTrack) || Boolean(activeBook) || isAudioPillar) && activeTab !== 'player';
   const mainBottomPad =
     activeTab === 'player' && !hasFloatingMini
       ? 'pb-20 md:pb-6'

@@ -10,6 +10,7 @@ import {
   Heart,
   Loader2,
   PictureInPicture2,
+  Rss,
   Sparkles,
 } from 'lucide-react';
 import type { Book, BookChapter, PlaybackMode } from '../../types/book';
@@ -64,21 +65,48 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
   }`}
   style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-surface)' }}
 >
-  <button
-    type="button"
-    onClick={onBack}
-    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-    style={{ color: 'var(--text-secondary)' }}
-  >
-    {variant === 'modal' ? (
-      <ChevronDown className="w-4 h-4" />
-    ) : (
-      <ArrowLeft className="w-4 h-4" />
-    )}
-    <span>
-      {variant === 'modal' ? t('player.collapse') : t('player.back')}
+  <div className="flex items-center gap-2">
+    <button
+      type="button"
+      onClick={onBack}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+      style={{ color: 'var(--text-secondary)' }}
+    >
+      {variant === 'modal' ? (
+        <ChevronDown className="w-4 h-4" />
+      ) : (
+        <ArrowLeft className="w-4 h-4" />
+      )}
+      <span>
+        {variant === 'modal' ? t('player.collapse') : t('player.back')}
+      </span>
+    </button>
+    <span
+      className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+      style={
+        activeBook.sourceKind === 'rss'
+          ? {
+              backgroundColor: 'var(--brand-terracotta-soft)',
+              color: 'var(--brand-terracotta)',
+            }
+          : {
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--accent-text)',
+            }
+      }
+    >
+      {activeBook.sourceKind === 'rss' ? (
+        <Rss className="w-3 h-3" />
+      ) : (
+        <Headphones className="w-3 h-3" />
+      )}
+      <span>
+        {activeBook.sourceKind === 'rss'
+          ? t('mini.channelPodcast')
+          : t('mini.channelAudiobook')}
+      </span>
     </span>
-  </button>
+  </div>
 
   {/* Dual-Mode Switcher */}
   <div

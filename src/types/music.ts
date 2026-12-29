@@ -95,3 +95,13 @@ export interface MusicSourceConfig {
   lastSyncedAt?: number;
   trackCount: number;
 }
+
+export interface MusicPlaylist {
+  id: string;
+  name: string;
+  description?: string;
+  trackIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+

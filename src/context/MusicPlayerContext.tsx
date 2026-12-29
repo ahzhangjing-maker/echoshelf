@@ -16,11 +16,21 @@ import {
   MusicEqProcessor,
   type MusicEqPreset,
 } from '../music/musicEq';
+import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetcher';
+import {
+  addTrackIdToPlaylist,
+  createPlaylistItem,
+  deletePlaylistItem,
+  loadSavedPlaylists,
+  moveTrackIdInPlaylist,
+  removeTrackIdFromPlaylist,
+  renamePlaylistItem,
+  savePlaylists,
+} from '../music/playlistStore';
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
   isMusicQuality,
-  resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
 } from '../music/pluginEngine';
 import {
@@ -33,7 +43,13 @@ import {
   saveMusicTracks,
 } from '../music/musicStore';
 import { schedulePersist } from '../storage/persistScheduler';
-import type { MusicQuality, MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
+import type {
+  MusicPlaylist,
+  MusicQuality,
+  MusicRepeatMode,
+  MusicSourceConfig,
+  MusicTrack,
+} from '../types/music';
 import {
   listenDesktopMusicActions,
   showDesktopMainWindow,
@@ -209,9 +225,18 @@ export interface MusicPlayerContextValue {
   lastPlayedAt: number;
   isFavorite: (trackId: string) => boolean;
   toggleFavorite: (trackId: string) => void;
+  playlists: MusicPlaylist[];
+  createPlaylist: (name: string, description?: string) => MusicPlaylist | null;
+  renamePlaylist: (playlistId: string, name: string) => void;
+  deletePlaylist: (playlistId: string) => void;
+  addTrackToPlaylist: (playlistId: string, track: MusicTrack) => void;
+  removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  moveTrackInPlaylist: (playlistId: string, trackId: string, direction: 'up' | 'down') => void;
   currentTrackId: string | null;
   currentTrack: MusicTrack | null;
   resolvingTrackId: string | null;
+  matchingLyricsTrackId: string | null;
+  autoMatchLyrics: (track?: MusicTrack, opts?: { silent?: boolean; skipCache?: boolean }) => Promise<boolean>;
   isPlaying: boolean;
   volume: number;
   muted: boolean;
@@ -261,8 +286,13 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const tracksRef = useRef<MusicTrack[]>(tracks);
   tracksRef.current = tracks;
   const [resolvingTrackId, setResolvingTrackId] = useState<string | null>(null);
+  const [matchingLyricsTrackId, setMatchingLyricsTrackId] = useState<string | null>(null);
+  const lyricRequestIdRef = useRef(0);
   const playRequestIdRef = useRef(0);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
+  const [playlists, setPlaylists] = useState<MusicPlaylist[]>(() => loadSavedPlaylists());
+  const playlistsRef = useRef<MusicPlaylist[]>(playlists);
+  playlistsRef.current = playlists;
 
   const initialTrackById = useMemo(() => {
     const map = new Map<string, MusicTrack>();
@@ -412,6 +442,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     schedulePersist('music_favorites', () => saveFavoriteIds(favoriteIds), 400);
   }, [favoriteIds]);
 
+  const playlistsHydratedRef = useRef(false);
+  useEffect(() => {
+    if (!playlistsHydratedRef.current) {
+      playlistsHydratedRef.current = true;
+      return;
+    }
+    schedulePersist('music_playlists', () => savePlaylists(playlists), 400);
+  }, [playlists]);
+
   const prefsHydratedRef = useRef(false);
   useEffect(() => {
     if (!prefsHydratedRef.current) {
@@ -549,6 +588,126 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [trackId, ...prev]
     );
   }, []);
+
+  const createPlaylist = useCallback(
+    (name: string, description?: string): MusicPlaylist | null => {
+      const { next, created } = createPlaylistItem(playlistsRef.current, name, description);
+      if (!created) return null;
+      playlistsRef.current = next;
+      setPlaylists(next);
+      showToast(t('playlist.created', { name: created.name }), 'success');
+      return created;
+    },
+    [showToast, t]
+  );
+
+  const renamePlaylist = useCallback(
+    (playlistId: string, name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      setPlaylists((prev) => renamePlaylistItem(prev, playlistId, clean));
+      showToast(t('playlist.renamed', { name: clean }), 'success');
+    },
+    [showToast, t]
+  );
+
+  const deletePlaylist = useCallback(
+    (playlistId: string) => {
+      const target = playlistsRef.current.find((p) => p.id === playlistId);
+      setPlaylists((prev) => deletePlaylistItem(prev, playlistId));
+      if (target) showToast(t('playlist.deleted', { name: target.name }), 'info');
+    },
+    [showToast, t]
+  );
+
+  const addTrackToPlaylist = useCallback(
+    (playlistId: string, track: MusicTrack) => {
+      if (!tracksRef.current.some((tr) => tr.id === track.id)) {
+        const nextTracks = [track, ...tracksRef.current];
+        tracksRef.current = nextTracks;
+        setTracks(nextTracks);
+      }
+      const target = playlistsRef.current.find((p) => p.id === playlistId);
+      if (!target) return;
+      if (target.trackIds.includes(track.id)) {
+        showToast(t('playlist.alreadyIn', { name: target.name }), 'info');
+        return;
+      }
+      setPlaylists((prev) => addTrackIdToPlaylist(prev, playlistId, track.id));
+      showToast(t('playlist.trackAdded', { name: target.name }), 'success');
+    },
+    [showToast, t]
+  );
+
+  const removeTrackFromPlaylist = useCallback(
+    (playlistId: string, trackId: string) => {
+      setPlaylists((prev) => removeTrackIdFromPlaylist(prev, playlistId, trackId));
+    },
+    []
+  );
+
+  const moveTrackInPlaylist = useCallback(
+    (playlistId: string, trackId: string, direction: 'up' | 'down') => {
+      setPlaylists((prev) => moveTrackIdInPlaylist(prev, playlistId, trackId, direction));
+    },
+    []
+  );
+
+  const autoMatchLyrics = useCallback(
+    async (
+      targetTrack?: MusicTrack,
+      opts?: { silent?: boolean; skipCache?: boolean }
+    ): Promise<boolean> => {
+      const track =
+        targetTrack ??
+        (currentTrackIdRef.current
+          ? tracksRef.current.find((tr) => tr.id === currentTrackIdRef.current) ?? null
+          : null);
+      if (!track) return false;
+      const reqId = ++lyricRequestIdRef.current;
+      setMatchingLyricsTrackId(track.id);
+      try {
+        const source = sourcesRef.current.find((s) => s.id === track.sourceId);
+        const result = await resolveAutoLyrics(track, source, {
+          skipCache: opts?.skipCache,
+        });
+        if (lyricRequestIdRef.current !== reqId) return false;
+        if (!result) {
+          if (!opts?.silent) {
+            showToast(t('lyrics.autoMatchNotFound'), 'info');
+          }
+          return false;
+        }
+        setTracks((prev) =>
+          prev.map((tr) => (tr.id === track.id ? { ...tr, lrcContent: result.lrc } : tr))
+        );
+        updateQueue(
+          queueRef.current.map((tr) =>
+            tr.id === track.id ? { ...tr, lrcContent: result.lrc } : tr
+          )
+        );
+        if (!opts?.silent) {
+          showToast(
+            t('lyrics.autoMatchSuccess', {
+              source:
+                result.provider === 'plugin'
+                  ? t('lyrics.providerPlugin')
+                  : result.provider === 'cache'
+                    ? t('lyrics.providerCache')
+                    : 'LRCLIB',
+            }),
+            'success'
+          );
+        }
+        return true;
+      } finally {
+        if (lyricRequestIdRef.current === reqId) {
+          setMatchingLyricsTrackId(null);
+        }
+      }
+    },
+    [showToast, t, updateQueue]
+  );
 
   const currentTrack = useMemo(
     () => tracks.find((tr) => tr.id === currentTrackId) ?? null,
@@ -709,21 +868,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           });
       };
 
-      // Fetch synced lyrics in the background for dynamic sources when not yet present
-      if (
-        source &&
-        (source.type === 'plugin-js' || source.type === 'api-manifest') &&
-        !track.lrcContent
-      ) {
-        void resolveDynamicTrackLyric(source, track).then((lrc) => {
-          if (!lrc) return;
-          setTracks((prev) =>
-            prev.map((tr) => (tr.id === track.id ? { ...tr, lrcContent: lrc } : tr))
-          );
-          updateQueue(
-            queueRef.current.map((tr) => (tr.id === track.id ? { ...tr, lrcContent: lrc } : tr))
-          );
-        });
+      // Auto-match synced .lrc lyrics in the background (plugin -> LRCLIB -> cache)
+      if (!track.lrcContent && !isLikelyLiveRadioStream(track)) {
+        void autoMatchLyrics(track, { silent: true });
       }
 
       if (!needsResolve) {
@@ -761,7 +908,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           );
         });
     },
-    [isBookPlaying, pauseBook, persistSessionNow, showToast, t, updateQueue]
+    [autoMatchLyrics, isBookPlaying, pauseBook, persistSessionNow, showToast, t, updateQueue]
   );
 
   const enqueueNext = useCallback(
@@ -1077,9 +1224,18 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       lastPlayedAt,
       isFavorite,
       toggleFavorite,
+      playlists,
+      createPlaylist,
+      renamePlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      moveTrackInPlaylist,
       currentTrackId,
       currentTrack,
       resolvingTrackId,
+      matchingLyricsTrackId,
+      autoMatchLyrics,
       isPlaying,
       volume,
       muted,
@@ -1123,9 +1279,18 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       lastPlayedAt,
       isFavorite,
       toggleFavorite,
+      playlists,
+      createPlaylist,
+      renamePlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      moveTrackInPlaylist,
       currentTrackId,
       currentTrack,
       resolvingTrackId,
+      matchingLyricsTrackId,
+      autoMatchLyrics,
       isPlaying,
       volume,
       muted,

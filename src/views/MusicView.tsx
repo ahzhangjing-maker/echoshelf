@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Clock,
   Disc3,
   Download,
@@ -13,6 +15,7 @@ import {
   ListPlus,
   Loader2,
   Music,
+  Pencil,
   Play,
   Plus,
   Radio,
@@ -25,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { AddToPlaylistButton } from '../components/music/AddToPlaylistButton';
 import { MusicNowPlayingBar } from '../components/music/MusicNowPlayingBar';
 import {
   buildLocalMusicTracks,
@@ -35,6 +39,7 @@ import {
   parseM3uPlaylist,
   SAMPLE_MUSIC_JSON,
 } from '../music/musicSources';
+import { resolvePlaylistTracks } from '../music/playlistStore';
 import {
   clearPluginRuntimeCache,
   importSingleUrlSource,
@@ -59,9 +64,15 @@ interface MusicTrackRowProps {
   playNextLabel: string;
   favAriaLabel: string;
   resolvingLabel: string;
+  moveUpLabel?: string;
+  moveDownLabel?: string;
+  removeFromPlaylistLabel?: string;
   onPlay: (track: MusicTrack) => void;
   onEnqueueNext: (track: MusicTrack) => void;
   onToggleFavorite: (trackId: string) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onRemoveFromPlaylist?: () => void;
 }
 
 const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
@@ -75,9 +86,15 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
     playNextLabel,
     favAriaLabel,
     resolvingLabel,
+    moveUpLabel,
+    moveDownLabel,
+    removeFromPlaylistLabel,
     onPlay,
     onEnqueueNext,
     onToggleFavorite,
+    onMoveUp,
+    onMoveDown,
+    onRemoveFromPlaylist,
   }) => (
     <div
       className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
@@ -131,7 +148,7 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
       </button>
 
       <div
-        className="flex items-center gap-1.5 sm:gap-2 shrink-0 text-xs"
+        className="flex items-center gap-1 sm:gap-1.5 shrink-0 text-xs"
         style={{ color: 'var(--text-muted)' }}
       >
         <span
@@ -143,6 +160,31 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         <span className="font-tabular">
           {track.durationSec ? formatTime(track.durationSec) : '--:--'}
         </span>
+        {onMoveUp && (
+          <button
+            type="button"
+            onClick={onMoveUp}
+            title={moveUpLabel}
+            aria-label={moveUpLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onMoveDown && (
+          <button
+            type="button"
+            onClick={onMoveDown}
+            title={moveDownLabel}
+            aria-label={moveDownLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <AddToPlaylistButton track={track} />
         {!active && (
           <button
             type="button"
@@ -164,6 +206,18 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         >
           <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
         </button>
+        {onRemoveFromPlaylist && (
+          <button
+            type="button"
+            onClick={onRemoveFromPlaylist}
+            title={removeFromPlaylistLabel}
+            aria-label={removeFromPlaylistLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--brand-coral)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -178,7 +232,13 @@ export const MusicView: React.FC = () => {
     setTracks,
     favoriteIds,
     recentTrackIds,
+    playlists,
     toggleFavorite,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    removeTrackFromPlaylist,
+    moveTrackInPlaylist,
     currentTrackId,
     currentTrack,
     resolvingTrackId,
@@ -194,6 +254,10 @@ export const MusicView: React.FC = () => {
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showNewPlaylistForm, setShowNewPlaylistForm] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
+  const [renamePlaylistDraft, setRenamePlaylistDraft] = useState('');
 
   // Online dynamic source search state
   const [onlineQuery, setOnlineQuery] = useState('');
@@ -216,6 +280,12 @@ export const MusicView: React.FC = () => {
   const pluginFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const activePlaylist = useMemo(() => {
+    if (!selectedSourceId.startsWith('playlist:')) return null;
+    const plId = selectedSourceId.slice('playlist:'.length);
+    return playlists.find((pl) => pl.id === plId) ?? null;
+  }, [selectedSourceId, playlists]);
 
   const searchableDynamicSources = useMemo(
     () => sources.filter((src) => isDynamicSearchableSource(src)),
@@ -270,9 +340,15 @@ export const MusicView: React.FC = () => {
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const base = selectedSourceId === 'recent' ? recentTracks : tracks;
+    const base = activePlaylist
+      ? resolvePlaylistTracks(activePlaylist, tracks)
+      : selectedSourceId === 'recent'
+        ? recentTracks
+        : tracks;
     return base.filter((tr) => {
-      if (selectedSourceId === 'favorites') {
+      if (activePlaylist) {
+        // Scoped to custom playlist order
+      } else if (selectedSourceId === 'favorites') {
         if (!favoriteIdSet.has(tr.id)) return false;
       } else if (
         selectedSourceId !== 'all' &&
@@ -293,7 +369,15 @@ export const MusicView: React.FC = () => {
         tr.sourceName.toLowerCase().includes(q)
       );
     });
-  }, [tracks, recentTracks, selectedSourceId, selectedAlbum, searchQuery, favoriteIdSet]);
+  }, [
+    tracks,
+    recentTracks,
+    activePlaylist,
+    selectedSourceId,
+    selectedAlbum,
+    searchQuery,
+    favoriteIdSet,
+  ]);
 
   const hasRemoteTracks = useMemo(
     () => filteredTracks.some((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')),
@@ -636,8 +720,9 @@ export const MusicView: React.FC = () => {
       notify(t('music.exportEmpty'), 'info');
       return;
     }
-    const label =
-      selectedSourceId === 'favorites'
+    const label = activePlaylist
+      ? activePlaylist.name
+      : selectedSourceId === 'favorites'
         ? 'EchoShelf Favorites'
         : selectedSourceId === 'all'
           ? 'EchoShelf Music'
@@ -1248,6 +1333,234 @@ export const MusicView: React.FC = () => {
         </section>
       )}
 
+      {/* Custom Playlists Strip */}
+      <section
+        className="rounded-2xl border p-4 space-y-3"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ListMusic className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <h3 className="text-sm font-semibold tracking-tight">{t('playlist.sectionTitle')}</h3>
+            <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
+              ({playlists.length})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowNewPlaylistForm((v) => !v)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+            <span>{t('playlist.newBtn')}</span>
+          </button>
+        </div>
+
+        {showNewPlaylistForm && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const created = createPlaylist(newPlaylistName);
+              if (created) {
+                setNewPlaylistName('');
+                setShowNewPlaylistForm(false);
+                setSelectedSourceId(`playlist:${created.id}`);
+                setSelectedAlbum(null);
+              }
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              placeholder={t('playlist.namePlaceholder')}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!newPlaylistName.trim()}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {t('playlist.createConfirm')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewPlaylistForm(false);
+                setNewPlaylistName('');
+              }}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              {t('shelf.cancel')}
+            </button>
+          </form>
+        )}
+
+        {playlists.length === 0 ? (
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {t('playlist.noPlaylistsYet')}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {playlists.map((pl) => {
+              const key = `playlist:${pl.id}`;
+              const active = selectedSourceId === key;
+              return (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSourceId(active ? 'all' : key);
+                    setSelectedAlbum(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  <ListMusic className="w-3 h-3" />
+                  <span>{pl.name}</span>
+                  <span className="text-[11px] font-tabular opacity-80">
+                    ({pl.trackIds.length})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {activePlaylist && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {renamingPlaylistId === activePlaylist.id ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (renamePlaylistDraft.trim()) {
+                    renamePlaylist(activePlaylist.id, renamePlaylistDraft);
+                    setRenamingPlaylistId(null);
+                    setRenamePlaylistDraft('');
+                  }
+                }}
+                className="flex items-center gap-2 flex-1 min-w-[200px]"
+              >
+                <input
+                  type="text"
+                  value={renamePlaylistDraft}
+                  onChange={(e) => setRenamePlaylistDraft(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-1 rounded-xl border text-xs outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={!renamePlaylistDraft.trim()}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {t('playlist.rename')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenamingPlaylistId(null);
+                    setRenamePlaylistDraft('');
+                  }}
+                  className="px-2 py-1 rounded-lg text-xs cursor-pointer"
+                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                >
+                  {t('shelf.cancel')}
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-semibold truncate">{activePlaylist.name}</span>
+                <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
+                  · {t('music.tracksCount', { n: filteredTracks.length })}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {filteredTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => playTrack(filteredTracks[0], filteredTracks)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>{t('playlist.playAll')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRenamingPlaylistId(activePlaylist.id);
+                  setRenamePlaylistDraft(activePlaylist.name);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{t('playlist.rename')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deletePlaylist(activePlaylist.id);
+                  setSelectedSourceId('all');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--brand-coral)',
+                }}
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>{t('playlist.delete')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Sources Strip + Recently Played + Favorites Filter + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -1458,14 +1771,16 @@ export const MusicView: React.FC = () => {
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <ListMusic className="w-8 h-8 mx-auto" style={{ color: 'var(--text-muted)' }} />
-          <div className="text-sm font-semibold">{t('music.emptyTitle')}</div>
+          <div className="text-sm font-semibold">
+            {activePlaylist ? activePlaylist.name : t('music.emptyTitle')}
+          </div>
           <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-            {t('music.emptyHint')}
+            {activePlaylist ? t('playlist.emptyHint') : t('music.emptyHint')}
           </p>
         </div>
       ) : (
         <div
-          className="rounded-2xl border divide-y overflow-hidden"
+          className="rounded-2xl border divide-y"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -1474,6 +1789,7 @@ export const MusicView: React.FC = () => {
           {filteredTracks.map((tr, idx) => {
             const active = tr.id === currentTrackId;
             const fav = favoriteIdSet.has(tr.id);
+            const canReorder = Boolean(activePlaylist) && !searchQuery.trim() && !selectedAlbum;
             return (
               <MusicTrackRow
                 key={tr.id}
@@ -1486,9 +1802,27 @@ export const MusicView: React.FC = () => {
                 playNextLabel={t('music.playNext')}
                 favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
                 resolvingLabel={t('music.resolvingStream')}
+                moveUpLabel={t('playlist.moveUp')}
+                moveDownLabel={t('playlist.moveDown')}
+                removeFromPlaylistLabel={t('playlist.removeTrack')}
                 onPlay={handlePlayTrack}
                 onEnqueueNext={enqueueNext}
                 onToggleFavorite={toggleFavorite}
+                onMoveUp={
+                  canReorder && activePlaylist && idx > 0
+                    ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'up')
+                    : undefined
+                }
+                onMoveDown={
+                  canReorder && activePlaylist && idx < filteredTracks.length - 1
+                    ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'down')
+                    : undefined
+                }
+                onRemoveFromPlaylist={
+                  activePlaylist
+                    ? () => removeTrackFromPlaylist(activePlaylist.id, tr.id)
+                    : undefined
+                }
               />
             );
           })}

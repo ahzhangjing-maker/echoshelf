@@ -3,6 +3,7 @@ import {
   Disc3,
   FileText,
   Heart,
+  Loader2,
   Moon,
   Pause,
   Play,
@@ -12,6 +13,7 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -84,10 +86,12 @@ interface ImmersiveLyricsPanelProps {
   open: boolean;
   lrcContent?: string;
   lyricsOffsetSec: number;
+  isMatchingLyrics: boolean;
   onSeek: (sec: number) => void;
   onNudgeOffset: (delta: number) => void;
   onResetOffset: () => void;
   onAttachLrc: (text: string) => void;
+  onAutoMatchLyrics: () => void;
   labels: {
     clickToSeek: string;
     offsetEarly: string;
@@ -95,6 +99,8 @@ interface ImmersiveLyricsPanelProps {
     offsetLate: string;
     noLyrics: string;
     loadLrc: string;
+    autoMatch: string;
+    autoMatching: string;
   };
 }
 
@@ -103,10 +109,12 @@ interface ImmersiveLyricsListProps {
   lrcLines: LrcLine[];
   activeLrcIdx: number;
   lyricsOffsetSec: number;
+  isMatchingLyrics: boolean;
   onSeek: (sec: number) => void;
   onNudgeOffset: (delta: number) => void;
   onResetOffset: () => void;
   onAttachLrc: (text: string) => void;
+  onAutoMatchLyrics: () => void;
   labels: ImmersiveLyricsPanelProps['labels'];
 }
 
@@ -120,10 +128,12 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
     lrcLines,
     activeLrcIdx,
     lyricsOffsetSec,
+    isMatchingLyrics,
     onSeek,
     onNudgeOffset,
     onResetOffset,
     onAttachLrc,
+    onAutoMatchLyrics,
     labels,
   }) => {
     const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -235,18 +245,34 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
               }}
               className="hidden"
             />
-            <button
-              type="button"
-              onClick={() => lrcInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--accent)',
-              }}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>{labels.loadLrc}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                disabled={isMatchingLyrics}
+                onClick={onAutoMatchLyrics}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60 hover:opacity-95 transition-opacity"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {isMatchingLyrics ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>{isMatchingLyrics ? labels.autoMatching : labels.autoMatch}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => lrcInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{labels.loadLrc}</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -258,10 +284,12 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
   open,
   lrcContent,
   lyricsOffsetSec,
+  isMatchingLyrics,
   onSeek,
   onNudgeOffset,
   onResetOffset,
   onAttachLrc,
+  onAutoMatchLyrics,
   labels,
 }) => {
   const { currentTime } = useMusicProgress();
@@ -274,10 +302,12 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
       lrcLines={lrcLines}
       activeLrcIdx={activeLrcIdx}
       lyricsOffsetSec={lyricsOffsetSec}
+      isMatchingLyrics={isMatchingLyrics}
       onSeek={onSeek}
       onNudgeOffset={onNudgeOffset}
       onResetOffset={onResetOffset}
       onAttachLrc={onAttachLrc}
+      onAutoMatchLyrics={onAutoMatchLyrics}
       labels={labels}
     />
   );
@@ -298,6 +328,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     cycleAudioQuality,
     desktopLyricsOpen,
     toggleDesktopLyrics,
+    matchingLyricsTrackId,
+    autoMatchLyrics,
     isFavorite,
     toggleFavorite,
     attachLrcToCurrent,
@@ -321,6 +353,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       offsetLate: t('music.lyricsOffsetLate'),
       noLyrics: t('music.noLyrics'),
       loadLrc: t('music.loadLrc'),
+      autoMatch: t('lyrics.autoMatchBtn'),
+      autoMatching: t('lyrics.autoMatching'),
     }),
     [t]
   );
@@ -587,10 +621,12 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           open={open}
           lrcContent={currentTrack.lrcContent}
           lyricsOffsetSec={lyricsOffsetSec}
+          isMatchingLyrics={matchingLyricsTrackId === currentTrack.id}
           onSeek={seekTo}
           onNudgeOffset={nudgeLyricsOffset}
           onResetOffset={resetLyricsOffset}
           onAttachLrc={attachLrcToCurrent}
+          onAutoMatchLyrics={() => void autoMatchLyrics(currentTrack, { skipCache: true })}
           labels={lyricsLabels}
         />
       </div>

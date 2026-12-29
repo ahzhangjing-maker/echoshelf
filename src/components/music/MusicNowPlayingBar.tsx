@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   ListMusic,
+  Loader2,
   Maximize2,
   Moon,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../../context/EchoShelfContext';
@@ -54,11 +56,14 @@ const NowPlayingSleepButton: React.FC<{ onCycle: () => void; title: string }> = 
 const NowPlayingLyricsList = React.memo<{
   lrcLines: LrcLine[];
   activeLrcIdx: number;
+  isMatchingLyrics: boolean;
   onSeek: (sec: number) => void;
   onPickLrcFile: () => void;
+  onAutoMatchLyrics: () => void;
   noLyricsLabel: string;
   loadLrcLabel: string;
-}>(({ lrcLines, activeLrcIdx, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
+  autoMatchLabel: string;
+}>(({ lrcLines, activeLrcIdx, isMatchingLyrics, onSeek, onPickLrcFile, onAutoMatchLyrics, noLyricsLabel, loadLrcLabel, autoMatchLabel }) => {
   const lrcLineRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -97,15 +102,31 @@ const NowPlayingLyricsList = React.memo<{
           <span className="truncate" style={{ color: 'var(--text-muted)' }}>
             {noLyricsLabel}
           </span>
-          <button
-            type="button"
-            onClick={onPickLrcFile}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
-            style={{ color: 'var(--accent)' }}
-          >
-            <FileText className="w-3 h-3" />
-            <span>{loadLrcLabel}</span>
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              disabled={isMatchingLyrics}
+              onClick={onAutoMatchLyrics}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50 shrink-0"
+              style={{ color: 'var(--brand-coral)' }}
+            >
+              {isMatchingLyrics ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              <span>{autoMatchLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onPickLrcFile}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0"
+              style={{ color: 'var(--accent)' }}
+            >
+              <FileText className="w-3 h-3" />
+              <span>{loadLrcLabel}</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -115,11 +136,24 @@ const NowPlayingLyricsList = React.memo<{
 const NowPlayingLyricsPreview: React.FC<{
   lrcContent?: string;
   lyricsOffsetSec: number;
+  isMatchingLyrics: boolean;
   onSeek: (sec: number) => void;
   onPickLrcFile: () => void;
+  onAutoMatchLyrics: () => void;
   noLyricsLabel: string;
   loadLrcLabel: string;
-}> = ({ lrcContent, lyricsOffsetSec, onSeek, onPickLrcFile, noLyricsLabel, loadLrcLabel }) => {
+  autoMatchLabel: string;
+}> = ({
+  lrcContent,
+  lyricsOffsetSec,
+  isMatchingLyrics,
+  onSeek,
+  onPickLrcFile,
+  onAutoMatchLyrics,
+  noLyricsLabel,
+  loadLrcLabel,
+  autoMatchLabel,
+}) => {
   const { currentTime } = useMusicProgress();
   const lrcLines = useMemo(() => (lrcContent ? parseLrc(lrcContent) : []), [lrcContent]);
   const activeLrcIdx = findActiveLrcIndex(lrcLines, currentTime + lyricsOffsetSec);
@@ -128,10 +162,13 @@ const NowPlayingLyricsPreview: React.FC<{
     <NowPlayingLyricsList
       lrcLines={lrcLines}
       activeLrcIdx={activeLrcIdx}
+      isMatchingLyrics={isMatchingLyrics}
       onSeek={onSeek}
       onPickLrcFile={onPickLrcFile}
+      onAutoMatchLyrics={onAutoMatchLyrics}
       noLyricsLabel={noLyricsLabel}
       loadLrcLabel={loadLrcLabel}
+      autoMatchLabel={autoMatchLabel}
     />
   );
 };
@@ -149,6 +186,8 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
     queue,
     currentTrackId,
     currentTrack,
+    matchingLyricsTrackId,
+    autoMatchLyrics,
     audioQuality,
     cycleAudioQuality,
     openImmersive,
@@ -175,10 +214,13 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
         <NowPlayingLyricsPreview
           lrcContent={currentTrack.lrcContent}
           lyricsOffsetSec={lyricsOffsetSec}
+          isMatchingLyrics={matchingLyricsTrackId === currentTrack.id}
           onSeek={seekTo}
           onPickLrcFile={onPickLrcFile}
+          onAutoMatchLyrics={() => void autoMatchLyrics(currentTrack, { skipCache: true })}
           noLyricsLabel={t('music.noLyrics')}
           loadLrcLabel={t('music.loadLrc')}
+          autoMatchLabel={t('lyrics.autoMatchShort')}
         />
 
         <div className="flex items-center gap-1.5 shrink-0 justify-end">

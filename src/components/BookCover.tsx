@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Headphones, FileText } from 'lucide-react';
 import type { Book } from '../types/book';
 
@@ -23,7 +22,7 @@ export function getBookModeBadge(book: Book): 'audio' | 'tts' | 'dual' {
   return hasAudio ? 'audio' : 'tts';
 }
 
-export const BookCover: React.FC<BookCoverProps> = ({
+export const BookCover: React.FC<BookCoverProps> = React.memo(({
   title,
   author,
   coverUrl,
@@ -33,7 +32,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
   locale = 'zh',
   className = '',
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | undefined>(undefined);
   const [primary, deep, tint] = palette;
 
   const sizeClass =
@@ -45,7 +44,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
           ? 'w-52 h-68 sm:w-60 sm:h-76 rounded-2xl'
           : 'aspect-[3/4] w-full rounded-xl';
 
-  const showImg = Boolean(coverUrl && !imgFailed);
+  const showImg = Boolean(coverUrl && failedUrl !== coverUrl);
 
   return (
     <div
@@ -60,7 +59,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
           src={coverUrl}
           alt={title}
           loading="lazy"
-          onError={() => setImgFailed(true)}
+          onError={() => setFailedUrl(coverUrl)}
           className="w-full h-full object-cover"
         />
       ) : (
@@ -148,4 +147,4 @@ export const BookCover: React.FC<BookCoverProps> = ({
       )}
     </div>
   );
-};
+});

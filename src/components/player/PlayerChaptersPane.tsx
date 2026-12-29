@@ -1,4 +1,4 @@
-import type React from 'react';
+import React, { useMemo } from 'react';
 import { translate } from '../../i18n/index';
 import {
   ArrowUpDown,
@@ -28,6 +28,110 @@ interface PlayerChaptersPaneProps {
   onCacheChapter: (idx: number) => void;
 }
 
+interface ChapterRowProps {
+  ch: BookChapter;
+  idx: number;
+  isCurrent: boolean;
+  isPlayingCurrent: boolean;
+  isDone: boolean;
+  isCaching: boolean;
+  activeChapterBtnRef: React.RefObject<HTMLButtonElement | null>;
+  locale: 'zh' | 'en';
+  onSelectChapter: (idx: number) => void;
+  onCacheChapter: (idx: number) => void;
+}
+
+const ChapterRow: React.FC<ChapterRowProps> = React.memo(
+  ({
+    ch,
+    idx,
+    isCurrent,
+    isPlayingCurrent,
+    isDone,
+    isCaching,
+    activeChapterBtnRef,
+    locale,
+    onSelectChapter,
+    onCacheChapter,
+  }) => {
+    const isCached = Boolean(ch.localFilePath || ch.localBlobKey || ch.cachedAudioKey);
+    return (
+      <div
+        className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition-all"
+        style={{
+          backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
+          borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+        }}
+      >
+        <button
+          ref={isCurrent ? activeChapterBtnRef : null}
+          type="button"
+          onClick={() => onSelectChapter(idx)}
+          className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+        >
+          <span
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold font-tabular shrink-0"
+            style={
+              isCurrent
+                ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+            }
+          >
+            {idx + 1}
+          </span>
+          <div className="min-w-0">
+            <div
+              className="text-sm font-medium truncate"
+              style={{ color: isCurrent ? 'var(--accent)' : 'var(--text-primary)' }}
+            >
+              {ch.title}
+            </div>
+            <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              {ch.durationSec ? formatDurationHuman(ch.durationSec) : translate(locale, 'pChapters.play')}
+              {ch.localFilePath || ch.audioUrl || ch.localBlobKey || ch.cachedAudioKey
+                ? translate(locale, 'pChapters.audio')
+                : ''}
+              {ch.textContent || ch.hasStoredText ? translate(locale, 'pChapters.text') : ''}
+              {ch.localFilePath
+                ? translate(locale, 'pChapters.directDisk')
+                : isCached
+                  ? translate(locale, 'pChapters.offline')
+                  : ''}
+            </div>
+          </div>
+        </button>
+
+        <div className="shrink-0 flex items-center gap-1.5">
+          {ch.audioUrl && !isCached && (
+            <button
+              type="button"
+              disabled={isCaching}
+              onClick={() => onCacheChapter(idx)}
+              title={translate(locale, 'pChapters.cacheChapterOffline')}
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {isCaching ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudDownload className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+          {isDone && <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--success)' }} />}
+          {isPlayingCurrent && (
+            <div className="flex items-end gap-0.5 h-3.5">
+              <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-1" />
+              <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-2" />
+              <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-3" />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+);
+
 export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
   book,
   activeChapterIndex,
@@ -44,6 +148,10 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
   onSelectChapter,
   onCacheChapter,
 }) => {
+  const completedChapterSet = useMemo(
+    () => new Set(book.progress.completedChapters),
+    [book.progress.completedChapters]
+  );
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       <div
@@ -100,83 +208,21 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = ({
         <div className="space-y-2">
           {visibleChapters.map(({ ch, idx }) => {
             const isCurrent = idx === activeChapterIndex;
-            const isDone = book.progress.completedChapters.includes(idx);
-            const isCached = Boolean(ch.localFilePath || ch.localBlobKey || ch.cachedAudioKey);
             const tag = `${book.id}:${idx}`;
             return (
-              <div
+              <ChapterRow
                 key={ch.id}
-                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border transition-all"
-                style={{
-                  backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-app)',
-                  borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
-                }}
-              >
-                <button
-                  ref={isCurrent ? activeChapterBtnRef : null}
-                  type="button"
-                  onClick={() => onSelectChapter(idx)}
-                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                >
-                  <span
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold font-tabular shrink-0"
-                    style={
-                      isCurrent
-                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-                    }
-                  >
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <div
-                      className="text-sm font-medium truncate"
-                      style={{ color: isCurrent ? 'var(--accent)' : 'var(--text-primary)' }}
-                    >
-                      {ch.title}
-                    </div>
-                    <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {ch.durationSec ? formatDurationHuman(ch.durationSec) : translate(locale, 'pChapters.play')}
-                      {ch.localFilePath || ch.audioUrl || ch.localBlobKey || ch.cachedAudioKey
-                        ? translate(locale, 'pChapters.audio')
-                        : ''}
-                      {ch.textContent || ch.hasStoredText ? (translate(locale, 'pChapters.text')) : ''}
-                      {ch.localFilePath
-                        ? translate(locale, 'pChapters.directDisk')
-                        : isCached
-                          ? translate(locale, 'pChapters.offline')
-                          : ''}
-                    </div>
-                  </div>
-                </button>
-
-                <div className="shrink-0 flex items-center gap-1.5">
-                  {ch.audioUrl && !isCached && (
-                    <button
-                      type="button"
-                      disabled={cachingChapterKey === tag}
-                      onClick={() => onCacheChapter(idx)}
-                      title={translate(locale, 'pChapters.cacheChapterOffline')}
-                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {cachingChapterKey === tag ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CloudDownload className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  )}
-                  {isDone && <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--success)' }} />}
-                  {isCurrent && isPlaying && (
-                    <div className="flex items-end gap-0.5 h-3.5">
-                      <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-1" />
-                      <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-2" />
-                      <span className="w-0.5 h-full bg-[var(--accent)] rounded-full animate-eq-3" />
-                    </div>
-                  )}
-                </div>
-              </div>
+                ch={ch}
+                idx={idx}
+                isCurrent={isCurrent}
+                isPlayingCurrent={isCurrent && isPlaying}
+                isDone={completedChapterSet.has(idx)}
+                isCaching={cachingChapterKey === tag}
+                activeChapterBtnRef={activeChapterBtnRef}
+                locale={locale}
+                onSelectChapter={onSelectChapter}
+                onCacheChapter={onCacheChapter}
+              />
             );
           })}
         </div>

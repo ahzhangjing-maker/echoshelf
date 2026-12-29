@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AudioLines,
@@ -196,12 +196,12 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     return chapterDesc ? [...list].reverse() : list;
   }, [activeBook, chapterDesc, chapterQuery]);
 
-  const scrollToCurrentChapter = () => {
+  const scrollToCurrentChapter = useCallback(() => {
     setChapterQuery('');
     window.setTimeout(() => {
       activeChapterBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 30);
-  };
+  }, []);
 
   useEffect(() => {
     setChapterQuery('');
@@ -281,6 +281,34 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       setIsSearchingBook(false);
     }
   };
+
+  const handleShowFullTranscript = useCallback(() => setShowFullTranscript(true), []);
+  const handleJumpSentence = useCallback((idx: number) => jumpToSentence(idx, true), [jumpToSentence]);
+  const handleBookmarkSentence = useCallback(
+    (sentence: string) => addNote('', t('player.quoteTag'), sentence),
+    [addNote, t]
+  );
+  const handleShareQuote = useCallback(
+    (sentence: string) => {
+      if (!activeBook || !activeChapter) return;
+      setQuoteCardPayload({
+        excerpt: sentence,
+        bookTitle: activeBook.title,
+        author: activeBook.author,
+        chapterTitle: activeChapter.title,
+      });
+    },
+    [activeBook, activeChapter]
+  );
+  const handleToggleChapterDesc = useCallback(() => setChapterDesc((prev) => !prev), []);
+  const handleSelectChapter = useCallback((idx: number) => selectChapter(idx, true), [selectChapter]);
+  const handleCacheChapter = useCallback(
+    (idx: number) => {
+      if (!activeBook) return;
+      void cacheChapterAudio(activeBook.id, idx);
+    },
+    [activeBook, cacheChapterAudio]
+  );
 
   if (!activeBook || !activeChapter) return null;
 
@@ -1093,18 +1121,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 fontSize={settings.transcriptFontSize}
                 activeSentenceRef={activeSentenceRef}
                 locale={resolvedLocale}
-                onShowFull={() => setShowFullTranscript(true)}
-                onShiftWindow={(anchor) => setWindowAnchor(anchor)}
-                onJumpSentence={(idx) => jumpToSentence(idx, true)}
-                onBookmarkSentence={(sentence) => addNote('', t('player.quoteTag'), sentence)}
-                onShareQuote={(sentence) =>
-                  setQuoteCardPayload({
-                    excerpt: sentence,
-                    bookTitle: activeBook.title,
-                    author: activeBook.author,
-                    chapterTitle: activeChapter.title,
-                  })
-                }
+                onShowFull={handleShowFullTranscript}
+                onShiftWindow={setWindowAnchor}
+                onJumpSentence={handleJumpSentence}
+                onBookmarkSentence={handleBookmarkSentence}
+                onShareQuote={handleShareQuote}
               />
             )}
 
@@ -1120,10 +1141,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 activeChapterBtnRef={activeChapterBtnRef}
                 locale={resolvedLocale}
                 onQueryChange={setChapterQuery}
-                onToggleDesc={() => setChapterDesc((prev) => !prev)}
+                onToggleDesc={handleToggleChapterDesc}
                 onScrollToCurrent={scrollToCurrentChapter}
-                onSelectChapter={(idx) => selectChapter(idx, true)}
-                onCacheChapter={(idx) => void cacheChapterAudio(activeBook.id, idx)}
+                onSelectChapter={handleSelectChapter}
+                onCacheChapter={handleCacheChapter}
               />
             )}
 

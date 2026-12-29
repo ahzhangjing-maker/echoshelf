@@ -63,6 +63,7 @@ export const SourceManagementCenter: React.FC<{
     loadSavedBookSources().filter((s) => s.kind !== 'rss')
   );
   const [filter, setFilter] = useState<FilterKind>('all');
+  const [onlyFailed, setOnlyFailed] = useState(false);
   const [healthMap, setHealthMap] = useState<Record<string, SourceHealthResult>>({});
   const [isProbing, setIsProbing] = useState(false);
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
@@ -139,10 +140,24 @@ export const SourceManagementCenter: React.FC<{
     [rows]
   );
 
+  const failedRows = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (!r.url) return false;
+        const st = healthMap[r.url]?.status;
+        return st === 'timeout' || st === 'error';
+      }),
+    [rows, healthMap]
+  );
+
   const visibleRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return rows.filter((r) => {
       if (filter !== 'all' && r.kind !== filter) return false;
+      if (onlyFailed) {
+        const st = r.url ? healthMap[r.url]?.status : undefined;
+        if (st !== 'timeout' && st !== 'error') return false;
+      }
       if (!q) return true;
       return (
         r.name.toLowerCase().includes(q) ||
@@ -150,7 +165,25 @@ export const SourceManagementCenter: React.FC<{
         r.badge.toLowerCase().includes(q)
       );
     });
-  }, [rows, filter, searchQuery]);
+  }, [rows, filter, onlyFailed, healthMap, searchQuery]);
+
+  const handleCopyFailedDiagnostics = async () => {
+    if (failedRows.length === 0) return;
+    const lines = failedRows.map((r) => {
+      const h = r.url ? healthMap[r.url] : undefined;
+      const statusLabel = h?.status === 'timeout' ? '超时' : '异常';
+      const code = h?.httpStatus ? `HTTP ${h.httpStatus}` : statusLabel;
+      const reason = h?.message ? ` (${h.message})` : '';
+      return `[${r.badge}] ${r.name} | ${code}${reason} | ${r.url || ''}`;
+    });
+    const report = `EchoShelf 源异常诊断（${failedRows.length} 项）\n${lines.join('\n')}`;
+    try {
+      await navigator.clipboard.writeText(report);
+      showToast(`已复制 ${failedRows.length} 条异常源诊断信息`, 'success');
+    } catch {
+      showToast('复制失败，请检查剪贴板权限', 'error');
+    }
+  };
 
   const probeableUrls = useMemo(
     () => Array.from(new Set(rows.map((r) => r.url).filter((u): u is string => Boolean(u)))),
@@ -605,6 +638,44 @@ export const SourceManagementCenter: React.FC<{
             </button>
           );
         })}
+        {failedRows.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-pressed={onlyFailed}
+              onClick={() => setOnlyFailed((v) => !v)}
+              className="px-2.5 py-1 rounded-full text-[11px] font-medium font-tabular cursor-pointer transition-colors border"
+              style={
+                onlyFailed
+                  ? {
+                      backgroundColor: 'var(--brand-coral)',
+                      borderColor: 'var(--brand-coral)',
+                      color: '#fff',
+                    }
+                  : {
+                      backgroundColor: 'color-mix(in srgb, var(--brand-coral) 10%, var(--bg-surface))',
+                      borderColor: 'color-mix(in srgb, var(--brand-coral) 35%, transparent)',
+                      color: 'var(--brand-coral)',
+                    }
+              }
+            >
+              异常 ({failedRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyFailedDiagnostics()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors border hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Copy className="w-3 h-3" />
+              <span>复制诊断</span>
+            </button>
+          </>
+        )}
       </div>
       {rows.length > 5 && (
         <div
@@ -645,10 +716,29 @@ export const SourceManagementCenter: React.FC<{
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {filter === 'all'
-              ? '还没有添加任何源，点下方按钮直接去选免费书库或添加音源。'
-              : '当前分类下暂时没有已保存的源。'}
+            {onlyFailed || searchQuery.trim()
+              ? '当前筛选条件下没有匹配的源。'
+              : filter === 'all'
+                ? '还没有添加任何源，点下方按钮直接去选免费书库或添加音源。'
+                : '当前分类下暂时没有已保存的源。'}
           </p>
+          {(onlyFailed || searchQuery.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyFailed(false);
+                setSearchQuery('');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer border"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              清空筛选
+            </button>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"

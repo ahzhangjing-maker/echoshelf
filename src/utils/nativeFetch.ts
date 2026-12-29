@@ -78,6 +78,14 @@ function normalizeTimeout(timeoutMs: number | undefined): number {
  * Previously the Web / PWA / Android path ignored `timeoutMs` entirely, so a black-hole
  * connection could hang forever.
  */
+function canUseDevCorsProxy(url: string): boolean {
+  if (!import.meta.env?.DEV || import.meta.env?.MODE === 'test') return false;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  if (host !== 'localhost' && host !== '127.0.0.1') return false;
+  return /^https?:\/\//i.test(url);
+}
+
 function fetchWithTimeout(
   url: string,
   init: NativeFetchInit | undefined,
@@ -102,6 +110,15 @@ function fetchWithTimeout(
     .catch((err) => {
       if (timedOut) throw createTimeoutError(timeoutMs);
       if (external?.aborted) throw createAbortError();
+      // In local Vite dev server, automatically retry CORS-blocked cross-origin requests via `/__dev_proxy`.
+      if (err instanceof TypeError && canUseDevCorsProxy(url)) {
+        const proxyUrl = `/__dev_proxy?url=${encodeURIComponent(url)}`;
+        return fetch(proxyUrl, { ...fetchInit, signal: controller.signal }).catch((proxyErr) => {
+          if (timedOut) throw createTimeoutError(timeoutMs);
+          if (external?.aborted) throw createAbortError();
+          throw proxyErr;
+        });
+      }
       throw err;
     })
     .finally(() => {

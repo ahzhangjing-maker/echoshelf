@@ -41,6 +41,64 @@ function webCspPlugin(): Plugin {
   };
 }
 
+/**
+ * Dev-only CORS proxy middleware (`/__dev_proxy?url=...`) so local browser testing
+ * on `127.0.0.1:5173` can fetch third-party OPDS feeds and download EPUB/MOBI/PDF files
+ * just like the Tauri desktop native HTTP client. Never included in production builds.
+ */
+function devCorsProxyPlugin(): Plugin {
+  return {
+    name: 'echoshelf-dev-cors-proxy',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__dev_proxy', async (req, res) => {
+        try {
+          const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+          const target = parsed.searchParams.get('url') || '';
+          if (!/^https?:\/\//i.test(target)) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.end('Missing or invalid target url');
+            return;
+          }
+          const forwardHeaders: Record<string, string> = {
+            'User-Agent': 'EchoShelf-DevProxy/2.14',
+          };
+          for (const key of ['authorization', 'accept', 'content-type']) {
+            const val = req.headers[key];
+            if (typeof val === 'string' && val) forwardHeaders[key] = val;
+          }
+          const method = (req.method || 'GET').toUpperCase();
+          let body: Buffer | undefined;
+          if (method !== 'GET' && method !== 'HEAD') {
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) {
+              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            }
+            if (chunks.length > 0) body = Buffer.concat(chunks);
+          }
+          const upstream = await fetch(target, {
+            method,
+            headers: forwardHeaders,
+            body: body ? new Uint8Array(body) : undefined,
+            redirect: 'follow',
+          });
+          res.statusCode = upstream.status;
+          const ct = upstream.headers.get('content-type');
+          if (ct) res.setHeader('Content-Type', ct);
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          const arr = Buffer.from(await upstream.arrayBuffer());
+          res.end(arr);
+        } catch (err) {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end(err instanceof Error ? err.message : String(err));
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'VITE_');
   return {
@@ -49,6 +107,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       webCspPlugin(),
+      devCorsProxyPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [

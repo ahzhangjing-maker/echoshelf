@@ -363,11 +363,21 @@ export async function fetchOpdsCatalog(
 ): Promise<OpdsFeed> {
   const url = sanitizeRemoteHttpUrl(feedUrl);
   if (!url) throw new Error('请输入以 http:// 或 https:// 开头的有效 OPDS 书库目录地址');
-  const res = await nativeFetch(url, {
-    method: 'GET',
-    headers: buildScopedAuthHeaders(auth, authOriginUrl || url, url),
-    timeoutMs: 18000,
-  });
+  let res: Response;
+  try {
+    res = await nativeFetch(url, {
+      method: 'GET',
+      headers: buildScopedAuthHeaders(auth, authOriginUrl || url, url),
+      timeoutMs: 18000,
+    });
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new Error(
+        '无法连接到该 OPDS 书源（可能受浏览器跨域限制或网络超时）。请检查网络连接，或在桌面端打开以绕过浏览器跨域限制。'
+      );
+    }
+    throw err;
+  }
   if (!res.ok) {
     throw new Error(`OPDS 目录拉取失败（HTTP ${res.status}）`);
   }
@@ -383,11 +393,21 @@ export async function downloadOpdsAcquisitionToBook(
 ): Promise<Book> {
   const url = sanitizeRemoteHttpUrl(link.href);
   if (!url) throw new Error('该电子书下载链接使用了不受支持的协议，已拦截');
-  const res = await nativeFetch(url, {
-    method: 'GET',
-    headers: buildScopedAuthHeaders(auth, authOriginUrl || '', url),
-    timeoutMs: 60000,
-  });
+  let res: Response;
+  try {
+    res = await nativeFetch(url, {
+      method: 'GET',
+      headers: buildScopedAuthHeaders(auth, authOriginUrl || '', url),
+      timeoutMs: 60000,
+    });
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new Error(
+        '下载电子书失败（目标站点限制了浏览器跨域下载或网络连接中断）。请刷新页面重试，或使用桌面端直接下载。'
+      );
+    }
+    throw err;
+  }
   if (!res.ok) {
     throw new Error(`下载电子书失败（HTTP ${res.status}）`);
   }

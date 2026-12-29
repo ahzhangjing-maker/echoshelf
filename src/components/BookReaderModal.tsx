@@ -313,6 +313,12 @@ const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
               rows={2}
               value={noteDraft}
               onChange={(e) => onChangeNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  onSaveHighlightNote(idx, para);
+                }
+              }}
               placeholder={t('reader.notePlaceholder')}
               className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none resize-none"
               style={{
@@ -865,6 +871,42 @@ export const BookReaderModal: React.FC = () => {
         window.setTimeout(() => searchInputRef.current?.focus(), 30);
         return;
       }
+      if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        setChromeHidden(false);
+        setShowSettings(false);
+        setShowAmbient(false);
+        setShowDrawer((prev) => (drawerTab === 'toc' ? !prev : true));
+        setDrawerTab('toc');
+        return;
+      }
+      if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault();
+        setChromeHidden(false);
+        setShowSettings(false);
+        setShowAmbient(false);
+        setShowDrawer((prev) => (drawerTab === 'highlights' ? !prev : true));
+        setDrawerTab('highlights');
+        return;
+      }
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        setChromeHidden(false);
+        setShowDrawer(false);
+        setShowAmbient(false);
+        setShowSettings((prev) => !prev);
+        return;
+      }
+      if (e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        updatePrefs({ viewMode: prefs.viewMode === 'paged' ? 'scroll' : 'paged' });
+        return;
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        updatePrefs({ fontSize: 18 });
+        return;
+      }
       if (e.key === '[') {
         e.preventDefault();
         updatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize - 1) });
@@ -900,6 +942,7 @@ export const BookReaderModal: React.FC = () => {
     chapterIndex,
     chromeHidden,
     closeBookReader,
+    drawerTab,
     editingNoteParaIdx,
     goNextPage,
     goPrevPage,
@@ -1277,17 +1320,18 @@ export const BookReaderModal: React.FC = () => {
       {/* Top Reader Toolbar */}
       {!chromeHidden && (
         <header
-          className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-b shrink-0 relative z-20"
+          className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b shrink-0 relative z-20 backdrop-blur-md"
           style={{
-            backgroundColor: tokens.surface,
+            backgroundColor: `color-mix(in srgb, ${tokens.surface} 94%, transparent)`,
             borderColor: tokens.border,
           }}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={closeBookReader}
               aria-label={t('reader.closeAria')}
+              title={`${t('player.back')} (Esc)`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity shrink-0"
               style={{
                 backgroundColor: tokens.bg,
@@ -1299,8 +1343,8 @@ export const BookReaderModal: React.FC = () => {
               <span className="hidden sm:inline">{t('player.back')}</span>
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold truncate">{book.title}</div>
-              <div className="text-[11px] truncate" style={{ color: tokens.muted }}>
+              <div className="text-xs sm:text-sm font-semibold truncate leading-tight">{book.title}</div>
+              <div className="text-[11px] truncate mt-0.5" style={{ color: tokens.muted }}>
                 {t('reader.chapterCounter', {
                   current: chapterIndex + 1,
                   total: book.chapters.length,
@@ -1311,7 +1355,9 @@ export const BookReaderModal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Grouped Low-Noise Toolbar: Navigation | Reading Experience | Listen */}
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Group 1: Content Navigation (TOC, Highlights, Search) */}
             <button
               type="button"
               onClick={() => {
@@ -1321,16 +1367,12 @@ export const BookReaderModal: React.FC = () => {
                 setShowAmbient(false);
               }}
               aria-label={t('reader.tocTitle')}
-              title={t('reader.tocTitle')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              title={`${t('reader.tocTitle')} (T)`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
               style={
                 showDrawer && drawerTab === 'toc'
                   ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : {
-                      backgroundColor: tokens.bg,
-                      color: tokens.text,
-                      border: `1px solid ${tokens.border}`,
-                    }
+                  : { color: tokens.text }
               }
             >
               <List className="w-3.5 h-3.5" />
@@ -1346,16 +1388,12 @@ export const BookReaderModal: React.FC = () => {
                 setShowAmbient(false);
               }}
               aria-label={t('reader.tabHighlights')}
-              title={t('reader.tabHighlights')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              title={`${t('reader.tabHighlights')} (H)`}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
               style={
                 showDrawer && drawerTab === 'highlights'
                   ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : {
-                      backgroundColor: tokens.bg,
-                      color: tokens.text,
-                      border: `1px solid ${tokens.border}`,
-                    }
+                  : { color: tokens.text }
               }
             >
               <Highlighter className="w-3.5 h-3.5" />
@@ -1374,22 +1412,25 @@ export const BookReaderModal: React.FC = () => {
                 setShowAmbient(false);
               }}
               aria-label={t('reader.tabSearch')}
-              title={t('reader.tabSearch')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              title={`${t('reader.tabSearch')} (/)`}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
               style={
                 showDrawer && drawerTab === 'search'
                   ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : {
-                      backgroundColor: tokens.bg,
-                      color: tokens.text,
-                      border: `1px solid ${tokens.border}`,
-                    }
+                  : { color: tokens.text }
               }
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">{t('reader.tabSearch')}</span>
+              <span className="hidden xl:inline">{t('reader.tabSearch')}</span>
             </button>
 
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block w-px h-4 mx-1"
+              style={{ backgroundColor: tokens.border }}
+            />
+
+            {/* Group 2: Reading Environment (Ambient, Typography, Zen) */}
             <button
               type="button"
               onClick={() => {
@@ -1399,15 +1440,11 @@ export const BookReaderModal: React.FC = () => {
               }}
               aria-label={t('reader.ambientTitle')}
               title={t('reader.ambientTitle')}
-              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors hover:opacity-85"
               style={
                 showAmbient || ambientPrefs.preset !== 'off'
                   ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : {
-                      backgroundColor: tokens.bg,
-                      color: tokens.text,
-                      border: `1px solid ${tokens.border}`,
-                    }
+                  : { color: tokens.text }
               }
             >
               <CloudRain className="w-3.5 h-3.5" />
@@ -1421,16 +1458,12 @@ export const BookReaderModal: React.FC = () => {
                 setShowDrawer(false);
               }}
               aria-label={t('reader.settingsTitle')}
-              title={t('reader.settingsTitle')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              title={`${t('reader.settingsTitle')} (A)`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
               style={
                 showSettings
                   ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : {
-                      backgroundColor: tokens.bg,
-                      color: tokens.text,
-                      border: `1px solid ${tokens.border}`,
-                    }
+                  : { color: tokens.text }
               }
             >
               <Type className="w-3.5 h-3.5" />
@@ -1446,17 +1479,20 @@ export const BookReaderModal: React.FC = () => {
                 setShowDrawer(false);
               }}
               aria-label={t('reader.distractionFree')}
-              title={t('reader.distractionFree')}
-              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors"
-              style={{
-                backgroundColor: tokens.bg,
-                color: tokens.text,
-                border: `1px solid ${tokens.border}`,
-              }}
+              title={`${t('reader.distractionFree')} (F)`}
+              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors hover:opacity-85"
+              style={{ color: tokens.text }}
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
 
+            <span
+              aria-hidden="true"
+              className="hidden md:inline-block w-px h-4 mx-1"
+              style={{ backgroundColor: tokens.border }}
+            />
+
+            {/* Group 3: Primary Mode Switch to Audiobook Player */}
             <button
               type="button"
               onClick={() => {
@@ -1465,11 +1501,10 @@ export const BookReaderModal: React.FC = () => {
                 openImmersivePlayer();
               }}
               title={t('reader.switchToPlayer')}
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
               style={{
-                backgroundColor: tokens.bg,
-                color: tokens.text,
-                border: `1px solid ${tokens.border}`,
+                backgroundColor: tokens.accentSoft,
+                color: 'var(--accent)',
               }}
             >
               <Headphones className="w-3.5 h-3.5" />

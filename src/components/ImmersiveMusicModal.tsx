@@ -149,14 +149,10 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
 
     return (
       <div
-        className="lg:col-span-7 rounded-3xl border p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-        }}
+        className="lg:col-span-7 echo-card p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
       >
         {lrcLines.length > 0 ? (
-          <div className="space-y-4 my-auto">
+          <div className="space-y-3 my-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {labels.clickToSeek}
@@ -205,6 +201,7 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
             </div>
             {lrcLines.map((line, idx) => {
               const active = idx === activeLrcIdx;
+              const near = activeLrcIdx >= 0 && Math.abs(idx - activeLrcIdx) === 1;
               return (
                 <button
                   key={`${line.timeSec}-${idx}`}
@@ -213,13 +210,17 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                   }}
                   type="button"
                   onClick={() => onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))}
-                  className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed ${
+                  className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed rounded-xl px-3 py-1.5 -mx-3 ${
                     active
                       ? 'text-xl sm:text-2xl font-bold'
-                      : 'text-base sm:text-lg opacity-65 hover:opacity-100'
+                      : near
+                        ? 'text-base sm:text-lg opacity-75 hover:opacity-100'
+                        : 'text-base sm:text-lg opacity-50 hover:opacity-95'
                   }`}
                   style={{
                     color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                    borderLeft: active ? '3px solid var(--accent)' : '3px solid transparent',
                   }}
                 >
                   {line.text}
@@ -360,16 +361,57 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !currentTrack) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'l') {
+        e.preventDefault();
+        toggleFavorite(currentTrack.id);
+      } else if (k === 'd') {
+        e.preventDefault();
+        void toggleDesktopLyrics();
+      } else if (k === 'r') {
+        e.preventDefault();
+        cycleRepeatMode();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (muted) toggleMute();
+        setVolume(Math.min(1, Math.round((volume + 0.05) * 100) / 100));
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setVolume(Math.max(0, Math.round((volume - 0.05) * 100) / 100));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [
+    open,
+    currentTrack,
+    onClose,
+    toggleFavorite,
+    toggleDesktopLyrics,
+    cycleRepeatMode,
+    muted,
+    toggleMute,
+    volume,
+    setVolume,
+  ]);
 
   if (!open || !currentTrack) return null;
 
@@ -388,27 +430,40 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     >
       {/* Top Bar */}
       <div
-        className="flex items-center justify-between px-5 sm:px-8 py-4 border-b"
+        className="flex items-center justify-between gap-4 px-5 sm:px-8 py-3.5 border-b"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="min-w-0">
           <div
-            className="text-xs font-medium uppercase tracking-wider"
+            className="text-[11px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--brand-coral)' }}
           >
             {t('music.immersiveTitle')}
           </div>
           <div className="text-sm font-semibold truncate mt-0.5">{currentTrack.sourceName}</div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('music.immersiveClose')}
-          className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          <span
+            className="hidden lg:inline-block text-[11px] px-2.5 py-1 rounded-full border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            {t('music.immersiveShortcutsHint')}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('music.immersiveClose')}
+            title={`${t('music.immersiveClose')} (Esc)`}
+            className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Main Split Stage */}
@@ -472,13 +527,13 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           {/* Progress */}
           <ImmersiveMusicScrubber onSeek={seekTo} />
 
-          {/* Transport */}
-          <div className="flex items-center justify-center gap-3.5 flex-wrap">
+          {/* Row 1: Primary Centered Playback Transport */}
+          <div className="flex items-center justify-center gap-4">
             <button
               type="button"
               onClick={cycleRepeatMode}
-              title={t('music.repeatMode')}
-              className="p-2 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+              title={`${t('music.repeatMode')} (R)`}
+              className="p-2.5 rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
               style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)' }}
             >
               {repeatMode === 'one' ? (
@@ -492,14 +547,16 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             <button
               type="button"
               onClick={playPrev}
+              title={`${t('music.prevTrack')} (Shift+←)`}
               aria-label={t('music.prevTrack')}
-              className="p-2.5 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+              className="p-2.5 rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <SkipBack className="w-5 h-5" />
             </button>
             <button
               type="button"
               onClick={() => togglePlayPause()}
+              title={`${isPlaying ? t('mini.pause') : t('mini.play')} (Space)`}
               aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
               className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform"
               style={{ backgroundColor: 'var(--accent)' }}
@@ -513,11 +570,32 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             <button
               type="button"
               onClick={playNext}
+              title={`${t('music.nextTrack')} (Shift+→)`}
               aria-label={t('music.nextTrack')}
-              className="p-2.5 rounded-xl cursor-pointer hover:bg-[var(--bg-elevated)]"
+              className="p-2.5 rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <SkipForward className="w-5 h-5" />
             </button>
+            <button
+              type="button"
+              onClick={() => toggleFavorite(currentTrack.id)}
+              title={`${fav ? t('music.favoriteRemove') : t('music.favoriteAdd')} (L)`}
+              aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+              className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+              style={{ color: fav ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
+            >
+              <Heart className={`w-5 h-5 ${fav ? 'fill-current' : ''}`} />
+            </button>
+          </div>
+
+          {/* Row 2: Secondary Utility Pill Bar */}
+          <div
+            className="w-full max-w-md flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
             <ImmersiveMusicSleepButton
               onCycle={cycleSleepTimer}
               title={t('music.sleepTimer')}
@@ -546,7 +624,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             <button
               type="button"
               onClick={() => void toggleDesktopLyrics()}
-              title={t('lyrics.desktopToggle')}
+              title={`${t('lyrics.desktopToggle')} (D)`}
               aria-label={t('lyrics.desktopToggle')}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
               style={
@@ -576,7 +654,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                   : { color: 'var(--text-secondary)' }
               }
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>
                 {eqPreset === 'bass'
                   ? t('music.eqBass')
@@ -587,7 +665,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                       : t('music.eqFlat')}
               </span>
             </button>
-            <div className="hidden sm:flex items-center gap-1.5 ml-1">
+            <div className="hidden sm:flex items-center gap-1.5 pl-1.5 ml-0.5 border-l" style={{ borderColor: 'var(--border-subtle)' }}>
               <button
                 type="button"
                 onClick={toggleMute}

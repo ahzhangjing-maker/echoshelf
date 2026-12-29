@@ -33,6 +33,8 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['←', '→'], labelKey: 'shortcuts.skipBook' },
       { keys: ['B'], labelKey: 'shortcuts.quickBookmark' },
       { keys: ['[', ']'], labelKey: 'shortcuts.speedAdjust' },
+      { keys: ['1–5'], labelKey: 'shortcuts.playerPanels' },
+      { keys: ['R'], labelKey: 'shortcuts.playerOpenReader' },
     ],
   },
   {
@@ -45,6 +47,9 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['←', '→'], labelKey: 'shortcuts.musicSeek' },
       { keys: ['Shift', '← / →'], labelKey: 'shortcuts.musicTrack' },
       { keys: ['M'], labelKey: 'shortcuts.musicMute' },
+      { keys: ['L'], labelKey: 'shortcuts.musicFavorite' },
+      { keys: ['D'], labelKey: 'shortcuts.musicDesktopLyrics' },
+      { keys: ['R'], labelKey: 'shortcuts.musicRepeat' },
     ],
   },
   {
@@ -54,9 +59,13 @@ const SECTIONS: ShortcutSection[] = [
     accentSoftVar: 'var(--accent-soft)',
     rows: [
       { keys: ['←', '→'], labelKey: 'shortcuts.readerTurnPage' },
+      { keys: ['T'], labelKey: 'shortcuts.readerToc' },
+      { keys: ['H'], labelKey: 'shortcuts.readerHighlights' },
+      { keys: ['A'], labelKey: 'shortcuts.readerSettings' },
       { keys: ['F'], labelKey: 'shortcuts.readerZen' },
       { keys: ['/'], labelKey: 'shortcuts.readerSearch' },
-      { keys: ['[', ']'], labelKey: 'shortcuts.readerFontSize' },
+      { keys: ['[', ']', '0'], labelKey: 'shortcuts.readerFontSize' },
+      { keys: ['Shift', 'P'], labelKey: 'shortcuts.readerViewMode' },
     ],
   },
   {

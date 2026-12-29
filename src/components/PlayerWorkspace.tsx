@@ -212,15 +212,60 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     setHasSearchedBook(false);
   }, [activeBook?.id]);
 
-  // P2-10: Esc closes the currently open secondary popover (speed/sleep/voice/fx).
+  // Keyboard ergonomics inside immersive player workspace (panels 1-5, S sleep, V voice, R reader, L favorite, Esc popover)
   useEffect(() => {
-    if (openPopover === 'none') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenPopover('none');
+      if (e.key === 'Escape' && openPopover !== 'none') {
+        e.preventDefault();
+        setOpenPopover('none');
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+
+      const k = e.key.toLowerCase();
+      if (k === '1') {
+        e.preventDefault();
+        setPanelTab('transcript');
+      } else if (k === '2') {
+        e.preventDefault();
+        setPanelTab('chapters');
+      } else if (k === '3') {
+        e.preventDefault();
+        setPanelTab('search');
+      } else if (k === '4') {
+        e.preventDefault();
+        setPanelTab('queue');
+      } else if (k === '5') {
+        e.preventDefault();
+        setPanelTab('notes');
+      } else if (k === 's') {
+        e.preventDefault();
+        setOpenPopover((prev) => (prev === 'sleep' ? 'none' : 'sleep'));
+      } else if (k === 'v' && mode === 'tts') {
+        e.preventDefault();
+        setOpenPopover((prev) => (prev === 'voice' ? 'none' : 'voice'));
+      } else if (k === 'r' && canUseTts && activeBook?.id) {
+        e.preventDefault();
+        openBookReader(activeBook.id);
+      } else if (k === 'l' && activeBook?.id) {
+        e.preventDefault();
+        toggleFavorite(activeBook.id);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openPopover]);
+  }, [openPopover, mode, canUseTts, activeBook?.id, openBookReader, toggleFavorite]);
 
   useEffect(() => {
     setShowFullTranscript(false);
@@ -1077,6 +1122,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {Math.round(settings.volume * 100)}%
               </span>
             </div>
+
+            {/* Subtle desktop keyboard shortcut micro-hint */}
+            <p
+              className="hidden lg:block text-center text-[10.5px] pt-1 select-none"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {t('player.shortcutsHint')}
+            </p>
           </div>
         </section>
 
@@ -1109,15 +1162,22 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     role="tab"
                     aria-selected={active}
                     onClick={() => setPanelTab(tab.id)}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors whitespace-nowrap"
+                    className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors whitespace-nowrap hover:bg-[var(--bg-elevated)]"
                     style={
                       active
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)', fontWeight: 600 }
                         : { color: 'var(--text-secondary)' }
                     }
                   >
                     <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     <span>{tab.label}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      />
+                    )}
                   </button>
                 );
               })}

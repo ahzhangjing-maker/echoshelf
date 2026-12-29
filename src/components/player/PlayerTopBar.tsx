@@ -143,15 +143,15 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         disabled={cachingChapterKey === currentCacheTag}
         onClick={() => void cacheChapterAudio(activeBook.id, activeChapterIndex)}
         title={t('player.cacheTitle')}
-        className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
-        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+        className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60 transition-colors"
+        style={{ color: 'var(--text-secondary)' }}
       >
         {cachingChapterKey === currentCacheTag ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
         ) : (
           <CloudDownload className="w-3.5 h-3.5" />
         )}
-        <span>{t('player.cache')}</span>
+        <span className="hidden lg:inline">{t('player.cache')}</span>
       </button>
     )}
     {mode === 'audio' && isCurrentChapterCached && (
@@ -172,14 +172,41 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         </span>
       </span>
     )}
+    <button
+      type="button"
+      onClick={() => void toggleFloatingMiniBar()}
+      title={t('player.miniBar')}
+      aria-label={t('player.miniBar')}
+      className="hidden sm:inline-flex items-center justify-center p-2 rounded-xl text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+      style={{ color: 'var(--text-secondary)' }}
+    >
+      <PictureInPicture2 className="w-4 h-4" />
+    </button>
+    <button
+      type="button"
+      onClick={() => toggleFavorite(activeBook.id)}
+      title={`${activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')} (L)`}
+      aria-label={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
+      className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+      style={{ color: activeBook.isFavorite ? '#DC4C4C' : 'var(--text-secondary)' }}
+    >
+      <Heart className={`w-4 h-4 ${activeBook.isFavorite ? 'fill-current' : ''}`} />
+    </button>
+
+    <span
+      aria-hidden="true"
+      className="hidden sm:inline-block w-px h-4 mx-0.5"
+      style={{ backgroundColor: 'var(--border-subtle)' }}
+    />
+
     {canUseTts && onOpenReader && (
       <button
         type="button"
         onClick={onOpenReader}
-        title={t('reader.openBtn')}
+        title={`${t('reader.openBtn')} (R)`}
         aria-label={t('reader.openAria', { title: activeBook.title })}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-        style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
+        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
       >
         <BookOpen className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">{t('reader.openBtn')}</span>
@@ -187,28 +214,8 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
     )}
     <button
       type="button"
-      onClick={() => void toggleFloatingMiniBar()}
-      title={t('player.miniBar')}
-      aria-label={t('player.miniBar')}
-      className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-    >
-      <PictureInPicture2 className="w-3.5 h-3.5" />
-      <span>{t('player.miniBar')}</span>
-    </button>
-    <button
-      type="button"
-      onClick={() => toggleFavorite(activeBook.id)}
-      title={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
-      aria-label={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
-      className="p-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-      style={{ color: activeBook.isFavorite ? '#DC4C4C' : 'var(--text-secondary)' }}
-    >
-      <Heart className={`w-4 h-4 ${activeBook.isFavorite ? 'fill-current' : ''}`} />
-    </button>
-    <button
-      type="button"
       onClick={() => setOpenQuickNoteModal(true)}
+      title={`${t('player.addNote')} (B)`}
       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer hover:opacity-90 transition-opacity"
       style={{ backgroundColor: 'var(--accent)' }}
     >

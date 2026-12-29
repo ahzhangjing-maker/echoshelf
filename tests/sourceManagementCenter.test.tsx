@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveBookSource } from '../src/sources/smartBookImport';
+import * as sourceHealth from '../src/utils/sourceHealth';
 import type { Book } from '../src/types/book';
 import type { MusicSourceConfig } from '../src/types/music';
 
@@ -239,5 +240,59 @@ describe('SourceManagementCenter', () => {
     );
     expect(container.textContent).toContain('fresh1.example.org');
     expect(container.textContent).toContain('fresh2.example.org');
+  });
+
+  it('filters to failed sources and copies formatted diagnostics after connectivity check', async () => {
+    const podUrl = makeUrl('pod1.example.org', '/feed.xml');
+    const musicUrl = makeUrl('music.example.org');
+
+    vi.spyOn(sourceHealth, 'probeSourcesBatch').mockImplementation(async (_urls, onResult) => {
+      onResult(musicUrl, { status: 'ok', latencyMs: 42, httpStatus: 200 });
+      onResult(podUrl, { status: 'timeout', message: '请求超时' });
+    });
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await act(async () => {
+      root.render(<SourceManagementCenter />);
+    });
+
+    const probeBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('检测全部')
+    );
+    expect(probeBtn).toBeDefined();
+    await act(async () => {
+      probeBtn?.click();
+    });
+
+    const failedPill = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('异常 (1)')
+    );
+    const copyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('复制诊断')
+    );
+    expect(failedPill).toBeDefined();
+    expect(copyBtn).toBeDefined();
+
+    await act(async () => {
+      failedPill?.click();
+    });
+    expect(failedPill?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('科技早知道');
+    expect(container.textContent).not.toContain('Navidrome 私有曲库');
+
+    await act(async () => {
+      copyBtn?.click();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = String(writeText.mock.calls[0][0]);
+    expect(copied).toContain('科技早知道');
+    expect(copied).toContain('超时');
+    expect(copied).toContain(podUrl);
+    expect(mockShowToast).toHaveBeenCalledWith('已复制 1 条异常源诊断信息', 'success');
   });
 });

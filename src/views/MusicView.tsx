@@ -289,11 +289,16 @@ export const MusicView: React.FC = () => {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
+  const [confirmingDeletePlaylistId, setConfirmingDeletePlaylistId] = useState<string | null>(null);
+  const confirmDeletePlaylistTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (confirmRemoveTimerRef.current !== null) {
         window.clearTimeout(confirmRemoveTimerRef.current);
+      }
+      if (confirmDeletePlaylistTimerRef.current !== null) {
+        window.clearTimeout(confirmDeletePlaylistTimerRef.current);
       }
     };
   }, []);
@@ -1720,6 +1725,12 @@ export const MusicView: React.FC = () => {
               type="text"
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setShowNewPlaylistForm(false);
+                  setNewPlaylistName('');
+                }
+              }}
               placeholder={t('playlist.namePlaceholder')}
               className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-xs outline-none"
               style={{
@@ -1814,6 +1825,12 @@ export const MusicView: React.FC = () => {
                   type="text"
                   value={renamePlaylistDraft}
                   onChange={(e) => setRenamePlaylistDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setRenamingPlaylistId(null);
+                      setRenamePlaylistDraft('');
+                    }
+                  }}
                   className="flex-1 min-w-0 px-3 py-1 rounded-xl border text-xs outline-none"
                   style={{
                     backgroundColor: 'var(--bg-app)',
@@ -1881,18 +1898,49 @@ export const MusicView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  deletePlaylist(activePlaylist.id);
-                  setSelectedSourceId('all');
+                  if (confirmingDeletePlaylistId === activePlaylist.id) {
+                    if (confirmDeletePlaylistTimerRef.current !== null) {
+                      window.clearTimeout(confirmDeletePlaylistTimerRef.current);
+                      confirmDeletePlaylistTimerRef.current = null;
+                    }
+                    setConfirmingDeletePlaylistId(null);
+                    deletePlaylist(activePlaylist.id);
+                    setSelectedSourceId('all');
+                    return;
+                  }
+                  if (confirmDeletePlaylistTimerRef.current !== null) {
+                    window.clearTimeout(confirmDeletePlaylistTimerRef.current);
+                  }
+                  setConfirmingDeletePlaylistId(activePlaylist.id);
+                  notify(`再次点击确认删除歌单「${activePlaylist.name}」`, 'info');
+                  confirmDeletePlaylistTimerRef.current = window.setTimeout(() => {
+                    setConfirmingDeletePlaylistId(null);
+                    confirmDeletePlaylistTimerRef.current = null;
+                  }, 3500);
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
                 style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor:
+                    confirmingDeletePlaylistId === activePlaylist.id
+                      ? 'color-mix(in srgb, var(--brand-coral) 12%, var(--bg-app))'
+                      : 'var(--bg-app)',
+                  borderColor:
+                    confirmingDeletePlaylistId === activePlaylist.id
+                      ? 'var(--brand-coral)'
+                      : 'var(--border-subtle)',
                   color: 'var(--brand-coral)',
                 }}
               >
-                <Trash2 className="w-3 h-3" />
-                <span>{t('playlist.delete')}</span>
+                {confirmingDeletePlaylistId === activePlaylist.id ? (
+                  <Check className="w-3 h-3" />
+                ) : (
+                  <Trash2 className="w-3 h-3" />
+                )}
+                <span>
+                  {confirmingDeletePlaylistId === activePlaylist.id
+                    ? '确认删除'
+                    : t('playlist.delete')}
+                </span>
               </button>
             </div>
           </div>

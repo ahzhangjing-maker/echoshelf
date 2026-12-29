@@ -20,7 +20,6 @@ import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import {
   analyzeCharactersOffline,
   type ChapterTextRecord,
-  extractKeyTakeawaysOffline,
   type GroundedQuote,
   organizeNotesOffline,
   retrieveGroundedPassages,
@@ -248,7 +247,8 @@ export const CompanionView: React.FC = () => {
     [currentChapterRecord]
   );
 
-  const offlineBookSum = useMemo(() => summarizeBookOffline(chapterRecords), [chapterRecords]);
+  const offlineBookSum = useMemo(() => summarizeBookOffline(chapterRecords, 8), [chapterRecords]);
+  const offlineTakeaways = offlineBookSum.topTakeaways;
   const characterGraph = useMemo(() => analyzeCharactersOffline(chapterRecords), [chapterRecords]);
   const characterGraphLayout = useMemo(() => {
     const cx = 230;
@@ -267,10 +267,6 @@ export const CompanionView: React.FC = () => {
     });
     return { positions, maxMentions };
   }, [characterGraph.nodes]);
-  const offlineTakeaways = useMemo(
-    () => extractKeyTakeawaysOffline(chapterRecords, 8),
-    [chapterRecords]
-  );
   const bookTitle = book?.title ?? '';
   const offlineNotesMd = useMemo(
     () => (bookTitle ? organizeNotesOffline(bookTitle, bookNotes) : ''),

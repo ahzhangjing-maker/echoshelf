@@ -125,28 +125,30 @@ export function buildListeningHeatmap(
   let runningStreak = 0;
   let peakDay: { date: string; minutes: number } | null = null;
 
+  const cursorDate = new Date(startOfGrid);
+  const todayTime = today.getTime();
+
   for (let w = 0; w < weekCount; w++) {
     const col: HeatmapCell[] = [];
     for (let dow = 0; dow < 7; dow++) {
-      const d = new Date(startOfGrid);
-      d.setDate(startOfGrid.getDate() + w * 7 + dow);
-      const key = getTodayDateKey(d);
-      const isFuture = d.getTime() > today.getTime();
+      const key = getTodayDateKey(cursorDate);
+      const isFuture = cursorDate.getTime() > todayTime;
       const rec = !isFuture ? statMap.get(key) : undefined;
       const secs = rec?.seconds ?? 0;
       const mins = Math.round((secs / 60) * 10) / 10;
 
-      if (dow === 0 && d.getMonth() !== lastMarkedMonth && !isFuture) {
-        lastMarkedMonth = d.getMonth();
+      if (dow === 0 && cursorDate.getMonth() !== lastMarkedMonth && !isFuture) {
+        lastMarkedMonth = cursorDate.getMonth();
         const prevMarker = monthMarkers[monthMarkers.length - 1];
         if (!prevMarker || w - prevMarker.weekIndex >= 3) {
           monthMarkers.push({
             weekIndex: w,
-            labelZh: `${d.getMonth() + 1}月`,
-            labelEn: EN_MONTHS[d.getMonth()],
+            labelZh: `${cursorDate.getMonth() + 1}月`,
+            labelEn: EN_MONTHS[cursorDate.getMonth()],
           });
         }
       }
+      cursorDate.setDate(cursorDate.getDate() + 1);
 
       if (!isFuture) {
         if (secs > 0) {

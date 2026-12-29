@@ -1,6 +1,5 @@
-import type React from 'react';
-import { translate } from '../i18n/index';
-import { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { translate, type ResolvedLocale } from '../i18n/index';
 import {
   Check,
   ExternalLink,
@@ -18,6 +17,109 @@ import { BookCover } from '../components/BookCover';
 
 const EN_KEYWORDS = ['Sherlock Holmes', 'Jules Verne', 'Jane Austen', 'Plato', 'Shakespeare', 'Fairy Tales'];
 const ZH_KEYWORDS = ['苏轼', '世说新语', '陶渊明', '唐诗', '王国维', '庄子'];
+
+interface DiscoverBookCardProps {
+  item: CatalogBookItem;
+  isZhCatalog: boolean;
+  alreadyAdded: boolean;
+  isResolving: boolean;
+  resolvedLocale: ResolvedLocale;
+  onAdd: (item: CatalogBookItem) => void;
+}
+
+const DiscoverBookCard = React.memo<DiscoverBookCardProps>(
+  ({ item, isZhCatalog, alreadyAdded, isResolving, resolvedLocale, onAdd }) => (
+    <article
+      className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
+      style={{
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: 'var(--border-subtle)',
+        boxShadow: 'var(--shadow-card)',
+      }}
+    >
+      <div className="w-24 sm:w-28 shrink-0">
+        <BookCover
+          title={item.title}
+          author={item.author}
+          coverUrl={item.coverUrl}
+          palette={item.coverPalette}
+          modeBadge={isZhCatalog ? 'tts' : 'audio'}
+          locale={resolvedLocale}
+        />
+      </div>
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-serif-editorial font-bold text-base leading-snug line-clamp-2">
+            {item.title}
+          </h3>
+          {item.sourceUrl && (
+            <a
+              href={item.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={translate(resolvedLocale, 'discover.viewSourceOnInternetArchive')}
+              className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+        </div>
+
+        <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+          {item.author}
+          {item.durationLabel ? ` · ${item.durationLabel}` : ''}
+        </p>
+
+        <p
+          className="text-xs mt-2 line-clamp-3 leading-relaxed"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {item.description}
+        </p>
+
+        <div className="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-[11px] px-2 py-0.5 rounded-full"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+          >
+            {item.license}
+          </span>
+
+          <button
+            type="button"
+            disabled={isResolving}
+            onClick={() => onAdd(item)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity disabled:opacity-60"
+            style={
+              alreadyAdded
+                ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                : { backgroundColor: 'var(--accent)', color: '#fff' }
+            }
+          >
+            {isResolving ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>{translate(resolvedLocale, 'discover.loading')}</span>
+              </>
+            ) : alreadyAdded ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'discover.inLibrary')}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'discover.addListen')}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+);
 
 export const DiscoverView: React.FC = () => {
   const { books, addBook, showToast, resolvedLocale } = useEchoShelf();
@@ -72,22 +174,35 @@ export const DiscoverView: React.FC = () => {
     }
   };
 
-  const handleAddCatalogBook = async (item: CatalogBookItem) => {
-    if (!activeProvider) return;
-    setResolvingId(item.id);
-    try {
-      const resolved = await activeProvider.resolveBook(item);
-      addBook(resolved, true);
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : translate(resolvedLocale, 'discover.failedToResolveChaptersPlease')
-      );
-    } finally {
-      setResolvingId(null);
+  const addedSets = useMemo(() => {
+    const urls = new Set<string>();
+    const ids = new Set<string>();
+    for (const b of books) {
+      if (b.sourceUrl) urls.add(b.sourceUrl);
+      if (b.sourceId) ids.add(b.sourceId);
     }
-  };
+    return { urls, ids };
+  }, [books]);
+
+  const handleAddCatalogBook = useCallback(
+    async (item: CatalogBookItem) => {
+      if (!activeProvider) return;
+      setResolvingId(item.id);
+      try {
+        const resolved = await activeProvider.resolveBook(item);
+        addBook(resolved, true);
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : translate(resolvedLocale, 'discover.failedToResolveChaptersPlease')
+        );
+      } finally {
+        setResolvingId(null);
+      }
+    },
+    [activeProvider, addBook, resolvedLocale, showToast]
+  );
 
   const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;
 
@@ -263,104 +378,19 @@ export const DiscoverView: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((item) => {
-            const alreadyAdded = books.some(
-              (b) =>
-                (b.sourceUrl && item.sourceUrl && b.sourceUrl === item.sourceUrl) ||
-                (b.sourceId && b.sourceId === item.id)
-            );
-            const isResolving = resolvingId === item.id;
-
+            const alreadyAdded =
+              (Boolean(item.sourceUrl) && addedSets.urls.has(item.sourceUrl!)) ||
+              addedSets.ids.has(item.id);
             return (
-              <article
+              <DiscoverBookCard
                 key={item.id}
-                className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <div className="w-24 sm:w-28 shrink-0">
-                  <BookCover
-                    title={item.title}
-                    author={item.author}
-                    coverUrl={item.coverUrl}
-                    palette={item.coverPalette}
-                    modeBadge={isZhCatalog ? 'tts' : 'audio'}
-                    locale={resolvedLocale}
-                  />
-                </div>
-
-                <div className="flex-1 min-w-0 flex flex-col">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-serif-editorial font-bold text-base leading-snug line-clamp-2">
-                      {item.title}
-                    </h3>
-                    {item.sourceUrl && (
-                      <a
-                        href={item.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={translate(resolvedLocale, 'discover.viewSourceOnInternetArchive')}
-                        className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                  </div>
-
-                  <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                    {item.author}
-                    {item.durationLabel ? ` · ${item.durationLabel}` : ''}
-                  </p>
-
-                  <p
-                    className="text-xs mt-2 line-clamp-3 leading-relaxed"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {item.description}
-                  </p>
-
-                  <div className="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className="text-[11px] px-2 py-0.5 rounded-full"
-                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                    >
-                      {item.license}
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={isResolving}
-                      onClick={() => void handleAddCatalogBook(item)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity disabled:opacity-60"
-                      style={
-                        alreadyAdded
-                          ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
-                          : { backgroundColor: 'var(--accent)', color: '#fff' }
-                      }
-                    >
-                      {isResolving ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>{translate(resolvedLocale, 'discover.loading')}</span>
-                        </>
-                      ) : alreadyAdded ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{translate(resolvedLocale, 'discover.inLibrary')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>{translate(resolvedLocale, 'discover.addListen')}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </article>
+                item={item}
+                isZhCatalog={isZhCatalog}
+                alreadyAdded={alreadyAdded}
+                isResolving={resolvingId === item.id}
+                resolvedLocale={resolvedLocale}
+                onAdd={handleAddCatalogBook}
+              />
             );
           })}
         </div>

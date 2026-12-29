@@ -53,45 +53,66 @@ const STOPWORDS = new Set([
   'but', 'you', 'your', 'all', 'out', 'one', 'had', 'some', 'more', 'only',
 ]);
 
-function tokenize(text: string): string[] {
-  const tokens: string[] = [];
+const EN_WORD_RE = /[a-z]{3,}/g;
+const ZH_RUN_RE = /[\u4e00-\u9fff]{2,}/g;
+const EN_CHAR_NAME_RE = /\b[A-Z][a-z]{2,14}(?:\s+[A-Z][a-z]{2,14})?\b/g;
+const EN_NON_CHARACTER_RE =
+  /^(Chapter|Part|Book|The|And|But|She|Her|His|They|What|When|Where|There|Here|Then|Now|Well|Very|Alice's)$/i;
+
+function forEachToken(text: string, visit: (token: string) => void): void {
   // English words (>= 3 chars)
-  const en = text.toLowerCase().match(/[a-z]{3,}/g) ?? [];
-  for (const w of en) {
-    if (!STOPWORDS.has(w)) tokens.push(w);
+  const lower = text.toLowerCase();
+  EN_WORD_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = EN_WORD_RE.exec(lower)) !== null) {
+    const w = match[0];
+    if (!STOPWORDS.has(w)) visit(w);
   }
   // Chinese 2-char bigrams for topic salience
-  const zhRuns = text.match(/[\u4e00-\u9fff]{2,}/g) ?? [];
-  for (const run of zhRuns) {
+  ZH_RUN_RE.lastIndex = 0;
+  while ((match = ZH_RUN_RE.exec(text)) !== null) {
+    const run = match[0];
     for (let i = 0; i < run.length - 1; i++) {
       const bg = run.slice(i, i + 2);
       if (!STOPWORDS.has(bg) && !STOPWORDS.has(bg[0]) && !STOPWORDS.has(bg[1])) {
-        tokens.push(bg);
+        visit(bg);
       }
     }
   }
+}
+
+function tokenize(text: string): string[] {
+  const tokens: string[] = [];
+  forEachToken(text, (tok) => tokens.push(tok));
   return tokens;
+}
+
+function addTermFreq(text: string, freq: Map<string, number>): void {
+  forEachToken(text, (tok) => {
+    freq.set(tok, (freq.get(tok) ?? 0) + 1);
+  });
 }
 
 function buildTermFreq(text: string): Map<string, number> {
   const freq = new Map<string, number>();
-  for (const tok of tokenize(text)) {
-    freq.set(tok, (freq.get(tok) ?? 0) + 1);
-  }
+  addTermFreq(text, freq);
   return freq;
 }
 
-/**
- * 100% offline extractive chapter summary & key sentence scoring (TF salience + position bias).
- */
-export function summarizeChapterOffline(
+function summarizeChapterWithFreq(
   chapterIndex: number,
   chapterTitle: string,
   text: string,
-  maxSentences = 4
+  maxSentences: number,
+  globalFreq?: Map<string, number>
 ): OfflineSummaryResult {
   const sentences = splitIntoSentences(text);
   const freq = buildTermFreq(text);
+  if (globalFreq) {
+    for (const [tok, count] of freq.entries()) {
+      globalFreq.set(tok, (globalFreq.get(tok) ?? 0) + count);
+    }
+  }
 
   const keywords = Array.from(freq.entries())
     .sort((a, b) => b[1] - a[1])
@@ -103,8 +124,13 @@ export function summarizeChapterOffline(
   }
 
   const scored = sentences.map((s, idx) => {
-    const toks = tokenize(s);
-    const tfScore = toks.reduce((sum, t) => sum + (freq.get(t) ?? 0), 0) / Math.max(4, toks.length);
+    let tfSum = 0;
+    let tokCount = 0;
+    forEachToken(s, (t) => {
+      tfSum += freq.get(t) ?? 0;
+      tokCount += 1;
+    });
+    const tfScore = tfSum / Math.max(4, tokCount);
     const positionBonus = idx === 0 ? 1.3 : idx === sentences.length - 1 ? 1.15 : 1.0;
     const lengthPenalty = s.length < 14 ? 0.55 : s.length > 180 ? 0.85 : 1.0;
     return {
@@ -135,23 +161,40 @@ export function summarizeChapterOffline(
 }
 
 /**
- * 100% offline full-book digest across all loaded chapters.
+ * 100% offline extractive chapter summary & key sentence scoring (TF salience + position bias).
  */
-export function summarizeBookOffline(chapters: ChapterTextRecord[]): {
+export function summarizeChapterOffline(
+  chapterIndex: number,
+  chapterTitle: string,
+  text: string,
+  maxSentences = 4
+): OfflineSummaryResult {
+  return summarizeChapterWithFreq(chapterIndex, chapterTitle, text, maxSentences);
+}
+
+/**
+ * 100% offline full-book digest across all loaded chapters.
+ * Computes chapter digests, global keywords, and top takeaways in a single pass
+ * (avoids re-tokenizing the entire book twice).
+ */
+export function summarizeBookOffline(
+  chapters: ChapterTextRecord[],
+  takeawaysLimit = 8
+): {
   overview: string;
   keywords: string[];
   chapterDigests: { chapterIndex: number; chapterTitle: string; leadQuote: string }[];
+  topTakeaways: GroundedQuote[];
   totalChars: number;
 } {
-  const combined = chapters.map((c) => c.text).join('\n');
-  const freq = buildTermFreq(combined);
-  const keywords = Array.from(freq.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 12)
-    .map(([w]) => w);
+  const globalFreq = new Map<string, number>();
+  const allTakeaways: GroundedQuote[] = [];
+  let totalChars = 0;
 
   const chapterDigests = chapters.map((ch) => {
-    const sum = summarizeChapterOffline(ch.chapterIndex, ch.chapterTitle, ch.text, 1);
+    totalChars += ch.text.length;
+    const sum = summarizeChapterWithFreq(ch.chapterIndex, ch.chapterTitle, ch.text, 2, globalFreq);
+    allTakeaways.push(...sum.quotes);
     return {
       chapterIndex: ch.chapterIndex,
       chapterTitle: ch.chapterTitle,
@@ -159,12 +202,20 @@ export function summarizeBookOffline(chapters: ChapterTextRecord[]): {
     };
   });
 
-  const totalChars = chapters.reduce((acc, c) => acc + c.text.length, 0);
+  const keywords = Array.from(globalFreq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([w]) => w);
+
+  const topTakeaways = allTakeaways
+    .sort((a, b) => b.score - a.score)
+    .slice(0, takeawaysLimit);
+
   const overview = `全书共分析 ${chapters.length} 个文本章节（约 ${totalChars.toLocaleString()} 字），高频核心意象与关键词为：${
     keywords.slice(0, 6).join('、') || '暂无'
   }。以下为基于原文逐章抽取的核心脉络摘录：`;
 
-  return { overview, keywords, chapterDigests, totalChars };
+  return { overview, keywords, chapterDigests, topTakeaways, totalChars };
 }
 
 /**
@@ -187,9 +238,11 @@ export function analyzeCharactersOffline(chapters: ChapterTextRecord[]): Charact
 
   // Also scan English capitalized multi-occurrence character names (for English classics like Alice)
   const enNameCounts = new Map<string, number>();
-  const enMatches = fullText.match(/\b[A-Z][a-z]{2,14}(?:\s+[A-Z][a-z]{2,14})?\b/g) ?? [];
-  for (const m of enMatches) {
-    if (STOPWORDS.has(m.toLowerCase()) || /^(Chapter|Part|Book|The|And|But|She|Her|His|They|What|When|Where|There|Here|Then|Now|Well|Very|Alice's)$/i.test(m)) {
+  EN_CHAR_NAME_RE.lastIndex = 0;
+  let enMatch: RegExpExecArray | null;
+  while ((enMatch = EN_CHAR_NAME_RE.exec(fullText)) !== null) {
+    const m = enMatch[0];
+    if (STOPWORDS.has(m.toLowerCase()) || EN_NON_CHARACTER_RE.test(m)) {
       continue;
     }
     enNameCounts.set(m, (enNameCounts.get(m) ?? 0) + 1);

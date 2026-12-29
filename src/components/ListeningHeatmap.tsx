@@ -20,6 +20,36 @@ const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
   4: 'var(--accent)',
 };
 
+/**
+ * Compare heatmap inputs at whole-minute granularity (+ active-day flip / chapter count)
+ * so 5-second listening ticks during playback only reconcile the 365-cell SVG once per minute
+ * instead of 12 times per minute.
+ */
+function areHeatmapPropsEqual(
+  prev: ListeningHeatmapProps,
+  next: ListeningHeatmapProps
+): boolean {
+  if (prev.locale !== next.locale) return false;
+  const a = prev.dailyStats;
+  const b = next.dailyStats;
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === y) continue;
+    if (
+      x.date !== y.date ||
+      x.chaptersCompleted !== y.chaptersCompleted ||
+      (x.seconds > 0) !== (y.seconds > 0) ||
+      Math.floor(x.seconds / 60) !== Math.floor(y.seconds / 60)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
   ({ dailyStats, locale }) => {
   const isEn = locale === 'en';
@@ -215,4 +245,4 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
       </div>
     </section>
   );
-});
+}, areHeatmapPropsEqual);

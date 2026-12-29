@@ -306,6 +306,7 @@ export const MusicView: React.FC = () => {
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const pluginFileInputRef = useRef<HTMLInputElement | null>(null);
+  const onlineSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
@@ -548,6 +549,9 @@ export const MusicView: React.FC = () => {
         setSourceUrl('');
         setInlinePayload('');
         setShowAddPanel(false);
+        if (imported.sources.some((s) => isDynamicSearchableSource(s))) {
+          window.setTimeout(() => onlineSearchInputRef.current?.focus(), 120);
+        }
         if (imported.sources.length > 1) {
           notify(t('music.pluginsAddedMulti', { count: imported.sources.length }), 'success');
         } else if (imported.tracks.length > 0) {
@@ -1027,8 +1031,33 @@ export const MusicView: React.FC = () => {
           </div>
 
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {sourceTab === 'single-url' ? t('music.singleUrlHint') : t('music.zeroBuiltinNotice')}
+            {sourceTab === 'single-url'
+              ? '大多数人选这个就够了：只要贴一个音源链接，自动识别并开启搜歌。'
+              : sourceTab === 'subsonic'
+                ? '用来连接你自己搭的音乐服务器（如 Navidrome / Subsonic），需要填地址、账号和密码。'
+                : sourceTab === 'm3u'
+                  ? '用来导入现成的 M3U 歌单链接，或者直接把歌单文本粘进来。'
+                  : '用来导入自定义 JSON 曲库清单（适合整理好歌曲直链的高阶用户）。'}
           </p>
+
+          {sourceTab === 'single-url' && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
+                <span>粘贴音源链接</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
+                <span>点下方「连接并导入」</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
+                <span>回到上方直接搜歌听</span>
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <input
@@ -1143,57 +1172,103 @@ export const MusicView: React.FC = () => {
                 }}
               />
             </div>
+          ) : sourceTab === 'single-url' ? (
+            <details
+              className="rounded-xl border px-3.5 py-2.5"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              open={inlinePayload.length > 0}
+            >
+              <summary
+                className="text-xs font-medium cursor-pointer select-none"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                高级选项：没有链接？粘贴脚本 / 清单内容，或上传本地 .js / .json 文件
+              </summary>
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {t('music.pastePluginLabel')}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => pluginFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
+                      style={{ color: 'var(--brand-terracotta)' }}
+                    >
+                      <FileCode2 className="w-3.5 h-3.5" />
+                      <span>{t('music.uploadPluginFile')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInlinePayload(SAMPLE_API_MANIFEST_JSON)}
+                      className="text-xs font-medium cursor-pointer hover:underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      {t('music.loadSampleManifest')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInlinePayload(SAMPLE_PLUGIN_JS)}
+                      className="text-xs font-medium cursor-pointer hover:underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      {t('music.loadSamplePlugin')}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={4}
+                  value={inlinePayload}
+                  onChange={(e) => {
+                    setInlinePayload(e.target.value);
+                    if (addSourceError) setAddSourceError(null);
+                  }}
+                  placeholder="粘贴音源脚本或 API 清单 JSON 内容..."
+                  className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                {inlinePayload.length > 0 && (
+                  <div
+                    className="flex items-center justify-between text-[11px]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <span className="font-tabular">已输入 {inlinePayload.length} 字符</span>
+                    <button
+                      type="button"
+                      onClick={() => setInlinePayload('')}
+                      className="cursor-pointer hover:underline"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      清空内容
+                    </button>
+                  </div>
+                )}
+              </div>
+            </details>
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {sourceTab === 'single-url'
-                    ? t('music.pastePluginLabel')
-                    : sourceTab === 'm3u'
-                      ? t('music.pasteM3uLabel')
-                      : t('music.pasteJsonLabel')}
+                  {sourceTab === 'm3u' ? t('music.pasteM3uLabel') : t('music.pasteJsonLabel')}
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {sourceTab === 'single-url' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => pluginFileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--brand-terracotta)' }}
-                      >
-                        <FileCode2 className="w-3.5 h-3.5" />
-                        <span>{t('music.uploadPluginFile')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInlinePayload(SAMPLE_API_MANIFEST_JSON)}
-                        className="text-xs font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        {t('music.loadSampleManifest')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInlinePayload(SAMPLE_PLUGIN_JS)}
-                        className="text-xs font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        {t('music.loadSamplePlugin')}
-                      </button>
-                    </>
-                  )}
-                  {sourceTab === 'custom-json' && (
-                    <button
-                      type="button"
-                      onClick={() => setInlinePayload(SAMPLE_MUSIC_JSON)}
-                      className="text-xs font-medium cursor-pointer hover:underline"
-                      style={{ color: 'var(--accent-text)' }}
-                    >
-                      {t('music.loadSampleJson')}
-                    </button>
-                  )}
-                </div>
+                {sourceTab === 'custom-json' && (
+                  <button
+                    type="button"
+                    onClick={() => setInlinePayload(SAMPLE_MUSIC_JSON)}
+                    className="text-xs font-medium cursor-pointer hover:underline"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    {t('music.loadSampleJson')}
+                  </button>
+                )}
               </div>
               <textarea
                 rows={4}
@@ -1203,11 +1278,9 @@ export const MusicView: React.FC = () => {
                   if (addSourceError) setAddSourceError(null);
                 }}
                 placeholder={
-                  sourceTab === 'single-url'
-                    ? 'module.exports = { platform: "My Source", search(q) { ... }, getMediaSource(item) { ... } }'
-                    : sourceTab === 'm3u'
-                      ? '#EXTM3U\n#EXTINF:210,Artist - Song Title\nhttps://example.com/song.mp3'
-                      : '{"name":"My Feed","tracks":[{"title":"Song","artist":"Artist","streamUrl":"https://..."}]}'
+                  sourceTab === 'm3u'
+                    ? '#EXTM3U\n#EXTINF:210,歌手 - 歌名\n音频直链...'
+                    : '{"name":"我的歌单","tracks":[{"title":"歌名","artist":"歌手","streamUrl":"音频直链..."}]}'
                 }
                 className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
                 style={{
@@ -1320,6 +1393,7 @@ export const MusicView: React.FC = () => {
               >
                 <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
                 <input
+                  ref={onlineSearchInputRef}
                   type="text"
                   value={onlineQuery}
                   onChange={(e) => setOnlineQuery(e.target.value)}

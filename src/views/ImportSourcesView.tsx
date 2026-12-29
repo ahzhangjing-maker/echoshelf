@@ -95,8 +95,16 @@ export const ImportSourcesView: React.FC = () => {
   const [opdsLoading, setOpdsLoading] = useState(false);
   const [opdsDownloadingHref, setOpdsDownloadingHref] = useState<string | null>(null);
   const [opdsFilterQuery, setOpdsFilterQuery] = useState('');
+  const [activeLoadingUrl, setActiveLoadingUrl] = useState<string | null>(null);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
+  const opdsPanelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (opdsFeed && opdsPanelRef.current) {
+      opdsPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [opdsFeed]);
 
   useEffect(() => {
     return () => {
@@ -143,6 +151,7 @@ export const ImportSourcesView: React.FC = () => {
     }
     setImportError(null);
     setSmartLoading(true);
+    setActiveLoadingUrl(trimmed);
     try {
       const result = await detectAndImportBookUrl(trimmed);
       if (result.kind === 'opds') {
@@ -196,6 +205,7 @@ export const ImportSourcesView: React.FC = () => {
       setImportError(err instanceof Error ? err.message : '书源识别或导入失败，请检查链接。');
     } finally {
       setSmartLoading(false);
+      setActiveLoadingUrl(null);
     }
   };
 
@@ -465,7 +475,8 @@ export const ImportSourcesView: React.FC = () => {
     if (!opdsFeed) return null;
     return (
       <section
-        className="rounded-3xl border p-5 space-y-4"
+        ref={opdsPanelRef}
+        className="rounded-3xl border p-5 space-y-4 scroll-mt-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -698,7 +709,7 @@ export const ImportSourcesView: React.FC = () => {
                   <span>粘贴电子书源链接，自动识别导入</span>
                 </h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  专注书籍阅读：支持 OPDS 电子书库、开放 JSON 书单或任意网页文章，填好链接一键导入书架。
+                  不知道去哪找链接？直接点下面「精选免费书库」就行，点进去选书就能读。
                 </p>
               </div>
               <button
@@ -714,6 +725,23 @@ export const ImportSourcesView: React.FC = () => {
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>粘贴剪贴板</span>
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
+                <span>点下方免费书库或贴链接</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
+                <span>在弹出的目录里点「导入」</span>
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
+                <span>自动回到书架开始看书</span>
+              </span>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -936,14 +964,16 @@ export const ImportSourcesView: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {OPDS_PUBLIC_PRESETS.map((preset) => (
+              {OPDS_PUBLIC_PRESETS.map((preset) => {
+                const isCardLoading = activeLoadingUrl === preset.url;
+                return (
                 <div
                   key={preset.id}
                   title={`${preset.name}\n${preset.url}`}
                   className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors flex flex-col gap-1"
                   style={{
                     backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
+                    borderColor: isCardLoading ? 'var(--accent)' : 'var(--border-subtle)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -954,9 +984,10 @@ export const ImportSourcesView: React.FC = () => {
                         setSmartUrl(preset.url);
                         void handleSmartImportUrl(preset.url, preset.name);
                       }}
-                      className="text-xs font-semibold text-[var(--accent-text)] text-left truncate cursor-pointer disabled:opacity-60 flex-1"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] text-left truncate cursor-pointer disabled:opacity-60 flex-1"
                     >
-                      {preset.name}
+                      {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                      <span className="truncate">{preset.name}</span>
                     </button>
                     <div className="flex items-center gap-1 shrink-0">
                       <SourceHealthBadge health={sourceHealthMap[preset.url]} compact />
@@ -995,8 +1026,12 @@ export const ImportSourcesView: React.FC = () => {
                   >
                     {preset.description}
                   </button>
+                  <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--accent-text)' }}>
+                    {isCardLoading ? '正在打开书目...' : '点这里浏览书目 →'}
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 

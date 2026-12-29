@@ -16,6 +16,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { BookCover } from '../components/BookCover';
+import { isDynamicSearchableSource, searchDynamicSource } from '../music/pluginEngine';
 import { downloadOpdsAcquisitionToBook } from '../sources/opdsProvider';
 import { sourceRegistry } from '../sources/registry';
 import { fetchAndParseRssBooks } from '../sources/rssParser';
@@ -24,6 +25,7 @@ import {
   buildPodcastsRanking,
   loadAudiobooksRanking,
   loadBooksRanking,
+  loadMusicRanking,
   type RankingCategory,
   type RankingEntry,
 } from '../sources/rankingsData';
@@ -66,12 +68,28 @@ function getRankBadgeStyle(rank: number): React.CSSProperties {
 
 export const RankingsView: React.FC = () => {
   const { books, addBook, playBook, setActiveTab, t, showToast } = useEchoShelf();
-  const { tracks, favoriteIds, recentTrackIds, currentTrackId, isPlaying: isMusicPlaying, playTrack } =
-    useMusicPlayer();
+  const {
+    sources,
+    tracks,
+    favoriteIds,
+    recentTrackIds,
+    currentTrackId,
+    isPlaying: isMusicPlaying,
+    playTrack,
+  } = useMusicPlayer();
 
   const [category, setCategory] = useState<RankingCategory>('books');
   const [booksRank, setBooksRank] = useState<RankingEntry[]>([]);
   const [audiobooksRank, setAudiobooksRank] = useState<RankingEntry[]>([]);
+  const [musicRank, setMusicRank] = useState<RankingEntry[]>(() =>
+    buildMusicRanking({ tracks, favoriteIds, recentTrackIds })
+  );
+  const [loadedLive, setLoadedLive] = useState<Record<RankingCategory, boolean>>({
+    books: false,
+    audiobooks: false,
+    podcasts: true,
+    music: false,
+  });
   const [loadingMap, setLoadingMap] = useState<Record<RankingCategory, boolean>>({
     books: false,
     audiobooks: false,
@@ -80,42 +98,46 @@ export const RankingsView: React.FC = () => {
   });
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
 
+  const searchableMusicSources = useMemo(
+    () => sources.filter((src) => isDynamicSearchableSource(src)),
+    [sources]
+  );
+
+  const podcastsRank = useMemo(() => buildPodcastsRanking(books), [books]);
+
   const fetchCategory = useCallback(
     async (cat: RankingCategory) => {
-      if (cat === 'books') {
-        setLoadingMap((prev) => ({ ...prev, books: true }));
-        try {
+      if (cat === 'podcasts') return;
+      setLoadingMap((prev) => ({ ...prev, [cat]: true }));
+      try {
+        if (cat === 'books') {
           const list = await loadBooksRanking(true);
           setBooksRank(list);
-        } finally {
-          setLoadingMap((prev) => ({ ...prev, books: false }));
-        }
-      } else if (cat === 'audiobooks') {
-        setLoadingMap((prev) => ({ ...prev, audiobooks: true }));
-        try {
+        } else if (cat === 'audiobooks') {
           const list = await loadAudiobooksRanking(books);
           setAudiobooksRank(list);
-        } finally {
-          setLoadingMap((prev) => ({ ...prev, audiobooks: false }));
+        } else if (cat === 'music') {
+          const list = await loadMusicRanking({
+            tracks,
+            favoriteIds,
+            recentTrackIds,
+            sources,
+          });
+          setMusicRank(list);
         }
+        setLoadedLive((prev) => ({ ...prev, [cat]: true }));
+      } finally {
+        setLoadingMap((prev) => ({ ...prev, [cat]: false }));
       }
     },
-    [books]
+    [books, tracks, favoriteIds, recentTrackIds, sources]
   );
 
   useEffect(() => {
-    if (category === 'books' && booksRank.length === 0) {
-      void fetchCategory('books');
-    } else if (category === 'audiobooks' && audiobooksRank.length === 0) {
-      void fetchCategory('audiobooks');
+    if (!loadedLive[category]) {
+      void fetchCategory(category);
     }
-  }, [category, booksRank.length, audiobooksRank.length, fetchCategory]);
-
-  const podcastsRank = useMemo(() => buildPodcastsRanking(books), [books]);
-  const musicRank = useMemo(
-    () => buildMusicRanking({ tracks, favoriteIds, recentTrackIds }),
-    [tracks, favoriteIds, recentTrackIds]
-  );
+  }, [category, loadedLive, fetchCategory]);
 
   const activeEntries = useMemo(() => {
     if (category === 'books') return booksRank;
@@ -173,12 +195,29 @@ export const RankingsView: React.FC = () => {
         });
         setActiveTab('player');
         showToast(t('rankings.subscribedPodcast', { title: imported[0].title }), 'success');
+      } else if (entry.actionType === 'music-search-chart') {
+        if (searchableMusicSources.length === 0) {
+          showToast(t('rankings.needMusicSource'), 'info');
+          setActiveTab('music');
+          return;
+        }
+        const query = entry.searchQuery || `${entry.title} ${entry.subtitle}`.trim();
+        for (const src of searchableMusicSources) {
+          try {
+            const found = await searchDynamicSource(src, query, 1, 5);
+            if (found.length > 0) {
+              playTrack(found[0], found);
+              showToast(t('rankings.playingTrack', { title: found[0].title }), 'success');
+              return;
+            }
+          } catch {
+            // Try next configured source
+          }
+        }
+        showToast(t('rankings.trackNotFoundInSource', { title: entry.title }), 'info');
       }
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : t('rankings.actionFailed'),
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : t('rankings.actionFailed'), 'error');
     } finally {
       setBusyEntryId(null);
     }
@@ -191,7 +230,10 @@ export const RankingsView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--brand-coral)' }}>
+          <div
+            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-1"
+            style={{ color: 'var(--brand-coral)' }}
+          >
             <Trophy className="w-3.5 h-3.5" />
             <span>{t('rankings.eyebrow')}</span>
           </div>
@@ -202,7 +244,7 @@ export const RankingsView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {(category === 'books' || category === 'audiobooks') && (
+          {category !== 'podcasts' && (
             <button
               type="button"
               onClick={() => void fetchCategory(category)}
@@ -305,11 +347,11 @@ export const RankingsView: React.FC = () => {
           {activeEntries.map((entry) => {
             const isBusy = busyEntryId === entry.id;
             const isCurrentMusic =
-              entry.actionType === 'music-track' &&
-              entry.musicTrack?.id === currentTrackId;
+              entry.actionType === 'music-track' && entry.musicTrack?.id === currentTrackId;
             const alreadyOnShelf =
               entry.actionType === 'shelf-book' ||
               (entry.actionType !== 'music-track' &&
+                entry.actionType !== 'music-search-chart' &&
                 shelfTitleSet.has(entry.title.trim().toLowerCase()));
 
             return (
@@ -318,9 +360,7 @@ export const RankingsView: React.FC = () => {
                 className="rounded-2xl border p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-all hover:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  borderColor: isCurrentMusic
-                    ? 'var(--brand-coral)'
-                    : 'var(--border-subtle)',
+                  borderColor: isCurrentMusic ? 'var(--brand-coral)' : 'var(--border-subtle)',
                 }}
               >
                 {/* Rank Badge */}
@@ -386,21 +426,14 @@ export const RankingsView: React.FC = () => {
                 {/* Info */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-semibold text-sm sm:text-base truncate">
-                      {entry.title}
-                    </h3>
+                    <h3 className="font-semibold text-sm sm:text-base truncate">{entry.title}</h3>
                     {entry.badge && (
                       <span
                         className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
                         style={{
                           backgroundColor:
-                            entry.rank <= 3
-                              ? 'var(--brand-coral-soft)'
-                              : 'var(--accent-soft)',
-                          color:
-                            entry.rank <= 3
-                              ? 'var(--brand-coral)'
-                              : 'var(--accent)',
+                            entry.rank <= 3 ? 'var(--brand-coral-soft)' : 'var(--accent-soft)',
+                          color: entry.rank <= 3 ? 'var(--brand-coral)' : 'var(--accent)',
                         }}
                       >
                         {entry.badge}
@@ -459,7 +492,8 @@ export const RankingsView: React.FC = () => {
                   <span>
                     {isBusy
                       ? t('rankings.loadingAction')
-                      : entry.actionType === 'music-track'
+                      : entry.actionType === 'music-track' ||
+                          entry.actionType === 'music-search-chart'
                         ? isCurrentMusic
                           ? t('rankings.playingNow')
                           : t('rankings.playNow')

@@ -78,13 +78,22 @@ let mockSettings: UserSettings = { ...DEFAULT_SETTINGS };
 vi.mock('../src/context/EchoShelfContext', () => ({
   useEchoShelf: () => ({
     books: sampleBooks,
-    activeBook: sampleBooks[1],
+    collections: ['每日必读', '睡前经典', '精读收藏'],
+    activeBook: sampleBooks[0],
     isPlaying: false,
     settings: mockSettings,
     resolvedLocale: 'zh' as const,
     addBook: mockAddBook,
     removeBook: mockRemoveBook,
     playBook: mockPlayBook,
+    enqueueBook: vi.fn(),
+    toggleFavorite: vi.fn(),
+    restoreSeedBooks: vi.fn(),
+    createCollection: vi.fn(),
+    deleteCollection: vi.fn(),
+    batchAddBooksToCollection: vi.fn(),
+    batchSetFavorite: vi.fn(),
+    batchRemoveBooks: vi.fn(),
     openBookReader: mockOpenBookReader,
     setActiveTab: mockSetActiveTab,
     showToast: mockShowToast,
@@ -105,6 +114,7 @@ vi.mock('../src/context/MusicPlayerContext', () => ({
 }));
 
 import { AudiobooksView } from '../src/views/AudiobooksView';
+import { BookshelfView } from '../src/views/BookshelfView';
 import { PodcastsView } from '../src/views/PodcastsView';
 import { SettingsView } from '../src/views/SettingsView';
 
@@ -247,5 +257,26 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
       expect(appSrc).toContain(`id: ${pillarId}`);
       expect(paletteSrc).toContain(`id: ${pillarId}`);
     }
+  });
+
+  it('BookshelfView stays strictly reading-only with zero audio/music labels or sections', async () => {
+    await act(async () => {
+      root.render(<BookshelfView />);
+    });
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('三体');
+    expect(text).toContain('继续上次阅读');
+    expect(text).toContain('最近阅读');
+    expect(text).toContain('尚未阅读');
+    expect(text).toContain('每日必读');
+    expect(text).not.toContain('明朝那些事儿（有声版）');
+    expect(text).not.toContain('硅谷早知道');
+    expect(text).not.toContain('继续听书');
+    expect(text).not.toContain('继续上次收听');
+    expect(text).not.toContain('最近收听');
+    expect(text).not.toContain('音乐空间');
+    expect(text).not.toContain('通勤必听');
+    expect(text).not.toContain('尚未收听');
   });
 });

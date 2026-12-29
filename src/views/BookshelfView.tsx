@@ -262,7 +262,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               <div className="flex items-center gap-2 text-[11px] font-medium">
                 <span className="inline-flex items-center gap-1.5 text-[var(--accent-text)]">
                   <Sparkles className="w-3 h-3" />
-                  <span>{t('shelf.resume')}</span>
+                  <span>{t('shelf.continueReading')}</span>
                 </span>
                 <span style={{ color: 'var(--text-muted)' }}>·</span>
                 <span className="truncate" style={{ color: 'var(--text-muted)' }}>
@@ -326,7 +326,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               className="hidden sm:inline text-xs font-medium"
               style={{ color: 'var(--text-muted)' }}
             >
-              {t('app.subtitle')}
+              {t('shelf.readingSubtitle')}
             </span>
           </div>
         </div>

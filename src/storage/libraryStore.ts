@@ -46,7 +46,7 @@ import {
   writeKeychainSecret,
 } from '../utils/secretStorage';
 
-export const DEFAULT_COLLECTIONS: string[] = ['通勤必听', '睡前经典', '精读收藏'];
+export const DEFAULT_COLLECTIONS: string[] = ['每日必读', '睡前经典', '精读收藏'];
 
 export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
   {
@@ -578,7 +578,18 @@ export function saveVoicePresets(presets: VoicePreset[]): void {
 export function loadCollections(): string[] {
   ensureMigrated();
   const saved = safeRead<string[] | null>(KEY_COLLECTIONS, null);
-  if (saved && Array.isArray(saved)) return saved;
+  if (saved && Array.isArray(saved)) {
+    if (
+      saved.length === 3 &&
+      saved[0] === '通勤必听' &&
+      saved[1] === '睡前经典' &&
+      saved[2] === '精读收藏'
+    ) {
+      safeWrite(KEY_COLLECTIONS, DEFAULT_COLLECTIONS);
+      return DEFAULT_COLLECTIONS;
+    }
+    return saved;
+  }
   safeWrite(KEY_COLLECTIONS, DEFAULT_COLLECTIONS);
   return DEFAULT_COLLECTIONS;
 }

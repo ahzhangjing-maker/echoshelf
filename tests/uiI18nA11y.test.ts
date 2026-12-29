@@ -68,16 +68,15 @@ describe('P2-10 accessibility structure', () => {
     expect(shelf).not.toMatch(/<div\s+onClick=/);
     expect(cards).not.toMatch(/<h3[^>]*\n\s*onClick=/);
     expect(cards).not.toMatch(/<div\s+onClick=/);
-    expect(cards).toContain("t('shelf.playAria'");
+    expect(cards).toContain("t('reader.openAria'");
     expect(cards).toContain("aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}");
   });
 
   it('list-view action buttons expose aria-labels', () => {
     const cards = read('src/views/bookshelf/BookCards.tsx');
     const listPart = cards.slice(cards.indexOf('export const BookListRow'));
-    expect(listPart).toContain("aria-label={t('shelf.addQueueAria'");
     expect(listPart).toContain("aria-label={t('shelf.editAria'");
-    expect(listPart).toContain("aria-label={t('shelf.listenBookAria'");
+    expect(listPart).toContain("aria-label={t('reader.openAria'");
     expect(listPart).toContain("aria-label={t('shelf.removeAria'");
   });
 

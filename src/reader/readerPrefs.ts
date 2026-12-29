@@ -13,6 +13,7 @@ export interface ReaderPrefs {
   lineHeight: number;
   width: ReaderWidth;
   viewMode: ReaderViewMode;
+  twoPageSpread?: boolean;
 }
 
 export interface ReaderPosition {
@@ -67,6 +68,7 @@ export const DEFAULT_READER_PREFS: ReaderPrefs = {
   lineHeight: 1.85,
   width: 'medium',
   viewMode: 'scroll',
+  twoPageSpread: false,
 };
 
 export const READER_THEME_TOKENS: Record<ReaderTheme, ReaderThemeTokens> = {
@@ -186,6 +188,7 @@ export function loadReaderPrefs(): ReaderPrefs {
       lineHeight: clampReaderLineHeight(parsed.lineHeight ?? DEFAULT_READER_PREFS.lineHeight),
       width,
       viewMode,
+      twoPageSpread: Boolean(parsed.twoPageSpread),
     };
   } catch {
     return DEFAULT_READER_PREFS;
@@ -677,4 +680,22 @@ export function consumePendingReaderJump(bookId: string): PendingReaderJump | nu
   const target = pendingReaderJump;
   pendingReaderJump = null;
   return target;
+}
+
+export interface PendingCompanionPrompt {
+  bookId: string;
+  chapterIndex?: number;
+  prompt: string;
+}
+
+let pendingCompanionPrompt: PendingCompanionPrompt | null = null;
+
+export function setPendingCompanionPrompt(item: PendingCompanionPrompt): void {
+  pendingCompanionPrompt = item;
+}
+
+export function consumePendingCompanionPrompt(): PendingCompanionPrompt | null {
+  const item = pendingCompanionPrompt;
+  pendingCompanionPrompt = null;
+  return item;
 }

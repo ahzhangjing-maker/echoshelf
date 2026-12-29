@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
+  ClipboardPaste,
   Download,
   FolderOpen,
   Globe,
@@ -155,6 +156,19 @@ export const AudiobooksView: React.FC = () => {
     } finally {
       setBusy(false);
       e.target.value = '';
+    }
+  };
+
+  const handlePasteAbsUrl = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        showToast('剪贴板为空，请先复制服务器地址', 'info');
+        return;
+      }
+      setAbsUrl(clip);
+    } catch {
+      showToast('无法读取剪贴板，请直接粘贴', 'error');
     }
   };
 
@@ -460,14 +474,22 @@ export const AudiobooksView: React.FC = () => {
 
           {sourceError && (
             <div
-              className="rounded-xl border px-3.5 py-2.5 text-xs"
+              className="rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-2"
               style={{
                 backgroundColor: 'rgba(220, 76, 76, 0.08)',
                 borderColor: 'rgba(220, 76, 76, 0.3)',
                 color: 'var(--danger)',
               }}
             >
-              {sourceError}
+              <span className="flex-1 min-w-0">{sourceError}</span>
+              <button
+                type="button"
+                aria-label="关闭错误提示"
+                onClick={() => setSourceError(null)}
+                className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
@@ -507,6 +529,16 @@ export const AudiobooksView: React.FC = () => {
                         <X className="w-3.5 h-3.5" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      aria-label="从剪贴板粘贴服务器地址"
+                      title="从剪贴板粘贴"
+                      onClick={() => void handlePasteAbsUrl()}
+                      className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   <input
                     type="password"
@@ -555,21 +587,39 @@ export const AudiobooksView: React.FC = () => {
                     </select>
                   )}
                   {absLibraries.length > 0 && (
-                    <input
-                      type="text"
-                      value={absSearch}
-                      onChange={(e) => {
-                        setAbsSearch(e.target.value);
-                        if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, e.target.value);
-                      }}
-                      placeholder="筛选有声书..."
-                      className="px-3 py-2 rounded-xl border text-xs outline-none flex-1 min-w-[140px]"
+                    <div
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border flex-1 min-w-[140px] focus-within:border-[var(--accent)]"
                       style={{
                         backgroundColor: 'var(--bg-app)',
                         borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
                       }}
-                    />
+                    >
+                      <input
+                        type="text"
+                        value={absSearch}
+                        onChange={(e) => {
+                          setAbsSearch(e.target.value);
+                          if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, e.target.value);
+                        }}
+                        placeholder="筛选有声书..."
+                        className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
+                        style={{ color: 'var(--text-primary)' }}
+                      />
+                      {absSearch && (
+                        <button
+                          type="button"
+                          aria-label="清空有声书筛选"
+                          onClick={() => {
+                            setAbsSearch('');
+                            if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, '');
+                          }}
+                          className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </form>
@@ -631,18 +681,33 @@ export const AudiobooksView: React.FC = () => {
           {sourceTab === 'librivox' && (
             <div className="space-y-3">
               <form onSubmit={(e) => void handleSearchLibriVox(e)} className="flex gap-2">
-                <input
-                  type="text"
-                  value={lvQuery}
-                  onChange={(e) => setLvQuery(e.target.value)}
-                  placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
-                  className="flex-1 px-3.5 py-2 rounded-xl border text-xs outline-none"
+                <div
+                  className="flex-1 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border focus-within:border-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-app)',
                     borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
                   }}
-                />
+                >
+                  <input
+                    type="text"
+                    value={lvQuery}
+                    onChange={(e) => setLvQuery(e.target.value)}
+                    placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
+                    className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  {lvQuery && (
+                    <button
+                      type="button"
+                      aria-label="清空 LibriVox 搜索"
+                      onClick={() => setLvQuery('')}
+                      className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={lvLoading}
@@ -760,6 +825,7 @@ export const AudiobooksView: React.FC = () => {
           {query && (
             <button
               type="button"
+              aria-label="清空搜索"
               onClick={() => setQuery('')}
               className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={{ color: 'var(--text-muted)' }}

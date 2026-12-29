@@ -58,6 +58,8 @@ const OriginalAudio = globalThis.Audio;
 
 const counts = { shelf: 0, toast: 0, stats: 0, progress: 0, sentence: 0 };
 let triggerShowToast: ((message: string) => void) | null = null;
+let triggerSyncReadingProgress: ((bookId: string, ch: number, ratio: number, deltaSec?: number) => void) | null = null;
+let latestExportBackupPayload: unknown = null;
 let mainContextKeys: string[] = [];
 
 const ShelfProbe: React.FC = () => {
@@ -97,6 +99,8 @@ const SentenceIndexProbe: React.FC = () => {
 const ActionProbe: React.FC = () => {
   const ctx = useEchoShelf();
   triggerShowToast = ctx.showToast;
+  triggerSyncReadingProgress = ctx.syncReadingProgress;
+  latestExportBackupPayload = ctx.exportBackupPayload;
   mainContextKeys = Object.keys(ctx);
   return null;
 };
@@ -147,6 +151,7 @@ function seedLibrary(): void {
     totalDurationSec: 100,
     isFavorite: false,
     addedAt: 1,
+    lastPlayedAt: Date.now(),
     progress: {
       chapterIndex: 0,
       positionSec: 0,
@@ -339,5 +344,21 @@ describe('EchoShelfContext render isolation', () => {
 
     expect(aside!.textContent).toContain('00:02');
     expect(counts.shelf).toBe(baseShelf);
+  });
+
+  it('keeps exportBackupPayload stable and skips EchoShelfContext re-renders on dailyStats ticks', async () => {
+    await mountProvider();
+    const baseShelf = counts.shelf;
+    const baseStats = counts.stats;
+    const initialExportFn = latestExportBackupPayload;
+
+    await act(async () => {
+      // Identical reading progress (0%) bails out of books update while recording +5s listening delta
+      triggerSyncReadingProgress?.('test-book', 0, 0, 5);
+    });
+
+    expect(counts.stats).toBeGreaterThan(baseStats);
+    expect(counts.shelf).toBe(baseShelf);
+    expect(latestExportBackupPayload).toBe(initialExportFn);
   });
 });

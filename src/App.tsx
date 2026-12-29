@@ -150,6 +150,10 @@ const WORKBENCH_NAV_ITEMS: {
   { id: 'companion', labelKey: 'nav.companion', shortKey: 'nav.companionShort', icon: Brain },
 ];
 
+const NAV_ITEM_BY_ID = new Map(
+  [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].map((item) => [item.id, item])
+);
+
 const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'music', 'player', 'companion', 'stats'];
 const MOBILE_QUICK_TABS: ActiveTab[] = ['discover', 'import', 'studio', 'voices', 'drama', 'notes'];
 
@@ -791,7 +795,7 @@ const AppShell: React.FC = () => {
         }}
       >
         {MOBILE_QUICK_TABS.map((tabId) => {
-          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
+          const item = NAV_ITEM_BY_ID.get(tabId)!;
           const Icon = item.icon;
           const active = activeTab === tabId;
           return (
@@ -859,7 +863,7 @@ const AppShell: React.FC = () => {
         }}
       >
         {MOBILE_BAR_TABS.map((tabId) => {
-          const item = [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].find((x) => x.id === tabId)!;
+          const item = NAV_ITEM_BY_ID.get(tabId)!;
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (

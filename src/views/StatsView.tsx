@@ -246,35 +246,48 @@ export const StatsView: React.FC = () => {
 
   const maxMinutes = Math.max(10, ...last7Days.map((d) => d.minutes));
 
-  const metricCards = [
-    {
-      label: translate(resolvedLocale, 'stats.listenedToday'),
-      value: summary.todaySeconds >= 60
-        ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
-        : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
-      icon: Clock,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.totalListening'),
-      value: summary.totalSeconds >= 60
-        ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
-        : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
-      icon: Award,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.currentStreak'),
-      value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
-      icon: Flame,
-    },
-    {
-      label: translate(resolvedLocale, 'stats.libraryNotes'),
-      value: translate(resolvedLocale, 'stats.booksNotes', {
-        p0: books.length,
-        p1: notes.length + totalHighlightsCount,
-      }),
-      icon: BookOpenCheck,
-    },
-  ];
+  const metricCards = useMemo(
+    () => [
+      {
+        label: translate(resolvedLocale, 'stats.listenedToday'),
+        value:
+          summary.todaySeconds >= 60
+            ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
+            : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
+        icon: Clock,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.totalListening'),
+        value:
+          summary.totalSeconds >= 60
+            ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
+            : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
+        icon: Award,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.currentStreak'),
+        value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
+        icon: Flame,
+      },
+      {
+        label: translate(resolvedLocale, 'stats.libraryNotes'),
+        value: translate(resolvedLocale, 'stats.booksNotes', {
+          p0: books.length,
+          p1: notes.length + totalHighlightsCount,
+        }),
+        icon: BookOpenCheck,
+      },
+    ],
+    [
+      books.length,
+      notes.length,
+      resolvedLocale,
+      summary.streak,
+      summary.todaySeconds,
+      summary.totalSeconds,
+      totalHighlightsCount,
+    ]
+  );
 
   const todayMinutes = Math.round(summary.todaySeconds / 60);
   const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(1, dailyGoalMin)) * 100));

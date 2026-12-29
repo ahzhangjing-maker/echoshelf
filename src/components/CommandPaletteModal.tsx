@@ -49,6 +49,7 @@ interface PaletteAction {
   title: string;
   subtitle?: string;
   keywords: string;
+  searchText?: string;
   icon: React.ComponentType<{ className?: string }>;
   run: () => void;
 }
@@ -95,6 +96,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [open]);
 
   const allItems = useMemo<PaletteAction[]>(() => {
+    if (!open) return [];
     const closeAnd = (fn: () => void) => () => {
       onClose();
       fn();
@@ -291,7 +293,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       run: closeAnd(() => updateSettings({ theme: th.id })),
     }));
 
-    return [...quickActions, ...bookItems, ...musicItems, ...navItems, ...themeItems];
+    return [...quickActions, ...bookItems, ...musicItems, ...navItems, ...themeItems].map(
+      (item) => ({
+        ...item,
+        searchText: `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase(),
+      })
+    );
   }, [
     activeBook,
     books,
@@ -305,6 +312,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenPreferences,
     onOpenShortcuts,
     onOpenUpdate,
+    open,
     openBookReader,
     openMusicImmersive,
     playBook,
@@ -320,14 +328,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allItems.slice(0, 14);
-    return allItems
-      .filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
-          item.keywords.toLowerCase().includes(q)
-      )
-      .slice(0, 18);
+    return allItems.filter((item) => item.searchText?.includes(q)).slice(0, 18);
   }, [allItems, query]);
 
   useEffect(() => {

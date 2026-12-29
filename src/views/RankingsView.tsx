@@ -226,21 +226,19 @@ export const RankingsView: React.FC = () => {
   const isLoading = loadingMap[category];
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="echo-page max-w-5xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="echo-page-header">
         <div>
           <div
-            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-1"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider mb-0.5"
             style={{ color: 'var(--brand-coral)' }}
           >
             <Trophy className="w-3.5 h-3.5" />
             <span>{t('rankings.eyebrow')}</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{t('rankings.title')}</h2>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {t('rankings.subtitle')}
-          </p>
+          <h2 className="font-serif-editorial echo-page-title">{t('rankings.title')}</h2>
+          <p className="echo-page-desc">{t('rankings.subtitle')}</p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -249,12 +247,7 @@ export const RankingsView: React.FC = () => {
               type="button"
               onClick={() => void fetchCategory(category)}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:border-[var(--accent)] transition-colors disabled:opacity-50"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
+              className="echo-btn-secondary disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>{t('rankings.refresh')}</span>
@@ -263,12 +256,8 @@ export const RankingsView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab(category === 'music' ? 'music' : 'import')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:border-[var(--accent)] transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--accent)',
-            }}
+            className="echo-btn-secondary"
+            style={{ color: 'var(--accent)' }}
           >
             {category === 'music' ? (
               <Music className="w-3.5 h-3.5" />
@@ -332,14 +321,13 @@ export const RankingsView: React.FC = () => {
           </span>
         </div>
       ) : activeEntries.length === 0 ? (
-        <div
-          className="rounded-2xl border p-10 text-center space-y-2"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <Trophy className="w-8 h-8 mx-auto opacity-35" style={{ color: 'var(--text-muted)' }} />
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+          >
+            <Trophy className="w-5 h-5" />
+          </div>
           <p className="text-sm font-medium">{t('rankings.empty')}</p>
         </div>
       ) : (

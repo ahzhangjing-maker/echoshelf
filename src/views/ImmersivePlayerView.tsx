@@ -8,24 +8,21 @@ export const ImmersivePlayerView: React.FC = () => {
 
   if (!activeBook) {
     return (
-      <div
-        className="rounded-3xl border p-12 text-center space-y-3 max-w-xl mx-auto mt-10"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-        }}
-      >
-        <Headphones className="w-11 h-11 mx-auto opacity-30" />
-        <h2 className="font-serif-editorial text-xl font-bold">{t('player.emptyTitle')}</h2>
-        <p className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div className="echo-empty-state max-w-lg mx-auto mt-10">
+        <div
+          className="w-11 h-11 rounded-2xl flex items-center justify-center"
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+        >
+          <Headphones className="w-5 h-5" />
+        </div>
+        <h2 className="font-serif-editorial text-lg font-bold">{t('player.emptyTitle')}</h2>
+        <p className="text-xs sm:text-sm max-w-sm" style={{ color: 'var(--text-muted)' }}>
           {t('player.emptyHint')}
         </p>
         <button
           type="button"
           onClick={() => setActiveTab('shelf')}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="echo-btn-primary mt-1"
         >
           <BookOpen className="w-4 h-4" />
           <span>{t('player.goShelf')}</span>

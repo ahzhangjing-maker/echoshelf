@@ -392,7 +392,7 @@ export const StudioView: React.FC = () => {
   const failedIndices = selectedIndices.filter((idx) => jobMap[idx]?.status === 'failed');
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="echo-page max-w-6xl">
       {/* Header + Book Picker */}
       {/* Header + Book Picker */}
       <StudioHeader isEn={isEn} book={book} books={books} onSelectBook={setSelectedBookId} />

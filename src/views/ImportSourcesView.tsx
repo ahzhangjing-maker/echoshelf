@@ -615,7 +615,7 @@ export const ImportSourcesView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="echo-page max-w-5xl">
       {/* Streamlined 4-Tab Bar */}
       <ImportSourceTabs
         tab={tab}

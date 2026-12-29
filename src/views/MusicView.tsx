@@ -777,7 +777,7 @@ export const MusicView: React.FC = () => {
 
   return (
     <div
-      className="relative space-y-6"
+      className="relative echo-page"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -820,15 +820,13 @@ export const MusicView: React.FC = () => {
       />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="echo-page-header">
         <div>
           <div className="flex items-center gap-2">
-            <Music className="w-6 h-6" style={{ color: 'var(--accent)' }} />
-            <h2 className="text-2xl font-bold tracking-tight">{t('music.title')}</h2>
+            <Music className="w-5 h-5" style={{ color: 'var(--brand-coral)' }} />
+            <h2 className="font-serif-editorial echo-page-title">{t('music.title')}</h2>
           </div>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {t('music.subtitle')}
-          </p>
+          <p className="echo-page-desc">{t('music.subtitle')}</p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -836,12 +834,7 @@ export const MusicView: React.FC = () => {
             type="button"
             onClick={() => localFileInputRef.current?.click()}
             disabled={busy}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
+            className="echo-btn-secondary"
           >
             <FolderOpen className="w-4 h-4" style={{ color: 'var(--brand-coral)' }} />
             <span>{t('music.importLocal')}</span>
@@ -849,14 +842,13 @@ export const MusicView: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowAddPanel((v) => !v)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="echo-btn-primary"
           >
             <Plus className="w-4 h-4" />
             <span>{t('music.addSource')}</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Add Music Source Panel */}
       {showAddPanel && (
@@ -1766,11 +1758,13 @@ export const MusicView: React.FC = () => {
 
       {/* Track List */}
       {filteredTracks.length === 0 ? (
-        <div
-          className="rounded-2xl border border-dashed py-14 px-6 text-center space-y-2"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          <ListMusic className="w-8 h-8 mx-auto" style={{ color: 'var(--text-muted)' }} />
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center"
+            style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+          >
+            <ListMusic className="w-5 h-5" />
+          </div>
           <div className="text-sm font-semibold">
             {activePlaylist ? activePlaylist.name : t('music.emptyTitle')}
           </div>

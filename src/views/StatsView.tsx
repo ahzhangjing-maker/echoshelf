@@ -467,15 +467,17 @@ export const StatsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 pb-32 max-w-4xl">
-      <div>
-        <h2 className="font-serif-editorial text-2xl font-bold">
-          {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
-        </h2>
-        <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
-        </p>
-      </div>
+    <div className="echo-page max-w-5xl">
+      <header className="echo-page-header">
+        <div>
+          <h2 className="font-serif-editorial echo-page-title">
+            {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
+          </h2>
+          <p className="echo-page-desc">
+            {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
+          </p>
+        </div>
+      </header>
 
       <StatsLiveDashboard />
 

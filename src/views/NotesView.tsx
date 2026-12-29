@@ -3,9 +3,11 @@ import { type ResolvedLocale, translate } from '../i18n/index';
 import {
   Bookmark,
   BookOpen,
+  Check,
   Copy,
   Download,
   Highlighter,
+  Pencil,
   Play,
   Search,
   Share2,
@@ -25,6 +27,7 @@ import {
   type ReaderHighlight,
   removeParagraphHighlight,
   setPendingReaderJump,
+  updateHighlightNote,
 } from '../reader/readerPrefs';
 
 const COLOR_FILTER_OPTIONS: {
@@ -47,115 +50,193 @@ const NoteCard = React.memo<{
   resolvedLocale: ResolvedLocale;
   onShare: (payload: QuoteCardPayload) => void;
   onJump: (note: BookmarkNote) => void;
+  onUpdate: (id: string, updates: { note?: string; tag?: string }) => void;
   onDelete: (id: string) => void;
-}>(({ note, author, resolvedLocale, onShare, onJump, onDelete }) => (
-  <article
-    className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md hover:border-[var(--accent)]"
-    style={{
-      backgroundColor: 'var(--bg-surface)',
-      borderColor: 'var(--border-subtle)',
-      boxShadow: 'var(--shadow-card)',
-    }}
-  >
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="font-serif-editorial font-bold text-sm truncate">
-          {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
-        </span>
-        <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-          · {note.chapterTitle}
-        </span>
-      </div>
+}>(({ note, author, resolvedLocale, onShare, onJump, onUpdate, onDelete }) => {
+  const [editing, setEditing] = useState(false);
+  const [draftNote, setDraftNote] = useState(note.note);
+  const [draftTag, setDraftTag] = useState(note.tag ?? '');
 
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() =>
-            onShare({
-              excerpt: note.excerpt || note.note,
-              note: note.excerpt ? note.note : undefined,
-              bookTitle: note.bookTitle,
-              author,
-              chapterTitle: note.chapterTitle,
-            })
-          }
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-          style={{
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-secondary)',
-          }}
-          title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
-        >
-          <Share2 className="w-3 h-3" />
-          <span className="hidden sm:inline">
-            {translate(resolvedLocale, 'notes.poster')}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onJump(note)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums cursor-pointer transition-opacity hover:opacity-90"
-          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-        >
-          <Play className="w-3 h-3 fill-current" />
-          <span>
-            {note.mode === 'audio'
-              ? formatTime(note.positionSec)
-              : translate(resolvedLocale, 'pNotes.line', {
-                  p0: note.sentenceIndex + 1,
-                })}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(note.id)}
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-          style={{ color: 'var(--text-muted)' }}
-          title={translate(resolvedLocale, 'pNotes.delete')}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
+  const startEdit = () => {
+    setDraftNote(note.note);
+    setDraftTag(note.tag ?? '');
+    setEditing(true);
+  };
 
-    {note.excerpt && (
-      <blockquote
-        className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
-        style={{
-          borderColor: 'var(--accent)',
-          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-          color: 'var(--text-secondary)',
-        }}
-      >
-        “{note.excerpt}”
-      </blockquote>
-    )}
+  const commitEdit = () => {
+    onUpdate(note.id, { note: draftNote.trim(), tag: draftTag.trim() });
+    setEditing(false);
+  };
 
-    {note.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{note.note}</p>}
-
-    <div
-      className="flex items-center justify-between text-[11px] pt-1"
-      style={{ color: 'var(--text-muted)' }}
+  return (
+    <article
+      className="echo-card p-4 sm:p-5 space-y-3 transition-all hover:border-[var(--border-strong)]"
     >
-      <div>
-        {note.tag && (
-          <span
-            className="px-2 py-0.5 rounded-full font-medium"
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-serif-editorial font-bold text-sm truncate">
+            {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
+          </span>
+          <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+            · {note.chapterTitle}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              onShare({
+                excerpt: note.excerpt || note.note,
+                note: note.excerpt ? note.note : undefined,
+                bookTitle: note.bookTitle,
+                author,
+                chapterTitle: note.chapterTitle,
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
               color: 'var(--text-secondary)',
             }}
+            title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
           >
-            #{note.tag}
-          </span>
-        )}
+            <Share2 className="w-3 h-3" />
+            <span className="hidden sm:inline">
+              {translate(resolvedLocale, 'notes.poster')}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onJump(note)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium font-tabular cursor-pointer transition-opacity hover:opacity-90"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>
+              {note.mode === 'audio'
+                ? formatTime(note.positionSec)
+                : translate(resolvedLocale, 'pNotes.line', {
+                    p0: note.sentenceIndex + 1,
+                  })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={startEdit}
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+            title={resolvedLocale === 'zh' ? '编辑笔记' : 'Edit note'}
+            aria-label={resolvedLocale === 'zh' ? '编辑笔记' : 'Edit note'}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(note.id)}
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+            title={translate(resolvedLocale, 'pNotes.delete')}
+            aria-label={translate(resolvedLocale, 'pNotes.delete')}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
-      <span className="font-tabular">
-        {new Date(note.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
-      </span>
-    </div>
-  </article>
-));
+
+      {note.excerpt && (
+        <blockquote
+          className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
+          style={{
+            borderColor: 'var(--accent)',
+            backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          “{note.excerpt}”
+        </blockquote>
+      )}
+
+      {editing ? (
+        <div className="space-y-2.5 pt-1">
+          <textarea
+            value={draftNote}
+            onChange={(e) => setDraftNote(e.target.value)}
+            rows={3}
+            placeholder={resolvedLocale === 'zh' ? '写下你的想法与批注…' : 'Write your note…'}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
+              if (e.key === 'Escape') setEditing(false);
+            }}
+            className="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] resize-y"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="text"
+              value={draftTag}
+              onChange={(e) => setDraftTag(e.target.value)}
+              placeholder={resolvedLocale === 'zh' ? '标签（可选，如：灵感）' : 'Tag (optional)'}
+              className="px-2.5 py-1 rounded-lg border text-xs outline-none focus:border-[var(--accent)] w-44"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-2.5 py-1 rounded-lg text-xs border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {translate(resolvedLocale, 'shelf.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={commitEdit}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <Check className="w-3 h-3" />
+                <span>{resolvedLocale === 'zh' ? '保存' : 'Save'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        note.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{note.note}</p>
+      )}
+
+      <div
+        className="flex items-center justify-between text-[11px] pt-0.5"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <div>
+          {note.tag && (
+            <span
+              className="px-2 py-0.5 rounded-full font-medium"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              #{note.tag}
+            </span>
+          )}
+        </div>
+        <span className="font-tabular">
+          {new Date(note.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
+        </span>
+      </div>
+    </article>
+  );
+});
 
 const HighlightCard = React.memo<{
   hl: ReaderHighlight;
@@ -166,6 +247,7 @@ const HighlightCard = React.memo<{
   resolvedLocale: ResolvedLocale;
   onShare: (payload: QuoteCardPayload) => void;
   onOpenInReader: (hl: ReaderHighlight) => void;
+  onUpdateNote: (hl: ReaderHighlight, nextNote: string) => void;
   onDelete: (hl: ReaderHighlight) => void;
 }>(
   ({
@@ -177,17 +259,28 @@ const HighlightCard = React.memo<{
     resolvedLocale,
     onShare,
     onOpenInReader,
+    onUpdateNote,
     onDelete,
   }) => {
     const pal = HIGHLIGHT_PALETTE[hl.color];
+    const [editing, setEditing] = useState(false);
+    const [draftNote, setDraftNote] = useState(hl.note ?? '');
+
+    const startEdit = () => {
+      setDraftNote(hl.note ?? '');
+      setEditing(true);
+    };
+
+    const commitEdit = () => {
+      onUpdateNote(hl, draftNote.trim());
+      setEditing(false);
+    };
+
     return (
       <article
-        className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md"
+        className="echo-card p-4 sm:p-5 space-y-3 transition-all hover:border-[var(--border-strong)]"
         style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
           borderLeft: `4px solid ${pal.border}`,
-          boxShadow: 'var(--shadow-card)',
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,7 +297,7 @@ const HighlightCard = React.memo<{
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() =>
@@ -241,10 +334,21 @@ const HighlightCard = React.memo<{
             )}
             <button
               type="button"
+              onClick={startEdit}
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+              title={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
+              aria-label={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() => onDelete(hl)}
               className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
               title={translate(resolvedLocale, 'pNotes.delete')}
+              aria-label={translate(resolvedLocale, 'pNotes.delete')}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -254,14 +358,54 @@ const HighlightCard = React.memo<{
         <blockquote
           className="text-sm px-3.5 py-2 rounded-r-xl font-serif-editorial leading-relaxed"
           style={{
-            backgroundColor: `color-mix(in srgb, ${pal.dot} 14%, transparent)`,
+            backgroundColor: `color-mix(in srgb, ${pal.dot} 13%, transparent)`,
             color: 'var(--text-primary)',
           }}
         >
           “{hl.text}”
         </blockquote>
 
-        {hl.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{hl.note}</p>}
+        {editing ? (
+          <div className="space-y-2 pt-1">
+            <textarea
+              value={draftNote}
+              onChange={(e) => setDraftNote(e.target.value)}
+              rows={2}
+              placeholder={resolvedLocale === 'zh' ? '补充或修改这段划线的批注…' : 'Add or edit your annotation…'}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
+                if (e.key === 'Escape') setEditing(false);
+              }}
+              className="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] resize-y"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <div className="flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-2.5 py-1 rounded-lg text-xs border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {translate(resolvedLocale, 'shelf.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={commitEdit}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <Check className="w-3 h-3" />
+                <span>{resolvedLocale === 'zh' ? '保存' : 'Save'}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          hl.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{hl.note}</p>
+        )}
 
         <div className="flex justify-end text-[11px]" style={{ color: 'var(--text-muted)' }}>
           <span className="font-tabular">
@@ -277,9 +421,11 @@ export const NotesView: React.FC = () => {
   const {
     notes,
     books,
+    updateNote,
     deleteNote,
     jumpToNote,
     openBookReader,
+    setActiveTab: setAppTab,
     readerBookId,
     showToast,
     resolvedLocale,
@@ -291,7 +437,6 @@ export const NotesView: React.FC = () => {
   const [quoteCard, setQuoteCard] = useState<QuoteCardPayload | null>(null);
   const [allHighlights, setAllHighlights] = useState<ReaderHighlight[]>(() => loadAllHighlights());
 
-  // Refresh highlights whenever reader closes or opens
   useEffect(() => {
     setAllHighlights(loadAllHighlights());
   }, [readerBookId]);
@@ -422,6 +567,21 @@ export const NotesView: React.FC = () => {
     );
   };
 
+  const handleUpdateHighlightNote = useCallback(
+    (hl: ReaderHighlight, nextNote: string) => {
+      updateHighlightNote({
+        bookId: hl.bookId,
+        chapterIndex: hl.chapterIndex,
+        paragraphIndex: hl.paragraphIndex,
+        fallbackText: hl.text,
+        note: nextNote,
+      });
+      setAllHighlights(loadAllHighlights());
+      showToast(resolvedLocale === 'zh' ? '已保存批注修改' : 'Annotation updated', 'success');
+    },
+    [resolvedLocale, showToast]
+  );
+
   const handleDeleteHighlight = useCallback((hl: ReaderHighlight) => {
     removeParagraphHighlight(hl.bookId, hl.chapterIndex, hl.paragraphIndex);
     setAllHighlights(loadAllHighlights());
@@ -442,14 +602,14 @@ export const NotesView: React.FC = () => {
   const handleCloseQuoteCard = useCallback(() => setQuoteCard(null), []);
 
   return (
-    <div className="space-y-6 pb-32 max-w-4xl">
+    <div className="echo-page max-w-5xl">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <header className="echo-page-header">
         <div>
-          <h2 className="font-serif-editorial text-2xl font-bold">
+          <h2 className="font-serif-editorial echo-page-title">
             {translate(resolvedLocale, 'notes.bookmarksListeningNotes')}
           </h2>
-          <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+          <p className="echo-page-desc">
             {translate(resolvedLocale, 'notes.jumpStraightBackToAny')}
           </p>
         </div>
@@ -458,117 +618,115 @@ export const NotesView: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleCopyMarkdown()}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            className="echo-btn-secondary"
           >
-            <Copy className="w-4 h-4" />
+            <Copy className="w-3.5 h-3.5" />
             <span>{translate(resolvedLocale, 'notes.copyMarkdown')}</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportMarkdown()}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="echo-btn-primary"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
             <span>
               {translate(resolvedLocale, 'notes.exportMarkdown', { p0: activeExportCount })}
             </span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Mode Switcher: Audio Bookmarks vs Cross-Book Reading Highlights */}
-      <div
-        className="inline-flex items-center gap-1 p-1 rounded-2xl border"
-        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveTab('bookmarks')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            activeTab === 'bookmarks'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { color: 'var(--text-secondary)' }
-          }
-        >
-          <Bookmark className="w-3.5 h-3.5" />
-          <span>{translate(resolvedLocale, 'notes.tabBookmarks')}</span>
-          <span className="text-[11px] font-tabular opacity-80">({notes.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('highlights')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
-          style={
-            activeTab === 'highlights'
-              ? { backgroundColor: 'var(--accent)', color: '#fff' }
-              : { color: 'var(--text-secondary)' }
-          }
-        >
-          <Highlighter className="w-3.5 h-3.5" />
-          <span>{translate(resolvedLocale, 'notes.tabHighlights')}</span>
-          <span className="text-[11px] font-tabular opacity-80">({allHighlights.length})</span>
-        </button>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <select
-            value={selectedBookId}
-            onChange={(e) => setSelectedBookId(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <option value="all">
-              {translate(resolvedLocale, 'notes.allBooks', {
-                p0: activeTab === 'bookmarks' ? notes.length : allHighlights.length,
-              })}
-            </option>
-            {books.map((b) => {
-              const count =
-                activeTab === 'bookmarks'
-                  ? (noteCountByBookId.get(b.id) ?? 0)
-                  : (highlightCountByBookId.get(b.id) ?? 0);
-              if (count === 0) return null;
-              return (
-                <option key={b.id} value={b.id}>
-                  {translate(resolvedLocale, 'notes.label', { p0: b.title, p1: count })}
-                </option>
-              );
-            })}
-          </select>
-
+      {/* Unified Toolbar: Tabs + Book Filter + Search */}
+      <div className="space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          {/* Mode Switcher */}
           <div
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
+            className="inline-flex items-center gap-1 p-1 rounded-xl border shrink-0 self-start"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
-            <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
-              className="bg-transparent text-sm outline-none w-full"
-              style={{ color: 'var(--text-primary)' }}
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label={translate(resolvedLocale, 'shelf.cancel')}
-                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab('bookmarks')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+              style={
+                activeTab === 'bookmarks'
+                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>{translate(resolvedLocale, 'notes.tabBookmarks')}</span>
+              <span className="text-[11px] font-tabular opacity-80">({notes.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('highlights')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+              style={
+                activeTab === 'highlights'
+                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <span>{translate(resolvedLocale, 'notes.tabHighlights')}</span>
+              <span className="text-[11px] font-tabular opacity-80">({allHighlights.length})</span>
+            </button>
+          </div>
+
+          {/* Book Selector & Search */}
+          <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <select
+              value={selectedBookId}
+              onChange={(e) => setSelectedBookId(e.target.value)}
+              className="h-[var(--control-h-md)] px-3 rounded-xl border text-xs sm:text-sm outline-none shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <option value="all">
+                {translate(resolvedLocale, 'notes.allBooks', {
+                  p0: activeTab === 'bookmarks' ? notes.length : allHighlights.length,
+                })}
+              </option>
+              {books.map((b) => {
+                const count =
+                  activeTab === 'bookmarks'
+                    ? (noteCountByBookId.get(b.id) ?? 0)
+                    : (highlightCountByBookId.get(b.id) ?? 0);
+                if (count === 0) return null;
+                return (
+                  <option key={b.id} value={b.id}>
+                    {translate(resolvedLocale, 'notes.label', { p0: b.title, p1: count })}
+                  </option>
+                );
+              })}
+            </select>
+
+            <div className="echo-input-wrap flex-1">
+              <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
+                className="bg-transparent text-sm outline-none w-full"
+                style={{ color: 'var(--text-primary)' }}
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label={translate(resolvedLocale, 'shelf.cancel')}
+                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -633,12 +791,14 @@ export const NotesView: React.FC = () => {
       {/* Content List */}
       {activeTab === 'bookmarks' ? (
         filteredNotes.length === 0 ? (
-          <div
-            className="rounded-3xl border p-12 text-center space-y-2"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-          >
-            <Bookmark className="w-10 h-10 mx-auto opacity-30" />
-            <p className="font-medium text-sm">
+          <div className="echo-empty-state">
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              <Bookmark className="w-5 h-5" />
+            </div>
+            <p className="font-semibold text-sm">
               {translate(resolvedLocale, 'notes.noBookmarksSavedYet')}
             </p>
             <p
@@ -647,9 +807,27 @@ export const NotesView: React.FC = () => {
             >
               {translate(resolvedLocale, 'notes.pressBWhileListeningClick')}
             </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAppTab('player')}
+                className="echo-btn-primary !h-8 !px-3.5 !text-xs"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>{translate(resolvedLocale, 'nav.player')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppTab('shelf')}
+                className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'nav.shelf')}</span>
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="grid grid-cols-1 gap-3">
             {filteredNotes.map((note) => {
               const matchedBook = bookMap.get(note.bookId);
               return (
@@ -660,6 +838,7 @@ export const NotesView: React.FC = () => {
                   resolvedLocale={resolvedLocale}
                   onShare={setQuoteCard}
                   onJump={jumpToNote}
+                  onUpdate={updateNote}
                   onDelete={deleteNote}
                 />
               );
@@ -667,12 +846,14 @@ export const NotesView: React.FC = () => {
           </div>
         )
       ) : filteredHighlights.length === 0 ? (
-        <div
-          className="rounded-3xl border p-12 text-center space-y-2"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <Highlighter className="w-10 h-10 mx-auto opacity-30" />
-          <p className="font-medium text-sm">
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            <Highlighter className="w-5 h-5" />
+          </div>
+          <p className="font-semibold text-sm">
             {translate(resolvedLocale, 'notes.noHighlightsYet')}
           </p>
           <p
@@ -681,9 +862,19 @@ export const NotesView: React.FC = () => {
           >
             {translate(resolvedLocale, 'notes.noHighlightsHint')}
           </p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setAppTab('shelf')}
+              className="echo-btn-primary !h-8 !px-3.5 !text-xs"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{translate(resolvedLocale, 'nav.shelf')}</span>
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <div className="grid grid-cols-1 gap-3">
           {filteredHighlights.map((hl) => {
             const matchedBook = bookMap.get(hl.bookId);
             const bookTitle = matchedBook?.title || hl.bookId;
@@ -700,6 +891,7 @@ export const NotesView: React.FC = () => {
                 resolvedLocale={resolvedLocale}
                 onShare={setQuoteCard}
                 onOpenInReader={handleOpenHighlightInReader}
+                onUpdateNote={handleUpdateHighlightNote}
                 onDelete={handleDeleteHighlight}
               />
             );

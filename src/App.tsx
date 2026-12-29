@@ -426,13 +426,13 @@ const AppShell: React.FC = () => {
       {/* Desktop Sidebar */}
       <aside
         aria-label={t('app.navAria')}
-        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-3.5 py-4 justify-between z-20 overflow-y-auto"
+        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-3 py-3.5 justify-between z-20 overflow-y-auto"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {/* Brand Logo */}
           <button
             type="button"
@@ -455,7 +455,7 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowCommandPalette(true)}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-pointer hover:border-[var(--accent)] transition-colors"
+            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer hover:border-[var(--accent)] transition-colors"
             style={{
               backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
@@ -475,7 +475,7 @@ const AppShell: React.FC = () => {
           </button>
 
           {/* Primary Navigation */}
-          <nav aria-label={t('app.coreNavAria')} className="space-y-1">
+          <nav aria-label={t('app.coreNavAria')} className="space-y-0.5">
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -492,8 +492,8 @@ const AppShell: React.FC = () => {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                    isActive ? '' : 'hover:bg-[var(--bg-elevated)]'
+                  className={`relative w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                    isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
                   }`}
                   style={
                     isActive
@@ -508,8 +508,8 @@ const AppShell: React.FC = () => {
                       style={{ backgroundColor: 'var(--accent)' }}
                     />
                   )}
-                  <span className="flex items-center gap-3">
-                    <Icon className="w-4 h-4" />
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" />
                     <span>{t(item.labelKey)}</span>
                   </span>
                   {item.id === 'player' && isPlaying ? (
@@ -522,7 +522,7 @@ const AppShell: React.FC = () => {
                   ) : (
                     badge !== null && (
                       <span
-                        className="text-[11px] px-2 py-0.5 rounded-full font-tabular"
+                        className="text-[11px] px-1.5 py-0.5 rounded-full font-tabular"
                         style={{
                           backgroundColor: isActive ? 'var(--accent)' : 'var(--bg-elevated)',
                           color: isActive ? '#fff' : 'var(--text-muted)',
@@ -538,11 +538,11 @@ const AppShell: React.FC = () => {
           </nav>
 
           {/* AI Workbench Group */}
-          <div className="space-y-1 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               {t('nav.workbench')}
             </div>
-            <nav aria-label={t('app.workbenchNavAria')} className="space-y-1">
+            <nav aria-label={t('app.workbenchNavAria')} className="space-y-0.5">
               {WORKBENCH_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -552,8 +552,8 @@ const AppShell: React.FC = () => {
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className={`relative w-full flex items-center gap-3 px-3 py-1.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                      isActive ? '' : 'hover:bg-[var(--bg-elevated)]'
+                    className={`relative w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                      isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
                     }`}
                     style={
                       isActive
@@ -568,7 +568,7 @@ const AppShell: React.FC = () => {
                         style={{ backgroundColor: 'var(--accent)' }}
                       />
                     )}
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-4 h-4 shrink-0" />
                     <span>{t(item.labelKey)}</span>
                   </button>
                 );

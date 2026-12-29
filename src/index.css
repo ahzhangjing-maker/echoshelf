@@ -25,11 +25,20 @@
   --brand-night: #17191D;
   --brand-night-card: #23262B;
 
-  /* Unified Radius & Motion Tokens */
+  /* Unified Radius, Typography, Control & Motion Tokens */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --radius-xl: 22px;
+  --radius-xl: 20px;
+  --text-page-title: 1.5rem;
+  --text-section-title: 1rem;
+  --text-body: 0.875rem;
+  --text-meta: 0.75rem;
+  --control-h-sm: 2rem;
+  --control-h-md: 2.375rem;
+  --control-h-lg: 2.625rem;
+  --page-max-w: 80rem;
+  --page-max-w-reading: 64rem;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -38,25 +47,25 @@
 [data-theme="paper"] {
   --bg-app: #F7F3EB;
   --bg-surface: #FFFCF7;
-  --bg-elevated: #EFE9DD;
+  --bg-elevated: #F1EBE0;
   --bg-subtle: #E5DDD0;
-  --border-subtle: rgba(37, 35, 33, 0.085);
-  --border-strong: rgba(37, 35, 33, 0.16);
-  --text-primary: #252321;
+  --border-subtle: rgba(37, 35, 33, 0.08);
+  --border-strong: rgba(37, 35, 33, 0.15);
+  --text-primary: #242220;
   --text-secondary: #5B564F;
   --text-muted: #827D75;
   --accent: #4F46E5;
   --accent-hover: #4338CA;
   --accent-light: #6366F1;
-  --accent-soft: rgba(79, 70, 229, 0.11);
-  --accent-ring: rgba(79, 70, 229, 0.28);
+  --accent-soft: rgba(79, 70, 229, 0.085);
+  --accent-ring: rgba(79, 70, 229, 0.24);
   --success: #345448;
   --warning: #B8741E;
   --danger: #C53D3D;
   --logo-plate: #FFFFFF;
   --logo-book-stroke: #18181B;
-  --shadow-card: 0 2px 10px rgba(37, 35, 33, 0.045), 0 1px 2px rgba(37, 35, 33, 0.035);
-  --shadow-float: 0 16px 38px rgba(37, 35, 33, 0.12), 0 2px 8px rgba(37, 35, 33, 0.05);
+  --shadow-card: 0 1px 3px rgba(37, 35, 33, 0.04), 0 4px 14px rgba(37, 35, 33, 0.035);
+  --shadow-float: 0 14px 34px rgba(37, 35, 33, 0.11), 0 2px 8px rgba(37, 35, 33, 0.05);
 }
 
 /* Theme 2: Eye-Care / 护眼森林绿 (#345448) */
@@ -518,4 +527,124 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   .bottom-mini-safe {
     bottom: 0.9rem;
   }
+}
+
+/* ==========================================================================
+   Unified Surface, Header, Empty State & Modal Utility System (EchoShelf 2.6)
+   ========================================================================== */
+.echo-page {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.echo-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.echo-page-title {
+  font-size: var(--text-page-title);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.echo-page-desc {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+.echo-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.echo-empty-state {
+  background-color: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 2rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.echo-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: var(--control-h-md);
+  padding: 0 0.95rem;
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: var(--accent);
+  cursor: pointer;
+  transition: opacity 0.15s var(--ease-standard);
+}
+
+.echo-btn-primary:hover {
+  opacity: 0.94;
+}
+
+.echo-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: var(--control-h-md);
+  padding: 0 0.85rem;
+  border-radius: var(--radius-md);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard);
+}
+
+.echo-btn-secondary:hover {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.echo-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--control-h-md);
+  padding: 0 0.75rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s var(--ease-standard);
+}
+
+.echo-input-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.echo-modal-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-float);
 }

@@ -36,7 +36,7 @@ const MusicMiniProgressBar: React.FC = () => {
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   return (
     <div
-      className="h-1 w-full rounded-t-2xl overflow-hidden"
+      className="h-[3px] w-full rounded-t-2xl overflow-hidden"
       style={{ backgroundColor: 'var(--bg-subtle)' }}
     >
       <div
@@ -79,8 +79,8 @@ const MusicMiniTimeDisplay: React.FC<{ artist: string; album?: string }> = ({ ar
       {artist}
       {album ? (
         <>
-          <span className="hidden md:inline mx-1 opacity-40">·</span>
-          <span className="hidden md:inline opacity-80">{album}</span>
+          <span className="hidden lg:inline mx-1 opacity-40">·</span>
+          <span className="hidden lg:inline opacity-80">{album}</span>
         </>
       ) : null}
       <span className="mx-1.5 opacity-40">·</span>
@@ -106,7 +106,7 @@ const BookMiniProgressBar: React.FC<{ mode: 'audio' | 'tts'; sentenceCount: numb
 
   return (
     <div
-      className="h-1 w-full rounded-t-2xl overflow-hidden"
+      className="h-[3px] w-full rounded-t-2xl overflow-hidden"
       style={{ backgroundColor: 'var(--bg-subtle)' }}
     >
       <div
@@ -268,56 +268,57 @@ export const MiniPlayer: React.FC = React.memo(() => {
         aria-label={t('music.miniPlayerAria')}
         className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-float)',
         }}
       >
         <MusicMiniProgressBar />
 
-        <div className="px-3 sm:px-4 py-2 flex items-center gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={openMusicImmersive}
-            title={t('music.immersiveOpen')}
-            aria-label={t('music.immersiveOpen')}
-            className="relative shrink-0 cursor-pointer hover:scale-105 transition-transform"
-          >
-            {currentMusicTrack.coverUrl ? (
-              <img
-                src={currentMusicTrack.coverUrl}
-                alt={currentMusicTrack.title}
-                className="w-10 h-10 rounded-xl object-cover border"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
-            ) : (
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                <Disc3 className={`w-5 h-5 ${isMusicPlaying ? 'animate-spin' : ''}`} />
-              </div>
-            )}
-            {isMusicPlaying && (
-              <div
-                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center gap-[2px] text-white shadow"
-                style={{ backgroundColor: 'var(--brand-coral)' }}
-              >
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-1" />
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-2" />
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-3" />
-              </div>
-            )}
-          </button>
+        <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+          {/* Left Zone: Cover + Title + Artist/Time */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={openMusicImmersive}
+              title={t('music.immersiveOpen')}
+              aria-label={t('music.immersiveOpen')}
+              className="relative shrink-0 cursor-pointer hover:scale-105 transition-transform"
+            >
+              {currentMusicTrack.coverUrl ? (
+                <img
+                  src={currentMusicTrack.coverUrl}
+                  alt={currentMusicTrack.title}
+                  className="w-10 h-10 rounded-xl object-cover border"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                />
+              ) : (
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+                >
+                  <Disc3 className={`w-5 h-5 ${isMusicPlaying ? 'animate-spin' : ''}`} />
+                </div>
+              )}
+              {isMusicPlaying && (
+                <div
+                  className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full flex items-center justify-center gap-[2px] text-white shadow"
+                  style={{ backgroundColor: 'var(--brand-coral)' }}
+                >
+                  <span className="w-[2px] h-2 bg-white rounded-full animate-eq-1" />
+                  <span className="w-[2px] h-2 bg-white rounded-full animate-eq-2" />
+                  <span className="w-[2px] h-2 bg-white rounded-full animate-eq-3" />
+                </div>
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('music')}
-            title={t('music.openMusicView')}
-            className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('music')}
+              title={t('music.openMusicView')}
+              className="min-w-0 flex-1 text-left group cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5">
                 <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
                   {currentMusicTrack.title}
                 </span>
@@ -330,97 +331,29 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 >
                   {t('nav.musicShort')}
                 </span>
-                {musicQueue.length > 0 && (
-                  <span
-                    className="hidden lg:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    <ListMusic className="w-2.5 h-2.5" />
-                    <span>{musicQueue.length}</span>
-                  </span>
-                )}
                 <MusicMiniSleepBadge />
               </div>
               <MusicMiniTimeDisplay
                 artist={currentMusicTrack.artist}
                 album={currentMusicTrack.album}
               />
-            </div>
-          </button>
-
-          {/* Unified Mode Switcher Pill (when both Audiobook and Music have state) */}
-          {canSwitchMode && (
-            <button
-              type="button"
-              onClick={() => setManualMode('book')}
-              title={t('mini.switchToBook')}
-              aria-label={t('mini.switchToBook')}
-              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <BookOpen className="w-3 h-3" />
-              <span>{t('mini.switchToBook')}</span>
             </button>
-          )}
+          </div>
 
-          {/* Music Controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={cycleMusicAudioQuality}
-              title={t('music.qualityTitle')}
-              aria-label={t('music.qualityTitle')}
-              className="hidden md:inline-flex items-center justify-center px-2 py-0.5 rounded-full border text-[10px] font-semibold font-tabular cursor-pointer hover:border-[var(--accent)] transition-colors shrink-0"
-              style={
-                musicAudioQuality === 'lossless'
-                  ? {
-                      backgroundColor: 'var(--accent-soft)',
-                      borderColor: 'var(--accent)',
-                      color: 'var(--accent)',
-                    }
-                  : {
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }
-              }
-            >
-              {musicAudioQuality === 'lossless'
-                ? t('music.qualityShortLossless')
-                : musicAudioQuality === 'high'
-                  ? t('music.qualityShortHigh')
-                  : t('music.qualityShortStandard')}
-            </button>
-
+          {/* Center Zone: Primary Music Transport Controls */}
+          <div className="flex items-center justify-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={cycleMusicRepeatMode}
               title={t('music.repeatMode')}
               aria-label={t('music.repeatMode')}
-              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{
                 color:
                   musicRepeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)',
               }}
             >
               <RepeatIcon className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
-              aria-label={musicFav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
-              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: musicFav ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
-            >
-              <Heart className={`w-4 h-4 ${musicFav ? 'fill-current' : ''}`} />
             </button>
 
             <button
@@ -457,7 +390,78 @@ export const MiniPlayer: React.FC = React.memo(() => {
               <SkipForward className="w-4 h-4" />
             </button>
 
-            <div className="hidden xl:flex items-center gap-1 pl-1">
+            <button
+              type="button"
+              onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
+              aria-label={musicFav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: musicFav ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
+            >
+              <Heart className={`w-4 h-4 ${musicFav ? 'fill-current' : ''}`} />
+            </button>
+          </div>
+
+          {/* Right Zone: Mode Switch + Quality + Volume + Lyrics + Immersive */}
+          <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
+            {canSwitchMode && (
+              <button
+                type="button"
+                onClick={() => setManualMode('book')}
+                title={t('mini.switchToBook')}
+                aria-label={t('mini.switchToBook')}
+                className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>{t('mini.switchToBook')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={cycleMusicAudioQuality}
+              title={t('music.qualityTitle')}
+              aria-label={t('music.qualityTitle')}
+              className="hidden md:inline-flex items-center justify-center px-2 py-0.5 rounded-full border text-[10px] font-semibold font-tabular cursor-pointer hover:border-[var(--accent)] transition-colors shrink-0"
+              style={
+                musicAudioQuality === 'lossless'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              {musicAudioQuality === 'lossless'
+                ? t('music.qualityShortLossless')
+                : musicAudioQuality === 'high'
+                  ? t('music.qualityShortHigh')
+                  : t('music.qualityShortStandard')}
+            </button>
+
+            {musicQueue.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('music')}
+                title={t('music.openMusicView')}
+                className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11px] font-medium font-tabular hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <ListMusic className="w-3.5 h-3.5" />
+                <span>{musicQueue.length}</span>
+              </button>
+            )}
+
+            <div className="hidden xl:flex items-center gap-1 pl-0.5">
               <button
                 type="button"
                 onClick={toggleMusicMute}
@@ -525,7 +529,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
       aria-label="全局播放控制条"
       className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
         borderColor: 'var(--border-subtle)',
         boxShadow: 'var(--shadow-float)',
       }}
@@ -533,14 +537,14 @@ export const MiniPlayer: React.FC = React.memo(() => {
       {/* Top hairline progress */}
       <BookMiniProgressBar mode={mode} sentenceCount={sentences.length} />
 
-      <div className="px-3 sm:px-4 py-2 flex items-center gap-2.5 sm:gap-3">
-        {/* Clickable Book Info -> Open Standalone Immersive Player */}
+      <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+        {/* Left Zone: Cover + Book Title + Chapter/Time */}
         <button
           type="button"
           onClick={openImmersivePlayer}
-          className="flex items-center gap-3 min-w-0 flex-1 text-left group cursor-pointer"
+          className="flex items-center gap-2.5 sm:gap-3 min-w-0 text-left group cursor-pointer"
         >
-          <div className="relative">
+          <div className="relative shrink-0">
             <BookCover
               title={activeBook.title}
               coverUrl={activeBook.coverUrl}
@@ -548,44 +552,30 @@ export const MiniPlayer: React.FC = React.memo(() => {
               size="xs"
             />
             {isPlaying && (
-              <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center gap-[2px] bg-[var(--accent)] text-white shadow">
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-1" />
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-2" />
-                <span className="w-[2px] h-2.5 bg-white rounded-full animate-eq-3" />
+              <div className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full flex items-center justify-center gap-[2px] bg-[var(--accent)] text-white shadow">
+                <span className="w-[2px] h-2 bg-white rounded-full animate-eq-1" />
+                <span className="w-[2px] h-2 bg-white rounded-full animate-eq-2" />
+                <span className="w-[2px] h-2 bg-white rounded-full animate-eq-3" />
               </div>
             )}
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
                 {activeBook.title}
               </span>
               <span
-                className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
                 style={{
                   backgroundColor: 'var(--accent-soft)',
                   color: 'var(--accent)',
                 }}
               >
                 {mode === 'audio'
-                  ? `${settings.playbackRate}x ${resolvedLocale === 'en' ? 'Audio' : '音频'}`
+                  ? `${settings.playbackRate}x`
                   : `${settings.ttsRate}x TTS`}
               </span>
-              {playQueue.length > 0 && (
-                <span
-                  className="hidden lg:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <ListOrdered className="w-2.5 h-2.5" />
-                  <span>
-                    {resolvedLocale === 'en' ? `Queue ${playQueue.length}` : `队列 ${playQueue.length}`}
-                  </span>
-                </span>
-              )}
               <BookMiniSleepBadge sleepType={sleepTimer.type} resolvedLocale={resolvedLocale} />
             </div>
             <BookMiniTimeDisplay
@@ -597,27 +587,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </div>
         </button>
 
-        {/* Unified Mode Switcher Pill (when both Audiobook and Music have state) */}
-        {canSwitchMode && (
-          <button
-            type="button"
-            onClick={() => setManualMode('music')}
-            title={t('mini.switchToMusic')}
-            aria-label={t('mini.switchToMusic')}
-            className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--brand-coral)] hover:text-[var(--brand-coral)] transition-colors shrink-0"
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <Disc3 className="w-3 h-3" />
-            <span>{t('mini.switchToMusic')}</span>
-          </button>
-        )}
-
-        {/* Playback Controls */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Center Zone: Primary Audiobook Transport Controls */}
+        <div className="flex items-center justify-center gap-1 sm:gap-1.5 shrink-0">
           {activeBook.chapters.length > 1 && (
             <button
               type="button"
@@ -679,6 +650,40 @@ export const MiniPlayer: React.FC = React.memo(() => {
               <SkipForward className="w-3.5 h-3.5" />
             </button>
           )}
+        </div>
+
+        {/* Right Zone: Mode Switch + Queue + Reader + Note + MiniBar + Expand/Immersive */}
+        <div className="flex items-center justify-end gap-1 shrink-0">
+          {canSwitchMode && (
+            <button
+              type="button"
+              onClick={() => setManualMode('music')}
+              title={t('mini.switchToMusic')}
+              aria-label={t('mini.switchToMusic')}
+              className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--brand-coral)] hover:text-[var(--brand-coral)] transition-colors shrink-0 mr-0.5"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Disc3 className="w-3 h-3" />
+              <span>{t('mini.switchToMusic')}</span>
+            </button>
+          )}
+
+          {playQueue.length > 0 && (
+            <span
+              className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11px] font-medium font-tabular shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ListOrdered className="w-3 h-3" />
+              <span>{playQueue.length}</span>
+            </span>
+          )}
 
           {hasReadableText(activeBook) && (
             <button
@@ -709,7 +714,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             onClick={() => void toggleFloatingMiniBar()}
             title={t('player.miniBar')}
             aria-label={t('player.miniBar')}
-            className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="hidden xl:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
             <PictureInPicture2 className="w-4 h-4" />
@@ -720,7 +725,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             onClick={() => setIsPlayerExpanded(true)}
             title={t('mini.expandModal')}
             aria-label={t('mini.expandModal')}
-            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
             <ChevronUp className="w-4 h-4" />

@@ -193,19 +193,19 @@ style={{
   )}
 
   {/* Mini Progress Bar */}
-  <div className="mt-auto pt-2.5 space-y-2">
+  <div className="mt-auto pt-2.5 space-y-1.5">
     <div
       className="flex items-center justify-between text-[11px]"
       style={{ color: 'var(--text-muted)' }}
     >
-      <span>
+      <span className="truncate">
         {t('shelf.chaptersUnit', { n: book.chapters.length })} ·{' '}
         {formatDurationHuman(book.totalDurationSec, locale)}
       </span>
-      <span>{book.progress.percent}%</span>
+      <span className="font-tabular font-medium shrink-0 ml-1">{book.progress.percent}%</span>
     </div>
     <div
-      className="h-1.5 w-full rounded-full overflow-hidden"
+      className="h-1 w-full rounded-full overflow-hidden"
       style={{ backgroundColor: 'var(--bg-subtle)' }}
     >
       <div
@@ -217,16 +217,16 @@ style={{
       />
     </div>
 
-    <div className="flex items-center justify-between pt-0.5">
+    <div className="flex items-center justify-between gap-1 pt-0.5 min-h-[26px]">
       <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
         {formatRelativeTime(book.lastPlayedAt, locale)}
       </span>
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 shrink-0">
         {readable && onRead && (
           <button
             type="button"
             onClick={() => onRead(book.id)}
-            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+            className="md:hidden p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
             style={{ color: 'var(--accent)' }}
             title={t('reader.openBtn')}
             aria-label={t('reader.openAria', { title: book.title })}
@@ -237,7 +237,7 @@ style={{
         <button
           type="button"
           onClick={() => onEnqueue(book.id)}
-          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-40 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
           style={{ color: 'var(--text-muted)' }}
           title={t('shelf.addQueueTitle')}
           aria-label={t('shelf.addQueueAria', { title: book.title })}
@@ -247,7 +247,7 @@ style={{
         <button
           type="button"
           onClick={() => onEdit(book)}
-          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-40 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
           style={{ color: 'var(--text-muted)' }}
           title={t('shelf.editTitle')}
           aria-label={t('shelf.editAria', { title: book.title })}
@@ -291,7 +291,7 @@ style={{
           <button
             type="button"
             onClick={() => onRequestDelete(book.id)}
-            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             style={{ color: 'var(--text-muted)' }}
             title={t('shelf.removeTitle')}
             aria-label={t('shelf.removeAria', { title: book.title })}

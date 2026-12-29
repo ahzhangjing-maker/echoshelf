@@ -108,6 +108,7 @@ export interface EchoShelfContextValue {
     deltaReadSec?: number
   ) => void;
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
+  updateNote: (noteId: string, updates: { note?: string; tag?: string }) => void;
   deleteNote: (noteId: string) => void;
   jumpToNote: (note: BookmarkNote) => void;
   exportBackupPayload: (options?: {

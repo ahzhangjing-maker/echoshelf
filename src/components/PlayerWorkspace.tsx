@@ -435,11 +435,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
         {/* Left: Vinyl Cover & Core Playback Console */}
         <section
-          className="lg:col-span-5 flex flex-col items-center justify-center px-5 sm:px-6 py-5 sm:py-6 lg:border-r relative overflow-y-auto"
+          className="lg:col-span-5 flex flex-col items-center justify-center px-5 py-4 lg:border-r relative overflow-y-auto"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {/* Vinyl Disc + Book Cover Art */}
-          <div className="relative flex items-center justify-center mb-5 mt-1">
+          <div className="relative flex items-center justify-center mb-4">
             <div
               className={`hidden sm:flex items-center justify-center w-44 h-44 rounded-full -mr-32 translate-x-9 transition-transform duration-500 ${
                 isPlaying

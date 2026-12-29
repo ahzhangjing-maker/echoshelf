@@ -403,7 +403,7 @@ export const VoiceWorkshopView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="echo-page max-w-6xl">
       {/* Header */}
       <VoiceWorkshopHeader
         isEn={isEn}

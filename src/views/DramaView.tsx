@@ -550,7 +550,7 @@ export const DramaView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5 max-w-6xl">
+    <div className="echo-page max-w-6xl">
       {/* Header & Book/Chapter Selector */}
       <section
         className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"

@@ -207,35 +207,21 @@ export const DiscoverView: React.FC = () => {
   const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;
 
   return (
-    <div className="space-y-6 pb-32">
-      {/* Header Banner */}
-      <section
-        className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 space-y-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-        }}
-      >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px]"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-          }}
-        />
+    <div className="echo-page">
+      {/* Compact Header + Search Card */}
+      <section className="echo-card p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] mb-1">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--success)] mb-0.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {translate(resolvedLocale, 'discover.100LegalPublicDomainLibrary')}
               </span>
             </div>
-            <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold">
+            <h2 className="font-serif-editorial echo-page-title">
               {translate(resolvedLocale, 'discover.discoverFreePublicDomainClassics')}
             </h2>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+            <p className="echo-page-desc">
               {isZhCatalog
                 ? translate(resolvedLocale, 'discover.curatedClassicalChinesePublicDomain')
                 : translate(resolvedLocale, 'discover.connectedToLibrivoxInternetArchive')}
@@ -362,18 +348,32 @@ export const DiscoverView: React.FC = () => {
           </p>
         </div>
       ) : items.length === 0 ? (
-        <div
-          className="rounded-3xl border p-12 text-center"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <p className="font-medium text-sm">
-            {translate(resolvedLocale, 'discover.noMatchingPublicDomainTitles')}
-          </p>
-          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-            {isZhCatalog
-              ? translate(resolvedLocale, 'discover.trySwitchingToLibrivoxFor')
-              : translate(resolvedLocale, 'discover.trySearchingByEnglishAuthor')}
-          </p>
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+          >
+            <Globe className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-sm">
+              {translate(resolvedLocale, 'discover.noMatchingPublicDomainTitles')}
+            </p>
+            <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--text-muted)' }}>
+              {isZhCatalog
+                ? translate(resolvedLocale, 'discover.trySwitchingToLibrivoxFor')
+                : translate(resolvedLocale, 'discover.trySearchingByEnglishAuthor')}
+            </p>
+          </div>
+          {query && (
+            <button
+              type="button"
+              onClick={() => void handleSearch('')}
+              className="echo-btn-secondary mx-auto"
+            >
+              {translate(resolvedLocale, 'discover.reset')}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

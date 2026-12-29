@@ -1660,16 +1660,16 @@ export const BookReaderModal: React.FC = () => {
               </div>
             ) : isSpreadMode ? (
               <div
-                className="lg:grid lg:grid-cols-2 lg:gap-12 relative"
+                className="lg:grid lg:grid-cols-2 lg:gap-12 relative tracking-[0.015em]"
                 style={{
                   fontSize: `${prefs.fontSize}px`,
                   lineHeight: prefs.lineHeight,
                 }}
               >
-                <div className="space-y-5">{leftItems.map(renderParagraphBlock)}</div>
+                <div className="space-y-6">{leftItems.map(renderParagraphBlock)}</div>
                 {rightItems.length > 0 && (
                   <div
-                    className="hidden lg:block space-y-5 lg:pl-12 lg:border-l"
+                    className="hidden lg:block space-y-6 lg:pl-12 lg:border-l"
                     style={{ borderColor: tokens.border }}
                   >
                     {rightItems.map(renderParagraphBlock)}
@@ -1678,7 +1678,7 @@ export const BookReaderModal: React.FC = () => {
               </div>
             ) : (
               <div
-                className="space-y-5"
+                className="space-y-6 tracking-[0.015em]"
                 style={{
                   fontSize: `${prefs.fontSize}px`,
                   lineHeight: prefs.lineHeight,

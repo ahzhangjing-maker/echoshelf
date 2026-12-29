@@ -380,7 +380,7 @@ export const CompanionView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5 max-w-6xl">
+    <div className="echo-page max-w-6xl">
       {/* Header & Controls */}
       {/* Header & Controls */}
       <CompanionHeader

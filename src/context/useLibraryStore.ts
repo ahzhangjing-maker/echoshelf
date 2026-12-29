@@ -659,6 +659,24 @@ export function useLibraryStore(toast: ToastCenter) {
     );
   }, []);
 
+  const updateNote = useCallback(
+    (noteId: string, updates: { note?: string; tag?: string }) => {
+      setNotes((prev) =>
+        prev.map((n) =>
+          n.id === noteId
+            ? {
+                ...n,
+                ...(updates.note !== undefined ? { note: updates.note } : {}),
+                ...(updates.tag !== undefined ? { tag: updates.tag.trim() || undefined } : {}),
+              }
+            : n
+        )
+      );
+      showToast(bi('已保存笔记修改', 'Note updated'), 'success');
+    },
+    [showToast]
+  );
+
   const deleteNote = useCallback(
     (noteId: string) => {
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
@@ -721,6 +739,7 @@ export function useLibraryStore(toast: ToastCenter) {
     exportBackupPayload,
     restoreSeedBooks,
     toggleFavorite,
+    updateNote,
     deleteNote,
     storageQuotaExceeded,
     storageErrorDismissed,

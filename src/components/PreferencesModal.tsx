@@ -117,12 +117,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl border p-5 sm:p-6 space-y-6"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel w-full max-w-2xl max-h-[88vh] overflow-y-auto p-5 sm:p-6 space-y-6"
       >
         <div className="flex items-center justify-between">
           <div>

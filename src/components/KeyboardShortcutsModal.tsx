@@ -102,21 +102,8 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden w-full max-w-2xl max-h-[86vh] overflow-y-auto rounded-3xl border p-5 sm:p-6 space-y-5"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-strong)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel relative overflow-hidden w-full max-w-2xl max-h-[86vh] overflow-y-auto p-5 sm:p-6 space-y-5"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-1"
-          style={{
-            background:
-              'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-          }}
-        />
 
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

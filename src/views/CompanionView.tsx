@@ -570,13 +570,15 @@ export const CompanionView: React.FC = () => {
           </p>
         </div>
       ) : chapterRecords.length === 0 && tab !== 'notes' ? (
-        <div
-          className="rounded-3xl border p-10 text-center space-y-2"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <BookOpen className="w-10 h-10 mx-auto opacity-30" />
-          <p className="font-medium text-sm">《{book.title}》为纯音频书籍，暂无文稿文本可供分析</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+          >
+            <BookOpen className="w-5 h-5" />
+          </div>
+          <p className="font-semibold text-sm">《{book.title}》为纯音频书籍，暂无文稿文本可供分析</p>
+          <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
             请选择含文本的电子书（TXT / EPUB / PDF / DOCX / MOBI）或内置示范书使用伴读分析；纯音频书仍可在「笔记整理」中汇总时间戳笔记。
           </p>
         </div>

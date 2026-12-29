@@ -637,21 +637,8 @@ export const ImportSourcesView: React.FC = () => {
               e.preventDefault();
               void handleSmartImportUrl(smartUrl);
             }}
-            className="relative overflow-hidden rounded-3xl border p-6 space-y-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              boxShadow: 'var(--shadow-card)',
-            }}
+            className="echo-card p-5 sm:p-6 space-y-4"
           >
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-[3px]"
-              style={{
-                background:
-                  'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-              }}
-            />
 
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1027,22 +1014,7 @@ export const ImportSourcesView: React.FC = () => {
             </section>
           )}
 
-          <div
-            className="relative overflow-hidden rounded-3xl border p-6 space-y-5"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              boxShadow: 'var(--shadow-card)',
-            }}
-          >
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-[3px]"
-              style={{
-                background:
-                  'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-              }}
-            />
+          <div className="echo-card p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-serif-editorial text-xl font-bold">本地文件拖拽导入</h2>

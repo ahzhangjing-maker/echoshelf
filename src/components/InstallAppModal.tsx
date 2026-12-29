@@ -82,20 +82,8 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border p-5 sm:p-6 space-y-5"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel relative overflow-hidden w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-1"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-          }}
-        />
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-serif-editorial font-bold text-lg">
             <Download className="w-5 h-5 text-[var(--accent)]" />

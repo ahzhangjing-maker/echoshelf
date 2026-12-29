@@ -552,14 +552,14 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       {/* 3. My Bookshelf Section */}
       <section ref={shelfSectionRef} aria-label={t('nav.shelf')} className="space-y-4">
         {/* Search, Filter, Sort, Density & View Mode Toolbar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 2xl:pb-0">
             {filterChips.map((chip) => (
               <button
                 key={chip.id}
                 type="button"
                 onClick={() => setFilter(chip.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap border cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors ${
                   filter === chip.id ? '' : 'hover:bg-[var(--bg-elevated)]'
                 }`}
                 style={
@@ -582,21 +582,15 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border flex-1 min-w-[150px] md:w-48 transition-colors focus-within:border-[var(--accent)]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <div className="echo-input-wrap !h-8 flex-1 min-w-[180px] sm:max-w-[260px]">
+              <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('shelf.searchPlaceholder')}
                 aria-label={t('shelf.searchAria')}
-                className="bg-transparent text-sm outline-none w-full"
+                className="bg-transparent text-xs sm:text-sm outline-none w-full"
                 style={{ color: 'var(--text-primary)' }}
               />
               {query && (

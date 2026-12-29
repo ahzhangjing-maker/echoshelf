@@ -21,20 +21,8 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
   onRefreshHealthAndVoices,
 }) => (
 <section
-  className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-  style={{
-    backgroundColor: 'var(--bg-surface)',
-    borderColor: 'var(--border-subtle)',
-    boxShadow: 'var(--shadow-card)',
-  }}
+  className="echo-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
 >
-  <div
-    aria-hidden="true"
-    className="absolute inset-x-0 top-0 h-[3px]"
-    style={{
-      background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-    }}
-  />
   <div className="flex items-start gap-3.5 min-w-0">
     <div
       className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"

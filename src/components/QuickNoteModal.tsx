@@ -60,12 +60,7 @@ export const QuickNoteModal: React.FC = () => {
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border p-5 sm:p-6 space-y-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel w-full max-w-lg p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-base">
@@ -118,8 +113,17 @@ export const QuickNoteModal: React.FC = () => {
             autoFocus
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
-            placeholder="记录此刻触动你的片段、思考或待查资料..."
-            className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2 resize-none"
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleSubmit(e);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setOpenQuickNoteModal(false);
+              }
+            }}
+            placeholder="记录此刻触动你的片段、思考或待查资料...（⌘/Ctrl + Enter 快捷保存）"
+            className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)] resize-none"
             style={{
               backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
@@ -146,19 +150,17 @@ export const QuickNoteModal: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={() => setOpenQuickNoteModal(false)}
-            className="px-4 py-2 rounded-xl text-sm font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            className="echo-btn-secondary"
           >
             取消
           </button>
           <button
             type="submit"
-            className="px-5 py-2 rounded-xl text-sm font-medium text-white cursor-pointer hover:opacity-95"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="echo-btn-primary"
           >
             保存书签
           </button>

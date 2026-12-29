@@ -40,20 +40,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl border p-6 space-y-5 relative overflow-hidden"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel w-full max-w-md p-6 space-y-5 relative overflow-hidden"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-1"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-indigo-i2) 0%, var(--brand-coral) 100%)',
-          }}
-        />
         <button
           type="button"
           onClick={onClose}

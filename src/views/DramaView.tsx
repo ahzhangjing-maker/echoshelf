@@ -553,20 +553,8 @@ export const DramaView: React.FC = () => {
     <div className="echo-page max-w-6xl">
       {/* Header & Book/Chapter Selector */}
       <section
-        className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-        }}
+        className="echo-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px]"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-          }}
-        />
         <div className="flex items-start gap-3.5 min-w-0">
           <div
             className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
@@ -771,13 +759,15 @@ export const DramaView: React.FC = () => {
           </p>
         </div>
       ) : lines.length === 0 ? (
-        <div
-          className="rounded-3xl border p-12 text-center space-y-2"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <Drama className="w-10 h-10 mx-auto opacity-30" />
-          <p className="font-medium text-sm">当前章节没有文本内容</p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+          >
+            <Drama className="w-5 h-5" />
+          </div>
+          <p className="font-semibold text-sm">当前章节没有文本内容</p>
+          <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
             请选择包含文稿的章节（如内置的《聊斋志异》《爱丽丝梦游仙境》或本地导入的 TXT/EPUB/PDF/DOCX/MOBI）。
           </p>
         </div>

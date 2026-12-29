@@ -604,8 +604,8 @@ export const NotesView: React.FC = () => {
   return (
     <div className="echo-page max-w-5xl">
       {/* Header */}
-      <header className="echo-page-header">
-        <div>
+      <header className="echo-page-header lg:flex-nowrap">
+        <div className="min-w-0 flex-1">
           <h2 className="font-serif-editorial echo-page-title">
             {translate(resolvedLocale, 'notes.bookmarksListeningNotes')}
           </h2>

@@ -408,20 +408,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xl rounded-2xl border overflow-hidden"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-strong)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel relative w-full max-w-xl overflow-hidden"
       >
-        <div
-          aria-hidden="true"
-          className="h-[3px] w-full"
-          style={{
-            background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
-          }}
-        />
         <div
           className="flex items-center gap-3 px-4 py-3.5 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}

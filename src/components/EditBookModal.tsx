@@ -114,12 +114,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border p-5 sm:p-6 space-y-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-float)',
-        }}
+        className="echo-modal-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-center justify-between">
           <h3 className="font-serif-editorial text-lg font-bold">

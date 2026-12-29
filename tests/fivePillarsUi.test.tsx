@@ -1,0 +1,251 @@
+// @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate, type I18nKey } from '../src/i18n';
+import { DEFAULT_SETTINGS } from '../src/storage/libraryStore';
+import type { Book, UserSettings } from '../src/types/book';
+
+const mockAddBook = vi.fn();
+const mockRemoveBook = vi.fn();
+const mockPlayBook = vi.fn();
+const mockOpenBookReader = vi.fn();
+const mockSetActiveTab = vi.fn();
+const mockShowToast = vi.fn();
+const mockUpdateSettings = vi.fn();
+const mockUpdateBookChapters = vi.fn();
+const mockExportBackupPayload = vi.fn(async () => ({
+  schemaVersion: 2,
+  exportedAt: Date.now(),
+  books: [],
+  notes: [],
+  settings: DEFAULT_SETTINGS,
+}));
+
+const sampleBooks: Book[] = [
+  {
+    id: 'book-ebook-1',
+    title: '三体',
+    author: '刘慈欣',
+    language: 'zh-CN',
+    sourceKind: 'local-epub',
+    coverPalette: ['#4F46E5', '#1E1B4B', '#A5B4FC'],
+    tags: ['科幻'],
+    chapters: [{ id: 'c1', title: '第一章', textContent: '科学边界', durationSec: 180 }],
+    totalDurationSec: 180,
+    addedAt: 1000,
+    isFavorite: false,
+    progress: { chapterIndex: 0, positionSec: 0, sentenceIndex: 0, percent: 10, mode: 'tts', updatedAt: 1000 },
+  },
+  {
+    id: 'book-audio-1',
+    title: '明朝那些事儿（有声版）',
+    author: '当年明月',
+    language: 'zh-CN',
+    sourceKind: 'local-audio',
+    coverPalette: ['#C45D35', '#3B1D12', '#F3B89A'],
+    tags: ['历史'],
+    chapters: [{ id: 'a1', title: '第 1 集', audioUrl: 'blob:audio-1', durationSec: 600 }],
+    totalDurationSec: 600,
+    addedAt: 2000,
+    isFavorite: true,
+    progress: { chapterIndex: 0, positionSec: 60, sentenceIndex: 0, percent: 10, mode: 'audio', updatedAt: 2000 },
+  },
+  {
+    id: 'book-podcast-1',
+    title: '硅谷早知道',
+    author: '声动活泼',
+    language: 'zh-CN',
+    sourceKind: 'rss',
+    sourceUrl: 'local-rss/feed.xml',
+    coverPalette: ['#345448', '#15251F', '#A3C9B8'],
+    tags: ['科技', '播客'],
+    chapters: [
+      { id: 'p1', title: 'EP101 AI 时代的产品设计', audioUrl: 'blob:ep101', durationSec: 1800 },
+      { id: 'p2', title: 'EP100 年度回顾', audioUrl: 'blob:ep100', durationSec: 1500 },
+    ],
+    totalDurationSec: 3300,
+    addedAt: 3000,
+    isFavorite: false,
+    progress: { chapterIndex: 0, positionSec: 0, sentenceIndex: 0, percent: 0, mode: 'audio', updatedAt: 3000 },
+  },
+];
+
+let mockSettings: UserSettings = { ...DEFAULT_SETTINGS };
+
+vi.mock('../src/context/EchoShelfContext', () => ({
+  useEchoShelf: () => ({
+    books: sampleBooks,
+    activeBook: sampleBooks[1],
+    isPlaying: false,
+    settings: mockSettings,
+    resolvedLocale: 'zh' as const,
+    addBook: mockAddBook,
+    removeBook: mockRemoveBook,
+    playBook: mockPlayBook,
+    openBookReader: mockOpenBookReader,
+    setActiveTab: mockSetActiveTab,
+    showToast: mockShowToast,
+    updateSettings: mockUpdateSettings,
+    updateBookChapters: mockUpdateBookChapters,
+    exportBackupPayload: mockExportBackupPayload,
+    t: (key: I18nKey, params?: Record<string, string | number>) => translate('zh', key, params),
+  }),
+}));
+
+vi.mock('../src/context/MusicPlayerContext', () => ({
+  useMusicPlayer: () => ({
+    sources: [
+      { id: 'src-1', name: 'Local Music', type: 'local' },
+      { id: 'src-2', name: 'LX Plugin', type: 'plugin' },
+    ],
+  }),
+}));
+
+import { AudiobooksView } from '../src/views/AudiobooksView';
+import { PodcastsView } from '../src/views/PodcastsView';
+import { SettingsView } from '../src/views/SettingsView';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Settings)', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSettings = { ...DEFAULT_SETTINGS };
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('AudiobooksView separates native audiobooks from TTS ebooks, excludes podcasts, and closes import drawer on Escape', async () => {
+    await act(async () => {
+      root.render(<AudiobooksView />);
+    });
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('明朝那些事儿（有声版）');
+    expect(text).toContain('三体');
+    expect(text).not.toContain('硅谷早知道');
+
+    const importBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('导入听书源')
+    );
+    expect(importBtn).toBeDefined();
+
+    await act(async () => {
+      importBtn?.click();
+    });
+    expect(container.textContent).toContain('选择听书源导入方式');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container.textContent).not.toContain('选择听书源导入方式');
+  });
+
+  it('PodcastsView lists only RSS podcasts and requires 2-click confirmation to unsubscribe', async () => {
+    await act(async () => {
+      root.render(<PodcastsView />);
+    });
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('硅谷早知道');
+    expect(text).toContain('EP101 AI 时代的产品设计');
+    expect(text).not.toContain('三体');
+    expect(text).not.toContain('明朝那些事儿（有声版）');
+
+    const removeBtn = container.querySelector('button[aria-label="取消订阅"]');
+    expect(removeBtn).not.toBeNull();
+
+    await act(async () => {
+      (removeBtn as HTMLButtonElement).click();
+    });
+    expect(mockRemoveBook).not.toHaveBeenCalled();
+
+    const confirmBtn = container.querySelector('button[aria-label="确认取消订阅"]');
+    expect(confirmBtn).not.toBeNull();
+    await act(async () => {
+      (confirmBtn as HTMLButtonElement).click();
+    });
+    expect(mockRemoveBook).toHaveBeenCalledWith('book-podcast-1');
+  });
+
+  it('SettingsView displays 4-pillar counts, source shortcuts, WebDAV status, and theme controls', async () => {
+    mockSettings = {
+      ...DEFAULT_SETTINGS,
+      webdavConfig: {
+        enabled: true,
+        endpointUrl: 'dav.local/echoshelf/',
+        username: 'user',
+        password: 'secret',
+        remotePath: '/backup.json',
+      },
+    };
+
+    await act(async () => {
+      root.render(
+        <SettingsView
+          onOpenAbout={vi.fn()}
+          onOpenUpdate={vi.fn()}
+          onReplayOnboarding={vi.fn()}
+        />
+      );
+    });
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('1 本');
+    expect(text).toContain('1 部');
+    expect(text).toContain('1 档');
+    expect(text).toContain('2 个');
+    expect(text).toContain('dav.local');
+
+    const importSourceBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('导入书源')
+    );
+    await act(async () => {
+      importSourceBtn?.click();
+    });
+    expect(mockSetActiveTab).toHaveBeenCalledWith('import');
+
+    const webdavBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('WebDAV 与恢复')
+    );
+    await act(async () => {
+      webdavBtn?.click();
+    });
+    expect(mockSetActiveTab).toHaveBeenCalledWith('stats');
+
+    const nightBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('夜读深夜')
+    );
+    await act(async () => {
+      nightBtn?.click();
+    });
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ theme: 'vinyl' });
+  });
+
+  it('wires all 5 primary pillars in App.tsx and CommandPaletteModal.tsx', () => {
+    const appSrc = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+    const paletteSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/CommandPaletteModal.tsx'),
+      'utf-8'
+    );
+
+    for (const pillarId of ["'shelf'", "'audiobooks'", "'podcasts'", "'music'", "'settings'"]) {
+      expect(appSrc).toContain(`id: ${pillarId}`);
+      expect(paletteSrc).toContain(`id: ${pillarId}`);
+    }
+  });
+});

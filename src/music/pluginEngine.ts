@@ -167,6 +167,82 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, '');
+  const len = Math.floor(clean.length / 2);
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function withPluginTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s.`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function createBufferShim() {
+  const wrapBytes = (bytes: Uint8Array): Uint8Array & { toString: (encoding?: string) => string } => {
+    const wrapped = bytes as Uint8Array & { toString: (encoding?: string) => string };
+    Object.defineProperty(wrapped, 'toString', {
+      value: (encoding = 'utf8') => {
+        const enc = String(encoding).toLowerCase();
+        if (enc === 'base64') return bytesToBase64(bytes);
+        if (enc === 'hex') return bytesToHex(bytes);
+        return new TextDecoder().decode(bytes);
+      },
+      configurable: true,
+    });
+    return wrapped;
+  };
+
+  return {
+    from(input: string | Uint8Array | ArrayLike<number>, encoding?: string) {
+      if (input instanceof Uint8Array) return wrapBytes(new Uint8Array(input));
+      if (typeof input === 'string') {
+        const enc = (encoding || 'utf8').toLowerCase();
+        if (enc === 'base64') return wrapBytes(base64ToBytes(input));
+        if (enc === 'hex') return wrapBytes(hexToBytes(input));
+        return wrapBytes(new TextEncoder().encode(input));
+      }
+      return wrapBytes(Uint8Array.from(input));
+    },
+    isBuffer(val: unknown): val is Uint8Array {
+      return val instanceof Uint8Array;
+    },
+    concat(list: Uint8Array[]) {
+      const total = list.reduce((sum, item) => sum + item.length, 0);
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const item of list) {
+        out.set(item, offset);
+        offset += item.length;
+      }
+      return wrapBytes(out);
+    },
+  };
+}
+
 // ─── Shared Helpers ───────────────────────────────────────────────────────────
 
 function getByDotPath(obj: unknown, path?: string): unknown {
@@ -723,6 +799,10 @@ function createRequireShim(sourceUrl?: string) {
         parse: (s: string) => base64ToBytes(String(s)),
         stringify: (b: Uint8Array) => bytesToBase64(b),
       },
+      Hex: {
+        parse: (s: string) => hexToBytes(String(s)),
+        stringify: (b: Uint8Array) => bytesToHex(b),
+      },
     },
   };
 
@@ -804,7 +884,11 @@ function executeSandboxedPlugin(
   let lxInitedSources: Record<string, { actions?: string[]; qualitys?: string[] }> = {};
   let lxDetected = false;
 
+  const bufferShim = createBufferShim();
+
   const lxShim = {
+    env: 'desktop',
+    version: '2.0.0',
     EVENT_NAMES: {
       request: 'request',
       inited: 'inited',
@@ -887,15 +971,12 @@ function executeSandboxedPlugin(
         from(input: string | Uint8Array, encoding?: string) {
           if (input instanceof Uint8Array) return input;
           if (encoding === 'base64') return base64ToBytes(String(input));
+          if (encoding === 'hex') return hexToBytes(String(input));
           return new TextEncoder().encode(String(input));
         },
         bufToString(buf: Uint8Array, format?: string) {
           if (format === 'base64') return bytesToBase64(buf);
-          if (format === 'hex') {
-            return Array.from(buf)
-              .map((b) => b.toString(16).padStart(2, '0'))
-              .join('');
-          }
+          if (format === 'hex') return bytesToHex(buf);
           return new TextDecoder().decode(buf);
         },
       },
@@ -914,6 +995,7 @@ function executeSandboxedPlugin(
 
   const sandboxGlobal: Record<string, unknown> = {
     lx: lxShim,
+    Buffer: bufferShim,
     console: {
       log: () => undefined,
       warn: () => undefined,
@@ -935,6 +1017,7 @@ function executeSandboxedPlugin(
     'exports',
     'require',
     'lx',
+    'Buffer',
     'globalThis',
     'global',
     'window',
@@ -955,6 +1038,7 @@ function executeSandboxedPlugin(
     moduleObj.exports,
     requireShim,
     lxShim,
+    bufferShim,
     sandboxGlobal,
     sandboxGlobal,
     undefined,
@@ -1125,6 +1209,13 @@ export async function importSingleUrlSource(input: {
     throw new Error('Source content is empty.');
   }
 
+  // Friendly diagnostic when a user pastes a webpage URL (e.g. GitHub blob page) instead of raw JS/JSON
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(body)) {
+    throw new Error(
+      '获取到的内容是 HTML 网页而不是音源脚本或 JSON（如为 GitHub 页面链接，请改为 Raw 原始文件地址）。'
+    );
+  }
+
   const now = Date.now();
 
   // 1. Check if JSON (Subscription Bundle -> Open API Manifest -> Static JSON Playlist)
@@ -1132,6 +1223,7 @@ export async function importSingleUrlSource(input: {
     const bundle = parsePluginSubscriptionBundle(body, safeUrl);
     if (bundle) {
       const importedSources: MusicSourceConfig[] = [];
+      let firstFailureReason = '';
       const settled = await Promise.allSettled(
         bundle.map(async (entry) => {
           const res = await nativeFetch(entry.url, { timeoutMs: 20_000 });
@@ -1160,13 +1252,20 @@ export async function importSingleUrlSource(input: {
           return cfg;
         })
       );
-      for (const item of settled) {
+      settled.forEach((item, idx) => {
         if (item.status === 'fulfilled') {
           importedSources.push(item.value);
+        } else if (!firstFailureReason) {
+          const reason = item.reason instanceof Error ? item.reason.message : String(item.reason);
+          firstFailureReason = `${bundle[idx].name}: ${reason}`;
         }
-      }
+      });
       if (importedSources.length === 0) {
-        throw new Error('Subscription bundle found, but none of its plugins could be loaded.');
+        throw new Error(
+          firstFailureReason
+            ? `Subscription bundle found, but none of its plugins could be loaded (${firstFailureReason}).`
+            : 'Subscription bundle found, but none of its plugins could be loaded.'
+        );
       }
       return { sources: importedSources, tracks: [] };
     }
@@ -1331,14 +1430,24 @@ export async function searchDynamicSource(
         page: number,
         type: string
       ) => Promise<unknown> | unknown;
-      rawResult = await searchFn(q, page, 'music');
+      rawResult = await withPluginTimeout(
+        Promise.resolve(searchFn(q, page, 'music')),
+        25_000,
+        `Search (${source.name})`
+      );
     } else if (runtime.lxRequestHandler && runtime.capabilities.search) {
       const platform = runtime.supportedPlatforms[0] || 'all';
-      rawResult = await runtime.lxRequestHandler({
-        source: platform,
-        action: 'search',
-        info: { query: q, page, limit },
-      });
+      rawResult = await withPluginTimeout(
+        Promise.resolve(
+          runtime.lxRequestHandler({
+            source: platform,
+            action: 'search',
+            info: { query: q, page, limit },
+          })
+        ),
+        25_000,
+        `Search (${source.name})`
+      );
     } else {
       return [];
     }
@@ -1501,7 +1610,11 @@ export async function resolveDynamicTrackStream(
         item: Record<string, unknown>,
         q: string
       ) => Promise<unknown> | unknown;
-      resolved = await fn(payload, mappedQuality);
+      resolved = await withPluginTimeout(
+        Promise.resolve(fn(payload, mappedQuality)),
+        25_000,
+        `Stream resolution (${source.name})`
+      );
     } else if (typeof runtime.exported.getStreamUrl === 'function') {
       const mappedQuality = isMusicQuality(quality)
         ? mapQualityForPluginFormat(quality, 'echoshelf')
@@ -1510,20 +1623,30 @@ export async function resolveDynamicTrackStream(
         item: Record<string, unknown>,
         q: string
       ) => Promise<unknown> | unknown;
-      resolved = await fn(payload, mappedQuality);
+      resolved = await withPluginTimeout(
+        Promise.resolve(fn(payload, mappedQuality)),
+        25_000,
+        `Stream resolution (${source.name})`
+      );
     } else if (runtime.lxRequestHandler) {
       const platform = track.platform || runtime.supportedPlatforms[0] || 'kw';
       const lxQuality = isMusicQuality(quality)
         ? mapQualityForPluginFormat(quality, 'lx')
         : quality;
-      resolved = await runtime.lxRequestHandler({
-        source: platform,
-        action: 'musicUrl',
-        info: {
-          type: lxQuality,
-          musicInfo: payload,
-        },
-      });
+      resolved = await withPluginTimeout(
+        Promise.resolve(
+          runtime.lxRequestHandler({
+            source: platform,
+            action: 'musicUrl',
+            info: {
+              type: lxQuality,
+              musicInfo: payload,
+            },
+          })
+        ),
+        25_000,
+        `Stream resolution (${source.name})`
+      );
     } else {
       throw new Error('Plugin does not support stream URL resolution.');
     }

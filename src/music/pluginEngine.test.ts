@@ -373,4 +373,64 @@ send(EVENT_NAMES.inited, {
       `${apiBase}/play/m1?q=flac`,
     ]);
   });
+
+  it('provides sandboxed Buffer, crypto-js enc.Hex, lx.env/version & lx.utils.buffer hex decoding', async () => {
+    const audioBase = makeUrl('https', 'audio.compat.example.invalid', '/play');
+    const script = `/**
+ * @name LX Compat Check
+ * @version 1.0.0
+ */
+const CryptoJS = require('crypto-js');
+const { EVENT_NAMES, on, send, utils, env, version } = globalThis.lx;
+on(EVENT_NAMES.request, async ({ info }) => {
+  const b64 = Buffer.from(env + ':' + version).toString('base64');
+  const hexDecoded = utils.buffer.bufToString(utils.buffer.from('6f6b', 'hex'));
+  const hexRoundtrip = CryptoJS.enc.Hex.stringify(CryptoJS.enc.Hex.parse('6162'));
+  return '${audioBase}?b64=' + encodeURIComponent(b64) + '&h=' + hexDecoded + '&c=' + hexRoundtrip + '&id=' + info.musicInfo.id;
+});
+send(EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'] } } });`;
+
+    const imported = await importSingleUrlSource({ rawContent: script });
+    const src = imported.sources[0];
+    const resolved = await resolveDynamicTrackStream(
+      src,
+      {
+        id: 't-compat',
+        title: 'Compat',
+        artist: 'Dev',
+        streamUrl: '',
+        sourceId: src.id,
+        sourceName: src.name,
+        platform: 'kw',
+        rawTrack: { id: '77' },
+        lazyResolve: true,
+      },
+      'high'
+    );
+    expect(resolved).toContain('&h=ok&c=6162&id=77');
+    expect(resolved).toContain(`b64=${encodeURIComponent(btoa('desktop:2.0.0'))}`);
+  });
+
+  it('rejects pasted HTML webpages with a clear diagnostic and surfaces subscription failure details', async () => {
+    await expect(
+      importSingleUrlSource({ rawContent: '<!DOCTYPE html><html><body>GitHub Blob</body></html>' })
+    ).rejects.toThrow(/HTML/);
+
+    const bundleUrl = makeUrl('https', 'subs-fail.example.invalid', '/bundle.json');
+    const brokenPluginUrl = makeUrl('https', 'subs-fail.example.invalid', '/broken.js');
+    vi.spyOn(nativeFetchMod, 'nativeFetch').mockImplementation(async (url: string) => {
+      if (url === bundleUrl) {
+        return new Response(
+          JSON.stringify({ plugins: [{ name: 'Broken Source', url: 'broken.js' }] }),
+          { status: 200 }
+        );
+      }
+      if (url === brokenPluginUrl) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    await expect(importSingleUrlSource({ url: bundleUrl })).rejects.toThrow(/Broken Source: HTTP 404/);
+  });
 });

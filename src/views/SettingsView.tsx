@@ -38,6 +38,7 @@ import { quitDesktopApp } from '../utils/desktopBridge';
 import { APP_VERSION, type AvailableUpdateInfo } from '../utils/updater';
 import { SUPPORTED_LOCALES } from '../i18n';
 import { testCustomAiApi, transcribeAudioWithAi } from '../ai/customAiApi';
+import { SourceManagementCenter } from '../components/SourceManagementCenter';
 import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
 import {
   buildConfigBundle,
@@ -179,6 +180,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
   const [isExportingBackup, setIsExportingBackup] = useState(false);
   const [includeSecretsInBundle, setIncludeSecretsInBundle] = useState(false);
+  const [bookSourcesRevision, setBookSourcesRevision] = useState(0);
   const configBundleInputRef = useRef<HTMLInputElement | null>(null);
 
   // Custom AI API states
@@ -270,6 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const bookMerge = mergeBookSourcesForImport(loadSavedBookSources(), bundle.bookSources);
       if (bookMerge.added > 0) {
         saveSavedBookSources(bookMerge.merged);
+        setBookSourcesRevision((v) => v + 1);
       }
 
       const musicMerge = mergeMusicSourcesForImport(musicSources, bundle.musicSources);
@@ -1162,6 +1165,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
+              <SourceManagementCenter
+                key={bookSourcesRevision}
+                onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
+              />
+
               <div
                 className="rounded-xl border p-4 space-y-3"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
@@ -1171,7 +1179,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     仅导出与合并已保存的书源、远程音源、AI API 与 Audiobookshelf 配置，方便多设备快速迁移；导入时自动去重且不会覆盖本地已有密钥。
                   </p>
-                  <div className="text-[11px] font-tabular pt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  <div
+                    key={bookSourcesRevision}
+                    className="text-[11px] font-tabular pt-0.5"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     当前可导出：{loadSavedBookSources().length} 个已存书源 ·{' '}
                     {musicSources.filter((m) => m.type !== 'local').length} 个远程音源
                   </div>

@@ -1171,6 +1171,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     仅导出与合并已保存的书源、远程音源、AI API 与 Audiobookshelf 配置，方便多设备快速迁移；导入时自动去重且不会覆盖本地已有密钥。
                   </p>
+                  <div className="text-[11px] font-tabular pt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    当前可导出：{loadSavedBookSources().length} 个已存书源 ·{' '}
+                    {musicSources.filter((m) => m.type !== 'local').length} 个远程音源
+                  </div>
                 </div>
 
                 <label className="flex items-center gap-2 text-xs cursor-pointer">

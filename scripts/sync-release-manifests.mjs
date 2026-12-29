@@ -24,7 +24,7 @@ const tag = `v${version}`;
 const [major, minor, patch] = version.split('.').map((n) => parseInt(n, 10));
 // Legacy convention (2.5.0 -> 250, 2.9.0 -> 290) collides once minor >= 10
 // (2.10.0 would compute 300, below the already-shipped 290). From 2.10.0 onward
-// use major * 1000 + minor * 10 + patch (2.10.0 -> 2100, 2.11.0 -> 2110) so
+// use major * 1000 + minor * 10 + patch (2.10.0 -> 2100, 2.11.0 -> 2110, 2.12.0 -> 2120) so
 // Android versionCode stays strictly increasing.
 const versionCode =
   minor < 10

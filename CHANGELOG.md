@@ -4,6 +4,15 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-29
+
+### Hot-Path Performance Pass (Rounds 15–24) & Allocation Reduction
+
+- **Parsers & Import**: O(N) EPUB leaf-block scan, zero-alloc M4B `findBox`, typed `PalmDOC` buffer, zero-regex PDF join, TreeWalker comment stripping, cached `TextDecoder` instances, and batched audio IndexedDB imports (`ebookParsers`, `localImport`, `m4bParser`, `webArticleParser`, `zipSafety`, `mediaDb`).
+- **Player, Editor & ID3**: Zero-copy ID3v2 strip and single-pass tagging, batched chapter IDB writes, early-exit editor search, and memoized player panes (`PlayerWorkspace`, `PlayerTopBar`, `PlayerChaptersPane`, `PlayerNotesPane`, `PlayerSearchPane`, `ChapterEditorModal`, `id3Writer`, `audiobookBuilder`).
+- **Reader, TTS & Studio**: Guarded scroll-mode pagination, cached resolved system voices, single-pass paragraph scanning, short-probe spoken-paragraph lookup, and deduplicated health probes (`BookReaderModal`, `ReaderDrawer`, `readerPrefs`, `ttsEngine`, `tts/adapters`).
+- **Music, Sources & Sync**: Decoupled volume/mute from playback callbacks, coalesced music persistence, single-pass shelf statistics, hoisted hot regexes, skipped unnecessary monotonic LRC sorting, zero-alloc Audiobookshelf sanitizing, faster RSS/OPDS XML traversal, single-pass WebDAV JSON, and cached collators (`MusicPlayerContext`, `musicSources`, `Audiobookshelf/OPDS/RSS` providers, `webdavSync`, `format`, `drama/scriptParser`, `BookshelfView`).
+
 ## [2.11.0] - 2026-12-29
 
 ### Render Isolation, High-Frequency Tick Containment & Expanded Test Coverage

@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Clock,
+  Disc3,
   Download,
   FileJson,
   FolderOpen,
@@ -8,6 +10,7 @@ import {
   ListPlus,
   Loader2,
   Music,
+  Play,
   Plus,
   Radio,
   RefreshCw,
@@ -148,6 +151,7 @@ export const MusicView: React.FC = () => {
     tracks,
     setTracks,
     favoriteIds,
+    recentTrackIds,
     toggleFavorite,
     currentTrackId,
     currentTrack,
@@ -159,6 +163,7 @@ export const MusicView: React.FC = () => {
   } = useMusicPlayer();
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
+  const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Add source form state
@@ -182,13 +187,63 @@ export const MusicView: React.FC = () => {
     [tracks, favoriteIdSet]
   );
 
+  const recentTracks = useMemo(() => {
+    if (recentTrackIds.length === 0) return [];
+    const byId = new Map(tracks.map((tr) => [tr.id, tr]));
+    const list: MusicTrack[] = [];
+    for (const id of recentTrackIds) {
+      const tr = byId.get(id);
+      if (tr) list.push(tr);
+    }
+    return list;
+  }, [tracks, recentTrackIds]);
+
+  const albums = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        title: string;
+        artist: string;
+        coverUrl?: string;
+        tracks: MusicTrack[];
+      }
+    >();
+    for (const tr of tracks) {
+      const title = tr.album?.trim() || tr.sourceName;
+      const existing = map.get(title);
+      if (existing) {
+        existing.tracks.push(tr);
+        if (!existing.coverUrl && tr.coverUrl) existing.coverUrl = tr.coverUrl;
+      } else {
+        map.set(title, {
+          key: title,
+          title,
+          artist: tr.artist,
+          coverUrl: tr.coverUrl,
+          tracks: [tr],
+        });
+      }
+    }
+    return Array.from(map.values()).slice(0, 12);
+  }, [tracks]);
+
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return tracks.filter((tr) => {
+    const base = selectedSourceId === 'recent' ? recentTracks : tracks;
+    return base.filter((tr) => {
       if (selectedSourceId === 'favorites') {
         if (!favoriteIdSet.has(tr.id)) return false;
-      } else if (selectedSourceId !== 'all' && tr.sourceId !== selectedSourceId) {
+      } else if (
+        selectedSourceId !== 'all' &&
+        selectedSourceId !== 'recent' &&
+        tr.sourceId !== selectedSourceId
+      ) {
         return false;
+      }
+      if (selectedAlbum) {
+        const albumKey = tr.album?.trim() || tr.sourceName;
+        if (albumKey !== selectedAlbum) return false;
       }
       if (!q) return true;
       return (
@@ -198,7 +253,7 @@ export const MusicView: React.FC = () => {
         tr.sourceName.toLowerCase().includes(q)
       );
     });
-  }, [tracks, selectedSourceId, searchQuery, favoriteIdSet]);
+  }, [tracks, recentTracks, selectedSourceId, selectedAlbum, searchQuery, favoriteIdSet]);
 
   const hasRemoteTracks = useMemo(
     () => filteredTracks.some((tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')),
@@ -723,21 +778,157 @@ export const MusicView: React.FC = () => {
         onPickLrcFile={handlePickLrcFile}
       />
 
-      {/* Sources Strip + Favorites Filter + Search */}
+      {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
+      {albums.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3
+              className="text-sm font-semibold tracking-tight flex items-center gap-1.5"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <Disc3 className="w-4 h-4" style={{ color: 'var(--brand-terracotta)' }} />
+              <span>{t('music.albumWall')}</span>
+            </h3>
+            {selectedAlbum && (
+              <button
+                type="button"
+                onClick={() => setSelectedAlbum(null)}
+                className="text-xs font-medium px-2.5 py-1 rounded-full cursor-pointer transition-colors"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                {t('music.allAlbums')}
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {albums.map((alb) => {
+              const active = selectedAlbum === alb.key;
+              const isAlbumPlaying =
+                isPlaying && alb.tracks.some((tr) => tr.id === currentTrackId);
+              return (
+                <div
+                  key={alb.key}
+                  className="group rounded-2xl border p-2.5 transition-all hover:shadow-md"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="relative aspect-square rounded-xl overflow-hidden mb-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedAlbum((prev) => (prev === alb.key ? null : alb.key))
+                      }
+                      className="w-full h-full block cursor-pointer"
+                      aria-label={alb.title}
+                    >
+                      {alb.coverUrl ? (
+                        <img
+                          src={alb.coverUrl}
+                          alt={alb.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div
+                          className="w-full h-full flex items-center justify-center"
+                          style={{
+                            background:
+                              'linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--bg-elevated)), color-mix(in srgb, var(--brand-terracotta) 22%, var(--bg-elevated)))',
+                          }}
+                        >
+                          <Disc3
+                            className={`w-10 h-10 opacity-75 ${isAlbumPlaying ? 'animate-spin' : ''}`}
+                            style={{
+                              color: active ? 'var(--accent)' : 'var(--brand-terracotta)',
+                              animationDuration: '8s',
+                            }}
+                          />
+                        </div>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => playTrack(alb.tracks[0], alb.tracks)}
+                      aria-label={`${t('player.startPlaybackAria')} ${alb.title}`}
+                      className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedAlbum((prev) => (prev === alb.key ? null : alb.key))
+                    }
+                    className="w-full text-left cursor-pointer"
+                  >
+                    <div
+                      className="text-xs font-semibold truncate"
+                      style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                    >
+                      {alb.title}
+                    </div>
+                    <div
+                      className="text-[11px] truncate mt-0.5"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {alb.artist} · {t('music.tracksCount', { n: alb.tracks.length })}
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Sources Strip + Recently Played + Favorites Filter + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setSelectedSourceId('all')}
+            onClick={() => {
+              setSelectedSourceId('all');
+              setSelectedAlbum(null);
+            }}
             className="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer"
             style={
-              selectedSourceId === 'all'
+              selectedSourceId === 'all' && !selectedAlbum
                 ? { backgroundColor: 'var(--accent)', color: '#fff' }
                 : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
             }
           >
             {t('music.allSources', { count: tracks.length })}
           </button>
+
+          {recentTracks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedSourceId('recent')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border"
+              style={
+                selectedSourceId === 'recent'
+                  ? {
+                      backgroundColor: 'var(--accent)',
+                      borderColor: 'var(--accent)',
+                      color: '#fff',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              <Clock className="w-3 h-3" />
+              <span>
+                {t('music.recentPlayed')} ({recentTracks.length})
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

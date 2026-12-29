@@ -102,6 +102,13 @@ export function saveSavedBookSources(sources: SavedBookSource[]): SavedBookSourc
   return persistSavedBookSources(sources);
 }
 
+export function renameSavedBookSource(id: string, nextName: string): SavedBookSource[] {
+  const trimmed = nextName.trim();
+  if (!trimmed) return loadSavedBookSources();
+  const next = loadSavedBookSources().map((s) => (s.id === id ? { ...s, name: trimmed } : s));
+  return persistSavedBookSources(next);
+}
+
 export function removeSavedBookSource(id: string): SavedBookSource[] {
   const next = loadSavedBookSources().filter((s) => s.id !== id);
   return persistSavedBookSources(next);

@@ -159,9 +159,20 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                 value={tocQuery}
                 onChange={(e) => onChangeTocQuery(e.target.value)}
                 placeholder={t('reader.tocSearch')}
-                className="bg-transparent outline-none w-full"
+                className="bg-transparent outline-none w-full min-w-0"
                 style={{ color: tokens.text }}
               />
+              {tocQuery && (
+                <button
+                  type="button"
+                  aria-label="清空目录搜索"
+                  onClick={() => onChangeTocQuery('')}
+                  className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
+                  style={{ color: tokens.muted }}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
@@ -321,6 +332,17 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                 className="bg-transparent outline-none w-full min-w-0"
                 style={{ color: tokens.text }}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="清空全文搜索"
+                  onClick={() => onChangeSearchQuery('')}
+                  className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
+                  style={{ color: tokens.muted }}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
             <button
               type="submit"

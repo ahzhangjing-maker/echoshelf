@@ -8,6 +8,7 @@ import {
   Copy,
   Loader2,
   Music,
+  Pencil,
   Plus,
   Rss,
   Trash2,
@@ -17,6 +18,7 @@ import { useMusicPlayer } from '../context/MusicPlayerContext';
 import {
   loadSavedBookSources,
   removeSavedBookSource,
+  renameSavedBookSource,
   type SavedBookSource,
   saveBookSource,
 } from '../sources/smartBookImport';
@@ -52,7 +54,7 @@ const MUSIC_TYPE_LABELS: Record<string, string> = {
 export const SourceManagementCenter: React.FC<{
   onBookSourcesChanged?: () => void;
 }> = ({ onBookSourcesChanged }) => {
-  const { books, removeBook, showToast, setActiveTab } = useEchoShelf();
+  const { books, removeBook, updateBookMeta, showToast, setActiveTab } = useEchoShelf();
   const { sources: musicSources, setSources: setMusicSources, stopIfSource } = useMusicPlayer();
 
   const [savedBookSources, setSavedBookSources] = useState<SavedBookSource[]>(() =>
@@ -62,6 +64,8 @@ export const SourceManagementCenter: React.FC<{
   const [healthMap, setHealthMap] = useState<Record<string, SourceHealthResult>>({});
   const [isProbing, setIsProbing] = useState(false);
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const confirmTimerRef = useRef<number | null>(null);
 
   // Quick-add book source inline state
@@ -159,6 +163,30 @@ export const SourceManagementCenter: React.FC<{
     } finally {
       setIsProbing(false);
     }
+  };
+
+  const handleCommitRename = (row: UnifiedSourceRow) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setEditingKey(null);
+      return;
+    }
+    if (trimmed !== row.name) {
+      if (row.kind === 'book') {
+        const next = renameSavedBookSource(row.id, trimmed).filter((s) => s.kind !== 'rss');
+        setSavedBookSources(next);
+        onBookSourcesChanged?.();
+      } else if (row.kind === 'music') {
+        setMusicSources((prev) =>
+          prev.map((s) => (s.id === row.id ? { ...s, name: trimmed } : s))
+        );
+      } else {
+        updateBookMeta(row.id, { title: trimmed });
+      }
+      showToast(`已重命名为「${trimmed}」`, 'success');
+    }
+    setEditingKey(null);
+    setEditingName('');
   };
 
   const handleCopyUrl = async (row: UnifiedSourceRow) => {
@@ -456,6 +484,7 @@ export const SourceManagementCenter: React.FC<{
         >
           {visibleRows.map((row) => {
             const isConfirming = confirmKey === row.key;
+            const isEditing = editingKey === row.key;
             return (
               <div
                 key={row.key}
@@ -464,18 +493,55 @@ export const SourceManagementCenter: React.FC<{
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   {renderKindIcon(row.kind)}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-medium truncate">{row.name}</span>
-                      <span
-                        className="px-1.5 py-0.5 rounded text-[10px] shrink-0"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-muted)',
+                    {isEditing ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleCommitRename(row);
                         }}
+                        className="flex items-center gap-1.5"
                       >
-                        {row.badge}
-                      </span>
-                    </div>
+                        <input
+                          type="text"
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.stopPropagation();
+                              setEditingKey(null);
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 min-w-0 px-2 py-0.5 rounded-md border text-xs outline-none focus:border-[var(--accent)]"
+                          style={{
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          aria-label="保存名称"
+                          className="p-1 rounded-md cursor-pointer"
+                          style={{ color: 'var(--accent-text)' }}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium truncate">{row.name}</span>
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] shrink-0"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {row.badge}
+                        </span>
+                      </div>
+                    )}
                     {row.url && (
                       <div
                         className="text-[11px] font-mono truncate"
@@ -490,6 +556,21 @@ export const SourceManagementCenter: React.FC<{
 
                 <div className="flex items-center gap-1 shrink-0">
                   {row.url && <SourceHealthBadge health={healthMap[row.url]} compact />}
+                  {!isEditing && (
+                    <button
+                      type="button"
+                      title={`重命名：${row.name}`}
+                      aria-label={`重命名 ${row.name}`}
+                      onClick={() => {
+                        setEditingKey(row.key);
+                        setEditingName(row.name);
+                      }}
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {row.url && (
                     <button
                       type="button"

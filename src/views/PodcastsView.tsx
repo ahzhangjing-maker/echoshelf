@@ -715,6 +715,27 @@ export const PodcastsView: React.FC = () => {
                     {show.sourceUrl && (
                       <button
                         type="button"
+                        onClick={() => {
+                          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                            void navigator.clipboard.writeText(show.sourceUrl!).then(() => {
+                              showToast(`已复制播客 RSS 链接：${show.title}`, 'success');
+                            });
+                          }
+                        }}
+                        title="复制 RSS 订阅链接"
+                        aria-label={`复制 ${show.title} RSS 链接`}
+                        className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {show.sourceUrl && (
+                      <button
+                        type="button"
                         onClick={() => void handleRefreshShow(show)}
                         disabled={refreshingId === show.id}
                         title="刷新单集列表"

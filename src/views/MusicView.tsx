@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -265,6 +266,9 @@ export const MusicView: React.FC = () => {
   const [onlineQuery, setOnlineQuery] = useState('');
   const [onlineSearching, setOnlineSearching] = useState(false);
   const [onlineResults, setOnlineResults] = useState<MusicTrack[] | null>(null);
+  const [onlineSearchErrors, setOnlineSearchErrors] = useState<Array<{ name: string; error: string }>>(
+    []
+  );
 
   // Add source form state
   const [showAddPanel, setShowAddPanel] = useState(() => sources.length === 0);
@@ -274,10 +278,26 @@ export const MusicView: React.FC = () => {
   const [subsonicUser, setSubsonicUser] = useState('');
   const [subsonicPass, setSubsonicPass] = useState('');
   const [inlinePayload, setInlinePayload] = useState('');
+  const [addSourceError, setAddSourceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refreshingSourceId, setRefreshingSourceId] = useState<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmRemoveTimerRef.current !== null) {
+        window.clearTimeout(confirmRemoveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const duplicateSource = useMemo(() => {
+    const trimmed = sourceUrl.trim();
+    if (!trimmed) return null;
+    return sources.find((s) => s.url?.trim() === trimmed) ?? null;
+  }, [sourceUrl, sources]);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -413,22 +433,25 @@ export const MusicView: React.FC = () => {
     const targets = selectedDyn ? [selectedDyn] : searchableDynamicSources;
 
     setOnlineSearching(true);
+    setOnlineSearchErrors([]);
     try {
       const settled = await Promise.allSettled(
         targets.map((src) => searchDynamicSource(src, q, 1, 25))
       );
       const merged: MusicTrack[] = [];
-      let lastError: string | null = null;
-      for (const item of settled) {
+      const failed: Array<{ name: string; error: string }> = [];
+      settled.forEach((item, idx) => {
         if (item.status === 'fulfilled') {
           merged.push(...item.value);
         } else {
-          lastError = item.reason instanceof Error ? item.reason.message : String(item.reason);
+          const msg = item.reason instanceof Error ? item.reason.message : String(item.reason);
+          failed.push({ name: targets[idx].name, error: msg });
         }
-      }
+      });
       setOnlineResults(merged);
-      if (merged.length === 0 && lastError) {
-        notify(lastError, 'error');
+      setOnlineSearchErrors(failed);
+      if (merged.length === 0 && failed.length > 0) {
+        notify(failed[0].error, 'error');
       }
     } finally {
       setOnlineSearching(false);
@@ -493,6 +516,7 @@ export const MusicView: React.FC = () => {
 
   const handleAddSource = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAddSourceError(null);
     setBusy(true);
     try {
       if (sourceTab === 'single-url') {
@@ -635,7 +659,9 @@ export const MusicView: React.FC = () => {
       setShowAddPanel(false);
       notify(t('music.sourceAdded', { name: finalName, count: loadedTracks.length }), 'success');
     } catch (err) {
-      notify(err instanceof Error ? err.message : t('music.sourceFailed'), 'error');
+      const message = err instanceof Error ? err.message : t('music.sourceFailed');
+      setAddSourceError(message);
+      notify(message, 'error');
     } finally {
       setBusy(false);
     }
@@ -647,6 +673,7 @@ export const MusicView: React.FC = () => {
       return;
     }
     setBusy(true);
+    setRefreshingSourceId(src.id);
     try {
       if (src.type === 'plugin-js' || src.type === 'api-manifest') {
         const refreshed = await importSingleUrlSource({
@@ -675,6 +702,7 @@ export const MusicView: React.FC = () => {
       notify(err instanceof Error ? err.message : t('music.sourceFailed'), 'error');
     } finally {
       setBusy(false);
+      setRefreshingSourceId(null);
     }
   };
 
@@ -953,7 +981,10 @@ export const MusicView: React.FC = () => {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSourceTab(tab.id)}
+                  onClick={() => {
+                    setSourceTab(tab.id);
+                    setAddSourceError(null);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                   style={
                     active
@@ -988,7 +1019,10 @@ export const MusicView: React.FC = () => {
             <input
               type="url"
               value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
+              onChange={(e) => {
+                setSourceUrl(e.target.value);
+                if (addSourceError) setAddSourceError(null);
+              }}
               placeholder={
                 sourceTab === 'single-url'
                   ? t('music.singleUrlPlaceholder')
@@ -1001,11 +1035,23 @@ export const MusicView: React.FC = () => {
               className="px-3.5 py-2 rounded-xl border text-sm"
               style={{
                 backgroundColor: 'var(--bg-app)',
-                borderColor: 'var(--border-subtle)',
+                borderColor: duplicateSource ? 'var(--brand-coral)' : 'var(--border-subtle)',
                 color: 'var(--text-primary)',
               }}
             />
           </div>
+
+          {duplicateSource && (
+            <div
+              className="flex items-center gap-1.5 text-xs"
+              style={{ color: 'var(--brand-terracotta)' }}
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                已存在相同地址的音源「{duplicateSource.name}」，可直接点击该音源的刷新按钮更新
+              </span>
+            </div>
+          )}
 
           {sourceTab === 'subsonic' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1090,7 +1136,10 @@ export const MusicView: React.FC = () => {
               <textarea
                 rows={4}
                 value={inlinePayload}
-                onChange={(e) => setInlinePayload(e.target.value)}
+                onChange={(e) => {
+                  setInlinePayload(e.target.value);
+                  if (addSourceError) setAddSourceError(null);
+                }}
                 placeholder={
                   sourceTab === 'single-url'
                     ? 'module.exports = { platform: "My Source", search(q) { ... }, getMediaSource(item) { ... } }'
@@ -1105,13 +1154,68 @@ export const MusicView: React.FC = () => {
                   color: 'var(--text-primary)',
                 }}
               />
+              {inlinePayload.length > 0 && (
+                <div
+                  className="flex items-center justify-between text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span className="font-tabular">已输入 {inlinePayload.length} 字符</span>
+                  <button
+                    type="button"
+                    onClick={() => setInlinePayload('')}
+                    className="cursor-pointer hover:underline"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    清空内容
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {addSourceError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-app))',
+                borderColor: 'color-mix(in srgb, var(--brand-coral) 40%, transparent)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertCircle
+                  className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                  style={{ color: 'var(--brand-coral)' }}
+                />
+                <span className="break-words">{addSourceError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(addSourceError).then(() => {
+                      notify('已复制报错信息', 'success');
+                    });
+                  }
+                }}
+                title="复制报错信息"
+                aria-label="复制报错信息"
+                className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Copy className="w-3 h-3" />
+              </button>
             </div>
           )}
 
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowAddPanel(false)}
+              onClick={() => {
+                setShowAddPanel(false);
+                setAddSourceError(null);
+              }}
               className="px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer"
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
             >
@@ -1245,13 +1349,43 @@ export const MusicView: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setOnlineResults(null)}
+                  onClick={() => {
+                    setOnlineResults(null);
+                    setOnlineSearchErrors([]);
+                  }}
                   className="text-xs font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   {t('music.onlineSearchClear')}
                 </button>
               </div>
+
+              {onlineSearchErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-app))',
+                    borderColor: 'color-mix(in srgb, var(--brand-coral) 35%, transparent)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <AlertCircle
+                    className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                    style={{ color: 'var(--brand-coral)' }}
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    {onlineSearchErrors.map((item) => (
+                      <div key={item.name} className="truncate">
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {item.name}：
+                        </span>
+                        {item.error}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {onlineResults.length === 0 ? (
                 <div
@@ -1767,11 +1901,14 @@ export const MusicView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void handleRefreshSource(src)}
+                      disabled={refreshingSourceId === src.id}
                       title={t('music.refreshSource')}
                       aria-label={t('music.refreshSource')}
-                      className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-60"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw
+                        className={`w-3 h-3 ${refreshingSourceId === src.id ? 'animate-spin' : ''}`}
+                      />
                     </button>
                   </>
                 )}

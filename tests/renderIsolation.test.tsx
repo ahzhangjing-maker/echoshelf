@@ -4,6 +4,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EchoShelfProvider, useEchoShelf } from '../src/context/EchoShelfContext';
+import { MusicPlayerProvider, useMusicPlayer } from '../src/context/MusicPlayerContext';
+import { useMusicProgress } from '../src/context/MusicProgressContext';
 import { useToastState } from '../src/context/ToastContext';
 import { useListeningStats } from '../src/context/ListeningStatsContext';
 import { usePlaybackProgress } from '../src/context/PlaybackProgressContext';
@@ -87,6 +89,22 @@ const ActionProbe: React.FC = () => {
   triggerShowToast = ctx.showToast;
   mainContextKeys = Object.keys(ctx);
   return null;
+};
+
+const musicCounts = { shell: 0, progress: 0 };
+let musicCtxKeys: string[] = [];
+
+const MusicShellProbe: React.FC = () => {
+  musicCounts.shell += 1;
+  const ctx = useMusicPlayer();
+  musicCtxKeys = Object.keys(ctx);
+  return <div data-testid="music-shell">{ctx.isPlaying ? '1' : '0'}</div>;
+};
+
+const MusicProgressProbe: React.FC = () => {
+  musicCounts.progress += 1;
+  const { currentTime } = useMusicProgress();
+  return <div data-testid="music-progress">{currentTime}</div>;
 };
 
 function seedLibrary(): void {
@@ -214,5 +232,40 @@ describe('EchoShelfContext render isolation', () => {
     expect(counts.shelf).toBe(baseline.shelf);
     expect(counts.toast).toBe(baseline.toast);
     expect(counts.stats).toBe(baseline.stats);
+  });
+
+  it('isolates high-frequency music timeupdate ticks from MusicPlayerContext consumers', async () => {
+    musicCounts.shell = 0;
+    musicCounts.progress = 0;
+    musicCtxKeys = [];
+
+    await act(async () => {
+      root.render(
+        <EchoShelfProvider>
+          <MusicPlayerProvider>
+            <MusicShellProbe />
+            <MusicProgressProbe />
+          </MusicPlayerProvider>
+        </EchoShelfProvider>
+      );
+    });
+
+    expect(musicCtxKeys).not.toContain('currentTime');
+    expect(musicCtxKeys).not.toContain('duration');
+    expect(musicCtxKeys).not.toContain('sleepRemainingSec');
+
+    const baseShell = musicCounts.shell;
+    const baseProgress = musicCounts.progress;
+    const audioEl = container.querySelector('audio');
+    expect(audioEl).toBeTruthy();
+
+    await act(async () => {
+      Object.defineProperty(audioEl!, 'currentTime', { value: 12.5, configurable: true });
+      audioEl!.dispatchEvent(new Event('timeupdate'));
+    });
+
+    expect(musicCounts.progress).toBeGreaterThan(baseProgress);
+    expect(container.querySelector('[data-testid="music-progress"]')?.textContent).toBe('12.5');
+    expect(musicCounts.shell).toBe(baseShell);
   });
 });

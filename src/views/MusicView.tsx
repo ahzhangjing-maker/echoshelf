@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { useMusicProgress } from '../context/MusicProgressContext';
 import {
   buildLocalMusicTracks,
   exportTracksToJson,
@@ -61,12 +62,9 @@ export const MusicView: React.FC = () => {
     currentTrackId,
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     muted,
     repeatMode,
-    sleepRemainingSec,
     openImmersive,
     cycleSleepTimer,
     playTrack,
@@ -83,6 +81,7 @@ export const MusicView: React.FC = () => {
     cycleRepeatMode,
     stopIfSource,
   } = useMusicPlayer();
+  const { currentTime, duration, sleepRemainingSec } = useMusicProgress();
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');

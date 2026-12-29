@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AudioWaveform,
   BarChart3,
@@ -34,7 +34,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { BrandLogo } from './components/BrandLogo';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
-import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
+import { WebFloatingMiniBar } from './components/FloatingMiniBar';
+
+const DesktopMiniBarWindowApp = lazy(() =>
+  import('./components/FloatingMiniBar').then((m) => ({ default: m.DesktopMiniBarWindowApp }))
+);
 import { ToastStack } from './components/ToastStack';
 import { loadAllHighlights } from './reader/readerPrefs';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -198,6 +202,12 @@ const AppShell: React.FC = () => {
   });
   const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
   const isOnline = useOnlineStatus();
+  // Compute highlight count once per relevant state change instead of parsing localStorage 7x inside nav.map()
+  const totalNotesBadge = useMemo(
+    () => notes.length + loadAllHighlights().length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes.length, readerBookId, activeTab]
+  );
 
   const isRunningStandalone =
     typeof window !== 'undefined' &&
@@ -446,12 +456,11 @@ const AppShell: React.FC = () => {
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
-              const totalNotes = notes.length + loadAllHighlights().length;
               const badge =
                 item.id === 'shelf'
                   ? books.length
-                  : item.id === 'notes' && totalNotes > 0
-                    ? totalNotes
+                  : item.id === 'notes' && totalNotesBadge > 0
+                    ? totalNotesBadge
                     : null;
 
               return (
@@ -977,7 +986,11 @@ export function App() {
     new URLSearchParams(window.location.search).get('mode') === 'mini-bar';
 
   if (isMiniBarMode) {
-    return <DesktopMiniBarWindowApp />;
+    return (
+      <Suspense fallback={null}>
+        <DesktopMiniBarWindowApp />
+      </Suspense>
+    );
   }
 
   return (

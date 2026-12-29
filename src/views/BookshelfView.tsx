@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
@@ -16,8 +16,11 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
 import { BrandLogo } from '../components/BrandLogo';
-import { EditBookModal } from '../components/EditBookModal';
 import type { Book } from '../types/book';
+
+const EditBookModal = lazy(() =>
+  import('../components/EditBookModal').then((m) => ({ default: m.EditBookModal }))
+);
 import { hasReadableText } from '../reader/readerPrefs';
 import { BookGridCard, BookListRow } from './bookshelf/BookCards';
 
@@ -720,11 +723,13 @@ export const BookshelfView: React.FC = () => {
       )}
 
       {editingBook && (
-        <EditBookModal
-          key={editingBook.id}
-          book={editingBook}
-          onClose={() => setEditingBook(null)}
-        />
+        <Suspense fallback={null}>
+          <EditBookModal
+            key={editingBook.id}
+            book={editingBook}
+            onClose={() => setEditingBook(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

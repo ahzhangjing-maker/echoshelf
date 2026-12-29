@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
+import { MusicProgressContext, type MusicProgressValue } from './MusicProgressContext';
 import {
   cycleMusicEqPreset,
   isMusicEqPreset,
@@ -121,12 +122,9 @@ export interface MusicPlayerContextValue {
   currentTrackId: string | null;
   currentTrack: MusicTrack | null;
   isPlaying: boolean;
-  currentTime: number;
-  duration: number;
   volume: number;
   muted: boolean;
   repeatMode: MusicRepeatMode;
-  sleepRemainingSec: number | null;
   immersiveOpen: boolean;
   openImmersive: () => void;
   closeImmersive: () => void;
@@ -168,6 +166,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = currentTime;
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(initialPrefs.volume);
   const [muted, setMuted] = useState(false);
@@ -544,11 +544,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         if (e.shiftKey) playNext();
-        else seekTo(currentTime + 5);
+        else seekTo(currentTimeRef.current + 5);
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         if (e.shiftKey) playPrev();
-        else seekTo(Math.max(0, currentTime - 5));
+        else seekTo(Math.max(0, currentTimeRef.current - 5));
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         toggleMute();
@@ -556,7 +556,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, currentTime, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
+  }, [activeTab, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
 
   // Wire OS / Bluetooth / car MediaSession controls when music is active
   useEffect(() => {
@@ -588,8 +588,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ms.playbackState = 'playing';
       ms.setActionHandler('play', () => togglePlayPause());
       ms.setActionHandler('pause', () => pauseMusic());
-      ms.setActionHandler('seekbackward', () => seekTo(Math.max(0, currentTime - 15)));
-      ms.setActionHandler('seekforward', () => seekTo(currentTime + 15));
+      ms.setActionHandler('seekbackward', () => seekTo(Math.max(0, currentTimeRef.current - 15)));
+      ms.setActionHandler('seekforward', () => seekTo(currentTimeRef.current + 15));
       ms.setActionHandler('previoustrack', () => playPrev());
       ms.setActionHandler('nexttrack', () => playNext());
       ms.setActionHandler('seekto', (details) => {
@@ -601,7 +601,6 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       // MediaSession partially unsupported in some environments
     }
   }, [
-    currentTime,
     currentTrack,
     isBookPlaying,
     isPlaying,
@@ -642,12 +641,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTrackId,
       currentTrack,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       muted,
       repeatMode,
-      sleepRemainingSec,
       immersiveOpen,
       openImmersive,
       closeImmersive,
@@ -682,14 +678,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTrackId,
       currentTrack,
       isPlaying,
-      currentTime,
-      duration,
       volume,
       muted,
       repeatMode,
       eqPreset,
       cycleEqPreset,
-      sleepRemainingSec,
       immersiveOpen,
       openImmersive,
       closeImmersive,
@@ -714,30 +707,41 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     ]
   );
 
+  const progressValue: MusicProgressValue = useMemo(
+    () => ({
+      currentTime,
+      duration,
+      sleepRemainingSec,
+    }),
+    [currentTime, duration, sleepRemainingSec]
+  );
+
   return (
     <MusicPlayerContext.Provider value={value}>
-      {/* Persistent global music audio engine — stays mounted across tab switches */}
-      <audio
-        ref={audioRef}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => {
-          if (Number.isFinite(e.currentTarget.duration)) {
-            setDuration(e.currentTarget.duration);
-          }
-        }}
-        onEnded={() => {
-          if (repeatMode === 'one' && audioRef.current) {
-            audioRef.current.currentTime = 0;
-            void audioRef.current.play();
-          } else {
-            playNext();
-          }
-        }}
-        onError={() => {
-          setIsPlaying(false);
-        }}
-      />
-      {children}
+      <MusicProgressContext.Provider value={progressValue}>
+        {/* Persistent global music audio engine — stays mounted across tab switches */}
+        <audio
+          ref={audioRef}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            if (Number.isFinite(e.currentTarget.duration)) {
+              setDuration(e.currentTarget.duration);
+            }
+          }}
+          onEnded={() => {
+            if (repeatMode === 'one' && audioRef.current) {
+              audioRef.current.currentTime = 0;
+              void audioRef.current.play();
+            } else {
+              playNext();
+            }
+          }}
+          onError={() => {
+            setIsPlaying(false);
+          }}
+        />
+        {children}
+      </MusicProgressContext.Provider>
     </MusicPlayerContext.Provider>
   );
 };

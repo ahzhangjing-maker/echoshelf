@@ -1,7 +1,6 @@
 import { bi } from '../i18n/bilingual';
 import { useEffect, useRef } from 'react';
 import { computeWebDavBackoffMs, shouldTriggerAutoWebDavSync } from './backupHelpers';
-import { uploadBackupToWebDav } from '../sync/webdavSync';
 import type { LibraryStore } from './useLibraryStore';
 import type { UiShell } from './useUiShell';
 
@@ -57,6 +56,8 @@ export function useWebDavAutoSync(store: LibraryStore, ui: UiShell) {
       autoWebDavBusyRef.current = true;
       try {
         const payload = await exportBackupPayloadRef.current();
+        if (disposed) return;
+        const { uploadBackupToWebDav } = await import('../sync/webdavSync');
         if (disposed) return;
         await uploadBackupToWebDav(cfg, payload, { keepalive: reason === 'visibility' });
         if (disposed) return;

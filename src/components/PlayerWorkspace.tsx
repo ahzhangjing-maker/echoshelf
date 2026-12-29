@@ -25,7 +25,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import {
+  usePlaybackProgress,
+  usePlaybackSentenceIndex,
+} from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
@@ -52,6 +55,40 @@ interface PlayerWorkspaceProps {
   variant: 'page' | 'modal';
   onBack: () => void;
 }
+
+const PlayerAudioScrubber: React.FC<{
+  onSeek: (sec: number) => void;
+  ariaLabel: string;
+}> = ({ onSeek, ariaLabel }) => {
+  const { currentTime, duration } = usePlaybackProgress();
+  const maxDur = Math.max(1, duration);
+  return (
+    <>
+      <input
+        type="range"
+        min={0}
+        max={maxDur}
+        step={0.5}
+        value={Math.min(currentTime, maxDur)}
+        onChange={(e) => onSeek(Number(e.target.value))}
+        className="echo-slider w-full"
+        aria-label={ariaLabel}
+      />
+      <div
+        className="flex justify-between text-xs mt-1.5 font-mono"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <span>{formatTime(currentTime)}</span>
+        <span>-{formatTime(Math.max(0, duration - currentTime))}</span>
+      </div>
+    </>
+  );
+};
+
+const PlayerSleepCountdownLabel: React.FC<{ fallbackLabel: string }> = ({ fallbackLabel }) => {
+  const { sleepRemainingSec } = usePlaybackProgress();
+  return <>{sleepRemainingSec !== null ? formatTime(sleepRemainingSec) : fallbackLabel}</>;
+};
 
 export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBack }) => {
   const {
@@ -104,7 +141,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     moveQueueItem,
     clearQueue,
   } = useEchoShelf();
-  const { currentTime, duration, currentSentenceIndex, sleepRemainingSec } = usePlaybackProgress();
+  const currentSentenceIndex = usePlaybackSentenceIndex();
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
@@ -407,25 +444,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           {/* Scrubber / Sentence Progress Bar */}
           <div className="w-full max-w-md mb-4">
             {mode === 'audio' ? (
-              <>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, duration)}
-                  step={0.5}
-                  value={Math.min(currentTime, Math.max(1, duration))}
-                  onChange={(e) => seekAudio(Number(e.target.value))}
-                  className="echo-slider w-full"
-                  aria-label={t('player.audioProgressAria')}
-                />
-                <div
-                  className="flex justify-between text-xs mt-1.5 font-mono"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <span>{formatTime(currentTime)}</span>
-                  <span>-{formatTime(Math.max(0, duration - currentTime))}</span>
-                </div>
-              </>
+              <PlayerAudioScrubber
+                onSeek={seekAudio}
+                ariaLabel={t('player.audioProgressAria')}
+              />
             ) : (
               <>
                 <input
@@ -571,13 +593,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               >
                 <Moon className="w-3.5 h-3.5" />
                 <span>
-                  {sleepTimer.type === 'off'
-                    ? t('player.sleep')
-                    : sleepTimer.type === 'end-of-chapter'
-                      ? t('player.endOfChapter')
-                      : sleepRemainingSec !== null
-                        ? formatTime(sleepRemainingSec)
-                        : t('player.timerActive')}
+                  {sleepTimer.type === 'off' ? (
+                    t('player.sleep')
+                  ) : sleepTimer.type === 'end-of-chapter' ? (
+                    t('player.endOfChapter')
+                  ) : (
+                    <PlayerSleepCountdownLabel fallbackLabel={t('player.timerActive')} />
+                  )}
                 </span>
               </button>
 

@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "2.15.0",
+          "date": "2026-12-29T15:01:00Z",
+          "localizedDescription": "Redesigned 5-pillar navigation & left-nav Settings (custom AI API, 12+ locales, zero default books), silent text-first reading shelf, decoupled audiobook sources panel, and dev OPDS CORS proxy.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.15.0/EchoShelf-v2.15.0-ios-unsigned.ipa",
+          "size": 1851987,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.14.0",
           "date": "2026-12-29T07:57:54Z",
           "localizedDescription": "Single-URL Music & Book sources, 4-category Rankings hub, auto online .lrc lyrics matching (LRCLIB + plugin), custom cross-source playlists, unified bottom MiniPlayer, and EchoShelf · 回声 brand refresh.",
@@ -60,6 +68,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v2.15.0 Released — 5-Pillar Nav, Redesigned Settings & Pure Reading Shelf",
+      "identifier": "echoshelf-v2150-launch",
+      "caption": "Left-nav Settings with custom AI API & 12+ locales, zero default books, pure silent reading shelf, and decoupled audiobook sources.",
+      "date": "2026-12-29T15:01:00Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v2.14.0 Released — Music Sources, Rankings & Auto Lyrics",
       "identifier": "echoshelf-v2140-launch",

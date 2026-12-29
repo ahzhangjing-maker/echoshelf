@@ -1,6 +1,6 @@
 cask "echoshelf" do
   version "2.15.0"
-  sha256 "a9661e51dd247276103853eef1bbcfce849bcd4e8e7b3b4f601bc6c607049ef2"
+  sha256 "4e913b2e6595368bd7277f9d7fe326cef20f0eed008d300a41a94ff3ca2e71d4"
 
   url "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v#{version}/EchoShelf_#{version}_universal.dmg"
   name "EchoShelf"

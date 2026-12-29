@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   EchoShelf · 回音 — Official Brand Visual Identity & Theme Design Tokens
+   EchoShelf · 回声 — Official Brand Visual Identity & Theme Design Tokens
+   Editorial Premium + Modern Media Workspace
    Source of truth synced with assets/themes/tokens.json
    ========================================================================== */
 :root {
@@ -9,6 +10,9 @@
   --brand-blue: #4F46E5;
   --brand-indigo: #6366F1;
   --brand-indigo-i2: #5865F2;
+  --brand-terracotta: #C45D35;
+  --brand-terracotta-deep: #A34128;
+  --brand-terracotta-soft: rgba(196, 93, 53, 0.13);
   --brand-coral: #FF622E;
   --brand-coral-soft: rgba(255, 98, 46, 0.14);
   --brand-blue-deep: #4338CA;
@@ -106,6 +110,19 @@
 }
 
 /* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
+[data-accent="clay"] {
+  --accent: #C45D35;
+  --accent-hover: #A34128;
+  --accent-soft: rgba(196, 93, 53, 0.13);
+  --accent-ring: rgba(196, 93, 53, 0.32);
+}
+[data-theme="vinyl"][data-accent="clay"] {
+  --accent: #E07A52;
+  --accent-hover: #EC9471;
+  --accent-soft: rgba(224, 122, 82, 0.18);
+  --accent-ring: rgba(224, 122, 82, 0.36);
+}
+
 [data-accent="coral"] {
   --accent: #FF622E;
   --accent-hover: #E54D1A;
@@ -222,24 +239,55 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Fluid DPI-friendly bookshelf grid */
-.shelf-grid {
+/* Fluid DPI-friendly bookshelf grid (Standard / Large / Compact cover densities) */
+.shelf-grid,
+.shelf-grid-standard {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 0.9rem;
 }
 
+.shelf-grid-large {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 1.15rem;
+}
+
+.shelf-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 0.75rem;
+}
+
 @media (min-width: 640px) {
-  .shelf-grid {
+  .shelf-grid,
+  .shelf-grid-standard {
     grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
     gap: 1.1rem;
+  }
+  .shelf-grid-large {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1.35rem;
+  }
+  .shelf-grid-compact {
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+    gap: 0.85rem;
   }
 }
 
 @media (min-width: 1280px) {
-  .shelf-grid {
+  .shelf-grid,
+  .shelf-grid-standard {
     grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
     gap: 1.25rem;
+  }
+  .shelf-grid-large {
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: 1.5rem;
+  }
+  .shelf-grid-compact {
+    grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+    gap: 0.9rem;
   }
 }
 

@@ -10,24 +10,26 @@ export interface BrandLogoProps {
 const BOOK_PATH =
   'M 17 28 Q 40.5 19 64 34 Q 87.5 19 111 28 L 111 95 Q 87.5 86 64 101 Q 40.5 86 17 95 Z';
 
-const NOTES_5 = [
-  { sx: 38.0, ty: 58.0, by: 74.5, color: '#5865F2' },
-  { sx: 52.5, ty: 50.0, by: 80.0, color: '#5865F2' },
-  { sx: 67.0, ty: 43.0, by: 84.5, color: '#FF622E' },
-  { sx: 81.5, ty: 50.0, by: 80.0, color: '#5865F2' },
-  { sx: 96.0, ty: 58.0, by: 74.5, color: '#5865F2' },
+// Seamless open book + 5-bar symmetrical acoustic waveform (no notes, no headphones)
+const WAVES_5 = [
+  { x: 36, y1: 58, y2: 74, accent: false },
+  { x: 50, y1: 49, y2: 81, accent: false },
+  { x: 64, y1: 41, y2: 87, accent: true },
+  { x: 78, y1: 49, y2: 81, accent: false },
+  { x: 92, y1: 58, y2: 74, accent: false },
 ] as const;
 
-const NOTES_3 = [
-  { sx: 44.0, ty: 53.0, by: 78.0, color: '#5865F2' },
-  { sx: 67.5, ty: 43.0, by: 83.5, color: '#FF622E' },
-  { sx: 91.0, ty: 53.0, by: 78.0, color: '#5865F2' },
+// 16px-20px optical grade: 3 bold rounded acoustic pillars
+const WAVES_3 = [
+  { x: 42, y1: 52, y2: 78, accent: false },
+  { x: 64, y1: 42, y2: 86, accent: true },
+  { x: 86, y1: 52, y2: 78, accent: false },
 ] as const;
 
 /**
- * EchoShelf · 回音 Official Brand Mark (I2 Ink Book + 5-Note Waveform).
- * Automatically adapts between Ink Light (#FFFFFF / #18181B) and Night Dark (#17191D / #F5F2E8)
- * via CSS variables `--logo-plate` and `--logo-book-stroke`.
+ * EchoShelf · 回声 Official Brand Mark (Book + Soundwave Fusion).
+ * Seamlessly integrates an open book contour with a symmetrical acoustic waveform,
+ * representing Reading, Audiobook Listening, and Music in one crisp mark.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = 36,
@@ -37,31 +39,43 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 }) => {
   const ariaProps = decorative
     ? { 'aria-hidden': true as const }
-    : { role: 'img', 'aria-label': 'EchoShelf · 回音' };
+    : { role: 'img', 'aria-label': 'EchoShelf · 回声' };
 
   const isSmallOptical = size <= 20;
-  const notes = isSmallOptical ? NOTES_3 : NOTES_5;
-  const bookStrokeWidth = isSmallOptical ? 8.5 : size <= 36 ? 7.2 : 6.5;
-  const stemWidth = isSmallOptical ? 7.2 : size <= 36 ? 5.8 : 5.4;
-  const rx = isSmallOptical ? 7.8 : size <= 36 ? 6.5 : 6.3;
-  const ry = isSmallOptical ? 5.7 : size <= 36 ? 4.8 : 4.6;
+  const waves = isSmallOptical ? WAVES_3 : WAVES_5;
+  const bookStrokeWidth = isSmallOptical ? 8.5 : size <= 36 ? 7.2 : 6.4;
+  const waveStrokeWidth = isSmallOptical ? 8.2 : size <= 36 ? 6.6 : 6.0;
 
   const showPlate = variant === 'standard' || variant === 'flat' || variant === 'dark';
   const plateFill =
     variant === 'dark'
       ? '#17191D'
       : variant === 'flat'
-        ? '#FFFFFF'
-        : 'var(--logo-plate, #FFFFFF)';
+        ? '#FFFCF7'
+        : 'var(--logo-plate, #FFFCF7)';
 
   const bookStroke =
     variant === 'mono'
       ? 'currentColor'
       : variant === 'dark'
-        ? '#F5F2E8'
+        ? '#F7F3EB'
         : variant === 'light' || variant === 'flat'
-          ? '#18181B'
-          : 'var(--logo-book-stroke, #18181B)';
+          ? '#252321'
+          : 'var(--logo-book-stroke, #252321)';
+
+  const primaryWaveColor =
+    variant === 'mono'
+      ? 'currentColor'
+      : variant === 'dark'
+        ? '#60A5FA'
+        : '#4F46E5';
+
+  const centerWaveColor =
+    variant === 'mono'
+      ? 'currentColor'
+      : variant === 'dark'
+        ? '#E07A52'
+        : '#C45D35';
 
   return (
     <svg
@@ -81,32 +95,18 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {notes.map((n) => {
-        const col = variant === 'mono' ? 'currentColor' : n.color;
-        const cx = Number((n.sx - rx * 0.56).toFixed(1));
-        const cy = Number((n.by + 0.6).toFixed(1));
-        return (
-          <g key={n.sx}>
-            <line
-              x1={n.sx}
-              y1={n.ty}
-              x2={n.sx}
-              y2={n.by}
-              stroke={col}
-              strokeWidth={stemWidth}
-              strokeLinecap="round"
-            />
-            <ellipse
-              cx={cx}
-              cy={cy}
-              rx={rx}
-              ry={ry}
-              transform={`rotate(-18 ${cx} ${cy})`}
-              fill={col}
-            />
-          </g>
-        );
-      })}
+      {waves.map((bar) => (
+        <line
+          key={bar.x}
+          x1={bar.x}
+          y1={bar.y1}
+          x2={bar.x}
+          y2={bar.y2}
+          stroke={bar.accent ? centerWaveColor : primaryWaveColor}
+          strokeWidth={waveStrokeWidth}
+          strokeLinecap="round"
+        />
+      ))}
     </svg>
   );
 };

@@ -25,7 +25,7 @@ export type CopyrightStatus =
 
 export type AppTheme = 'system' | 'paper' | 'sepia' | 'vinyl';
 
-export type AccentPresetId = 'terracotta' | 'coral' | 'forest' | 'indigo' | 'plum' | 'amber';
+export type AccentPresetId = 'terracotta' | 'clay' | 'coral' | 'forest' | 'indigo' | 'plum' | 'amber';
 
 export type TranscriptFontSize = 'sm' | 'md' | 'lg' | 'xl';
 

@@ -13,8 +13,8 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   };
 }
 
-describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibility', () => {
-  it('defines official brand HEX tokens and finalized Scheme B logo params in tokens.json & CSS', () => {
+describe('EchoShelf · 回声 Integrated Brand Identity, Book+Soundwave Logo & Compatibility', () => {
+  it('defines official brand HEX tokens (Wave Blue + Terracotta) and Book+Soundwave logo params in tokens.json & CSS', () => {
     const tokensRaw = fs.readFileSync(path.join(ROOT, 'assets/themes/tokens.json'), 'utf8');
     const tokens = JSON.parse(tokensRaw);
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
@@ -24,6 +24,8 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       '#4338CA',
       '#6366F1',
       '#38BDF8',
+      '#C45D35',
+      '#A34128',
       '#F7F3EB',
       '#FFFCF7',
       '#252321',
@@ -36,10 +38,10 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(tokensRaw.toUpperCase()).toContain(hex);
       expect(css.toUpperCase()).toContain(hex);
     }
-    expect(tokens.brand.fullName).toBe('EchoShelf · 回音');
-    expect(tokens.logo.gradientStart).toBe('#8B5CF6');
-    expect(tokens.logo.gradientEnd).toBe('#38BDF8');
-    expect(tokens.logo.foreground).toBe('#FFFFFF');
+    expect(tokens.brand.fullName).toBe('EchoShelf · 回声');
+    expect(tokens.logo.design).toBe('book-soundwave-fusion');
+    expect(tokens.logo.wavePrimary).toBe('#4F46E5');
+    expect(tokens.logo.waveAccent).toBe('#C45D35');
     expect(tokens.logo.canvasFillRatio).toBeGreaterThanOrEqual(0.94);
     expect(tokens.logo.subjectWidthRatio).toBeGreaterThanOrEqual(0.78);
     expect(tokens.logo.subjectWidthRatio).toBeLessThanOrEqual(0.82);
@@ -69,11 +71,12 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
       expect(text).toContain('<svg');
     }
 
-    // Main logo matches I2 Ink Book + 5-Note Waveform (#18181B, #5865F2, #FF622E)
+    // Main logo matches Book + Soundwave Fusion (#252321, #4F46E5, #C45D35) with no notehead ellipses
     const mainLogo = fs.readFileSync(path.join(ROOT, 'assets/brand/logo.svg'), 'utf8');
-    expect(mainLogo).toContain('#18181B');
-    expect(mainLogo).toContain('#5865F2');
-    expect(mainLogo).toContain('#FF622E');
+    expect(mainLogo).toContain('#252321');
+    expect(mainLogo).toContain('#4F46E5');
+    expect(mainLogo).toContain('#C45D35');
+    expect(mainLogo).not.toContain('<ellipse');
 
     // Deprecated legacy concept drafts cleaned up
     expect(fs.existsSync(path.join(ROOT, 'assets/brand/concepts'))).toBe(false);
@@ -116,7 +119,7 @@ describe('v2.3.1 Confirmed Scheme B Integrated Brand Identity, Icons & Compatibi
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
     expect(tauriConf.version).toBe('2.12.0');
-    expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回音');
+    expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
     expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 

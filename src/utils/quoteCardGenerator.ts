@@ -1,6 +1,6 @@
 /**
  * Editorial 1080x1350 Shareable Quote Card PNG Generator (pure HTML5 Canvas, 100% offline).
- * Features authentic EchoShelf · 回音 Scheme B brand mark & Paper / Forest / Midnight themes.
+ * Features authentic EchoShelf · 回声 Book + Soundwave brand mark & Paper / Forest / Midnight themes.
  */
 
 export type QuoteCardTheme = 'paper' | 'forest' | 'night';
@@ -269,7 +269,7 @@ export function renderQuoteCardToCanvas(options: QuoteCardOptions): HTMLCanvasEl
   const enWidth = ctx.measureText('EchoShelf').width;
   ctx.fillStyle = st.accent;
   ctx.font = '600 26px "PingFang SC", "Source Han Sans SC", sans-serif';
-  ctx.fillText(' · 回音', pad + 148 + enWidth, logoY + 29);
+  ctx.fillText(' · 回声', pad + 148 + enWidth, logoY + 29);
 
   ctx.fillStyle = st.textMuted;
   ctx.font = '500 21px "Inter", "PingFang SC", sans-serif';

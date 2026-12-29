@@ -20,10 +20,13 @@ test('loads the bookshelf and navigates primary views', async ({ page }) => {
   await expect(page.getByText('聊斋志异 · 经典选篇').first()).toBeVisible();
 
   await coreNav.getByRole('button', { name: '导入 / 书源' }).click();
-  await expect(page.getByPlaceholder('例如：人类简史（有声版）')).toBeVisible();
-  await page.getByRole('button', { name: 'RSS 播客 / 书源' }).click();
-  await expect(page.getByText('一键导入 · 精选中文播客与公版有声书')).toBeVisible();
+  await expect(
+    page.getByPlaceholder('粘贴播客 RSS、OPDS 书库、JSON 书单或网页文章链接...')
+  ).toBeVisible();
+  await expect(page.getByText('精选公版书库与中文播客（点一下即用）')).toBeVisible();
   await expect(page.getByText('声东击西', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '本地文件', exact: true }).click();
+  await expect(page.getByText('本地文件拖拽导入')).toBeVisible();
 
   await coreNav.getByRole('button', { name: '统计与同步' }).click();
   await expect(page.getByRole('button', { name: '导出 JSON 备份' })).toBeVisible();
@@ -35,8 +38,9 @@ test('loads the bookshelf and navigates primary views', async ({ page }) => {
 test('imports a local TXT book and keeps it across reload', async ({ page }) => {
   await page.goto('/');
   await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '导入 / 书源' }).click();
+  await page.getByRole('button', { name: '本地文件', exact: true }).click();
 
-  await page.getByPlaceholder('例如：人类简史（有声版）').fill('E2E 本地测试书');
+  await page.getByPlaceholder('自定义书名（可选，留空自动识别）').fill('E2E 本地测试书');
   await page.locator('input[type="file"]').setInputFiles({
     name: 'e2e-story.txt',
     mimeType: 'text/plain',

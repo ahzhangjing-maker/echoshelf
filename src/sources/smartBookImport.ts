@@ -170,12 +170,16 @@ export async function detectAndImportBookUrl(rawUrl: string): Promise<SmartBookI
   let res: Response;
   try {
     res = await nativeFetch(safeUrl, { timeoutMs: SMART_FETCH_TIMEOUT_MS });
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+    if (isTimeout) {
+      throw new Error('请求该链接超时（超过 25 秒），请检查网络或稍后重试。');
+    }
     if (isTauriDesktop()) {
-      throw new Error('无法访问该链接（网络不可达或请求超时），请检查地址后重试。');
+      throw new Error('无法访问该链接（网络不可达或地址无效），请检查地址后重试。');
     }
     throw new Error(
-      '浏览器跨域限制（CORS）阻止了直接读取该链接。建议使用桌面客户端一键导入，或在下方展开「粘贴原文」导入。'
+      '浏览器跨域限制（CORS）阻止了直接读取该链接。建议使用 EchoShelf 桌面客户端（内置原生抓取）、通过 Docker/自托管开启 /__proxy 代理，或在下方展开「粘贴原文」导入。'
     );
   }
 

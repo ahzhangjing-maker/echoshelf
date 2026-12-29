@@ -208,17 +208,21 @@ async function fetchRssResponse(url: string): Promise<Response> {
   let response: Response;
   try {
     response = await nativeFetch(url, { timeoutMs: RSS_FETCH_TIMEOUT_MS });
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+    if (isTimeout) {
+      throw new Error('抓取该 RSS 订阅链接超时（超过 30 秒），请检查网络或稍后重试。');
+    }
     // Tauri desktop goes through the native HTTP client (no browser CORS), so
     // a fetch failure there is a real network/timeout problem — don't tell
     // desktop users to "work around CORS".
     if (isTauriDesktop()) {
       throw new Error(
-        '无法访问该 RSS 订阅链接（网络不可达或请求超时），请检查链接是否可访问后重试。'
+        '无法访问该 RSS 订阅链接（网络不可达或地址无效），请检查链接是否可访问后重试。'
       );
     }
     throw new Error(
-      '浏览器跨域策略（CORS）阻止了抓取该播客 RSS（部分站点未开启跨域或跳转缺少 CORS 头）。建议使用 EchoShelf 桌面客户端一键导入，或改用已支持跨域的播客源。'
+      '浏览器跨域策略（CORS）阻止了抓取该播客 RSS（部分站点未开启跨域或跳转缺少 CORS 头）。建议使用 EchoShelf 桌面客户端、通过 Docker/自托管开启 /__proxy 代理，或在下方展开「粘贴 XML」导入。'
     );
   }
 

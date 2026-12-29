@@ -13,7 +13,6 @@ import {
   Pause,
   Play,
   Plus,
-  Rss,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -66,21 +65,24 @@ export function sortBooksList(list: Book[], sortBy: ShelfSortKey): Book[] {
   return copy.sort((a, b) => b.totalDurationSec - a.totalDurationSec);
 }
 
-const LOCAL_KINDS = new Set([
+const EXCLUDED_FROM_READING_KINDS = new Set([
+  'rss',
   'local-audio',
+  'audiobookshelf',
+  'librivox',
+  'studio-synthesized',
+]);
+
+const LOCAL_KINDS = new Set([
   'local-txt',
   'local-epub',
   'local-pdf',
   'local-docx',
   'local-mobi',
-  'studio-synthesized',
 ]);
 
 const PUBLIC_KINDS = new Set([
-  'librivox',
   'builtin-demo',
-  'rss',
-  'audiobookshelf',
   'opds',
   'custom-provider',
 ]);
@@ -159,19 +161,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
   const deferredQuery = useDeferredValue(query);
 
-  const { shelfBooks, podcastCount } = useMemo(() => {
-    const nonPodcasts: Book[] = [];
-    let podcasts = 0;
-    for (let i = 0; i < books.length; i++) {
-      const book = books[i];
-      if (book.sourceKind === 'rss') {
-        podcasts++;
-      } else {
-        nonPodcasts.push(book);
-      }
-    }
-    return { shelfBooks: nonPodcasts, podcastCount: podcasts };
-  }, [books]);
+  const shelfBooks = useMemo(
+    () => books.filter((book) => !EXCLUDED_FROM_READING_KINDS.has(book.sourceKind)),
+    [books]
+  );
 
   const filteredBooks = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -252,9 +245,12 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     return { readableCount: readable, collectionCountMap: counts };
   }, [shelfBooks]);
 
+  const readingActiveBook =
+    activeBook && !EXCLUDED_FROM_READING_KINDS.has(activeBook.sourceKind) ? activeBook : null;
+
   const activeBookReadable = useMemo(
-    () => (activeBook ? hasReadableText(activeBook) : false),
-    [activeBook]
+    () => (readingActiveBook ? hasReadableText(readingActiveBook) : false),
+    [readingActiveBook]
   );
 
   const filterChips: { id: ShelfFilter; label: string }[] = [
@@ -267,10 +263,12 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   ];
 
   // Prioritize whichever media was active most recently in "Continue Last"
-  const bookActivityTs = activeBook ? (activeBook.lastPlayedAt ?? activeBook.addedAt) : 0;
+  const bookActivityTs = readingActiveBook
+    ? (readingActiveBook.lastPlayedAt ?? readingActiveBook.addedAt)
+    : 0;
   const musicIsPrimaryContinue =
     Boolean(currentMusicTrack) &&
-    (isMusicPlaying || (!isPlaying && (!activeBook || musicLastPlayedAt > bookActivityTs)));
+    (isMusicPlaying || (!isPlaying && (!readingActiveBook || musicLastPlayedAt > bookActivityTs)));
 
   const gridDensityClass =
     density === 'large'
@@ -279,7 +277,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         ? 'shelf-grid-compact'
         : 'shelf-grid-standard';
 
-  const bookContinueCard = activeBook ? (
+  const bookContinueCard = readingActiveBook ? (
     <div
       className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden flex flex-col justify-between gap-3"
       style={{
@@ -303,10 +301,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <div className="shrink-0">
             <BookCover
-              title={activeBook.title}
-              author={activeBook.author}
-              coverUrl={activeBook.coverUrl}
-              palette={activeBook.coverPalette}
+              title={readingActiveBook.title}
+              author={readingActiveBook.author}
+              coverUrl={readingActiveBook.coverUrl}
+              palette={readingActiveBook.coverPalette}
               size="sm"
             />
           </div>
@@ -327,12 +325,12 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               </span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
               <span className="truncate" style={{ color: 'var(--text-muted)' }}>
-                {activeBook.chapters[activeBook.progress.chapterIndex]?.title || activeBook.author}
+                {readingActiveBook.chapters[readingActiveBook.progress.chapterIndex]?.title || readingActiveBook.author}
               </span>
             </div>
 
             <h2 className="font-serif-editorial text-base sm:text-lg font-bold leading-snug truncate">
-              {activeBook.title}
+              {readingActiveBook.title}
             </h2>
 
             <div className="flex items-center gap-2.5 max-w-md pt-0.5">
@@ -343,7 +341,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <div
                   className="h-full rounded-full transition-all duration-300"
                   style={{
-                    width: `${Math.max(2, activeBook.progress.percent)}%`,
+                    width: `${Math.max(2, readingActiveBook.progress.percent)}%`,
                     background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
                   }}
                 />
@@ -352,7 +350,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 className="text-[11px] font-medium font-tabular shrink-0"
                 style={{ color: 'var(--text-muted)' }}
               >
-                {activeBook.progress.percent}%
+                {readingActiveBook.progress.percent}%
               </span>
             </div>
           </div>
@@ -361,7 +359,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => playBook(activeBook.id, { autoPlay: true, expandPlayer: true })}
+            onClick={() => playBook(readingActiveBook.id, { autoPlay: true, expandPlayer: true })}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shadow-sm hover:opacity-95 cursor-pointer transition-opacity"
             style={{ backgroundColor: 'var(--accent)' }}
           >
@@ -371,7 +369,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              activeBookReadable ? openBookReader(activeBook.id) : openImmersivePlayer()
+              activeBookReadable ? openBookReader(readingActiveBook.id) : openImmersivePlayer()
             }
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={{
@@ -596,21 +594,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 {chip.label}
               </button>
             ))}
-            {podcastCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('podcasts')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--accent-text)',
-                }}
-              >
-                <Rss className="w-3 h-3 shrink-0" />
-                <span>{`${t('nav.pillar.podcasts')} (${podcastCount})`}</span>
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1067,8 +1050,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
       {/* 4. Recently Listened, 5. Music Space Preview, 6. Recently Added */}
       <HomeDiscoverySections
-        books={books}
-        activeBookId={activeBook?.id ?? null}
+        books={shelfBooks}
+        activeBookId={readingActiveBook?.id ?? null}
         isBookPlaying={isPlaying}
         t={t}
         onPlayBook={handlePlayBook}

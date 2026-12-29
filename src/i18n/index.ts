@@ -108,6 +108,7 @@ export const ZH_DICT = {
   'shelf.notReadYet': '尚未阅读',
   'shelf.importLocal': '导入本地书籍',
   'shelf.browsePublic': '浏览公版书库',
+  'shelf.clearFilters': '清空筛选条件',
   'shelf.restoreDemo': '恢复公版示例书',
 
   // Player & Mini Bar
@@ -1052,6 +1053,7 @@ export const EN_DICT: Record<I18nKey, string> = {
   'shelf.notReadYet': 'Not read yet',
   'shelf.importLocal': 'Import Local Files',
   'shelf.browsePublic': 'Browse Catalog',
+  'shelf.clearFilters': 'Clear Filters',
   'shelf.restoreDemo': 'Restore Starter Books',
 
   // Player & Mini Bar

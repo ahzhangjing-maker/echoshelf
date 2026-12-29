@@ -624,6 +624,12 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 autoFocus
                 value={newCollectionName}
                 onChange={(e) => setNewCollectionName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setShowNewCollection(false);
+                    setNewCollectionName('');
+                  }
+                }}
                 placeholder={t('shelf.collectionPlaceholder')}
                 className="px-2.5 py-1 rounded-full border text-xs outline-none w-36"
                 style={{
@@ -641,6 +647,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               </button>
               <button
                 type="button"
+                aria-label={t('shelf.cancel')}
                 onClick={() => {
                   setShowNewCollection(false);
                   setNewCollectionName('');
@@ -808,6 +815,19 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               >
                 <span>{t('shelf.browsePublic')}</span>
               </button>
+              {books.length > 0 && (query || filter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setFilter('all');
+                  }}
+                  className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <span>{t('shelf.clearFilters')}</span>
+                </button>
+              )}
               {books.length === 0 && (
                 <button
                   type="button"

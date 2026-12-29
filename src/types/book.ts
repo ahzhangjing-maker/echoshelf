@@ -268,8 +268,11 @@ export interface PlayerSettings {
 
 export type ActiveTab =
   | 'shelf'
+  | 'audiobooks'
+  | 'podcasts'
   | 'player'
   | 'music'
+  | 'settings'
   | 'discover'
   | 'rankings'
   | 'import'

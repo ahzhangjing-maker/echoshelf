@@ -1,0 +1,714 @@
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Globe,
+  Heart,
+  Loader2,
+  Play,
+  Plus,
+  Radio,
+  RefreshCw,
+  Rss,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { BookCover } from '../components/BookCover';
+import {
+  fetchAndParseRssBooks,
+  parseRssXmlToBook,
+  SAMPLE_RSS_XML,
+} from '../sources/rssParser';
+import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
+import type { Book } from '../types/book';
+import { formatTime } from '../utils/format';
+
+export const PodcastsView: React.FC = () => {
+  const {
+    books,
+    activeBook,
+    isPlaying,
+    addBook,
+    updateBookChapters,
+    removeBook,
+    toggleFavorite,
+    playBook,
+    showToast,
+    setActiveTab,
+  } = useEchoShelf();
+
+  const podcastBooks = useMemo(
+    () =>
+      books
+        .filter((b) => b.sourceKind === 'rss')
+        .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt)),
+    [books]
+  );
+
+  const [showImportPanel, setShowImportPanel] = useState(() => podcastBooks.length === 0);
+  const [feedUrl, setFeedUrl] = useState('');
+  const [xmlPayload, setXmlPayload] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedShowId, setExpandedShowId] = useState<string | null>(
+    () => podcastBooks[0]?.id ?? null
+  );
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const confirmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+      }
+    };
+  }, []);
+
+  const filteredShows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return podcastBooks;
+    return podcastBooks.filter(
+      (b) =>
+        b.title.toLowerCase().includes(q) ||
+        b.author.toLowerCase().includes(q) ||
+        b.description.toLowerCase().includes(q) ||
+        b.chapters.some((c) => c.title.toLowerCase().includes(q))
+    );
+  }, [podcastBooks, searchQuery]);
+
+  const handleImportRss = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImportError(null);
+    const urlTrimmed = feedUrl.trim();
+    const xmlTrimmed = xmlPayload.trim();
+    if (!urlTrimmed && !xmlTrimmed) {
+      setImportError('请输入播客 RSS 订阅链接，或粘贴 RSS XML 内容。');
+      return;
+    }
+
+    setImporting(true);
+    try {
+      let imported: Book[] = [];
+      if (urlTrimmed) {
+        imported = await fetchAndParseRssBooks(urlTrimmed);
+      } else {
+        imported = [parseRssXmlToBook(xmlTrimmed)];
+      }
+      for (const b of imported) {
+        addBook(b);
+      }
+      if (imported[0]) {
+        setExpandedShowId(imported[0].id);
+      }
+      setFeedUrl('');
+      setXmlPayload('');
+      setShowImportPanel(false);
+      showToast(
+        imported.length > 1
+          ? `已订阅 ${imported.length} 档播客节目`
+          : `已订阅播客「${imported[0].title}」（${imported[0].chapters.length} 集）`,
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '播客 RSS 导入失败，请检查链接是否有效。';
+      setImportError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleQuickSubscribePreset = async (url: string, name: string) => {
+    setImportError(null);
+    setImporting(true);
+    try {
+      const imported = await fetchAndParseRssBooks(url);
+      for (const b of imported) {
+        addBook(b);
+      }
+      if (imported[0]) {
+        setExpandedShowId(imported[0].id);
+      }
+      setShowImportPanel(false);
+      showToast(`已订阅「${imported[0]?.title || name}」`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `订阅「${name}」失败`;
+      setImportError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleRefreshShow = async (show: Book) => {
+    if (!show.sourceUrl) {
+      showToast('该节目由本地 XML 导入，无法自动联网刷新。', 'info');
+      return;
+    }
+    setRefreshingId(show.id);
+    try {
+      const freshList = await fetchAndParseRssBooks(show.sourceUrl);
+      const fresh = freshList[0];
+      if (fresh && fresh.chapters.length > 0) {
+        updateBookChapters(show.id, () => fresh.chapters);
+        showToast(`「${show.title}」已更新，共 ${fresh.chapters.length} 集`, 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `刷新「${show.title}」失败`, 'error');
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
+  const handleRefreshAll = async () => {
+    const refreshable = podcastBooks.filter((b) => Boolean(b.sourceUrl));
+    if (refreshable.length === 0) {
+      showToast('当前没有可联网刷新的播客订阅。', 'info');
+      return;
+    }
+    setRefreshingAll(true);
+    let updatedCount = 0;
+    try {
+      const settled = await Promise.allSettled(
+        refreshable.map(async (show) => {
+          const freshList = await fetchAndParseRssBooks(show.sourceUrl!);
+          const fresh = freshList[0];
+          if (fresh && fresh.chapters.length > 0) {
+            updateBookChapters(show.id, () => fresh.chapters);
+            updatedCount++;
+          }
+        })
+      );
+      const failedCount = settled.filter((s) => s.status === 'rejected').length;
+      showToast(
+        failedCount > 0
+          ? `已更新 ${updatedCount} 档播客，${failedCount} 档刷新失败`
+          : `已全部刷新 ${updatedCount} 档播客`,
+        failedCount > 0 ? 'warning' : 'success'
+      );
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleRequestRemove = (show: Book) => {
+    if (confirmRemoveId === show.id) {
+      if (confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
+      setConfirmRemoveId(null);
+      void removeBook(show.id);
+      return;
+    }
+    if (confirmTimerRef.current !== null) {
+      window.clearTimeout(confirmTimerRef.current);
+    }
+    setConfirmRemoveId(show.id);
+    showToast(`再次点击确认取消订阅「${show.title}」`, 'info');
+    confirmTimerRef.current = window.setTimeout(() => {
+      setConfirmRemoveId(null);
+      confirmTimerRef.current = null;
+    }, 3500);
+  };
+
+  return (
+    <div className="echo-page">
+      {/* Header */}
+      <header className="echo-page-header">
+        <div>
+          <div className="flex items-center gap-2">
+            <Rss className="w-5 h-5" style={{ color: 'var(--brand-terracotta)' }} />
+            <h2 className="font-serif-editorial echo-page-title">播客与订阅</h2>
+          </div>
+          <p className="echo-page-desc">
+            通过标准 RSS 2.0 源订阅中文与全球播客、音频博客与专栏，随时刷新追更。
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {podcastBooks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleRefreshAll()}
+              disabled={refreshingAll}
+              className="echo-btn-secondary"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshingAll ? 'animate-spin' : ''}`} />
+              <span>刷新全部</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportPanel((v) => !v);
+              setImportError(null);
+            }}
+            className="echo-btn-primary"
+          >
+            <Plus className="w-4 h-4" />
+            <span>导入播客源</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Import Podcast RSS Source Panel */}
+      {showImportPanel && (
+        <section
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setShowImportPanel(false);
+            }
+          }}
+          className="rounded-2xl border p-5 space-y-4"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <form onSubmit={(e) => void handleImportRss(e)} className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Radio className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+                <h3 className="text-sm font-semibold">添加播客 / 博客 RSS 订阅源</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportPanel(false)}
+                aria-label="关闭导入面板"
+                className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <input
+                  type="url"
+                  value={feedUrl}
+                  onChange={(e) => {
+                    setFeedUrl(e.target.value);
+                    if (importError) setImportError(null);
+                  }}
+                  placeholder="粘贴播客 RSS 2.0 链接，例如 https://feeds.storyfm.cn/storyfm.xml"
+                  className="bg-transparent text-sm outline-none w-full"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={importing}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {importing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}
+                <span>解析并订阅</span>
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  或直接粘贴 RSS XML 内容（无跨域限制）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setXmlPayload(SAMPLE_RSS_XML)}
+                  className="font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  载入示例 RSS
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                value={xmlPayload}
+                onChange={(e) => {
+                  setXmlPayload(e.target.value);
+                  if (importError) setImportError(null);
+                }}
+                placeholder="<rss version=&quot;2.0&quot;><channel>...</channel></rss>"
+                className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
+            {importError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-app))',
+                  borderColor: 'color-mix(in srgb, var(--brand-coral) 40%, transparent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertCircle
+                    className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                    style={{ color: 'var(--brand-coral)' }}
+                  />
+                  <span className="break-words">{importError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                      void navigator.clipboard.writeText(importError).then(() => {
+                        showToast('已复制报错信息', 'success');
+                      });
+                    }
+                  }}
+                  title="复制报错信息"
+                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Copy className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </form>
+
+          {/* Curated Chinese & Public Podcast RSS Presets */}
+          <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                <span>精选中文播客 · 一键订阅</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('rankings')}
+                className="text-xs font-medium cursor-pointer hover:underline"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                查看更多榜单 →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void handleQuickSubscribePreset(preset.url, preset.name)}
+                  className="text-left p-3 rounded-xl border hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold truncate">{preset.name}</span>
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {preset.category.split('/')[0].trim()}
+                    </span>
+                  </div>
+                  <p
+                    className="text-[11px] mt-1 line-clamp-1"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {preset.description}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Search & Count Strip */}
+      {podcastBooks.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            已订阅 <span className="font-semibold font-tabular">{podcastBooks.length}</span> 档节目
+          </div>
+          <div
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border w-full sm:w-64 focus-within:border-[var(--accent)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="筛选节目或单集标题..."
+              className="bg-transparent text-xs outline-none w-full"
+              style={{ color: 'var(--text-primary)' }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Podcast Shows List */}
+      {filteredShows.length === 0 ? (
+        <div className="echo-empty-state">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+          >
+            <Rss className="w-5 h-5" />
+          </div>
+          <div className="text-sm font-semibold">
+            {podcastBooks.length === 0 ? '还没有订阅任何播客源' : '没有匹配的播客或单集'}
+          </div>
+          <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+            点击上方「导入播客源」，粘贴任意 RSS 2.0 订阅链接或从精选中文播客一键订阅。
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredShows.map((show) => {
+            const isExpanded = expandedShowId === show.id;
+            const isCurrentShow = activeBook?.id === show.id;
+            const isConfirming = confirmRemoveId === show.id;
+            return (
+              <article
+                key={show.id}
+                className="rounded-2xl border overflow-hidden transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: isCurrentShow ? 'var(--accent)' : 'var(--border-subtle)',
+                }}
+              >
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                    <div className="shrink-0">
+                      <BookCover
+                        title={show.title}
+                        author={show.author}
+                        coverUrl={show.coverUrl}
+                        palette={show.coverPalette}
+                        size="sm"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-bold truncate">{show.title}</h3>
+                        <span
+                          className="text-[11px] px-2 py-0.5 rounded-full font-tabular shrink-0"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {show.chapters.length} 集
+                        </span>
+                      </div>
+                      <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+                        {show.author}
+                      </p>
+                      <p
+                        className="text-xs line-clamp-2"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {show.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playBook(show.id, {
+                          chapterIndex: show.progress.chapterIndex,
+                          autoPlay: true,
+                          expandPlayer: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>{isCurrentShow && isPlaying ? '正在播放' : '继续收听'}</span>
+                    </button>
+                    {show.sourceUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRefreshShow(show)}
+                        disabled={refreshingId === show.id}
+                        title="刷新单集列表"
+                        aria-label={`刷新 ${show.title}`}
+                        className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${refreshingId === show.id ? 'animate-spin' : ''}`}
+                        />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(show.id)}
+                      title={show.isFavorite ? '取消收藏' : '收藏节目'}
+                      aria-label={show.isFavorite ? '取消收藏' : '收藏节目'}
+                      className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: show.isFavorite ? 'var(--brand-coral)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${show.isFavorite ? 'fill-current' : ''}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRequestRemove(show)}
+                      title={isConfirming ? '再次点击确认取消订阅' : '取消订阅'}
+                      aria-label={isConfirming ? '确认取消订阅' : '取消订阅'}
+                      className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{
+                        borderColor: isConfirming ? 'var(--brand-coral)' : 'var(--border-subtle)',
+                        color: isConfirming ? 'var(--brand-coral)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {isConfirming ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedShowId(isExpanded ? null : show.id)}
+                      aria-label={isExpanded ? '收起单集' : '展开单集'}
+                      className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div
+                    className="border-t divide-y max-h-80 overflow-y-auto"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      backgroundColor: 'var(--bg-app)',
+                    }}
+                  >
+                    {show.chapters.slice(0, 40).map((ch, idx) => {
+                      const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
+                      return (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() =>
+                            playBook(show.id, {
+                              chapterIndex: idx,
+                              autoPlay: true,
+                              expandPlayer: true,
+                            })
+                          }
+                          className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                          style={
+                            isActiveEp ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                          }
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span
+                              className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
+                              style={{
+                                color: isActiveEp ? 'var(--accent-text)' : 'var(--text-muted)',
+                              }}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div
+                                className="text-xs sm:text-sm font-medium truncate"
+                                style={{
+                                  color: isActiveEp
+                                    ? 'var(--accent-text)'
+                                    : 'var(--text-primary)',
+                                }}
+                              >
+                                {ch.title}
+                              </div>
+                              {ch.textContent && (
+                                <div
+                                  className="text-[11px] truncate mt-0.5"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {ch.textContent}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <span
+                            className="text-xs font-tabular shrink-0"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

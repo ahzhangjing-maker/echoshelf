@@ -12,6 +12,7 @@ import {
   Drama,
   FolderPlus,
   Globe,
+  Headphones,
   Info,
   Loader2,
   Monitor,
@@ -20,8 +21,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  Rss,
   ScrollText,
   Search,
+  Settings,
   SlidersHorizontal,
   Sun,
   Trophy,
@@ -96,6 +99,15 @@ const KeyboardShortcutsModal = lazy(() =>
   import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal }))
 );
 
+const AudiobooksView = lazy(() =>
+  import('./views/AudiobooksView').then((m) => ({ default: m.AudiobooksView }))
+);
+const PodcastsView = lazy(() =>
+  import('./views/PodcastsView').then((m) => ({ default: m.PodcastsView }))
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 const ImmersivePlayerView = lazy(() =>
   import('./views/ImmersivePlayerView').then((m) => ({ default: m.ImmersivePlayerView }))
 );
@@ -140,40 +152,88 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const CORE_NAV_ITEMS: {
-  id: ActiveTab;
+type PrimaryPillarId = 'shelf' | 'audiobooks' | 'podcasts' | 'music' | 'settings';
+
+interface PrimaryPillarItem {
+  id: PrimaryPillarId;
   labelKey: I18nKey;
   shortKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'shelf', labelKey: 'nav.shelf', shortKey: 'nav.shelfShort', icon: BookOpen },
-  { id: 'player', labelKey: 'nav.player', shortKey: 'nav.playerShort', icon: Disc3 },
-  { id: 'music', labelKey: 'nav.music', shortKey: 'nav.musicShort', icon: Music },
-  { id: 'rankings', labelKey: 'nav.rankings', shortKey: 'nav.rankingsShort', icon: Trophy },
-  { id: 'discover', labelKey: 'nav.discover', shortKey: 'nav.discoverShort', icon: Compass },
-  { id: 'import', labelKey: 'nav.import', shortKey: 'nav.importShort', icon: FolderPlus },
-  { id: 'notes', labelKey: 'nav.notes', shortKey: 'nav.notesShort', icon: Bookmark },
-  { id: 'stats', labelKey: 'nav.stats', shortKey: 'nav.statsShort', icon: BarChart3 },
+  memberTabs: ActiveTab[];
+}
+
+const PRIMARY_PILLARS: PrimaryPillarItem[] = [
+  {
+    id: 'shelf',
+    labelKey: 'nav.pillar.reading',
+    shortKey: 'nav.pillar.readingShort',
+    icon: BookOpen,
+    memberTabs: ['shelf', 'import', 'notes', 'rankings', 'discover', 'companion'],
+  },
+  {
+    id: 'audiobooks',
+    labelKey: 'nav.pillar.audiobooks',
+    shortKey: 'nav.pillar.audiobooksShort',
+    icon: Headphones,
+    memberTabs: ['audiobooks', 'player', 'voices', 'studio', 'drama'],
+  },
+  {
+    id: 'podcasts',
+    labelKey: 'nav.pillar.podcasts',
+    shortKey: 'nav.pillar.podcastsShort',
+    icon: Rss,
+    memberTabs: ['podcasts'],
+  },
+  {
+    id: 'music',
+    labelKey: 'nav.pillar.music',
+    shortKey: 'nav.pillar.musicShort',
+    icon: Music,
+    memberTabs: ['music'],
+  },
+  {
+    id: 'settings',
+    labelKey: 'nav.pillar.settings',
+    shortKey: 'nav.pillar.settingsShort',
+    icon: Settings,
+    memberTabs: ['settings', 'stats'],
+  },
 ];
 
-const WORKBENCH_NAV_ITEMS: {
+interface SubNavItem {
   id: ActiveTab;
   labelKey: I18nKey;
-  shortKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'voices', labelKey: 'nav.voices', shortKey: 'nav.voicesShort', icon: AudioWaveform },
-  { id: 'studio', labelKey: 'nav.studio', shortKey: 'nav.studioShort', icon: Wrench },
-  { id: 'drama', labelKey: 'nav.drama', shortKey: 'nav.dramaShort', icon: Drama },
-  { id: 'companion', labelKey: 'nav.companion', shortKey: 'nav.companionShort', icon: Brain },
-];
+}
 
-const NAV_ITEM_BY_ID = new Map(
-  [...CORE_NAV_ITEMS, ...WORKBENCH_NAV_ITEMS].map((item) => [item.id, item])
-);
+const PILLAR_SUB_NAV: Partial<Record<PrimaryPillarId, SubNavItem[]>> = {
+  shelf: [
+    { id: 'shelf', labelKey: 'nav.sub.shelf', icon: BookOpen },
+    { id: 'import', labelKey: 'nav.sub.import', icon: FolderPlus },
+    { id: 'notes', labelKey: 'nav.sub.notes', icon: Bookmark },
+    { id: 'rankings', labelKey: 'nav.sub.rankings', icon: Trophy },
+    { id: 'discover', labelKey: 'nav.sub.discover', icon: Compass },
+    { id: 'companion', labelKey: 'nav.sub.companion', icon: Brain },
+  ],
+  audiobooks: [
+    { id: 'audiobooks', labelKey: 'nav.sub.audiobooks', icon: Headphones },
+    { id: 'player', labelKey: 'nav.sub.player', icon: Disc3 },
+    { id: 'voices', labelKey: 'nav.sub.voices', icon: AudioWaveform },
+    { id: 'studio', labelKey: 'nav.sub.studio', icon: Wrench },
+    { id: 'drama', labelKey: 'nav.sub.drama', icon: Drama },
+  ],
+  settings: [
+    { id: 'settings', labelKey: 'nav.sub.settings', icon: Settings },
+    { id: 'stats', labelKey: 'nav.sub.stats', icon: BarChart3 },
+  ],
+};
 
-const MOBILE_BAR_TABS: ActiveTab[] = ['shelf', 'music', 'player', 'companion', 'stats'];
-const MOBILE_QUICK_TABS: ActiveTab[] = ['rankings', 'discover', 'import', 'studio', 'voices', 'drama', 'notes'];
+function resolveActivePillar(tab: ActiveTab): PrimaryPillarId {
+  for (const pillar of PRIMARY_PILLARS) {
+    if (pillar.memberTabs.includes(tab)) return pillar.id;
+  }
+  return 'shelf';
+}
 
 const THEMES: { id: AppTheme; labelKey: I18nKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'system', labelKey: 'theme.system', icon: Monitor },
@@ -256,6 +316,12 @@ const AppShell: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [notes.length, readerBookId, activeTab]
   );
+  const podcastCount = useMemo(
+    () => books.filter((b) => b.sourceKind === 'rss').length,
+    [books]
+  );
+  const activePillar = resolveActivePillar(activeTab);
+  const subNavItems = PILLAR_SUB_NAV[activePillar];
 
   const isRunningStandalone =
     typeof window !== 'undefined' &&
@@ -553,28 +619,29 @@ const AppShell: React.FC = () => {
             )}
           </button>
 
-          {/* Primary Navigation */}
-          <nav aria-label={t('app.coreNavAria')} className="w-full space-y-0.5">
-            {CORE_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
+          {/* Primary 5-Pillar Navigation */}
+          <nav aria-label={t('app.coreNavAria')} className="w-full space-y-1 pt-1">
+            {PRIMARY_PILLARS.map((pillar) => {
+              const Icon = pillar.icon;
+              const isActive = activePillar === pillar.id;
+              const label = t(pillar.labelKey);
               const badge =
-                item.id === 'shelf'
+                pillar.id === 'shelf'
                   ? books.length
-                  : item.id === 'notes' && totalNotesBadge > 0
-                    ? totalNotesBadge
+                  : pillar.id === 'podcasts' && podcastCount > 0
+                    ? podcastCount
                     : null;
 
               return (
                 <button
-                  key={item.id}
+                  key={pillar.id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
-                  title={sidebarCollapsed ? t(item.labelKey) : undefined}
-                  aria-label={sidebarCollapsed ? t(item.labelKey) : undefined}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`relative w-full flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
-                    sidebarCollapsed ? 'justify-center py-2' : 'justify-between px-3 py-1.5'
+                  title={sidebarCollapsed ? label : undefined}
+                  aria-label={sidebarCollapsed ? label : undefined}
+                  onClick={() => setActiveTab(pillar.id)}
+                  className={`relative w-full flex items-center rounded-xl text-[14px] transition-colors cursor-pointer ${
+                    sidebarCollapsed ? 'justify-center py-2.5' : 'justify-between px-3 py-2.5'
                   } ${
                     isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
                   }`}
@@ -587,26 +654,26 @@ const AppShell: React.FC = () => {
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
                       style={{ backgroundColor: 'var(--accent)' }}
                     />
                   )}
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!sidebarCollapsed && <span>{t(item.labelKey)}</span>}
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-[18px] h-[18px] shrink-0" />
+                    {!sidebarCollapsed && <span>{label}</span>}
                   </span>
                   {sidebarCollapsed ? (
-                    item.id === 'player' && isPlaying ? (
-                      <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
-                    ) : item.id === 'music' && isMusicPlaying ? (
+                    pillar.id === 'audiobooks' && isPlaying ? (
+                      <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+                    ) : pillar.id === 'music' && isMusicPlaying ? (
                       <span
-                        className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
+                        className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
                         style={{ backgroundColor: 'var(--brand-coral)' }}
                       />
                     ) : null
-                  ) : item.id === 'player' && isPlaying ? (
+                  ) : pillar.id === 'audiobooks' && isPlaying ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-                  ) : item.id === 'music' && isMusicPlaying ? (
+                  ) : pillar.id === 'music' && isMusicPlaying ? (
                     <span
                       className="w-2 h-2 rounded-full animate-pulse"
                       style={{ backgroundColor: 'var(--brand-coral)' }}
@@ -628,51 +695,6 @@ const AppShell: React.FC = () => {
               );
             })}
           </nav>
-
-          {/* AI Workbench Group */}
-          <div className="w-full space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            {!sidebarCollapsed && (
-              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                {t('nav.workbench')}
-              </div>
-            )}
-            <nav aria-label={t('app.workbenchNavAria')} className="space-y-0.5">
-              {WORKBENCH_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={isActive ? 'page' : undefined}
-                    title={sidebarCollapsed ? t(item.labelKey) : undefined}
-                    aria-label={sidebarCollapsed ? t(item.labelKey) : undefined}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`relative w-full flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
-                      sidebarCollapsed ? 'justify-center py-2' : 'gap-2.5 px-3 py-1.5'
-                    } ${
-                      isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
-                    }`}
-                    style={
-                      isActive
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
-                        : { color: 'var(--text-secondary)' }
-                    }
-                  >
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
-                        style={{ backgroundColor: 'var(--accent)' }}
-                      />
-                    )}
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {!sidebarCollapsed && <span>{t(item.labelKey)}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
         </div>
 
         {/* Bottom Theme Switcher & Preferences / Open-Source Info */}
@@ -944,37 +966,6 @@ const AppShell: React.FC = () => {
         </div>
       </header>
 
-      {/* Mobile Secondary Workbench Quick Strip */}
-      <div
-        className="md:hidden no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 py-1.5 border-b"
-        style={{
-          backgroundColor: 'var(--bg-app)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
-        {MOBILE_QUICK_TABS.map((tabId) => {
-          const item = NAV_ITEM_BY_ID.get(tabId)!;
-          const Icon = item.icon;
-          const active = activeTab === tabId;
-          return (
-            <button
-              key={tabId}
-              type="button"
-              onClick={() => setActiveTab(tabId)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
-              style={
-                active
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }
-              }
-            >
-              <Icon className="w-3 h-3" />
-              <span>{t(item.labelKey)}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Main Content Area */}
       <main
         id="main-content"
@@ -982,6 +973,56 @@ const AppShell: React.FC = () => {
           activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
         } ${mainBottomPad}`}
       >
+        {subNavItems && subNavItems.length > 1 && (
+          <nav
+            aria-label={t('nav.sub.ariaLabel')}
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-3 mb-3 border-b"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {subNavItems.map((sub) => {
+              const SubIcon = sub.icon;
+              const isSubActive = activeTab === sub.id;
+              const subBadge = sub.id === 'notes' && totalNotesBadge > 0 ? totalNotesBadge : null;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  aria-current={isSubActive ? 'page' : undefined}
+                  onClick={() => setActiveTab(sub.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer"
+                  style={
+                    isSubActive
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t(sub.labelKey)}</span>
+                  {subBadge !== null && (
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-tabular"
+                      style={{
+                        backgroundColor: isSubActive ? 'rgba(255,255,255,0.22)' : 'var(--bg-elevated)',
+                        color: isSubActive ? '#fff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {subBadge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
         <ErrorBoundary onReset={() => setActiveTab('shelf')}>
           <Suspense
             fallback={
@@ -999,11 +1040,21 @@ const AppShell: React.FC = () => {
             {activeTab === 'shelf' && (
               <BookshelfView
                 onOpenSearch={() => setShowCommandPalette(true)}
-                onOpenPreferences={() => setShowPreferencesModal(true)}
+                onOpenPreferences={() => setActiveTab('settings')}
               />
             )}
+            {activeTab === 'audiobooks' && <AudiobooksView />}
+            {activeTab === 'podcasts' && <PodcastsView />}
             {activeTab === 'player' && <ImmersivePlayerView />}
             {activeTab === 'music' && <MusicView />}
+            {activeTab === 'settings' && (
+              <SettingsView
+                onOpenAbout={() => setShowAboutModal(true)}
+                onOpenUpdate={() => setShowUpdateModal(true)}
+                onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
+                onReplayOnboarding={() => setShowOnboardingModal(true)}
+              />
+            )}
             {activeTab === 'rankings' && <RankingsView />}
             {activeTab === 'discover' && <DiscoverView />}
             {activeTab === 'import' && <ImportSourcesView />}
@@ -1017,7 +1068,7 @@ const AppShell: React.FC = () => {
         </ErrorBoundary>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar — 5 Primary Pillars */}
       <nav
         aria-label={t('app.mobileNavAria')}
         className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
@@ -1026,18 +1077,17 @@ const AppShell: React.FC = () => {
           borderColor: 'var(--border-subtle)',
         }}
       >
-        {MOBILE_BAR_TABS.map((tabId) => {
-          const item = NAV_ITEM_BY_ID.get(tabId)!;
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
+        {PRIMARY_PILLARS.map((pillar) => {
+          const Icon = pillar.icon;
+          const isActive = activePillar === pillar.id;
           return (
             <button
-              key={item.id}
+              key={pillar.id}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => setActiveTab(pillar.id)}
               className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors"
-              style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
+              style={{ color: isActive ? 'var(--accent-text)' : 'var(--text-muted)' }}
             >
               {isActive && (
                 <span
@@ -1047,7 +1097,7 @@ const AppShell: React.FC = () => {
                 />
               )}
               <Icon className="w-4 h-4" />
-              <span>{t(item.shortKey)}</span>
+              <span>{t(pillar.shortKey)}</span>
             </button>
           );
         })}

@@ -26,7 +26,7 @@ import {
   saveSettings,
   saveVoicePresets,
 } from '../storage/libraryStore';
-import { chapterTextKey, getChapterText } from '../storage/mediaDb';
+import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import { flushScheduledPersists, schedulePersist } from '../storage/persistScheduler';
 import { saveBookSpeed } from './bookSpeedHelpers';
 import {
@@ -600,24 +600,30 @@ export function useLibraryStore(toast: ToastCenter) {
       const currentBooks = booksRef.current;
       let booksForExport = currentBooks;
       if (options?.includeStoredText) {
-        // Hydrate IndexedDB-stored chapter texts so the exported JSON is self-contained.
-        booksForExport = await Promise.all(
-          currentBooks.map(async (book) => {
-            const chapters = await Promise.all(
-              book.chapters.map(async (ch) => {
-                if (ch.hasStoredText && ch.textContent === undefined) {
-                  const text = await getChapterText(chapterTextKey(book.id, ch.id)).catch(
-                    () => null
-                  );
-                  // Embed as inline text so the restored device does not depend on local IDB.
-                  if (text !== null) return { ...ch, textContent: text, hasStoredText: false };
-                }
-                return ch;
-              })
-            );
-            return { ...book, chapters };
-          })
-        );
+        // Hydrate all IndexedDB-stored chapter texts in a single readonly transaction.
+        const keysToFetch: string[] = [];
+        for (const book of currentBooks) {
+          for (const ch of book.chapters) {
+            if (ch.hasStoredText && ch.textContent === undefined) {
+              keysToFetch.push(chapterTextKey(book.id, ch.id));
+            }
+          }
+        }
+        const storedMap = await getChapterTexts(keysToFetch).catch(() => new Map<string, string>());
+        booksForExport = currentBooks.map((book) => {
+          let changed = false;
+          const chapters = book.chapters.map((ch) => {
+            if (ch.hasStoredText && ch.textContent === undefined) {
+              const text = storedMap.get(chapterTextKey(book.id, ch.id));
+              if (text !== undefined) {
+                changed = true;
+                return { ...ch, textContent: text, hasStoredText: false };
+              }
+            }
+            return ch;
+          });
+          return changed ? { ...book, chapters } : book;
+        });
       }
       const { createLibraryBackup } = await import('../storage/libraryBackup');
       return createLibraryBackup({

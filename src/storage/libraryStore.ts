@@ -10,8 +10,8 @@ import type {
 } from '../types/book';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
-  deleteAudioBlob,
-  deleteChapterText,
+  deleteAudioBlobs,
+  deleteChapterTexts,
   chapterTextKey,
   listAudioBlobKeys,
   listChapterTextKeys,
@@ -361,21 +361,38 @@ export function collectReferencedMediaKeys(
 }
 
 /**
+ * Delete one or more books' IndexedDB media in at most two batch transactions while
+ * protecting keys still referenced by surviving books (e.g. a shared M4B blob).
+ */
+export async function cleanupBooksMedia(
+  targets: Book[],
+  survivingBooks: Book[] = []
+): Promise<void> {
+  if (targets.length === 0) return;
+  const own = collectReferencedMediaKeys(targets);
+  const keep = collectReferencedMediaKeys(survivingBooks);
+
+  const audioToDelete: string[] = [];
+  for (const key of own.audioKeys) {
+    if (!keep.audioKeys.has(key)) audioToDelete.push(key);
+  }
+  const textToDelete: string[] = [];
+  for (const key of own.textKeys) {
+    if (!keep.textKeys.has(key)) textToDelete.push(key);
+  }
+
+  await Promise.all([
+    deleteAudioBlobs(audioToDelete).catch(() => 0),
+    deleteChapterTexts(textToDelete).catch(() => 0),
+  ]);
+}
+
+/**
  * Delete an entire book's IndexedDB media while protecting keys still referenced by
  * surviving books (e.g. a single M4B blob shared across chapters / books).
  */
 export async function cleanupBookMedia(book: Book, survivingBooks: Book[] = []): Promise<void> {
-  const own = collectReferencedMediaKeys([book]);
-  const keep = collectReferencedMediaKeys(survivingBooks);
-
-  for (const key of own.audioKeys) {
-    if (keep.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-  }
-  for (const key of own.textKeys) {
-    if (keep.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-  }
+  await cleanupBooksMedia([book], survivingBooks);
 }
 
 export interface OrphanCleanupResult {
@@ -391,19 +408,13 @@ export async function cleanupOrphanedMedia(books: Book[]): Promise<OrphanCleanup
   const referenced = collectReferencedMediaKeys(books);
   const [audioKeys, textKeys] = await Promise.all([listAudioBlobKeys(), listChapterTextKeys()]);
 
-  let removedAudio = 0;
-  for (const key of audioKeys) {
-    if (referenced.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-    removedAudio++;
-  }
+  const orphanAudio = audioKeys.filter((key) => !referenced.audioKeys.has(key));
+  const orphanText = textKeys.filter((key) => !referenced.textKeys.has(key));
 
-  let removedText = 0;
-  for (const key of textKeys) {
-    if (referenced.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-    removedText++;
-  }
+  const [removedAudio, removedText] = await Promise.all([
+    deleteAudioBlobs(orphanAudio).catch(() => 0),
+    deleteChapterTexts(orphanText).catch(() => 0),
+  ]);
 
   return { removedAudio, removedText };
 }
@@ -445,14 +456,17 @@ export async function cleanupChapterMediaDiff(
     }
   }
 
-  for (const key of audioToDelete) {
-    if (nextRefs.audioKeys.has(key) || protectedRefs.audioKeys.has(key)) continue;
-    await deleteAudioBlob(key).catch(() => {});
-  }
-  for (const key of textToDelete) {
-    if (nextRefs.textKeys.has(key) || protectedRefs.textKeys.has(key)) continue;
-    await deleteChapterText(key).catch(() => {});
-  }
+  const finalAudio = Array.from(audioToDelete).filter(
+    (key) => !nextRefs.audioKeys.has(key) && !protectedRefs.audioKeys.has(key)
+  );
+  const finalText = Array.from(textToDelete).filter(
+    (key) => !nextRefs.textKeys.has(key) && !protectedRefs.textKeys.has(key)
+  );
+
+  await Promise.all([
+    deleteAudioBlobs(finalAudio).catch(() => 0),
+    deleteChapterTexts(finalText).catch(() => 0),
+  ]);
 }
 
 export function loadNotes(): BookmarkNote[] {

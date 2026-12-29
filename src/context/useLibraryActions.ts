@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { Book, BookChapter, BookmarkNote } from '../types/book';
 import {
   cleanupBookMedia,
+  cleanupBooksMedia,
   cleanupChapterMediaDiff,
   cleanupOrphanedMedia,
   restoreLyricsOffsetsFromBackup,
@@ -240,9 +241,7 @@ export function useLibraryActions(
           setActiveChapterIndex(0);
         }
       }
-      for (const t of targets) {
-        await cleanupBookMedia(t, remaining);
-      }
+      await cleanupBooksMedia(targets, remaining);
       // Functional update avoids overwriting concurrent changes / resurrecting deleted books.
       setBooks((prev) => prev.filter((b) => !idSet.has(b.id)));
       setNotes((prev) => prev.filter((n) => !idSet.has(n.bookId)));

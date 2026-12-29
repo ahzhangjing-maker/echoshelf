@@ -16,6 +16,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { CompanionHeader } from './companion/CompanionHeader';
 import { CompanionTabs, type CompanionTab } from './companion/CompanionTabs';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import {
   analyzeCharactersOffline,
   type ChapterTextRecord,
@@ -148,7 +149,7 @@ export const CompanionView: React.FC = () => {
     return parts.join('|');
   }, [book]);
 
-  // Load up to 40 chapters of text in parallel for offline & grounded analysis
+  // Load up to 40 chapters of text in a single IndexedDB readonly transaction
   useEffect(() => {
     const curBook = bookRef.current;
     if (!bookChaptersKey || !curBook) {
@@ -158,17 +159,28 @@ export const CompanionView: React.FC = () => {
     let cancelled = false;
     setIsLoadingBookText(true);
     void (async () => {
-      const limit = Math.min(curBook.chapters.length, COMPANION_CHAPTER_LOAD_LIMIT);
-      const loaded = await Promise.all(
-        curBook.chapters.slice(0, limit).map(async (ch, i): Promise<ChapterTextRecord | null> => {
-          const txt = await loadBookChapterText(curBook.id, ch);
-          return txt.trim() ? { chapterIndex: i, chapterTitle: ch.title, text: txt } : null;
-        })
-      );
-      if (!cancelled) {
-        setChapterRecords(loaded.filter((r): r is ChapterTextRecord => r !== null));
-        setIsLoadingBookText(false);
+      const slice = curBook.chapters.slice(0, COMPANION_CHAPTER_LOAD_LIMIT);
+      const storedKeys: string[] = [];
+      for (const ch of slice) {
+        if (!ch.textContent && ch.hasStoredText) {
+          storedKeys.push(chapterTextKey(curBook.id, ch.id));
+        }
       }
+      const storedMap =
+        storedKeys.length > 0
+          ? await getChapterTexts(storedKeys).catch(() => new Map<string, string>())
+          : new Map<string, string>();
+      if (cancelled) return;
+      const records: ChapterTextRecord[] = [];
+      for (let i = 0; i < slice.length; i++) {
+        const ch = slice[i];
+        const txt = ch.textContent ?? (ch.hasStoredText ? (storedMap.get(chapterTextKey(curBook.id, ch.id)) ?? '') : '');
+        if (txt.trim()) {
+          records.push({ chapterIndex: i, chapterTitle: ch.title, text: txt });
+        }
+      }
+      setChapterRecords(records);
+      setIsLoadingBookText(false);
     })();
     return () => {
       cancelled = true;

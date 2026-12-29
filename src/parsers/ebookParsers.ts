@@ -1,5 +1,5 @@
 import type { Book, BookChapter } from '../types/book';
-import { chapterTextKey, saveChapterText } from '../storage/mediaDb';
+import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
 import {
   estimateTextDurationSec,
   generateId,
@@ -186,10 +186,11 @@ export async function importDocxFile(
   const lang = /[\u4e00-\u9fff]/.test(sample) ? 'zh-CN' : 'en-US';
   const bookId = generateId('docx');
   const chapters: BookChapter[] = [];
+  const textEntries: Array<[string, string]> = [];
 
   for (let i = 0; i < validChapters.length; i++) {
     const chId = generateId(`dch${i}`);
-    await saveChapterText(chapterTextKey(bookId, chId), validChapters[i].text);
+    textEntries.push([chapterTextKey(bookId, chId), validChapters[i].text]);
     chapters.push({
       id: chId,
       index: i,
@@ -198,6 +199,7 @@ export async function importDocxFile(
       hasStoredText: true,
     });
   }
+  await saveChapterTexts(textEntries);
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
 
@@ -395,10 +397,11 @@ export async function importPdfFile(
   const lang = /[\u4e00-\u9fff]/.test(combinedText.slice(0, 1000)) ? 'zh-CN' : 'en-US';
   const bookId = generateId('pdf');
   const chapters: BookChapter[] = [];
+  const textEntries: Array<[string, string]> = [];
 
   for (let i = 0; i < rawChapters.length; i++) {
     const chId = generateId(`pch${i}`);
-    await saveChapterText(chapterTextKey(bookId, chId), rawChapters[i].text);
+    textEntries.push([chapterTextKey(bookId, chId), rawChapters[i].text]);
     chapters.push({
       id: chId,
       index: i,
@@ -407,6 +410,7 @@ export async function importPdfFile(
       hasStoredText: true,
     });
   }
+  await saveChapterTexts(textEntries);
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
 
@@ -665,9 +669,10 @@ export async function importMobiFile(
 
   const bookId = generateId('mobi');
   const chapters: BookChapter[] = [];
+  const textEntries: Array<[string, string]> = [];
   for (let i = 0; i < rawChapters.length; i++) {
     const chId = generateId(`mch${i}`);
-    await saveChapterText(chapterTextKey(bookId, chId), rawChapters[i].text);
+    textEntries.push([chapterTextKey(bookId, chId), rawChapters[i].text]);
     chapters.push({
       id: chId,
       index: i,
@@ -676,6 +681,7 @@ export async function importMobiFile(
       hasStoredText: true,
     });
   }
+  await saveChapterTexts(textEntries);
 
   const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
 

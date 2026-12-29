@@ -1,6 +1,5 @@
 import type {
   LrcLine,
-  MusicRepeatMode,
   MusicSourceConfig,
   MusicTrack,
 } from '../types/music';
@@ -10,8 +9,15 @@ import {
   sanitizeUrlFromFeed,
 } from '../utils/remoteUrlSafety';
 
-const MUSIC_SOURCES_STORAGE_KEY = 'echoshelf_music_sources_v1';
-const MUSIC_TRACKS_STORAGE_KEY = 'echoshelf_music_tracks_v1';
+export {
+  clampLyricsOffsetSec,
+  insertTrackNextInQueue,
+  loadSavedMusicSources,
+  loadSavedMusicTracks,
+  pickNextTrackIndex,
+  saveMusicSources,
+  saveMusicTracks,
+} from './musicStore';
 
 const SAMPLE_ORIGIN = ['https:', '', 'music.example.invalid'].join('/');
 
@@ -34,64 +40,6 @@ export const SAMPLE_MUSIC_JSON = JSON.stringify(
   null,
   2
 );
-
-export function loadSavedMusicSources(): MusicSourceConfig[] {
-  try {
-    const raw = localStorage.getItem(MUSIC_SOURCES_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is MusicSourceConfig =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as MusicSourceConfig).id === 'string' &&
-        typeof (item as MusicSourceConfig).name === 'string' &&
-        typeof (item as MusicSourceConfig).type === 'string'
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function saveMusicSources(sources: MusicSourceConfig[]): void {
-  try {
-    // Local blob sources are session-scoped and expire on page reload
-    const persistable = sources.filter((s) => s.type !== 'local');
-    localStorage.setItem(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(persistable));
-  } catch {
-    // Ignore quota errors in local cache
-  }
-}
-
-export function loadSavedMusicTracks(): MusicTrack[] {
-  try {
-    const raw = localStorage.getItem(MUSIC_TRACKS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is MusicTrack =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as MusicTrack).id === 'string' &&
-        typeof (item as MusicTrack).title === 'string' &&
-        typeof (item as MusicTrack).streamUrl === 'string' &&
-        !(item as MusicTrack).streamUrl.startsWith('blob:')
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function saveMusicTracks(tracks: MusicTrack[]): void {
-  try {
-    const persistable = tracks.filter((tr) => !tr.streamUrl.startsWith('blob:'));
-    localStorage.setItem(MUSIC_TRACKS_STORAGE_KEY, JSON.stringify(persistable));
-  } catch {
-    // Ignore quota errors in local cache
-  }
-}
 
 /**
  * Parses standard `.lrc` lyrics supporting multiple `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps per line.
@@ -128,12 +76,6 @@ export function parseLrc(raw: string): LrcLine[] {
   return lines;
 }
 
-export function clampLyricsOffsetSec(offsetSec: number): number {
-  if (!Number.isFinite(offsetSec)) return 0;
-  const rounded = Math.round(offsetSec * 10) / 10;
-  return Math.max(-15, Math.min(15, rounded));
-}
-
 export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): number {
   if (lines.length === 0 || !Number.isFinite(currentTimeSec)) return -1;
   let active = -1;
@@ -145,29 +87,6 @@ export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): nu
     }
   }
   return active;
-}
-
-export function pickNextTrackIndex(
-  currentIndex: number,
-  total: number,
-  mode: MusicRepeatMode,
-  randomFn: () => number = Math.random
-): number {
-  if (total <= 0) return -1;
-  if (mode === 'one') {
-    return currentIndex >= 0 && currentIndex < total ? currentIndex : 0;
-  }
-  if (mode === 'shuffle') {
-    if (total === 1) return 0;
-    let candidate = Math.floor(randomFn() * total);
-    if (candidate >= total) candidate = total - 1;
-    if (candidate === currentIndex) {
-      candidate = (candidate + 1) % total;
-    }
-    return candidate;
-  }
-  if (currentIndex < 0) return 0;
-  return (currentIndex + 1) % total;
 }
 
 function resolveFeedUrl(raw: string, feedUrl?: string): string | undefined {
@@ -596,22 +515,6 @@ export async function buildLocalMusicTracks(
       sourceName: opts.sourceName,
     };
   });
-}
-
-/**
- * Inserts `track` immediately after `currentTrackId` in `queue`, deduplicating if already present.
- */
-export function insertTrackNextInQueue(
-  queue: MusicTrack[],
-  currentTrackId: string | null,
-  track: MusicTrack
-): MusicTrack[] {
-  if (!currentTrackId) return [track];
-  if (track.id === currentTrackId) return queue;
-  const filtered = queue.filter((tr) => tr.id !== track.id);
-  const curIdx = filtered.findIndex((tr) => tr.id === currentTrackId);
-  const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
-  return [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
 }
 
 /**

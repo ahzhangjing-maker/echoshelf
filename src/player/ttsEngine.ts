@@ -1,7 +1,6 @@
 import type { PluginListenerHandle } from '@capacitor/core';
 import type { TTSEngineConfig, TTSEngineId } from '../types/book';
 import { isAndroidNativeTtsAvailable, NativeTts } from './nativeTts';
-import { desktopNeuralTtsAdapter, openAICompatibleTtsAdapter } from '../tts/adapters';
 import { resolveNeuralFallbackEngine } from '../tts/engineRouting';
 import { isTauriDesktop } from '../utils/nativeFetch';
 
@@ -332,7 +331,6 @@ export class TTSEngine {
       return;
     }
 
-    const adapter = engine === 'desktop-neural' ? desktopNeuralTtsAdapter : openAICompatibleTtsAdapter;
     const defaultVoice =
       engine === 'desktop-neural'
         ? config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
@@ -343,14 +341,19 @@ export class TTSEngine {
     const abort = new AbortController();
     this.httpAbort = abort;
 
-    const loadBlob = async (): Promise<Blob> => {
+    const loadAdapterAndBlob = async () => {
+      const adapters = await import('../tts/adapters');
+      const adapter =
+        engine === 'desktop-neural'
+          ? adapters.desktopNeuralTtsAdapter
+          : adapters.openAICompatibleTtsAdapter;
       if (this.prefetchedIndex === this.currentIndex && this.prefetchedBlob) {
         const cached = this.prefetchedBlob;
         this.prefetchedIndex = -1;
         this.prefetchedBlob = null;
-        return cached;
+        return { adapter, blob: cached };
       }
-      return adapter.synthesizeAudio!(
+      const blob = await adapter.synthesizeAudio!(
         sentence,
         {
           voiceId: opts.voiceURI || defaultVoice,
@@ -362,10 +365,11 @@ export class TTSEngine {
         config,
         abort.signal
       );
+      return { adapter, blob };
     };
 
-    void loadBlob()
-      .then((blob) => {
+    void loadAdapterAndBlob()
+      .then(({ adapter, blob }) => {
         if (!this.isActive || gen !== this.generation) return;
 
         // Quietly prefetch next sentence in parallel with its own AbortController.

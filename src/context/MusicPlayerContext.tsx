@@ -24,7 +24,7 @@ import {
   pickNextTrackIndex,
   saveMusicSources,
   saveMusicTracks,
-} from '../music/musicSources';
+} from '../music/musicStore';
 import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';

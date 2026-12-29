@@ -294,6 +294,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     cycleSleepTimer,
     eqPreset,
     cycleEqPreset,
+    audioQuality,
+    cycleAudioQuality,
     isFavorite,
     toggleFavorite,
     attachLrcToCurrent,
@@ -484,6 +486,27 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
               onCycle={cycleSleepTimer}
               title={t('music.sleepTimer')}
             />
+            <button
+              type="button"
+              onClick={cycleAudioQuality}
+              title={t('music.qualityTitle')}
+              aria-label={t('music.qualityTitle')}
+              className="inline-flex items-center px-2.5 py-1.5 rounded-xl text-xs font-semibold font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={
+                audioQuality === 'lossless'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              {audioQuality === 'lossless'
+                ? t('music.qualityLossless')
+                : audioQuality === 'high'
+                  ? t('music.qualityHigh')
+                  : t('music.qualityStandard')}
+            </button>
             <button
               type="button"
               onClick={cycleEqPreset}

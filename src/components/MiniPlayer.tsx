@@ -204,6 +204,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
     volume: musicVolume,
     muted: musicMuted,
     repeatMode: musicRepeatMode,
+    audioQuality: musicAudioQuality,
+    cycleAudioQuality: cycleMusicAudioQuality,
     isFavorite: isMusicFavorite,
     toggleFavorite: toggleMusicFavorite,
     togglePlayPause: toggleMusicPlayPause,
@@ -368,6 +370,33 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           {/* Music Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={cycleMusicAudioQuality}
+              title={t('music.qualityTitle')}
+              aria-label={t('music.qualityTitle')}
+              className="hidden md:inline-flex items-center justify-center px-2 py-0.5 rounded-full border text-[10px] font-semibold font-tabular cursor-pointer hover:border-[var(--accent)] transition-colors shrink-0"
+              style={
+                musicAudioQuality === 'lossless'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              {musicAudioQuality === 'lossless'
+                ? t('music.qualityShortLossless')
+                : musicAudioQuality === 'high'
+                  ? t('music.qualityShortHigh')
+                  : t('music.qualityShortStandard')}
+            </button>
+
             <button
               type="button"
               onClick={cycleMusicRepeatMode}

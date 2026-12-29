@@ -18,6 +18,8 @@ import {
 } from '../music/musicEq';
 import {
   clearPluginRuntimeCache,
+  cycleMusicQuality,
+  isMusicQuality,
   resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
 } from '../music/pluginEngine';
@@ -31,7 +33,7 @@ import {
   saveMusicTracks,
 } from '../music/musicStore';
 import { schedulePersist } from '../storage/persistScheduler';
-import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
+import type { MusicQuality, MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
 const PREFS_STORAGE_KEY = 'echoshelf_music_prefs_v1';
@@ -137,12 +139,13 @@ interface MusicPrefs {
   volume: number;
   repeatMode: MusicRepeatMode;
   eqPreset: MusicEqPreset;
+  audioQuality: MusicQuality;
 }
 
 function loadSavedPrefs(): MusicPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat' };
+    if (!raw) return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat', audioQuality: 'high' };
     const parsed = JSON.parse(raw) as Partial<MusicPrefs>;
     const volume =
       typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
@@ -153,9 +156,12 @@ function loadSavedPrefs(): MusicPrefs {
         ? parsed.repeatMode
         : 'list';
     const eqPreset: MusicEqPreset = isMusicEqPreset(parsed.eqPreset) ? parsed.eqPreset : 'flat';
-    return { volume, repeatMode, eqPreset };
+    const audioQuality: MusicQuality = isMusicQuality(parsed.audioQuality)
+      ? parsed.audioQuality
+      : 'high';
+    return { volume, repeatMode, eqPreset, audioQuality };
   } catch {
-    return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat' };
+    return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat', audioQuality: 'high' };
   }
 }
 
@@ -218,6 +224,9 @@ export interface MusicPlayerContextValue {
   resetLyricsOffset: () => void;
   eqPreset: MusicEqPreset;
   cycleEqPreset: () => void;
+  audioQuality: MusicQuality;
+  setAudioQuality: (quality: MusicQuality) => void;
+  cycleAudioQuality: () => void;
   togglePlayPause: (fallbackQueue?: MusicTrack[]) => void;
   pauseMusic: () => void;
   playNext: () => void;
@@ -286,6 +295,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     restoredTrack ? initialSession.lastTimeSec : 0
   );
   const [isPlaying, setIsPlaying] = useState(false);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const [currentTime, setCurrentTime] = useState(() =>
     restoredTrack ? initialSession.lastTimeSec : 0
   );
@@ -300,6 +311,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const [audioQuality, setAudioQualityState] = useState<MusicQuality>(initialPrefs.audioQuality);
+  const audioQualityRef = useRef<MusicQuality>(audioQuality);
+  audioQualityRef.current = audioQuality;
   const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
   const sleepRemainingSecRef = useRef<number | null>(null);
@@ -375,8 +389,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       prefsHydratedRef.current = true;
       return;
     }
-    schedulePersist('music_prefs', () => savePrefs({ volume, repeatMode, eqPreset }), 400);
-  }, [volume, repeatMode, eqPreset]);
+    schedulePersist(
+      'music_prefs',
+      () => savePrefs({ volume, repeatMode, eqPreset, audioQuality }),
+      400
+    );
+  }, [volume, repeatMode, eqPreset, audioQuality]);
 
   useEffect(() => {
     const eq = new MusicEqProcessor();
@@ -410,6 +428,82 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return next;
     });
   }, [showToast, t]);
+
+  const applyAudioQuality = useCallback(
+    (nextQuality: MusicQuality) => {
+      if (nextQuality === audioQualityRef.current) return;
+      audioQualityRef.current = nextQuality;
+      setAudioQualityState(nextQuality);
+      const labelKey =
+        nextQuality === 'lossless'
+          ? 'music.qualityLossless'
+          : nextQuality === 'high'
+            ? 'music.qualityHigh'
+            : 'music.qualityStandard';
+      showToast(t('music.qualityToast', { quality: t(labelKey) }), 'info');
+
+      const activeId = currentTrackIdRef.current;
+      if (!activeId) return;
+      const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
+      if (!activeTrack) return;
+      const source = sourcesRef.current.find((s) => s.id === activeTrack.sourceId);
+      if (!source || (source.type !== 'plugin-js' && source.type !== 'api-manifest')) return;
+      const el = audioRef.current;
+      if (!el) return;
+
+      const wasPlaying = isPlayingRef.current;
+      const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
+      const reqId = ++playRequestIdRef.current;
+      setResolvingTrackId(activeTrack.id);
+      void resolveDynamicTrackStream(source, activeTrack, nextQuality)
+        .then((resolvedUrl) => {
+          if (playRequestIdRef.current !== reqId) return;
+          setResolvingTrackId(null);
+          setTracks((prev) =>
+            prev.map((tr) => (tr.id === activeTrack.id ? { ...tr, streamUrl: resolvedUrl } : tr))
+          );
+          updateQueue(
+            queueRef.current.map((tr) =>
+              tr.id === activeTrack.id ? { ...tr, streamUrl: resolvedUrl } : tr
+            )
+          );
+          if (el.src !== resolvedUrl) {
+            pendingRestoreTimeRef.current = resumeSec > 0 ? resumeSec : null;
+            el.src = resolvedUrl;
+          }
+          if (wasPlaying) {
+            el.volume = volumeRef.current;
+            el.muted = mutedRef.current;
+            void el
+              .play()
+              .then(() => {
+                if (playRequestIdRef.current === reqId) setIsPlaying(true);
+              })
+              .catch(() => {
+                if (playRequestIdRef.current === reqId) {
+                  setIsPlaying(false);
+                  showToast(t('music.playError'), 'error');
+                }
+              });
+          }
+        })
+        .catch((err) => {
+          if (playRequestIdRef.current !== reqId) return;
+          setResolvingTrackId(null);
+          showToast(
+            t('music.resolveStreamError', {
+              msg: err instanceof Error ? err.message : t('music.playError'),
+            }),
+            'error'
+          );
+        });
+    },
+    [showToast, t, updateQueue]
+  );
+
+  const cycleAudioQuality = useCallback(() => {
+    applyAudioQuality(cycleMusicQuality(audioQualityRef.current));
+  }, [applyAudioQuality]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -612,7 +706,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       el.pause();
       setIsPlaying(false);
       setResolvingTrackId(track.id);
-      void resolveDynamicTrackStream(source!, track)
+      void resolveDynamicTrackStream(source!, track, audioQualityRef.current)
         .then((resolvedUrl) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
@@ -954,6 +1048,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       resetLyricsOffset,
       eqPreset,
       cycleEqPreset,
+      audioQuality,
+      setAudioQuality: applyAudioQuality,
+      cycleAudioQuality,
       togglePlayPause,
       pauseMusic,
       playNext,
@@ -982,6 +1079,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       repeatMode,
       eqPreset,
       cycleEqPreset,
+      audioQuality,
+      applyAudioQuality,
+      cycleAudioQuality,
       immersiveOpen,
       openImmersive,
       closeImmersive,

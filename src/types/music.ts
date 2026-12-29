@@ -8,6 +8,8 @@ export type MusicSourceType =
 
 export type MusicRepeatMode = 'list' | 'one' | 'shuffle';
 
+export type MusicQuality = 'standard' | 'high' | 'lossless';
+
 export type MusicPluginFormat = 'musicfree' | 'lx' | 'echoshelf';
 
 export interface MusicSourceCapabilities {

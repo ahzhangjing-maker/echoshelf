@@ -1,5 +1,6 @@
 import type {
   MusicPluginFormat,
+  MusicQuality,
   MusicSourceCapabilities,
   MusicSourceConfig,
   MusicSourceManifest,
@@ -1383,10 +1384,42 @@ function extractUrlFromResolved(res: unknown, fieldPath?: string): string {
   return '';
 }
 
+export const MUSIC_QUALITIES: readonly MusicQuality[] = ['standard', 'high', 'lossless'] as const;
+
+export function isMusicQuality(val: unknown): val is MusicQuality {
+  return val === 'standard' || val === 'high' || val === 'lossless';
+}
+
+export function cycleMusicQuality(current: MusicQuality): MusicQuality {
+  if (current === 'standard') return 'high';
+  if (current === 'high') return 'lossless';
+  return 'standard';
+}
+
+export function mapQualityForPluginFormat(
+  quality: MusicQuality,
+  format: MusicPluginFormat | 'api-manifest'
+): string {
+  if (format === 'musicfree') {
+    if (quality === 'lossless') return 'super';
+    if (quality === 'high') return 'high';
+    return 'standard';
+  }
+  if (format === 'lx') {
+    if (quality === 'lossless') return 'flac';
+    if (quality === 'high') return '320k';
+    return '128k';
+  }
+  // api-manifest & echoshelf
+  if (quality === 'lossless') return 'flac';
+  if (quality === 'high') return '320k';
+  return 'standard';
+}
+
 export async function resolveDynamicTrackStream(
   source: MusicSourceConfig,
   track: MusicTrack,
-  quality = 'standard'
+  quality: MusicQuality | string = 'standard'
 ): Promise<string> {
   if (source.type === 'api-manifest') {
     const manifest = source.manifest;
@@ -1394,13 +1427,16 @@ export async function resolveDynamicTrackStream(
       if (track.streamUrl) return track.streamUrl;
       throw new Error('API manifest has no streamUrl configured.');
     }
+    const mappedQuality = isMusicQuality(quality)
+      ? mapQualityForPluginFormat(quality, 'api-manifest')
+      : quality;
     const rawId =
       track.rawTrack && track.rawTrack.id !== undefined ? String(track.rawTrack.id) : track.id;
     const targetUrl = resolveTemplateUrl(
       manifest.streamUrl,
       {
         id: rawId,
-        quality,
+        quality: mappedQuality,
         platform: track.platform || 'default',
         title: track.title,
         artist: track.artist,
@@ -1458,20 +1494,28 @@ export async function resolveDynamicTrackStream(
 
     let resolved: unknown;
     if (typeof runtime.exported.getMediaSource === 'function') {
+      const mappedQuality = isMusicQuality(quality)
+        ? mapQualityForPluginFormat(quality, 'musicfree')
+        : quality;
       const fn = runtime.exported.getMediaSource as (
         item: Record<string, unknown>,
         q: string
       ) => Promise<unknown> | unknown;
-      resolved = await fn(payload, quality);
+      resolved = await fn(payload, mappedQuality);
     } else if (typeof runtime.exported.getStreamUrl === 'function') {
+      const mappedQuality = isMusicQuality(quality)
+        ? mapQualityForPluginFormat(quality, 'echoshelf')
+        : quality;
       const fn = runtime.exported.getStreamUrl as (
         item: Record<string, unknown>,
         q: string
       ) => Promise<unknown> | unknown;
-      resolved = await fn(payload, quality);
+      resolved = await fn(payload, mappedQuality);
     } else if (runtime.lxRequestHandler) {
       const platform = track.platform || runtime.supportedPlatforms[0] || 'kw';
-      const lxQuality = quality === 'standard' ? '320k' : quality;
+      const lxQuality = isMusicQuality(quality)
+        ? mapQualityForPluginFormat(quality, 'lx')
+        : quality;
       resolved = await runtime.lxRequestHandler({
         source: platform,
         action: 'musicUrl',

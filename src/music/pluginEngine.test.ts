@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearPluginRuntimeCache,
+  cycleMusicQuality,
   importSingleUrlSource,
   inspectJsPlugin,
+  mapQualityForPluginFormat,
   parseLxMetadata,
   parseOpenApiManifest,
   parsePluginSubscriptionBundle,
@@ -278,5 +280,97 @@ send(EVENT_NAMES.inited, {
       type: 'plugin-js',
       url: pluginAUrl,
     });
+  });
+
+  it('maps Standard / 320k / Lossless FLAC quality accurately for MusicFree, LX & Open API manifests', async () => {
+    expect(cycleMusicQuality('standard')).toBe('high');
+    expect(cycleMusicQuality('high')).toBe('lossless');
+    expect(cycleMusicQuality('lossless')).toBe('standard');
+
+    expect(mapQualityForPluginFormat('standard', 'musicfree')).toBe('standard');
+    expect(mapQualityForPluginFormat('high', 'musicfree')).toBe('high');
+    expect(mapQualityForPluginFormat('lossless', 'musicfree')).toBe('super');
+
+    expect(mapQualityForPluginFormat('standard', 'lx')).toBe('128k');
+    expect(mapQualityForPluginFormat('high', 'lx')).toBe('320k');
+    expect(mapQualityForPluginFormat('lossless', 'lx')).toBe('flac');
+
+    expect(mapQualityForPluginFormat('standard', 'api-manifest')).toBe('standard');
+    expect(mapQualityForPluginFormat('high', 'api-manifest')).toBe('320k');
+    expect(mapQualityForPluginFormat('lossless', 'api-manifest')).toBe('flac');
+
+    const audioBase = makeUrl('https', 'audio.quality.example.invalid', '/track');
+
+    // 1. MusicFree JS plugin receives standard / high / super
+    const mfImported = await importSingleUrlSource({
+      rawContent: `
+        module.exports = {
+          platform: 'MF Quality',
+          async getMediaSource(item, quality) {
+            return { url: '${audioBase}/mf/' + item.id + '?q=' + quality };
+          },
+        };
+      `,
+    });
+    const mfSrc = mfImported.sources[0];
+    const mfTrack = {
+      id: 'm1',
+      title: 'T',
+      artist: 'A',
+      streamUrl: '',
+      sourceId: mfSrc.id,
+      sourceName: mfSrc.name,
+      rawTrack: { id: 'm1' },
+      lazyResolve: true,
+    };
+    expect(await resolveDynamicTrackStream(mfSrc, mfTrack, 'standard')).toBe(
+      `${audioBase}/mf/m1?q=standard`
+    );
+    expect(await resolveDynamicTrackStream(mfSrc, mfTrack, 'high')).toBe(
+      `${audioBase}/mf/m1?q=high`
+    );
+    expect(await resolveDynamicTrackStream(mfSrc, mfTrack, 'lossless')).toBe(
+      `${audioBase}/mf/m1?q=super`
+    );
+
+    // 2. LX Music script receives 128k / 320k / flac
+    const lxImported = await importSingleUrlSource({
+      rawContent: `
+        lx.on(lx.EVENT_NAMES.request, async ({ info }) => '${audioBase}/lx/' + info.type);
+        lx.send(lx.EVENT_NAMES.inited, { sources: { wy: { actions: ['musicUrl'] } } });
+      `,
+    });
+    const lxSrc = lxImported.sources[0];
+    const lxTrack = { ...mfTrack, sourceId: lxSrc.id, sourceName: lxSrc.name, platform: 'wy' };
+    expect(await resolveDynamicTrackStream(lxSrc, lxTrack, 'standard')).toBe(`${audioBase}/lx/128k`);
+    expect(await resolveDynamicTrackStream(lxSrc, lxTrack, 'high')).toBe(`${audioBase}/lx/320k`);
+    expect(await resolveDynamicTrackStream(lxSrc, lxTrack, 'lossless')).toBe(`${audioBase}/lx/flac`);
+
+    // 3. Open JSON API manifest receives standard / 320k / flac in {{quality}}
+    const apiBase = makeUrl('https', 'api.quality.example.invalid', '');
+    const seenUrls: string[] = [];
+    vi.spyOn(nativeFetchMod, 'nativeFetch').mockImplementation(async (url: string) => {
+      seenUrls.push(url);
+      return new Response(JSON.stringify({ url: `${audioBase}/api.flac` }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const apiImported = await importSingleUrlSource({
+      rawContent: JSON.stringify({
+        name: 'Quality API',
+        streamUrl: `${apiBase}/play/{{id}}?q={{quality}}`,
+      }),
+    });
+    const apiSrc = apiImported.sources[0];
+    const apiTrack = { ...mfTrack, sourceId: apiSrc.id, sourceName: apiSrc.name };
+    await resolveDynamicTrackStream(apiSrc, apiTrack, 'standard');
+    await resolveDynamicTrackStream(apiSrc, apiTrack, 'high');
+    await resolveDynamicTrackStream(apiSrc, apiTrack, 'lossless');
+    expect(seenUrls).toEqual([
+      `${apiBase}/play/m1?q=standard`,
+      `${apiBase}/play/m1?q=320k`,
+      `${apiBase}/play/m1?q=flac`,
+    ]);
   });
 });

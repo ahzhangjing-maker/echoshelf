@@ -39,11 +39,12 @@ import {
   clearPluginRuntimeCache,
   importSingleUrlSource,
   isDynamicSearchableSource,
+  MUSIC_QUALITIES,
   SAMPLE_API_MANIFEST_JSON,
   SAMPLE_PLUGIN_JS,
   searchDynamicSource,
 } from '../music/pluginEngine';
-import type { MusicSourceConfig, MusicTrack } from '../types/music';
+import type { MusicQuality, MusicSourceConfig, MusicTrack } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
 
 type AddSourceTab = 'single-url' | 'subsonic' | 'm3u' | 'custom-json';
@@ -181,6 +182,8 @@ export const MusicView: React.FC = () => {
     currentTrackId,
     currentTrack,
     resolvingTrackId,
+    audioQuality,
+    setAudioQuality,
     isPlaying,
     playTrack,
     enqueueNext,
@@ -984,52 +987,100 @@ export const MusicView: React.FC = () => {
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <form onSubmit={(e) => void handleOnlineSearch(e)} className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <form
+              onSubmit={(e) => void handleOnlineSearch(e)}
+              className="flex items-center gap-2 flex-1"
+            >
+              <div
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                <input
+                  type="text"
+                  value={onlineQuery}
+                  onChange={(e) => setOnlineQuery(e.target.value)}
+                  placeholder={t('music.onlineSearchPlaceholder')}
+                  className="bg-transparent text-sm outline-none w-full"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                {onlineQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlineQuery('');
+                      setOnlineResults(null);
+                    }}
+                    aria-label={t('shelf.cancel')}
+                    className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={onlineSearching || !onlineQuery.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {onlineSearching ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {onlineSearching ? t('music.onlineSearching') : t('music.onlineSearchBtn')}
+                </span>
+              </button>
+            </form>
+
             <div
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl border flex-1 transition-colors focus-within:border-[var(--accent)]"
+              role="group"
+              aria-label={t('music.qualityLabel')}
+              className="inline-flex items-center gap-0.5 p-1 rounded-xl border shrink-0 self-end sm:self-auto"
               style={{
                 backgroundColor: 'var(--bg-app)',
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-              <input
-                type="text"
-                value={onlineQuery}
-                onChange={(e) => setOnlineQuery(e.target.value)}
-                placeholder={t('music.onlineSearchPlaceholder')}
-                className="bg-transparent text-sm outline-none w-full"
-                style={{ color: 'var(--text-primary)' }}
-              />
-              {onlineQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlineQuery('');
-                    setOnlineResults(null);
-                  }}
-                  aria-label={t('shelf.cancel')}
-                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+              {MUSIC_QUALITIES.map((q: MusicQuality) => {
+                const active = audioQuality === q;
+                const label =
+                  q === 'lossless'
+                    ? t('music.qualityLossless')
+                    : q === 'high'
+                      ? t('music.qualityHigh')
+                      : t('music.qualityStandard');
+                return (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setAudioQuality(q)}
+                    aria-pressed={active}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--accent)',
+                            color: '#fff',
+                          }
+                        : {
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
-            <button
-              type="submit"
-              disabled={onlineSearching || !onlineQuery.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
-              style={{ backgroundColor: 'var(--accent)' }}
-            >
-              {onlineSearching ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Search className="w-3.5 h-3.5" />
-              )}
-              <span>{onlineSearching ? t('music.onlineSearching') : t('music.onlineSearchBtn')}</span>
-            </button>
-          </form>
+          </div>
 
           {onlineResults !== null && (
             <div className="space-y-2">

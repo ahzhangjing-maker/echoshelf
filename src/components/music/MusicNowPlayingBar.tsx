@@ -149,6 +149,8 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
     queue,
     currentTrackId,
     currentTrack,
+    audioQuality,
+    cycleAudioQuality,
     openImmersive,
     cycleSleepTimer,
     playTrack,
@@ -180,6 +182,32 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
         />
 
         <div className="flex items-center gap-1.5 shrink-0 justify-end">
+          <button
+            type="button"
+            onClick={cycleAudioQuality}
+            title={t('music.qualityTitle')}
+            aria-label={t('music.qualityTitle')}
+            className="inline-flex items-center px-2.5 py-1 rounded-xl border text-xs font-semibold font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+            style={
+              audioQuality === 'lossless'
+                ? {
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent)',
+                    color: 'var(--accent)',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }
+            }
+          >
+            {audioQuality === 'lossless'
+              ? t('music.qualityShortLossless')
+              : audioQuality === 'high'
+                ? t('music.qualityShortHigh')
+                : t('music.qualityShortStandard')}
+          </button>
           <NowPlayingSleepButton onCycle={cycleSleepTimer} title={t('music.sleepTimer')} />
           <button
             type="button"

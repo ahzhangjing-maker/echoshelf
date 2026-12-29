@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useToastState } from '../context/ToastContext';
 import type { ToastLevel } from '../types/book';
@@ -13,7 +13,7 @@ const LEVEL_STYLES: Record<
   error: { icon: AlertCircle, colorVar: 'var(--danger)' },
 };
 
-export const ToastStack: React.FC = () => {
+export const ToastStack: React.FC = React.memo(() => {
   const { toasts, dismissToast } = useToastState();
 
   if (toasts.length === 0) return null;
@@ -66,4 +66,4 @@ export const ToastStack: React.FC = () => {
       })}
     </div>
   );
-};
+});

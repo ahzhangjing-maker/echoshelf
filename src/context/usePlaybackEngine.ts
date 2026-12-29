@@ -1,5 +1,5 @@
 import { bi } from '../i18n/bilingual';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { Book, SleepTimerMode } from '../types/book';
 import type { AbLoopState } from './contextTypes';
 import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
@@ -46,7 +46,11 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
-  const audioProcessorRef = useRef<AudiobookAudioProcessor>(new AudiobookAudioProcessor());
+  const audioProcessorInitRef = useRef<AudiobookAudioProcessor | null>(null);
+  if (!audioProcessorInitRef.current) {
+    audioProcessorInitRef.current = new AudiobookAudioProcessor();
+  }
+  const audioProcessorRef = audioProcessorInitRef as MutableRefObject<AudiobookAudioProcessor>;
   const activeObjectUrlRef = useRef<string | null>(null);
   const loadedMediaKeyRef = useRef<string>('');
   const activeChapterBoundsRef = useRef<{ startSec: number; endSec?: number }>({ startSec: 0 });
@@ -58,7 +62,11 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<number | null>(null);
   const ttsLoopTimerRef = useRef<number | null>(null);
-  const ttsEngineRef = useRef<TTSEngine>(new TTSEngine());
+  const ttsEngineInitRef = useRef<TTSEngine | null>(null);
+  if (!ttsEngineInitRef.current) {
+    ttsEngineInitRef.current = new TTSEngine();
+  }
+  const ttsEngineRef = ttsEngineInitRef as MutableRefObject<TTSEngine>;
   const loadTokenRef = useRef<number>(0);
   const hydratedRef = useRef(false);
   const autoContinueAtRef = useRef(0);

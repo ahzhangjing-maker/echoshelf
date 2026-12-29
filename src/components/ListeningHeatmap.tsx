@@ -1,6 +1,5 @@
-import type React from 'react';
+import React, { useMemo, useState } from 'react';
 import { translate } from '../i18n/index';
-import { useMemo, useState } from 'react';
 import { CalendarDays, Flame, Trophy } from 'lucide-react';
 import type { DailyListeningStat } from '../types/book';
 import {
@@ -21,9 +20,10 @@ const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
   4: 'var(--accent)',
 };
 
-export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, locale }) => {
+export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
+  ({ dailyStats, locale }) => {
   const isEn = locale === 'en';
-  const [hovered, setHovered] = useState<HeatmapCell | null>(null);
+  const [hovered, setHovered] = useState<{ cell: HeatmapCell; x: number; y: number } | null>(null);
 
   const data = useMemo(() => buildListeningHeatmap(dailyStats, 52), [dailyStats]);
 
@@ -34,6 +34,42 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
   const topPad = 20;
   const svgWidth = leftPad + data.weeks.length * step + 6;
   const svgHeight = topPad + 7 * step + 6;
+
+  const cellElements = useMemo(
+    () =>
+      data.weeks.map((col, wIdx) =>
+        col.map((cell, dow) => {
+          if (cell.isFuture) return null;
+          const x = leftPad + wIdx * step;
+          const y = topPad + dow * step;
+          return (
+            <rect
+              key={cell.date}
+              x={x}
+              y={y}
+              width={cellSize}
+              height={cellSize}
+              rx={2.5}
+              fill={LEVEL_COLORS[cell.level]}
+              stroke={cell.isToday ? 'var(--accent)' : 'transparent'}
+              strokeWidth={cell.isToday ? 1.2 : 0}
+              className="cursor-pointer transition-opacity"
+              onMouseEnter={() => setHovered({ cell, x, y })}
+              onMouseLeave={() => setHovered(null)}
+              onClick={() => setHovered({ cell, x, y })}
+            >
+              <title>
+                {cell.date}:{' '}
+                {cell.seconds > 0
+                  ? translate(locale, 'heat.min', { p0: cell.minutes })
+                  : translate(locale, 'heat.noListening')}
+              </title>
+            </rect>
+          );
+        })
+      ),
+    [data.weeks, locale, leftPad, topPad, step]
+  );
 
   const weekdayLabels = isEn
     ? [
@@ -128,44 +164,22 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
             </text>
           ))}
 
-          {/* 52 × 7 cells */}
-          {data.weeks.map((col, wIdx) =>
-            col.map((cell, dow) => {
-              if (cell.isFuture) return null;
-              const x = leftPad + wIdx * step;
-              const y = topPad + dow * step;
-              const isSelected = hovered?.date === cell.date;
-              return (
-                <rect
-                  key={cell.date}
-                  x={x}
-                  y={y}
-                  width={cellSize}
-                  height={cellSize}
-                  rx={2.5}
-                  fill={LEVEL_COLORS[cell.level]}
-                  stroke={
-                    isSelected
-                      ? 'var(--text-primary)'
-                      : cell.isToday
-                        ? 'var(--accent)'
-                        : 'transparent'
-                  }
-                  strokeWidth={isSelected || cell.isToday ? 1.2 : 0}
-                  className="cursor-pointer transition-opacity"
-                  onMouseEnter={() => setHovered(cell)}
-                  onMouseLeave={() => setHovered(null)}
-                  onClick={() => setHovered(cell)}
-                >
-                  <title>
-                    {cell.date}:{' '}
-                    {cell.seconds > 0
-                      ? translate(locale, 'heat.min', { p0: cell.minutes })
-                      : translate(locale, 'heat.noListening')}
-                  </title>
-                </rect>
-              );
-            })
+          {/* 52 × 7 cells (memoized static grid) */}
+          {cellElements}
+
+          {/* Single-node hover highlight overlay so hovering does not reconcile 365 cells */}
+          {hovered && (
+            <rect
+              x={hovered.x}
+              y={hovered.y}
+              width={cellSize}
+              height={cellSize}
+              rx={2.5}
+              fill="none"
+              stroke="var(--text-primary)"
+              strokeWidth={1.2}
+              pointerEvents="none"
+            />
           )}
         </svg>
       </div>
@@ -175,9 +189,9 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
         <div className="min-h-[18px]" style={{ color: 'var(--text-secondary)' }}>
           {hovered ? (
             <span className="font-medium font-tabular">
-              {hovered.date} ·{' '}
-              {hovered.seconds > 0
-                ? translate(locale, 'heat.minChCompleted', { p0: hovered.minutes, p1: hovered.chaptersCompleted })
+              {hovered.cell.date} ·{' '}
+              {hovered.cell.seconds > 0
+                ? translate(locale, 'heat.minChCompleted', { p0: hovered.cell.minutes, p1: hovered.cell.chaptersCompleted })
                 : translate(locale, 'heat.restDay0Min')}
             </span>
           ) : (
@@ -201,4 +215,4 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = ({ dailyStats, 
       </div>
     </section>
   );
-};
+});

@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import {
   BookmarkPlus,
   BookOpen,
@@ -159,7 +159,7 @@ const BookMiniTimeDisplay: React.FC<{
   );
 };
 
-export const MiniPlayer: React.FC = () => {
+export const MiniPlayer: React.FC = React.memo(() => {
   const {
     activeTab,
     setActiveTab,
@@ -501,4 +501,4 @@ export const MiniPlayer: React.FC = () => {
       </div>
     </aside>
   );
-};
+});

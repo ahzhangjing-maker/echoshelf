@@ -148,6 +148,15 @@ export const BookshelfView: React.FC = () => {
   const handleCancelDelete = useCallback(() => setConfirmDeleteId(null), []);
 
   const readableCount = useMemo(() => books.filter((b) => hasReadableText(b)).length, [books]);
+  const collectionCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const book of books) {
+      for (const col of book.collections ?? []) {
+        counts.set(col, (counts.get(col) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [books]);
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
     { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
@@ -431,7 +440,7 @@ export const BookshelfView: React.FC = () => {
           <span>{t('shelf.collections')}</span>
         </span>
         {collections.map((col) => {
-          const count = books.filter((b) => (b.collections ?? []).includes(col)).length;
+          const count = collectionCountMap.get(col) ?? 0;
           const active = selectedCollection === col;
           return (
             <div

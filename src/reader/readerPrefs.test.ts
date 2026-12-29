@@ -4,7 +4,9 @@ import {
   clampReaderFontSize,
   clampReaderLineHeight,
   computeCharsPerPage,
+  consumePendingCompanionPrompt,
   consumePendingReaderJump,
+  DAILY_GOAL_MINUTES_KEY,
   estimateReadingMinutes,
   exportAllHighlightsToMarkdown,
   exportHighlightsToMarkdown,
@@ -13,16 +15,24 @@ import {
   hasReadableText,
   loadAllHighlights,
   loadBookHighlights,
+  loadDailyGoalMinutes,
   loadReaderPosition,
   loadReaderPrefs,
   paginateParagraphs,
+  READER_HIGHLIGHTS_KEY,
+  READER_POSITIONS_KEY,
+  READER_PREFS_KEY,
+  removeParagraphHighlight,
   restoreReaderBackupSlice,
   saveReaderPosition,
   saveReaderPrefs,
+  setPendingCompanionPrompt,
   setPendingReaderJump,
   splitChapterParagraphs,
   updateHighlightNote,
   upsertParagraphHighlight,
+  type ReaderBackupSlice,
+  type ReaderHighlight,
 } from './readerPrefs';
 import { restoreBookSpeedMap, saveBookSpeed, loadBookSpeedMap } from '../context/bookSpeedHelpers';
 import {
@@ -270,5 +280,133 @@ describe('readerPrefs helpers', () => {
       paragraphIndex: 3,
     });
     expect(consumePendingReaderJump('b-b')).toBeNull();
+  });
+});
+
+describe('readerPrefs uncovered edge cases', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: globalThis });
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => store.clear(),
+      },
+    });
+  });
+
+  it('removes only the targeted paragraph highlight', () => {
+    const mk = (id: string, chapterIndex: number, paragraphIndex: number): ReaderHighlight => ({
+      id,
+      bookId: 'b1',
+      chapterIndex,
+      paragraphIndex,
+      text: `段落 ${id}`,
+      color: 'yellow',
+      createdAt: 100,
+    });
+    localStorage.setItem(
+      READER_HIGHLIGHTS_KEY,
+      JSON.stringify({ b1: [mk('h1', 0, 0), mk('h2', 0, 1), mk('h3', 1, 0)] })
+    );
+    expect(removeParagraphHighlight('b1', 0, 0).map((h) => h.id)).toEqual(['h2', 'h3']);
+    expect(removeParagraphHighlight('missing', 0, 0)).toEqual([]);
+  });
+
+  it('consumes a pending companion prompt once', () => {
+    setPendingCompanionPrompt({ bookId: 'b1', chapterIndex: 2, prompt: '总结本章' });
+    expect(consumePendingCompanionPrompt()).toEqual({
+      bookId: 'b1',
+      chapterIndex: 2,
+      prompt: '总结本章',
+    });
+    expect(consumePendingCompanionPrompt()).toBeNull();
+  });
+
+  it('preserves notes when merging an older incoming highlight and ignores malformed entries', () => {
+    const local: ReaderHighlight = {
+      id: 'local',
+      bookId: 'b1',
+      chapterIndex: 0,
+      paragraphIndex: 0,
+      text: '本地划线',
+      color: 'yellow',
+      createdAt: 3000,
+    };
+    localStorage.setItem(READER_HIGHLIGHTS_KEY, JSON.stringify({ b1: [local] }));
+    localStorage.setItem(
+      READER_POSITIONS_KEY,
+      JSON.stringify({ b1: { chapterIndex: 4, scrollRatio: 0.4, updatedAt: 3000 } })
+    );
+    restoreReaderBackupSlice(
+      {
+        dailyGoalMinutes: Number.NaN,
+        prefs: { ...loadReaderPrefs(), fontSize: 999 },
+        positions: {
+          b1: { chapterIndex: 1, scrollRatio: 0.1, updatedAt: 1000 },
+          bad: { chapterIndex: 'not-a-number', scrollRatio: 0, updatedAt: 0 },
+        },
+        highlights: {
+          b1: [
+            {
+              ...local,
+              id: 'older',
+              text: '旧划线',
+              note: '旧备注',
+              createdAt: 1000,
+            },
+          ],
+          broken: 'not-an-array',
+        },
+      } as unknown as ReaderBackupSlice,
+      'merge'
+    );
+    const highlights = JSON.parse(localStorage.getItem(READER_HIGHLIGHTS_KEY) || '{}');
+    expect(highlights.b1).toHaveLength(1);
+    expect(highlights.b1[0]).toMatchObject({ id: 'local', note: '旧备注' });
+    expect(loadReaderPrefs().fontSize).toBe(28);
+    expect(loadDailyGoalMinutes()).toBe(30);
+    const positions = JSON.parse(localStorage.getItem(READER_POSITIONS_KEY) || '{}');
+    expect(positions.b1.chapterIndex).toBe(4);
+    expect(positions.bad).toBeUndefined();
+    expect(localStorage.getItem(DAILY_GOAL_MINUTES_KEY)).toBeNull();
+    expect(localStorage.getItem(READER_PREFS_KEY)).toBeTruthy();
+  });
+
+  it('bounds chars-per-page and falls back to short probes for spoken paragraphs', () => {
+    expect(computeCharsPerPage(Number.NaN, 'medium')).toBe(620);
+    expect(computeCharsPerPage(18, 'medium')).toBe(620);
+    expect(computeCharsPerPage(28, 'narrow')).toBeLessThan(computeCharsPerPage(14, 'wide'));
+    const paras = ['春眠不觉晓', '处处闻啼鸟', '夜来风雨声', '花落知多少'];
+    expect(findSpokenParagraphIndex(paras, '春眠不觉晓，处处')).toBe(0);
+    expect(findSpokenParagraphIndex(paras, '这是一句完全不相关的话，但包含处处闻啼鸟前四个字吗')).toBe(1);
+  });
+
+  it('exports English highlights and falls back to book id when metadata is missing', () => {
+    expect(exportAllHighlightsToMarkdown([], [])).toBe('');
+    const md = exportAllHighlightsToMarkdown(
+      [],
+      [
+        {
+          id: 'h1',
+          bookId: 'unknown-book',
+          chapterIndex: 0,
+          paragraphIndex: 0,
+          text: 'Orphan highlight',
+          color: 'blue',
+          createdAt: 100,
+        },
+      ],
+      'en'
+    );
+    expect(md).toContain('unknown-book');
+    expect(md).toContain('> Orphan highlight');
   });
 });

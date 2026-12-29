@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   estimateTextDurationSec,
   exportNotesToMarkdown,
   formatDurationHuman,
   formatRelativeTime,
   formatTime,
+  getPastDateKeys,
+  getTodayDateKey,
   naturalCompare,
+  pickCoverPalette,
   splitIntoSentences,
 } from './format';
 import { resolveZipPath, splitTextIntoChapters } from '../parsers/localImport';
@@ -150,6 +153,92 @@ describe('format utilities', () => {
     expect(md).toContain('> 道可道，非常道。');
     expect(md).toContain('开篇即点题');
     expect(md).toContain('`#金句`');
+  });
+
+  it('handles invalid and English duration/time inputs', () => {
+    expect(formatTime(Number.NaN)).toBe('00:00');
+    expect(formatTime(-5)).toBe('00:00');
+    expect(formatDurationHuman(Number.POSITIVE_INFINITY)).toBe('约 1 分钟');
+    expect(formatDurationHuman(0, 'en')).toBe('~1 min');
+    expect(formatDurationHuman(15, 'en')).toBe('1 min');
+    expect(formatDurationHuman(3600, 'en')).toBe('1h');
+    expect(formatDurationHuman(5400, 'en')).toBe('1h 30m');
+    expect(formatDurationHuman(3600)).toBe('1 小时');
+  });
+
+  it('formats date keys and rolling past-day keys', () => {
+    expect(getTodayDateKey(new Date(2026, 11, 3))).toBe('2026-12-03');
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 3, 12, 0, 0));
+      expect(getPastDateKeys(3)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+      expect(getPastDateKeys(0)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('formats relative listening time across every bucket in both locales', () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date(2026, 11, 3, 12, 0, 0).getTime();
+      vi.setSystemTime(now);
+      expect(formatRelativeTime(undefined)).toBe('尚未收听');
+      expect(formatRelativeTime(undefined, 'en')).toBe('Not played yet');
+      expect(formatRelativeTime(now - 10_000)).toBe('刚刚');
+      expect(formatRelativeTime(now - 10_000, 'en')).toBe('Just now');
+      expect(formatRelativeTime(now - 5 * 60_000)).toBe('5 分钟前');
+      expect(formatRelativeTime(now - 5 * 60_000, 'en')).toBe('5m ago');
+      expect(formatRelativeTime(now - 3 * 3600_000)).toBe('3 小时前');
+      expect(formatRelativeTime(now - 3 * 3600_000, 'en')).toBe('3h ago');
+      expect(formatRelativeTime(now - 2 * 86400_000)).toBe('2 天前');
+      expect(formatRelativeTime(now - 2 * 86400_000, 'en')).toBe('2d ago');
+      const oldTs = new Date(2025, 4, 9, 12, 0, 0).getTime();
+      expect(formatRelativeTime(oldTs)).toBe('5月9日');
+      expect(formatRelativeTime(oldTs, 'en')).toMatch(/May 9/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gently splits long unpunctuated passages and reattaches closing quotes', () => {
+    const long = '首句内容，' + '逗号分隔的内容，'.repeat(40);
+    const parts = splitIntoSentences(long);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => p.length <= 140)).toBe(true);
+    expect(parts.join('')).toBe(long);
+
+    expect(splitIntoSentences('他说：“早。”，转身离开。')).toEqual([
+      '他说：“早。”',
+      '，转身离开。',
+    ]);
+    expect(splitIntoSentences('  \n　 ')).toEqual([]);
+  });
+
+  it('picks deterministic cover palettes and exports audio notes with timecodes', () => {
+    const p1 = pickCoverPalette('道德经');
+    expect(p1).toHaveLength(3);
+    expect(p1.every((c) => /^#[0-9A-Fa-f]{6}$/.test(c))).toBe(true);
+    expect(pickCoverPalette('道德经')).toEqual(p1);
+    expect(pickCoverPalette('庄子')).not.toEqual(p1);
+
+    const md = exportNotesToMarkdown([
+      {
+        id: 'n2',
+        bookId: 'b2',
+        bookTitle: '有声书',
+        chapterIndex: 1,
+        chapterTitle: '第二章',
+        mode: 'audio',
+        positionSec: 125,
+        sentenceIndex: 0,
+        excerpt: '',
+        note: '转场自然',
+        createdAt: 1700000000000,
+      },
+    ]);
+    expect(md).toContain('音频 02:05');
+    expect(md).toContain('转场自然');
   });
 });
 

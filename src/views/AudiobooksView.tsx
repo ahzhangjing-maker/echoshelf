@@ -1,7 +1,10 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  Download,
   FolderOpen,
+  Globe,
   Headphones,
   Loader2,
   Play,
@@ -14,6 +17,15 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
 import { AUDIO_EXTENSIONS, importLocalAudioFiles } from '../parsers/localImport';
+import {
+  type AbsItemSummary,
+  type AbsLibraryInfo,
+  fetchAudiobookshelfItems,
+  importAudiobookshelfItemToBook,
+  testAudiobookshelfConnection,
+} from '../sources/audiobookshelfProvider';
+import { sourceRegistry } from '../sources/registry';
+import type { CatalogBookItem } from '../sources/types';
 import { formatTime } from '../utils/format';
 
 const AUDIOBOOK_SOURCE_KINDS = new Set([
@@ -23,10 +35,14 @@ const AUDIOBOOK_SOURCE_KINDS = new Set([
   'studio-synthesized',
 ]);
 
+type AudioSourceTab = 'abs' | 'librivox' | 'local';
+
 export const AudiobooksView: React.FC = () => {
   const {
     books,
     activeBook,
+    settings,
+    updateSettings,
     addBook,
     playBook,
     setActiveTab,
@@ -35,8 +51,31 @@ export const AudiobooksView: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [showImportPanel, setShowImportPanel] = useState(false);
+  const [sourceTab, setSourceTab] = useState<AudioSourceTab>('abs');
   const [busy, setBusy] = useState(false);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Audiobookshelf dedicated state (scoped to Audiobooks pillar only)
+  const [absUrl, setAbsUrl] = useState(settings.audiobookshelfConfig?.serverUrl || '');
+  const [absToken, setAbsToken] = useState(settings.audiobookshelfConfig?.apiToken || '');
+  const [absTesting, setAbsTesting] = useState(false);
+  const [absLibraries, setAbsLibraries] = useState<AbsLibraryInfo[]>([]);
+  const [absSelectedLib, setAbsSelectedLib] = useState(
+    settings.audiobookshelfConfig?.libraryId || ''
+  );
+  const [absItems, setAbsItems] = useState<AbsItemSummary[]>([]);
+  const [absLoadingItems, setAbsLoadingItems] = useState(false);
+  const [absImportingId, setAbsImportingId] = useState<string | null>(null);
+  const [absSearch, setAbsSearch] = useState('');
+
+  // LibriVox public audiobooks state (scoped to Audiobooks pillar only)
+  const [lvQuery, setLvQuery] = useState('');
+  const [lvItems, setLvItems] = useState<CatalogBookItem[]>([]);
+  const [lvLoading, setLvLoading] = useState(false);
+  const [lvImportingId, setLvImportingId] = useState<string | null>(null);
+  const [lvLoadedOnce, setLvLoadedOnce] = useState(false);
+
+  const [sourceError, setSourceError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showImportPanel) return;
@@ -46,6 +85,33 @@ export const AudiobooksView: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showImportPanel]);
+
+  useEffect(() => {
+    if (!showImportPanel || sourceTab !== 'librivox' || lvLoadedOnce) return;
+    const provider = sourceRegistry.get('librivox');
+    if (!provider) return;
+    let cancelled = false;
+    setLvLoading(true);
+    provider
+      .getFeatured()
+      .then((items) => {
+        if (!cancelled) {
+          setLvItems(items);
+          setLvLoadedOnce(true);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSourceError(err instanceof Error ? err.message : '加载 LibriVox 公开有声书库失败');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLvLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showImportPanel, sourceTab, lvLoadedOnce]);
 
   const nativeAudiobooks = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -58,13 +124,21 @@ export const AudiobooksView: React.FC = () => {
       .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt));
   }, [books, query]);
 
+  const importedSourceIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of books) {
+      if (b.sourceId) ids.add(b.sourceId);
+    }
+    return ids;
+  }, [books]);
+
   const handleLocalAudioPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const list = e.target.files;
     if (!list || list.length === 0) return;
     setBusy(true);
     try {
       const book = await importLocalAudioFiles(Array.from(list));
-      addBook(book);
+      addBook(book, false);
       setShowImportPanel(false);
       showToast(`已导入有声书「${book.title}」（${book.chapters.length} 章）`, 'success');
       playBook(book.id, { autoPlay: true, expandPlayer: false });
@@ -73,6 +147,110 @@ export const AudiobooksView: React.FC = () => {
     } finally {
       setBusy(false);
       e.target.value = '';
+    }
+  };
+
+  const handleConnectAbs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSourceError(null);
+    setAbsTesting(true);
+    try {
+      const res = await testAudiobookshelfConnection(absUrl, absToken);
+      setAbsLibraries(res.libraries);
+      const nextLibId =
+        res.libraries.find((l) => l.id === absSelectedLib)?.id || res.libraries[0]?.id || '';
+      setAbsSelectedLib(nextLibId);
+      updateSettings({
+        audiobookshelfConfig: {
+          serverUrl: absUrl.trim(),
+          apiToken: absToken.trim(),
+          libraryId: nextLibId || '',
+        },
+      });
+      showToast(`已连接 Audiobookshelf（${res.libraries.length} 个书库，${res.latencyMs}ms）`, 'success');
+      if (nextLibId) {
+        setAbsLoadingItems(true);
+        try {
+          const items = await fetchAudiobookshelfItems(absUrl, absToken, nextLibId, absSearch);
+          setAbsItems(items);
+        } finally {
+          setAbsLoadingItems(false);
+        }
+      }
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : 'Audiobookshelf 连接失败');
+    } finally {
+      setAbsTesting(false);
+    }
+  };
+
+  const handleLoadAbsLibrary = async (libraryId: string, q = absSearch) => {
+    setAbsSelectedLib(libraryId);
+    setAbsLoadingItems(true);
+    setSourceError(null);
+    try {
+      const items = await fetchAudiobookshelfItems(absUrl, absToken, libraryId, q);
+      setAbsItems(items);
+      updateSettings({
+        audiobookshelfConfig: {
+          serverUrl: absUrl.trim(),
+          apiToken: absToken.trim(),
+          libraryId: libraryId,
+        },
+      });
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : '拉取 Audiobookshelf 书库列表失败');
+    } finally {
+      setAbsLoadingItems(false);
+    }
+  };
+
+  const handleImportAbsItem = async (item: AbsItemSummary) => {
+    setAbsImportingId(item.id);
+    setSourceError(null);
+    try {
+      const book = await importAudiobookshelfItemToBook(absUrl, absToken, item.id);
+      addBook(book, false);
+      showToast(`已导入有声书「${book.title}」（${book.chapters.length} 章）`, 'success');
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : '导入 Audiobookshelf 有声书失败');
+    } finally {
+      setAbsImportingId(null);
+    }
+  };
+
+  const handleSearchLibriVox = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const provider = sourceRegistry.get('librivox');
+    if (!provider) return;
+    setLvLoading(true);
+    setSourceError(null);
+    try {
+      const items = lvQuery.trim()
+        ? await provider.search(lvQuery.trim())
+        : await provider.getFeatured();
+      setLvItems(items);
+      setLvLoadedOnce(true);
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : '搜索 LibriVox 有声书失败');
+    } finally {
+      setLvLoading(false);
+    }
+  };
+
+  const handleImportLibriVox = async (item: CatalogBookItem) => {
+    const provider = sourceRegistry.get('librivox');
+    if (!provider) return;
+    setLvImportingId(item.id);
+    setSourceError(null);
+    try {
+      const resolved = await provider.resolveBook(item);
+      addBook(resolved, false);
+      showToast(`已导入公版有声书「${resolved.title}」`, 'success');
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : '导入 LibriVox 有声书失败');
+    } finally {
+      setLvImportingId(null);
     }
   };
 
@@ -95,7 +273,7 @@ export const AudiobooksView: React.FC = () => {
             <h2 className="font-serif-editorial echo-page-title">听书空间</h2>
           </div>
           <p className="echo-page-desc">
-            集中管理本地有声书、Audiobookshelf 书库与 AI 合成有声作品，支持一键沉浸听书。
+            独立管理本地有声书、Audiobookshelf 私有有声书库与 LibriVox 公开有声书源。
           </p>
         </div>
 
@@ -124,7 +302,7 @@ export const AudiobooksView: React.FC = () => {
         </div>
       </header>
 
-      {/* Import Audiobook Source Quick Drawer */}
+      {/* Dedicated Audiobook Source Manager (Completely Separate from Reading Book Sources) */}
       {showImportPanel && (
         <section
           className="rounded-2xl border p-5 space-y-4"
@@ -133,8 +311,11 @@ export const AudiobooksView: React.FC = () => {
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">选择听书源导入方式</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Headphones className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+              <h3 className="text-sm font-semibold">专属听书源中心</h3>
+            </div>
             <button
               type="button"
               aria-label="关闭导入面板"
@@ -145,48 +326,314 @@ export const AudiobooksView: React.FC = () => {
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <button
-              type="button"
-              onClick={() => audioInputRef.current?.click()}
-              className="p-4 rounded-xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer space-y-1.5"
-              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-            >
-              <FolderOpen className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
-              <div className="text-sm font-semibold">本地音频 / M4B 有声书</div>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                支持 MP3、M4B（自动解析原生章节）、M4A、FLAC、WAV 批量导入。
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('import')}
-              className="p-4 rounded-xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer space-y-1.5"
-              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-            >
-              <Server className="w-5 h-5" style={{ color: 'var(--brand-terracotta)' }} />
-              <div className="text-sm font-semibold">Audiobookshelf / 智能单链</div>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                连接私有 Audiobookshelf 服务器，或导入公版有声书与自定义书源。
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('studio')}
-              className="p-4 rounded-xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer space-y-1.5"
-              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-            >
-              <Wrench className="w-5 h-5" style={{ color: 'var(--brand-coral)' }} />
-              <div className="text-sm font-semibold">AI 有声书合成制作</div>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                将任意电子书章节批量合成为高质量离线 MP3 有声书。
-              </p>
-            </button>
+
+          {/* 3 Audiobook-only Source Tabs */}
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'abs', label: 'Audiobookshelf 私有书库', icon: Server },
+                { id: 'librivox', label: 'LibriVox 公开有声书', icon: Globe },
+                { id: 'local', label: '本地有声书 / AI 合成', icon: FolderOpen },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = sourceTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSourceTab(item.id);
+                    setSourceError(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer border transition-colors"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {sourceError && (
+            <div
+              className="rounded-xl border px-3.5 py-2.5 text-xs"
+              style={{
+                backgroundColor: 'rgba(220, 76, 76, 0.08)',
+                borderColor: 'rgba(220, 76, 76, 0.3)',
+                color: 'var(--danger)',
+              }}
+            >
+              {sourceError}
+            </div>
+          )}
+
+          {/* TAB 1: Audiobookshelf */}
+          {sourceTab === 'abs' && (
+            <div className="space-y-3.5">
+              <form onSubmit={(e) => void handleConnectAbs(e)} className="space-y-3">
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  连接自托管 Audiobookshelf 有声书服务器，直连播放 M4B / MP3 章节并支持进度同步。
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="url"
+                    required
+                    value={absUrl}
+                    onChange={(e) => setAbsUrl(e.target.value)}
+                    placeholder="服务器地址（如局域网 IP:13378）"
+                    className="px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={absToken}
+                    onChange={(e) => setAbsToken(e.target.value)}
+                    placeholder="API Token（网页端 设置 → 用户 中复制）"
+                    className="px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={absTesting}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    {absTesting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Server className="w-3.5 h-3.5" />
+                    )}
+                    <span>{absTesting ? '连接中...' : '连接并加载有声书库'}</span>
+                  </button>
+                  {absLibraries.length > 0 && (
+                    <select
+                      value={absSelectedLib}
+                      onChange={(e) => void handleLoadAbsLibrary(e.target.value)}
+                      className="px-3 py-2 rounded-xl border text-xs outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {absLibraries.map((lib) => (
+                        <option key={lib.id} value={lib.id}>
+                          {lib.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {absLibraries.length > 0 && (
+                    <input
+                      type="text"
+                      value={absSearch}
+                      onChange={(e) => {
+                        setAbsSearch(e.target.value);
+                        if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, e.target.value);
+                      }}
+                      placeholder="筛选有声书..."
+                      className="px-3 py-2 rounded-xl border text-xs outline-none flex-1 min-w-[140px]"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  )}
+                </div>
+              </form>
+
+              {absLoadingItems ? (
+                <div className="py-6 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>正在加载书库条目...</span>
+                </div>
+              ) : absItems.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {absItems.map((item) => {
+                    const added = importedSourceIds.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl border flex items-center justify-between gap-3"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold truncate">{item.title}</div>
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                            {item.author}
+                            {item.narrator ? ` · 演播：${item.narrator}` : ''} · {item.numChapters} 章
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={absImportingId === item.id}
+                          onClick={() => void handleImportAbsItem(item)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                          style={
+                            added
+                              ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                              : { backgroundColor: 'var(--accent)', color: '#fff' }
+                          }
+                        >
+                          {absImportingId === item.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : added ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Download className="w-3 h-3" />
+                          )}
+                          <span>{added ? '已导入' : '导入'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {/* TAB 2: LibriVox Public Audiobooks */}
+          {sourceTab === 'librivox' && (
+            <div className="space-y-3">
+              <form onSubmit={(e) => void handleSearchLibriVox(e)} className="flex gap-2">
+                <input
+                  type="text"
+                  value={lvQuery}
+                  onChange={(e) => setLvQuery(e.target.value)}
+                  placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
+                  className="flex-1 px-3.5 py-2 rounded-xl border text-xs outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={lvLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {lvLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  <span>搜索</span>
+                </button>
+              </form>
+
+              {lvLoading ? (
+                <div className="py-6 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>正在加载 LibriVox 有声书目录...</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                  {lvItems.map((item) => {
+                    const added = importedSourceIds.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl border flex items-center justify-between gap-2.5"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold truncate">{item.title}</div>
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                            {item.author}
+                            {item.durationLabel ? ` · ${item.durationLabel}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={lvImportingId === item.id}
+                          onClick={() => void handleImportLibriVox(item)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                          style={
+                            added
+                              ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                              : { backgroundColor: 'var(--accent)', color: '#fff' }
+                          }
+                        >
+                          {lvImportingId === item.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : added ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Plus className="w-3 h-3" />
+                          )}
+                          <span>{added ? '已加入' : '加入听书'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: Local Audio & AI Studio */}
+          {sourceTab === 'local' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => audioInputRef.current?.click()}
+                className="p-4 rounded-xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer space-y-1.5"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <FolderOpen className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
+                <div className="text-sm font-semibold">本地音频 / M4B 有声书</div>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  支持 MP3、M4B（自动解析原生章节）、M4A、FLAC、WAV 批量导入。
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('studio')}
+                className="p-4 rounded-xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer space-y-1.5"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <Wrench className="w-5 h-5" style={{ color: 'var(--brand-coral)' }} />
+                <div className="text-sm font-semibold">AI 有声书合成制作</div>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  将任意电子书章节批量合成为高质量离线 MP3 有声书。
+                </p>
+              </button>
+            </div>
+          )}
         </section>
       )}
 
-      {/* Search & Quick Audio Workbench Links */}
+      {/* Search */}
       <div className="flex items-center justify-end gap-3">
         <div
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl border w-full sm:w-64 focus-within:border-[var(--accent)]"
@@ -236,8 +683,8 @@ export const AudiobooksView: React.FC = () => {
             </div>
             <div className="text-sm font-semibold">暂无原声有声书</div>
             <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              点击上方「导入本地有声书」上传 MP3 / M4B 专辑，或通过「导入听书源」连接
-              Audiobookshelf 服务器。
+              点击上方「导入本地有声书」上传 MP3 / M4B 专辑，或点击「导入听书源」连接
+              Audiobookshelf / LibriVox 专属听书库。
             </p>
           </div>
         ) : (
@@ -300,7 +747,6 @@ export const AudiobooksView: React.FC = () => {
           </div>
         )}
       </section>
-
     </div>
   );
 };

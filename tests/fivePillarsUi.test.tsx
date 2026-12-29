@@ -157,12 +157,15 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     await act(async () => {
       importBtn?.click();
     });
-    expect(container.textContent).toContain('选择听书源导入方式');
+    expect(container.textContent).toContain('专属听书源中心');
+    expect(container.textContent).toContain('Audiobookshelf 私有书库');
+    expect(container.textContent).toContain('LibriVox 公开有声书');
+    expect(mockSetActiveTab).not.toHaveBeenCalledWith('import');
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(container.textContent).not.toContain('选择听书源导入方式');
+    expect(container.textContent).not.toContain('专属听书源中心');
   });
 
   it('PodcastsView lists only RSS podcasts and requires 2-click confirmation to unsubscribe', async () => {

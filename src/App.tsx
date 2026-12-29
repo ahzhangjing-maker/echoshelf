@@ -1,4 +1,5 @@
 import type React from 'react';
+import { CloudConsentDialog } from './components/CloudConsentDialog';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AudioWaveform,
@@ -1068,6 +1069,7 @@ export function App() {
     <EchoShelfProvider>
       <MusicPlayerProvider>
         <AppShell />
+        <CloudConsentDialog />
       </MusicPlayerProvider>
     </EchoShelfProvider>
   );

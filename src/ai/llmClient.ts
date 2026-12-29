@@ -1,6 +1,6 @@
 import type { AICompanionConfig } from '../types/book';
 import { nativeFetch } from '../utils/nativeFetch';
-import { ensureCloudConsent } from '../utils/cloudConsent';
+import { ensureCloudConsentAsync } from '../utils/cloudConsent';
 import { endpointHostLabel, isLocalEndpointUrl } from '../utils/networkSafety';
 
 export interface LlmEndpointPreset {
@@ -114,7 +114,7 @@ export async function chatComplete(
     throw new Error('未配置大模型接口地址');
   }
   if (!isLocalEndpointUrl(base)) {
-    ensureCloudConsent({
+    await ensureCloudConsentAsync({
       serviceId: `llm:${endpointHostLabel(base)}`,
       serviceLabel: '云端大模型接口',
       host: endpointHostLabel(base),

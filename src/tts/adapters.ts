@@ -5,7 +5,7 @@ import {
   fetchNativeNeuralVoices,
   synthesizeNativeNeuralTts,
 } from '../utils/desktopBridge';
-import { ensureCloudConsent } from '../utils/cloudConsent';
+import { ensureCloudConsentAsync } from '../utils/cloudConsent';
 import { endpointHostLabel, isLocalEndpointUrl } from '../utils/networkSafety';
 
 export { isLocalEndpointUrl } from '../utils/networkSafety';
@@ -232,9 +232,9 @@ async function playBlobAudition(blob: Blob, volume: number, errorMessage: string
   });
 }
 
-function assertCloudTtsConsent(serviceId: string, label: string, baseUrl: string): void {
+async function assertCloudTtsConsent(serviceId: string, label: string, baseUrl: string): Promise<void> {
   if (isLocalEndpointUrl(baseUrl)) return;
-  ensureCloudConsent({
+  await ensureCloudConsentAsync({
     serviceId,
     serviceLabel: label,
     host: endpointHostLabel(baseUrl),
@@ -580,7 +580,7 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
     if (!base) {
       throw new Error('请先在 AI 音色工坊配置本地或兼容语音服务地址。');
     }
-    assertCloudTtsConsent(
+    await assertCloudTtsConsent(
       `tts:compat:${endpointHostLabel(base)}`,
       '第三方兼容 TTS 服务',
       base
@@ -759,7 +759,7 @@ export const desktopNeuralTtsAdapter: TTSEngineAdapter = {
     if (signal?.aborted) {
       throw new DOMException('已取消合成任务', 'AbortError');
     }
-    ensureCloudConsent(DESKTOP_NEURAL_CONSENT);
+    await ensureCloudConsentAsync(DESKTOP_NEURAL_CONSENT);
     const voiceName = params.voiceId || config.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural';
     const blob = await synthesizeNativeNeuralTts({
       text,
@@ -775,7 +775,7 @@ export const desktopNeuralTtsAdapter: TTSEngineAdapter = {
 
   async audition(text, params, config): Promise<void> {
     this.stopAudition();
-    ensureCloudConsent(DESKTOP_NEURAL_CONSENT);
+    await ensureCloudConsentAsync(DESKTOP_NEURAL_CONSENT);
     const seq = ++auditionSeq;
     const blob = await synthesizeNativeNeuralTts({
       text,

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ensureCloudConsent,
+  ensureCloudConsentAsync,
   grantCloudConsent,
   hasCloudConsent,
   revokeAllCloudConsents,
+  setCloudConsentHandler,
 } from './cloudConsent';
 
 const originalLocalStorage = globalThis.localStorage;
@@ -35,6 +37,7 @@ afterEach(() => {
   } else {
     delete (globalThis as { window?: unknown }).window;
   }
+  setCloudConsentHandler(null);
   vi.restoreAllMocks();
 });
 
@@ -88,5 +91,39 @@ describe('cloud consent gate (P1-17)', () => {
     // Subsequent calls use stored consent without prompting again.
     ensureCloudConsent(request);
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses registered in-app async handler without calling window.confirm', async () => {
+    installMemoryStorage();
+    const confirm = vi.fn(() => {
+      throw new Error('window.confirm should not be called');
+    });
+    Object.defineProperty(globalThis, 'window', {
+      value: { confirm },
+      configurable: true,
+    });
+    const handler = vi.fn(async () => false);
+    setCloudConsentHandler(handler);
+
+    const request = {
+      serviceId: 'llm:api.example.com',
+      serviceLabel: '云端大模型接口',
+      host: 'api.example.com',
+      dataSummary: '章节片段',
+    };
+
+    await expect(ensureCloudConsentAsync(request)).rejects.toThrow(/已取消/);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(hasCloudConsent(request.serviceId)).toBe(false);
+
+    handler.mockResolvedValueOnce(true);
+    await expect(ensureCloudConsentAsync(request)).resolves.toBeUndefined();
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(hasCloudConsent(request.serviceId)).toBe(true);
+
+    // Cached consent skips handler completely.
+    await ensureCloudConsentAsync(request);
+    expect(handler).toHaveBeenCalledTimes(2);
   });
 });

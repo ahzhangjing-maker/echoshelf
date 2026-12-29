@@ -32,7 +32,6 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { AddToPlaylistButton } from '../components/music/AddToPlaylistButton';
-import { MusicNowPlayingBar } from '../components/music/MusicNowPlayingBar';
 import {
   buildLocalMusicTracks,
   exportTracksToJson,
@@ -300,7 +299,6 @@ export const MusicView: React.FC = () => {
   }, [sourceUrl, sources]);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
-  const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
   const pluginFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
@@ -420,9 +418,6 @@ export const MusicView: React.FC = () => {
     [playTrack, onlineResults]
   );
 
-  const handlePickLrcFile = useCallback(() => {
-    lrcFileInputRef.current?.click();
-  }, []);
 
   const handleOnlineSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -801,16 +796,6 @@ export const MusicView: React.FC = () => {
     e.target.value = '';
   };
 
-  const handleLrcFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      attachLrcToCurrent(text);
-    } finally {
-      e.target.value = '';
-    }
-  };
 
   const handleExportPlaylist = (format: 'm3u' | 'json') => {
     const remoteCount = filteredTracks.filter(
@@ -904,13 +889,7 @@ export const MusicView: React.FC = () => {
         onChange={(e) => void handleLocalFilesPicked(e)}
         className="hidden"
       />
-      <input
-        ref={lrcFileInputRef}
-        type="file"
-        accept=".lrc,text/plain"
-        onChange={(e) => void handleLrcFilePicked(e)}
-        className="hidden"
-      />
+
       <input
         ref={pluginFileInputRef}
         type="file"
@@ -1234,8 +1213,6 @@ export const MusicView: React.FC = () => {
         </form>
       )}
 
-      {/* Active Music Contextual Lyrics / Sleep / Queue Strip */}
-      <MusicNowPlayingBar filteredTracks={filteredTracks} onPickLrcFile={handlePickLrcFile} />
 
       {/* Online Search Bar for Single-URL Dynamic Sources */}
       {searchableDynamicSources.length > 0 && (

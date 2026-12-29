@@ -32,6 +32,8 @@ const mockCycleMusicRepeatMode = vi.fn();
 const mockCycleMusicAudioQuality = vi.fn();
 const mockToggleDesktopLyrics = vi.fn();
 const mockToggleMusicFavorite = vi.fn();
+const mockPlayMusicTrack = vi.fn();
+const mockRemoveFromMusicQueue = vi.fn();
 
 const audiobookSample: Book = {
   id: 'ab-1',
@@ -75,6 +77,7 @@ const musicSample: MusicTrack = {
   audioUrl: 'blob:trk-1',
   durationSec: 226,
   addedAt: 4000,
+  lrcContent: '[00:00.00]一群嗜血的蚂蚁\n[00:55.00]为你弹奏萧邦的夜曲',
 };
 
 const state: {
@@ -125,9 +128,11 @@ vi.mock('../src/context/EchoShelfContext', () => ({
 vi.mock('../src/context/MusicPlayerContext', () => ({
   useMusicPlayer: () => ({
     currentTrack: state.currentMusicTrack,
+    currentTrackId: state.currentMusicTrack?.id ?? null,
     isPlaying: state.isMusicPlaying,
     lastPlayedAt: state.musicLastPlayedAt,
     queue: state.currentMusicTrack ? [state.currentMusicTrack] : [],
+    lyricsOffsetSec: 0,
     volume: 0.8,
     muted: false,
     repeatMode: 'list' as const,
@@ -139,6 +144,8 @@ vi.mock('../src/context/MusicPlayerContext', () => ({
     toggleFavorite: mockToggleMusicFavorite,
     togglePlayPause: mockToggleMusicPlayPause,
     seekTo: mockSeekMusicTo,
+    playTrack: mockPlayMusicTrack,
+    removeFromQueue: mockRemoveFromMusicQueue,
     playNext: mockPlayNextMusic,
     playPrev: mockPlayPrevMusic,
     setVolume: mockSetMusicVolume,
@@ -257,5 +264,28 @@ describe('Unified Shared MiniPlayer (Audiobooks, Podcasts & Music)', () => {
 
     expect(container.textContent).toContain('硅谷早知道');
     expect(container.textContent).toContain('播客');
+  });
+
+  it('renders live synced lyric line and opens floating music queue popover inside MiniPlayer', async () => {
+    state.activeTab = 'music';
+    state.currentMusicTrack = musicSample;
+    state.isMusicPlaying = true;
+    state.musicLastPlayedAt = 6000;
+
+    await act(async () => {
+      root.render(<MiniPlayer />);
+    });
+
+    expect(container.textContent).toContain('为你弹奏萧邦的夜曲');
+
+    const queueBtn = container.querySelector('button[aria-label="播放队列"]');
+    expect(queueBtn).not.toBeNull();
+    await act(async () => {
+      (queueBtn as HTMLButtonElement).click();
+    });
+
+    const queueDialog = container.querySelector('[role="dialog"][aria-label="播放队列"]');
+    expect(queueDialog).not.toBeNull();
+    expect(queueDialog?.textContent).toContain('夜曲');
   });
 });

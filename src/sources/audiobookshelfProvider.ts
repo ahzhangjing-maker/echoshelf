@@ -4,13 +4,17 @@ import { generateId, naturalCompare, pickCoverPalette } from '../utils/format';
 
 /** Query parameters that must never leak into exportable / shareable data. */
 const SECRET_QUERY_KEYS = ['token', 'api_key', 'apikey', 'access_token', 'auth', 'key', 'password'];
+const HAS_TOKEN_PARAM_RE = /[?&]token=/;
+const TRAILING_SLASH_RE = /\/+$/;
+const FILE_EXT_RE = /\.[^.]+$/;
+const CJK_CHAR_RE = /[\u4e00-\u9fff]/;
 
 /**
  * Strip credential-bearing query params and embedded `user:pass@` from a URL.
  * Non-URL values (relative paths, undefined) and blob:/data:/asset: URLs are left untouched.
  */
 export function stripUrlSecrets(url: string | undefined): string | undefined {
-  if (!url) return url;
+  if (!url || (!url.includes('?') && !url.includes('@'))) return url;
   try {
     const u = new URL(url);
     for (const k of SECRET_QUERY_KEYS) u.searchParams.delete(k);
@@ -29,16 +33,25 @@ export function stripUrlSecrets(url: string | undefined): string | undefined {
 export function sanitizeBookForExport(book: Book): Book {
   const coverUrl = stripUrlSecrets(book.coverUrl);
   const sourceUrl = stripUrlSecrets(book.sourceUrl);
-  const chapters: BookChapter[] = book.chapters.map((ch) => {
-    if (!ch.audioUrl) return ch;
+  let nextChapters: BookChapter[] | null = null;
+  for (let i = 0; i < book.chapters.length; i++) {
+    const ch = book.chapters[i];
+    if (!ch.audioUrl) {
+      if (nextChapters) nextChapters.push(ch);
+      continue;
+    }
     const audioUrl = stripUrlSecrets(ch.audioUrl);
-    return audioUrl === ch.audioUrl ? ch : { ...ch, audioUrl };
-  });
-  return coverUrl === book.coverUrl &&
-    sourceUrl === book.sourceUrl &&
-    chapters.every((c, i) => c === book.chapters[i])
-    ? book
-    : { ...book, coverUrl, sourceUrl, chapters };
+    if (audioUrl !== ch.audioUrl) {
+      if (!nextChapters) nextChapters = book.chapters.slice(0, i);
+      nextChapters.push({ ...ch, audioUrl });
+    } else if (nextChapters) {
+      nextChapters.push(ch);
+    }
+  }
+  if (coverUrl === book.coverUrl && sourceUrl === book.sourceUrl && !nextChapters) {
+    return book;
+  }
+  return { ...book, coverUrl, sourceUrl, chapters: nextChapters ?? book.chapters };
 }
 
 /**
@@ -55,22 +68,45 @@ export function attachAbsTokenToBooks(books: Book[], abs: AudiobookshelfConfig |
 
   const reattach = (u: string | undefined): string | undefined => {
     if (!u || !u.startsWith(base)) return u;
-    if (/[?&]token=/.test(u)) return u;
+    if (HAS_TOKEN_PARAM_RE.test(u)) return u;
     return `${u}${u.includes('?') ? '&' : '?'}token=${tokenParam}`;
   };
 
-  return books.map((book) => {
+  let nextBooks: Book[] | null = null;
+  for (let i = 0; i < books.length; i++) {
+    const book = books[i];
     if (book.sourceKind !== 'audiobookshelf' || normalizeAbsServerUrl(book.sourceUrl ?? '') !== base) {
-      return book;
+      if (nextBooks) nextBooks.push(book);
+      continue;
     }
-    return {
-      ...book,
-      coverUrl: reattach(book.coverUrl),
-      chapters: book.chapters.map((ch) =>
-        ch.audioUrl ? { ...ch, audioUrl: reattach(ch.audioUrl) } : ch
-      ),
-    };
-  });
+    const coverUrl = reattach(book.coverUrl);
+    let nextChapters: BookChapter[] | null = null;
+    for (let j = 0; j < book.chapters.length; j++) {
+      const ch = book.chapters[j];
+      if (!ch.audioUrl) {
+        if (nextChapters) nextChapters.push(ch);
+        continue;
+      }
+      const audioUrl = reattach(ch.audioUrl);
+      if (audioUrl !== ch.audioUrl) {
+        if (!nextChapters) nextChapters = book.chapters.slice(0, j);
+        nextChapters.push({ ...ch, audioUrl });
+      } else if (nextChapters) {
+        nextChapters.push(ch);
+      }
+    }
+    if (coverUrl !== book.coverUrl || nextChapters) {
+      if (!nextBooks) nextBooks = books.slice(0, i);
+      nextBooks.push({
+        ...book,
+        coverUrl,
+        chapters: nextChapters ?? book.chapters,
+      });
+    } else if (nextBooks) {
+      nextBooks.push(book);
+    }
+  }
+  return nextBooks ?? books;
 }
 
 export interface AbsLibraryInfo {
@@ -125,7 +161,7 @@ export interface AbsRawItemDetail {
 }
 
 export function normalizeAbsServerUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '');
+  return url.trim().replace(TRAILING_SLASH_RE, '');
 }
 
 function buildAbsHeaders(apiToken: string): Record<string, string> {
@@ -271,7 +307,7 @@ export function mapAbsItemDetailToBook(
       index: idx,
       title:
         rawChapters[idx]?.title?.trim() ||
-        (f.metadata?.filename || `Track ${idx + 1}`).replace(/\.[^.]+$/, ''),
+        (f.metadata?.filename || `Track ${idx + 1}`).replace(FILE_EXT_RE, ''),
       durationSec: f.duration ? Math.round(f.duration) : undefined,
       audioUrl: `${base}/api/items/${encodeURIComponent(detail.id)}/file/${encodeURIComponent(f.ino)}?token=${tokenParam}`,
     }));
@@ -289,7 +325,7 @@ export function mapAbsItemDetailToBook(
     author,
     narrator,
     description: meta?.description || `来自自托管 Audiobookshelf 书库（${base}）`,
-    language: meta?.language || (/[\u4e00-\u9fff]/.test(title) ? 'zh-CN' : 'en-US'),
+    language: meta?.language || (CJK_CHAR_RE.test(title) ? 'zh-CN' : 'en-US'),
     tags: ['Audiobookshelf', ...(meta?.genres ?? []).slice(0, 3)],
     sourceKind: 'audiobookshelf',
     copyrightStatus: 'personal-local',

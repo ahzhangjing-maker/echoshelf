@@ -46,12 +46,23 @@ export const SAMPLE_MUSIC_JSON = JSON.stringify(
  * Parses standard `.lrc` lyrics supporting multiple `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps per line.
  */
 const LRC_TAG_RE = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+const LINE_SPLIT_RE = /\r?\n/;
+const HTTP_SCHEME_RE = /^https?:\/\//i;
+const M3U_DUR_RE = /^(-?\d+(?:\.\d+)?)/;
+const M3U_LOGO_RE = /tvg-logo="([^"]+)"/i;
+const URL_EXT_RE = /\.[a-z0-9]{2,5}$/i;
+const TRAILING_SLASH_RE = /\/+$/;
+const FILE_EXT_RE = /\.[^.]+$/;
+const TRACK_NUM_PREFIX_RE = /^\d{1,3}[.\s_-]+/;
+const DOUBLE_QUOTE_RE = /"/g;
 
 export function parseLrc(raw: string): LrcLine[] {
   if (!raw || typeof raw !== 'string') return [];
   const lines: LrcLine[] = [];
+  let lastTimeSec = -Infinity;
+  let needsSort = false;
 
-  for (const rawLine of raw.split(/\r?\n/)) {
+  for (const rawLine of raw.split(LINE_SPLIT_RE)) {
     const timestamps: number[] = [];
     let match: RegExpExecArray | null = null;
     LRC_TAG_RE.lastIndex = 0;
@@ -70,11 +81,15 @@ export function parseLrc(raw: string): LrcLine[] {
     const text = rawLine.replace(LRC_TAG_RE, '').trim();
     if (!text) continue;
     for (const timeSec of timestamps) {
+      if (timeSec < lastTimeSec) needsSort = true;
+      lastTimeSec = timeSec;
       lines.push({ timeSec, text });
     }
   }
 
-  lines.sort((a, b) => a.timeSec - b.timeSec);
+  if (needsSort) {
+    lines.sort((a, b) => a.timeSec - b.timeSec);
+  }
   return lines;
 }
 
@@ -99,7 +114,7 @@ function resolveFeedUrl(raw: string, feedUrl?: string): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
   let resolved = trimmed;
-  if (feedUrl && !/^https?:\/\//i.test(trimmed)) {
+  if (feedUrl && !HTTP_SCHEME_RE.test(trimmed)) {
     try {
       resolved = new URL(trimmed, feedUrl).toString();
     } catch {
@@ -120,7 +135,7 @@ export function parseM3uPlaylist(
   opts: { sourceId: string; sourceName: string; feedUrl?: string }
 ): MusicTrack[] {
   if (!raw || typeof raw !== 'string') return [];
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split(LINE_SPLIT_RE);
   const tracks: MusicTrack[] = [];
 
   let pendingTitle = '';
@@ -138,13 +153,13 @@ export function parseM3uPlaylist(
       const metaPart = commaIdx >= 0 ? rest.slice(0, commaIdx) : rest;
       const displayPart = commaIdx >= 0 ? rest.slice(commaIdx + 1).trim() : '';
 
-      const durMatch = metaPart.match(/^(-?\d+(?:\.\d+)?)/);
+      const durMatch = metaPart.match(M3U_DUR_RE);
       if (durMatch) {
         const parsedDur = Number(durMatch[1]);
         pendingDuration = parsedDur > 0 ? Math.round(parsedDur) : undefined;
       }
 
-      const logoMatch = metaPart.match(/tvg-logo="([^"]+)"/i);
+      const logoMatch = metaPart.match(M3U_LOGO_RE);
       if (logoMatch?.[1]) {
         pendingCover = resolveFeedUrl(logoMatch[1], opts.feedUrl);
       }
@@ -174,19 +189,20 @@ export function parseM3uPlaylist(
 
     const safeStreamUrl = resolveFeedUrl(line, opts.feedUrl);
     if (safeStreamUrl) {
-      const fallbackTitle = (() => {
+      let title = pendingTitle;
+      if (!title) {
         try {
           const pathname = new URL(safeStreamUrl).pathname;
           const base = pathname.split('/').pop() || 'Track';
-          return decodeURIComponent(base.replace(/\.[a-z0-9]{2,5}$/i, '')) || 'Track';
+          title = decodeURIComponent(base.replace(URL_EXT_RE, '')) || 'Track';
         } catch {
-          return `Track ${tracks.length + 1}`;
+          title = `Track ${tracks.length + 1}`;
         }
-      })();
+      }
 
       tracks.push({
         id: `${opts.sourceId}_m3u_${tracks.length}`,
-        title: pendingTitle || fallbackTitle,
+        title,
         artist: pendingArtist || opts.sourceName,
         durationSec: pendingDuration,
         streamUrl: safeStreamUrl,
@@ -337,7 +353,7 @@ function buildSubsonicUrl(
   password: string,
   extraParams: Record<string, string> = {}
 ): string {
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const cleanBase = baseUrl.replace(TRAILING_SLASH_RE, '');
   const params = new URLSearchParams({
     u: username,
     p: password,
@@ -464,9 +480,9 @@ export function parseLocalTrackFilename(
   filename: string,
   fallbackArtist: string
 ): { title: string; artist: string } {
-  const stem = filename.replace(/\.[^.]+$/, '').trim();
+  const stem = filename.replace(FILE_EXT_RE, '').trim();
   // Strip optional leading track numbers like "01. ", "01 - ", "01_"
-  const cleaned = stem.replace(/^\d{1,3}[.\s_-]+/, '').trim() || stem;
+  const cleaned = stem.replace(TRACK_NUM_PREFIX_RE, '').trim() || stem;
   const dashIdx = cleaned.indexOf(' - ');
   if (dashIdx > 0) {
     const artist = cleaned.slice(0, dashIdx).trim();
@@ -486,30 +502,38 @@ export async function buildLocalMusicTracks(
   files: File[],
   opts: { sourceId: string; sourceName: string }
 ): Promise<MusicTrack[]> {
-  const audioFiles = files
-    .filter((f) => LOCAL_AUDIO_EXT_RE.test(f.name) || f.type.startsWith('audio/'))
-    .sort((a, b) => naturalCompare(a.name, b.name));
+  const audioFiles: File[] = [];
+  const lrcFiles: File[] = [];
+  for (const f of files) {
+    if (LOCAL_AUDIO_EXT_RE.test(f.name) || f.type.startsWith('audio/')) {
+      audioFiles.push(f);
+    } else if (LOCAL_LRC_EXT_RE.test(f.name)) {
+      lrcFiles.push(f);
+    }
+  }
 
   if (audioFiles.length === 0) return [];
+  audioFiles.sort((a, b) => naturalCompare(a.name, b.name));
 
   const lrcMap = new Map<string, string>();
-  const lrcFiles = files.filter((f) => LOCAL_LRC_EXT_RE.test(f.name));
-  await Promise.all(
-    lrcFiles.map(async (f) => {
-      try {
-        const key = f.name.replace(LOCAL_LRC_EXT_RE, '').trim().toLowerCase();
-        const text = await f.text();
-        if (key && text.trim()) {
-          lrcMap.set(key, text);
+  if (lrcFiles.length > 0) {
+    await Promise.all(
+      lrcFiles.map(async (f) => {
+        try {
+          const key = f.name.replace(LOCAL_LRC_EXT_RE, '').trim().toLowerCase();
+          const text = await f.text();
+          if (key && text.trim()) {
+            lrcMap.set(key, text);
+          }
+        } catch {
+          // Ignore unreadable lyric file
         }
-      } catch {
-        // Ignore unreadable lyric file
-      }
-    })
-  );
+      })
+    );
+  }
 
   return audioFiles.map((file, idx) => {
-    const stemKey = file.name.replace(/\.[^.]+$/, '').trim().toLowerCase();
+    const stemKey = file.name.replace(FILE_EXT_RE, '').trim().toLowerCase();
     const { title, artist } = parseLocalTrackFilename(file.name, opts.sourceName);
     return {
       id: `${opts.sourceId}_local_${idx}_${file.size}`,
@@ -532,7 +556,7 @@ export function exportTracksToM3u(tracks: MusicTrack[]): string {
   const lines = ['#EXTM3U'];
   for (const tr of remote) {
     const dur = typeof tr.durationSec === 'number' && tr.durationSec > 0 ? Math.round(tr.durationSec) : -1;
-    const logo = tr.coverUrl ? ` tvg-logo="${tr.coverUrl.replace(/"/g, '')}"` : '';
+    const logo = tr.coverUrl ? ` tvg-logo="${tr.coverUrl.replace(DOUBLE_QUOTE_RE, '')}"` : '';
     lines.push(`#EXTINF:${dur}${logo},${tr.artist} - ${tr.title}`);
     lines.push(tr.streamUrl);
   }

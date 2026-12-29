@@ -4,6 +4,25 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-29
+
+### Performance (-40.4% Boot Bundle), Music Render Isolation, Reader Pro & Brand Unification (`EchoShelf · 回音`)
+
+#### Boot Bundle & Runtime Render Isolation
+- **-40.4% Initial Boot Bundle**: Reduced initial entry `index.js` from `578.33 kB` (`171.05 kB` gzip) to `321.24 kB` (`101.99 kB` gzip) by lazy-loading 11 heavy modals in `App.tsx`, `EditBookModal` in `BookshelfView.tsx`, `DesktopMiniBarWindowApp`, neural TTS adapters (`src/tts/adapters.ts`), drag-and-drop ebook parsers (`GlobalDropOverlay.tsx`), and WebDAV auto-sync (`useWebDavAutoSync.ts`), plus splitting lightweight `src/music/musicStore.ts` from `musicSources.ts`.
+- **Zero-Rerender Music Progress Isolation**: Extracted `src/context/MusicProgressContext.tsx` and `src/components/music/MusicNowPlayingBar.tsx` so 4–10Hz `currentTime`/`duration`/`sleepRemainingSec` updates no longer re-render `MusicView` track lists or re-bind global `keydown`/`MediaSession` listeners.
+- **Navigation Render Fix**: Eliminated repeated `loadAllHighlights()` JSON parses on every `App` render.
+
+#### Reader Pro & Audio Experience
+- **Desktop 2-Page Spread & Modular Reader**: Added desktop 2-page spread reading mode and modularized `BookReaderModal` into dedicated reader sub-components.
+- **Procedural Ambient Soundscapes**: Built a 100% local, zero-asset Web Audio API procedural soundscape engine (`src/audio/ambientEngine.ts`) for focus reading and listening.
+- **Text-Selection Floating Bar**: Select any passage in the reader to trigger **Ask AI** (pre-filled into `CompanionView`), **Quote Card**, or **Copy**.
+- **MediaSession & Offline Status Badge**: Added `setPositionState`, `seekto`, and fallback artwork to `MediaSession`, plus a `useOnlineStatus` offline indicator badge for desktop and mobile.
+
+#### Brand Unification & Quality Assurance
+- **Unified Chinese Brand Name (`EchoShelf · 回音`)**: Standardized the Chinese brand name from `回声` to **`回音`** across frontend UI, PWA manifest, Tauri/Android/iOS native shells, `altstore-source.json`, landing page, docs, design tokens, and brand integrity tests.
+- **Expanded Test Coverage**: Added `ambientEngine.test.ts`, `tests/readerIntegration.test.tsx`, and `tests/renderIsolation.test.tsx` (47 test files, 287 passing tests).
+
 ## [2.9.0] - 2026-12-29
 
 ### Reader Pro, Cross-Book Highlights Hub, Daily Goal & Full-App UI Polish

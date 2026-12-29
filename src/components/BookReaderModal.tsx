@@ -43,6 +43,7 @@ import { AmbientSoundPopover } from './reader/AmbientSoundPopover';
 import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
 import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderSettingsPopover } from './reader/ReaderSettingsPopover';
+import { convertChineseScript } from '../reader/chineseScript';
 import type { I18nKey } from '../i18n';
 import {
   clampReaderFontSize,
@@ -513,7 +514,15 @@ export const BookReaderModal: React.FC = () => {
   const rawTextRef = useRef(rawText);
   rawTextRef.current = rawText;
 
-  const paragraphs = useMemo(() => splitChapterParagraphs(rawText), [rawText]);
+  const scriptMode = prefs.scriptMode ?? 'original';
+  const paragraphs = useMemo(
+    () => {
+      const list = splitChapterParagraphs(rawText);
+      if (scriptMode === 'original') return list;
+      return list.map((p) => convertChineseScript(p, scriptMode));
+    },
+    [rawText, scriptMode]
+  );
   const trimmedTextLen = useMemo(() => rawText.trim().length, [rawText]);
   const estMinutes = useMemo(() => estimateReadingMinutes(rawText), [rawText]);
   const pages = useMemo(

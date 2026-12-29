@@ -1,5 +1,6 @@
 import type { ResolvedLocale } from '../i18n';
 import type { Book } from '../types/book';
+import type { ReaderScriptMode } from './chineseScript';
 import {
   hasReadableText,
   loadAllHighlights,
@@ -30,6 +31,7 @@ export interface ReaderPrefs {
   viewMode: ReaderViewMode;
   twoPageSpread?: boolean;
   followAppTheme?: boolean;
+  scriptMode?: ReaderScriptMode;
 }
 
 export interface ReaderPosition {
@@ -187,6 +189,10 @@ export function loadReaderPrefs(): ReaderPrefs {
       parsed.viewMode === 'paged' || parsed.viewMode === 'scroll'
         ? parsed.viewMode
         : DEFAULT_READER_PREFS.viewMode;
+    const scriptMode: ReaderScriptMode =
+      parsed.scriptMode === 'simplified' || parsed.scriptMode === 'traditional'
+        ? parsed.scriptMode
+        : 'original';
     return {
       theme,
       fontFamily,
@@ -195,6 +201,7 @@ export function loadReaderPrefs(): ReaderPrefs {
       width,
       viewMode,
       twoPageSpread: Boolean(parsed.twoPageSpread),
+      scriptMode,
       ...(typeof parsed.followAppTheme === 'boolean'
         ? { followAppTheme: parsed.followAppTheme }
         : {}),

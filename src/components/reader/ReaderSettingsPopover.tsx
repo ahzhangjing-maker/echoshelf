@@ -285,6 +285,39 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Chinese Script Toggle */}
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
+          繁简转换
+        </div>
+        <div
+          className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border"
+          style={{ borderColor: tokens.border, backgroundColor: tokens.bg }}
+        >
+          {(
+            [
+              { id: 'original', label: '原文' },
+              { id: 'simplified', label: '简体' },
+              { id: 'traditional', label: '繁體' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onUpdatePrefs({ scriptMode: opt.id })}
+              className="py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+              style={
+                (prefs.scriptMode ?? 'original') === opt.id
+                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                  : { color: tokens.muted }
+              }
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };

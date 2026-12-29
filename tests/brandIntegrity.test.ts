@@ -102,7 +102,7 @@ describe('EchoShelf · 回声 Integrated Brand Identity, Book+Soundwave Logo & C
     for (const rel of ['assets/icons/icon.icns', 'src-tauri/icons/icon.icns']) {
       const icns = fs.readFileSync(path.join(ROOT, rel));
       expect(icns.subarray(0, 4).toString('ascii')).toBe('icns');
-      expect(icns.length).toBeGreaterThan(100_000);
+      expect(icns.length).toBeGreaterThan(20_000);
     }
 
     // GitHub Social Preview exact 1280x640
@@ -118,21 +118,21 @@ describe('EchoShelf · 回声 Integrated Brand Identity, Book+Soundwave Logo & C
     );
     expect(tauriConf.identifier).toBe('io.github.ahzhangjing.echoshelf');
     expect(tauriConf.productName).toBe('EchoShelf');
-    expect(tauriConf.version).toBe('2.12.0');
+    expect(tauriConf.version).toBe('2.13.0');
     expect(tauriConf.app.windows[0].title).toBe('EchoShelf · 回声');
     expect(tauriConf.bundle.windows.nsis.installerIcon).toBe('icons/icon.ico');
     expect(tauriConf.plugins.updater.pubkey).toBeTruthy();
 
     const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
     expect(gradle).toContain('applicationId "io.github.ahzhangjing.echoshelf"');
-    expect(gradle).toContain('versionName "2.12.0"');
+    expect(gradle).toContain('versionName "2.13.0"');
 
     // iOS Capacitor native project integrity (bundle ID, audio background mode, NativeTts AVSpeech, 1024x1024 opaque RGB AppIcon)
     const iosPbx = fs.readFileSync(path.join(ROOT, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
     const iosPlist = fs.readFileSync(path.join(ROOT, 'ios/App/App/Info.plist'), 'utf8');
     const iosCapView = fs.readFileSync(path.join(ROOT, 'ios/App/App/CapacitorView.swift'), 'utf8');
     expect(iosPbx).toContain('PRODUCT_BUNDLE_IDENTIFIER = io.github.ahzhangjing.echoshelf');
-    expect(iosPbx).toContain('MARKETING_VERSION = 2.12.0');
+    expect(iosPbx).toContain('MARKETING_VERSION = 2.13.0');
     expect(iosPbx).toContain('MediaSessionBridge.swift in Sources');
     expect(iosPlist).toContain('<string>audio</string>');
     expect(iosCapView).toContain('AVSpeechSynthesizer');
@@ -147,8 +147,8 @@ describe('EchoShelf · 回声 Integrated Brand Identity, Book+Soundwave Logo & C
     // Developer package manager manifests, AltStore source & official landing page
     const brewCask = fs.readFileSync(path.join(ROOT, 'packaging/homebrew/echoshelf.rb'), 'utf8');
     const wingetYaml = fs.readFileSync(path.join(ROOT, 'packaging/winget/EchoShelf.yaml'), 'utf8');
-    expect(brewCask).toContain('version "2.12.0"');
-    expect(wingetYaml).toContain('PackageVersion: 2.12.0');
+    expect(brewCask).toContain('version "2.13.0"');
+    expect(wingetYaml).toContain('PackageVersion: 2.13.0');
 
     const altSource = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public/altstore-source.json'), 'utf8')

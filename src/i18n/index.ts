@@ -98,9 +98,10 @@ export const ZH_DICT = {
   'player.tabNotes': '笔记',
 
   // Import & NAS Sources
-  'import.tabLocal': '本地音频与多格式电子书',
-  'import.tabWeb': '网页 / 文本速听',
-  'import.tabAbs': 'Audiobookshelf (NAS)',
+  'import.tabSmart': '一键链接 / 在线书源',
+  'import.tabLocal': '本地文件',
+  'import.tabWeb': '粘贴文本 / 网页',
+  'import.tabAbs': '自托管 NAS',
   'import.tabOpds': 'OPDS 电子书库',
   'import.tabRss': 'RSS 播客 / 书源',
   'import.tabJson': 'JSON 书源 & 插件',
@@ -930,9 +931,10 @@ export const EN_DICT: Record<I18nKey, string> = {
   'player.tabNotes': 'Notes',
 
   // Import & NAS Sources
-  'import.tabLocal': 'Local Audio & Ebooks',
-  'import.tabWeb': 'Web URL & Text',
-  'import.tabAbs': 'Audiobookshelf (NAS)',
+  'import.tabSmart': 'Quick Link / Sources',
+  'import.tabLocal': 'Local Files',
+  'import.tabWeb': 'Paste Text / Web',
+  'import.tabAbs': 'Self-Hosted NAS',
   'import.tabOpds': 'OPDS Catalogs',
   'import.tabRss': 'RSS Podcasts',
   'import.tabJson': 'Open JSON & Plugins',

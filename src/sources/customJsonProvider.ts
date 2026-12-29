@@ -7,18 +7,10 @@ function asTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/**
- * Parses an EchoShelf Open JSON Book Specification into a Book object.
- * Designed so users can connect self-hosted Alist, WebDAV public links, or custom TTS collections.
- */
-export function parseCustomJsonBook(rawJson: string): Book {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    throw new Error('JSON 格式有误，请检查语法后重试。');
-  }
-
+function parseSingleCustomJsonObject(
+  parsed: unknown,
+  sourceUrl?: string
+): Book {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('JSON 书源内容必须是一个对象，且包含必需的 `title` 字段。');
   }
@@ -85,6 +77,7 @@ export function parseCustomJsonBook(rawJson: string): Book {
     tags: tags.length ? tags : ['自定义书源'],
     sourceKind: 'custom-provider',
     sourceId: 'open-json-feed',
+    sourceUrl: sanitizeRemoteHttpUrl(sourceUrl),
     coverUrl: sanitizeRemoteHttpUrl(asTrimmedString(spec.coverUrl)),
     coverPalette: pickCoverPalette(title),
     chapters,
@@ -100,6 +93,57 @@ export function parseCustomJsonBook(rawJson: string): Book {
       percent: 0,
     },
   };
+}
+
+/**
+ * Parses an EchoShelf Open JSON Book Specification into a Book object.
+ * Designed so users can connect self-hosted Alist, WebDAV public links, or custom TTS collections.
+ */
+export function parseCustomJsonBook(rawJson: string): Book {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('JSON 格式有误，请检查语法后重试。');
+  }
+  return parseSingleCustomJsonObject(parsed);
+}
+
+/**
+ * Parses a single-book JSON object, a `{ books: [...] }` / `{ items: [...] }` catalog,
+ * or a top-level array of books into one or more EchoShelf Book objects.
+ */
+export function parseCustomJsonBooks(rawJson: string, sourceUrl?: string): Book[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('JSON 格式有误，请检查语法后重试。');
+  }
+
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) {
+      throw new Error('JSON 书单数组为空，未找到可导入的书籍。');
+    }
+    return parsed.map((entry) => parseSingleCustomJsonObject(entry, sourceUrl));
+  }
+
+  if (parsed && typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>;
+    const list = Array.isArray(obj.books)
+      ? obj.books
+      : Array.isArray(obj.items)
+        ? obj.items
+        : null;
+    if (list) {
+      if (list.length === 0) {
+        throw new Error('JSON 书单为空，未找到可导入的书籍。');
+      }
+      return list.map((entry) => parseSingleCustomJsonObject(entry, sourceUrl));
+    }
+  }
+
+  return [parseSingleCustomJsonObject(parsed, sourceUrl)];
 }
 
 export const SAMPLE_CUSTOM_JSON = JSON.stringify(

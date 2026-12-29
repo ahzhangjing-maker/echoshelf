@@ -4,6 +4,9 @@ import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
   BookDown,
+  Bookmark,
+  ChevronDown,
+  ClipboardPaste,
   Code2,
   Download,
   FileAudio,
@@ -13,12 +16,14 @@ import {
   FolderUp,
   HardDrive,
   Library,
+  Link2,
   Loader2,
   Rss,
   Search,
   Server,
   Shield,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import {
@@ -51,16 +56,21 @@ import {
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { formatDurationHuman } from '../utils/format';
 import {
-  fetchAndParseRssBooks,
   parseRssXmlToBook,
   SAMPLE_RSS_XML,
 } from '../sources/rssParser';
 import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import {
-  parseCustomJsonBook,
+  parseCustomJsonBooks,
   SAMPLE_CUSTOM_JSON,
 } from '../sources/customJsonProvider';
-import { sourceRegistry } from '../sources/registry';
+import {
+  detectAndImportBookUrl,
+  loadSavedBookSources,
+  removeSavedBookSource,
+  type SavedBookSource,
+  saveBookSource,
+} from '../sources/smartBookImport';
 import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
 import {
   ImportCapabilityMatrix,
@@ -69,9 +79,25 @@ import {
   ImportSourceTabs,
 } from './import/ImportSourceTabs';
 
+const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
+  opds: 'OPDS',
+  rss: 'RSS',
+  json: 'JSON',
+};
+
 export const ImportSourcesView: React.FC = () => {
   const { addBook, settings, updateSettings, showToast, setActiveTab, t } = useEchoShelf();
-  const [tab, setTab] = useState<ImportMode>('local');
+  const [tab, setTab] = useState<ImportMode>('smart');
+
+  // Smart single-URL & saved sources state
+  const [smartUrl, setSmartUrl] = useState('');
+  const [smartLoading, setSmartLoading] = useState(false);
+  const [savedSources, setSavedSources] = useState<SavedBookSource[]>(() =>
+    loadSavedBookSources()
+  );
+  const [presetGroup, setPresetGroup] = useState<'rss' | 'opds'>('rss');
+  const [pasteMode, setPasteMode] = useState<'rss' | 'json'>('json');
+  const [pasteContent, setPasteContent] = useState('');
 
   // Local import state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -94,8 +120,8 @@ export const ImportSourcesView: React.FC = () => {
   const [absLoading, setAbsLoading] = useState(false);
   const [absImportingId, setAbsImportingId] = useState<string | null>(null);
 
-  // OPDS Catalog state
-  const [opdsUrl, setOpdsUrl] = useState(OPDS_PUBLIC_PRESETS[0].url);
+  // OPDS Catalog state (shared between Smart Link auto-detect & Private NAS OPDS)
+  const [opdsUrl, setOpdsUrl] = useState('');
   const [opdsUser, setOpdsUser] = useState('');
   const [opdsPass, setOpdsPass] = useState('');
   const [opdsHistory, setOpdsHistory] = useState<string[]>([]);
@@ -103,16 +129,118 @@ export const ImportSourcesView: React.FC = () => {
   const [opdsLoading, setOpdsLoading] = useState(false);
   const [opdsDownloadingHref, setOpdsDownloadingHref] = useState<string | null>(null);
 
-  // RSS state
-  const [rssInputMode, setRssInputMode] = useState<'url' | 'xml'>('url');
-  const [rssUrl, setRssUrl] = useState('');
-  const [rssXml, setRssXml] = useState('');
-
-  // Custom JSON feed state
-  const [customJson, setCustomJson] = useState('');
-
-  const registeredProviders = sourceRegistry.getAll();
   const isDesktop = isTauriDesktop();
+
+  const handleSmartImportUrl = async (targetUrl = smartUrl, customName?: string) => {
+    const trimmed = targetUrl.trim();
+    if (!trimmed) {
+      setImportError('请先粘贴一个书源或网页链接。');
+      return;
+    }
+    setImportError(null);
+    setSmartLoading(true);
+    try {
+      const result = await detectAndImportBookUrl(trimmed);
+      if (result.kind === 'opds') {
+        setOpdsHistory([]);
+        setOpdsUrl(result.sourceUrl);
+        setOpdsFeed(result.feed);
+        setSavedSources(
+          saveBookSource({
+            name: customName || result.sourceName,
+            url: result.sourceUrl,
+            kind: 'opds',
+          })
+        );
+        showToast(
+          `已打开电子书库「${result.feed.title}」（${result.feed.entries.length} 项），点击任意书籍即可导入`,
+          'success'
+        );
+        return;
+      }
+
+      result.books.forEach((book, idx) => {
+        addBook(book, idx === 0);
+      });
+
+      if (result.sourceType === 'rss' || result.sourceType === 'json') {
+        setSavedSources(
+          saveBookSource({
+            name: customName || result.sourceName,
+            url: result.sourceUrl,
+            kind: result.sourceType,
+          })
+        );
+      }
+
+      const typeLabel =
+        result.sourceType === 'rss'
+          ? '播客 / 有声书'
+          : result.sourceType === 'json'
+            ? 'JSON 书单'
+            : '网页文章';
+      showToast(
+        result.books.length === 1
+          ? `已识别为${typeLabel}并导入《${result.books[0].title}》`
+          : `已识别为${typeLabel}并导入 ${result.books.length} 本书籍`,
+        'success'
+      );
+      setSmartUrl('');
+      setActiveTab('shelf');
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : '链接识别或导入失败，请检查地址。');
+    } finally {
+      setSmartLoading(false);
+    }
+  };
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        showToast('剪贴板为空', 'info');
+        return;
+      }
+      setSmartUrl(clip);
+      showToast('已粘贴链接，点击「一键识别导入」即可', 'info');
+    } catch {
+      showToast('请直接在输入框按 Ctrl/Cmd+V 粘贴', 'info');
+    }
+  };
+
+  const handleRemoveSavedSource = (id: string) => {
+    setSavedSources(removeSavedBookSource(id));
+    showToast('已移出已保存书源', 'info');
+  };
+
+  const handlePasteRawSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setImportError(null);
+    try {
+      if (pasteMode === 'rss') {
+        const book = parseRssXmlToBook(pasteContent);
+        book.copyrightStatus = 'custom-source';
+        addBook(book, true);
+        showToast(`已解析 RSS 并导入《${book.title}》`, 'success');
+      } else {
+        const books = parseCustomJsonBooks(pasteContent);
+        books.forEach((b, idx) => {
+          b.copyrightStatus = 'custom-source';
+          addBook(b, idx === 0);
+        });
+        showToast(
+          books.length === 1
+            ? `已导入 JSON 书籍《${books[0].title}》`
+            : `已导入 ${books.length} 本 JSON 书籍`,
+          'success'
+        );
+      }
+      setPasteContent('');
+      setActiveTab('shelf');
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : '原文解析失败，请检查格式。');
+    }
+  };
 
   const handleConnectAbs = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -178,7 +306,7 @@ export const ImportSourcesView: React.FC = () => {
     }
   };
 
-  const handleFetchOpds = async (targetUrl = opdsUrl, pushHistory = false) => {
+  const handleFetchOpds = async (targetUrl = opdsUrl, pushHistory = false, saveToList = false) => {
     setOpdsLoading(true);
     setImportError(null);
     try {
@@ -192,7 +320,16 @@ export const ImportSourcesView: React.FC = () => {
       );
       setOpdsUrl(targetUrl);
       setOpdsFeed(feed);
-      showToast(`已加载 OPDS 目录：${feed.title}（${feed.entries.length} 项）`, 'success');
+      if (saveToList) {
+        setSavedSources(
+          saveBookSource({
+            name: feed.title,
+            url: feed.feedUrl,
+            kind: 'opds',
+          })
+        );
+      }
+      showToast(`已加载书库：${feed.title}（${feed.entries.length} 项）`, 'success');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'OPDS 书库加载失败');
     } finally {
@@ -259,9 +396,7 @@ export const ImportSourcesView: React.FC = () => {
       const txtFiles = files.filter((f) => f.name.toLowerCase().endsWith('.txt'));
       const pdfFiles = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
       const docxFiles = files.filter((f) => f.name.toLowerCase().endsWith('.docx'));
-      const mobiFiles = files.filter((f) =>
-        /\.(mobi|prc)$/i.test(f.name)
-      );
+      const mobiFiles = files.filter((f) => /\.(mobi|prc)$/i.test(f.name));
 
       let importedCount = 0;
 
@@ -350,64 +485,138 @@ export const ImportSourcesView: React.FC = () => {
     }
   };
 
-  const importRssFromUrl = async (feedUrl: string) => {
-    setImportError(null);
-    setIsImporting(true);
-    try {
-      const books = await fetchAndParseRssBooks(feedUrl);
-      books.forEach((book, idx) => {
-        book.copyrightStatus = 'custom-source';
-        addBook(book, idx === 0);
-      });
-      setRssUrl('');
-      setRssXml('');
-      setActiveTab('shelf');
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'RSS 导入失败');
-    } finally {
-      setIsImporting(false);
-    }
-  };
+  const renderOpdsCatalogPanel = () => {
+    if (!opdsFeed) return null;
+    return (
+      <section
+        className="rounded-3xl border p-5 space-y-4"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {opdsHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const prevUrl = opdsHistory[opdsHistory.length - 1];
+                  setOpdsHistory((h) => h.slice(0, -1));
+                  void handleFetchOpds(prevUrl, false);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>返回上级</span>
+              </button>
+            )}
+            <Library className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <h3 className="font-semibold text-sm truncate">
+              {opdsFeed.title}（{opdsFeed.entries.length} 项）
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setOpdsFeed(null);
+              setOpdsHistory([]);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer hover:opacity-80"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>收起</span>
+          </button>
+        </div>
 
-  const handleRssImport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (rssInputMode === 'xml') {
-      setImportError(null);
-      setIsImporting(true);
-      try {
-        const book = parseRssXmlToBook(rssXml);
-        book.copyrightStatus = 'custom-source';
-        addBook(book, true);
-        setRssUrl('');
-        setRssXml('');
-        setActiveTab('shelf');
-      } catch (err) {
-        setImportError(err instanceof Error ? err.message : 'RSS 导入失败');
-      } finally {
-        setIsImporting(false);
-      }
-      return;
-    }
-    await importRssFromUrl(rssUrl);
-  };
+        <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+          {opdsFeed.entries.map((entry) => (
+            <div
+              key={entry.id}
+              className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {entry.coverUrl ? (
+                  <img
+                    src={entry.coverUrl}
+                    alt={entry.title}
+                    className="w-10 h-14 object-cover rounded-lg shrink-0"
+                  />
+                ) : (
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent)' }}
+                  >
+                    {entry.navigationHref ? (
+                      <FolderOpen className="w-5 h-5" />
+                    ) : (
+                      <BookDown className="w-5 h-5" />
+                    )}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm truncate">{entry.title}</div>
+                  <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {entry.author}
+                  </div>
+                  {entry.summary && (
+                    <div
+                      className="text-[11px] line-clamp-1 mt-0.5"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {entry.summary}
+                    </div>
+                  )}
+                </div>
+              </div>
 
-  const handleCustomJsonImport = (e: React.FormEvent) => {
-    e.preventDefault();
-    setImportError(null);
-    try {
-      const book = parseCustomJsonBook(customJson);
-      book.copyrightStatus = 'custom-source';
-      addBook(book, true);
-      setCustomJson('');
-      setActiveTab('shelf');
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'JSON 书源解析失败');
-    }
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {entry.navigationHref && (
+                  <button
+                    type="button"
+                    disabled={opdsLoading}
+                    onClick={() => void handleFetchOpds(entry.navigationHref!, true)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    进入目录 →
+                  </button>
+                )}
+                {entry.acquisitions.slice(0, 3).map((acq) => (
+                  <button
+                    key={acq.href}
+                    type="button"
+                    disabled={opdsDownloadingHref === acq.href}
+                    onClick={() => void handleDownloadOpdsBook(entry, acq)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    {opdsDownloadingHref === acq.href ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
+                    <span>导入 {acq.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
   };
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {/* Section Tabs */}
+      {/* Streamlined 4-Tab Bar */}
       <ImportSourceTabs
         tab={tab}
         onSelect={(next) => {
@@ -419,10 +628,362 @@ export const ImportSourcesView: React.FC = () => {
 
       <ImportErrorBanner message={importError} />
 
-      {/* TAB 1b: Web Article URL & Quick Text */}
-      {tab === 'web' && <QuickWebTextImportPanel />}
+      {/* TAB 1 (Default): Smart Single-URL & Online Book/Audiobook Sources */}
+      {tab === 'smart' && (
+        <div className="space-y-5">
+          {/* Hero Single-URL Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSmartImportUrl(smartUrl);
+            }}
+            className="relative overflow-hidden rounded-3xl border p-6 space-y-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              boxShadow: 'var(--shadow-card)',
+            }}
+          >
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px]"
+              style={{
+                background:
+                  'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+              }}
+            />
 
-      {/* TAB 1: Local Files */}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
+                  <Link2 className="w-5 h-5 text-[var(--accent)]" />
+                  <span>粘贴一个链接，自动识别导入</span>
+                </h2>
+                <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+                  不用区分协议：支持播客 / 有声书 RSS、OPDS 电子书库、开放 JSON 书单或任意网页文章，填好链接一键搞定。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handlePasteFromClipboard()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer border hover:border-[var(--accent)] transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>粘贴剪贴板</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="url"
+                required
+                value={smartUrl}
+                onChange={(e) => setSmartUrl(e.target.value)}
+                placeholder="粘贴播客 RSS、OPDS 书库、JSON 书单或网页文章链接..."
+                className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none focus:border-[var(--accent)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={smartLoading}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl text-sm font-semibold text-white shrink-0 cursor-pointer hover:opacity-95 disabled:opacity-60 shadow-sm"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {smartLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>{smartLoading ? '识别导入中...' : '一键识别导入'}</span>
+              </button>
+            </div>
+
+            {/* Saved Book Sources Strip */}
+            {savedSources.length > 0 && (
+              <div className="pt-1 space-y-2">
+                <div
+                  className="flex items-center gap-1.5 text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>我保存的书源 / 订阅（点一下直接打开或更新）</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {savedSources.map((src) => (
+                    <div
+                      key={src.id}
+                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs transition-colors hover:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={smartLoading || opdsLoading}
+                        onClick={() => {
+                          setSmartUrl(src.url);
+                          void handleSmartImportUrl(src.url, src.name);
+                        }}
+                        className="inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {SOURCE_KIND_LABELS[src.kind]}
+                        </span>
+                        <span className="font-medium max-w-[180px] truncate">{src.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`移除书源 ${src.name}`}
+                        onClick={() => handleRemoveSavedSource(src.id)}
+                        className="p-0.5 rounded-md hover:bg-black/10 cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </form>
+
+          {/* Inline OPDS Browser (opens directly when any OPDS link/preset is clicked) */}
+          {renderOpdsCatalogPanel()}
+
+          {/* Curated 1-Click Presets */}
+          <section
+            className="rounded-3xl border p-5 sm:p-6 space-y-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-sm">精选公版书库与中文播客（点一下即用）</h3>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  均为合法公版书库或公开播客源，免手动找链接
+                </p>
+              </div>
+              <div
+                className="inline-flex p-1 rounded-xl border"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPresetGroup('rss')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                  style={
+                    presetGroup === 'rss'
+                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <Rss className="w-3.5 h-3.5" />
+                  <span>播客 / 有声书</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresetGroup('opds')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                  style={
+                    presetGroup === 'opds'
+                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <Library className="w-3.5 h-3.5" />
+                  <span>公版电子书库</span>
+                </button>
+              </div>
+            </div>
+
+            {presetGroup === 'rss' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {RSS_PUBLIC_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={smartLoading}
+                    onClick={() => {
+                      setSmartUrl(preset.url);
+                      void handleSmartImportUrl(preset.url, preset.name);
+                    }}
+                    className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--accent)]">
+                        {preset.name}
+                      </span>
+                      <span
+                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {preset.category}
+                      </span>
+                    </div>
+                    <div
+                      className="text-[11px] mt-1 line-clamp-2"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {preset.description}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {OPDS_PUBLIC_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={smartLoading || opdsLoading}
+                    onClick={() => {
+                      setSmartUrl(preset.url);
+                      void handleSmartImportUrl(preset.url, preset.name);
+                    }}
+                    className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="text-xs font-semibold text-[var(--accent)]">{preset.name}</div>
+                    <div
+                      className="text-[11px] mt-1 line-clamp-2"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {preset.description}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Collapsible Advanced Raw Paste (RSS XML / Open JSON) */}
+          <details
+            className="rounded-3xl border p-5 sm:p-6"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
+              <div className="flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-[var(--accent)]" />
+                <span className="font-semibold text-sm">
+                  高级：手动粘贴 JSON 书单 / RSS XML 原文
+                </span>
+              </div>
+              <ChevronDown className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+            </summary>
+
+            <form onSubmit={handlePasteRawSubmit} className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPasteMode('json')}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+                    style={
+                      pasteMode === 'json'
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                    }
+                  >
+                    开放 JSON 书单（支持单本 / 多本）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPasteMode('rss')}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+                    style={
+                      pasteMode === 'rss'
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                    }
+                  >
+                    RSS XML 原文（无 CORS 限制）
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pasteMode === 'json') {
+                      setPasteContent(SAMPLE_CUSTOM_JSON);
+                      showToast('已填入公版古诗 JSON 示例', 'info');
+                    } else {
+                      setPasteContent(SAMPLE_RSS_XML);
+                      showToast('已填入 LibriVox 公版播客 XML 示例', 'info');
+                    }
+                  }}
+                  className="text-xs font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  填入示例
+                </button>
+              </div>
+
+              <textarea
+                rows={7}
+                required
+                value={pasteContent}
+                onChange={(e) => setPasteContent(e.target.value)}
+                placeholder={
+                  pasteMode === 'json'
+                    ? '{"title": "我的书单", "chapters": [{"title": "第一章", "textContent": "..."}]}'
+                    : "<rss version='2.0'>...</rss>"
+                }
+                className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>解析并加入书架</span>
+              </button>
+            </form>
+          </details>
+        </div>
+      )}
+
+      {/* TAB 2: Local Files */}
       {tab === 'local' && (
         <div className="space-y-5">
           {/* Desktop Zero-Copy Local Folder Scanner */}
@@ -435,7 +996,10 @@ export const ImportSourcesView: React.FC = () => {
               }}
             >
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+                <div
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold"
+                  style={{ color: 'var(--accent)' }}
+                >
                   <HardDrive className="w-3.5 h-3.5" />
                   <span>桌面端专属 · 零拷贝硬盘直读</span>
                 </div>
@@ -443,7 +1007,7 @@ export const ImportSourcesView: React.FC = () => {
                   一键扫描本机有声书文件夹（免重复拷贝）
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  直接绑定电脑硬盘里的音频目录（支持自动按子文件夹分专辑、自动拆解单文件 M4B 原生内嵌章节），GB 级有声书零复制秒入库，不额外占双份磁盘空间。
+                  直接绑定电脑硬盘里的音频目录（支持按子文件夹自动分专辑、拆解 M4B 内嵌章节），GB 级有声书秒入库。
                 </p>
               </div>
               <button
@@ -475,14 +1039,15 @@ export const ImportSourcesView: React.FC = () => {
               aria-hidden="true"
               className="absolute inset-x-0 top-0 h-[3px]"
               style={{
-                background: 'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
+                background:
+                  'linear-gradient(90deg, var(--brand-indigo-i2, var(--accent)), var(--brand-coral, #FF622E))',
               }}
             />
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="font-serif-editorial text-xl font-bold">纯本地离线导入</h2>
+                <h2 className="font-serif-editorial text-xl font-bold">本地文件拖拽导入</h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  所有文件均在你的本机浏览器 / 客户端内离线解析并保存至本地 IndexedDB，绝不上传任何个人书籍。
+                  音频与电子书全部在本地离线解析，不上传任何个人文件。
                 </p>
               </div>
               <span
@@ -492,44 +1057,6 @@ export const ImportSourcesView: React.FC = () => {
                 <Shield className="w-3.5 h-3.5 text-[var(--success)]" />
                 <span>100% 本地解析</span>
               </span>
-            </div>
-
-            {/* Optional metadata overrides */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  自定义书名（可选，留空自动识别）
-                </label>
-                <input
-                  type="text"
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder="例如：人类简史（有声版）"
-                  className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  作者 / 播讲者（可选）
-                </label>
-                <input
-                  type="text"
-                  value={customAuthor}
-                  onChange={(e) => setCustomAuthor(e.target.value)}
-                  placeholder="例如：尤瓦尔·赫拉利"
-                  className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
             </div>
 
             {/* Drag & Drop Zone */}
@@ -598,6 +1125,34 @@ export const ImportSourcesView: React.FC = () => {
               )}
             </div>
 
+            {/* Optional metadata overrides */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                placeholder="自定义书名（可选，留空自动识别）"
+                className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="text"
+                value={customAuthor}
+                onChange={(e) => setCustomAuthor(e.target.value)}
+                placeholder="作者 / 播讲者（可选）"
+                className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
             {/* Quick Capabilities */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -606,7 +1161,7 @@ export const ImportSourcesView: React.FC = () => {
                   <span>多集音频自动合并</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  一次选中多集音频文件，自动自然排序并提取时长合并为专辑。
+                  一次选中多集音频文件，自动排序并提取时长合并为专辑。
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -615,7 +1170,7 @@ export const ImportSourcesView: React.FC = () => {
                   <span>五种主流电子书格式</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  支持 TXT / EPUB / PDF / DOCX / 无 DRM MOBI 智能分章与文本清洗。
+                  支持 TXT / EPUB / PDF / DOCX / 无 DRM MOBI 智能分章。
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -634,7 +1189,7 @@ export const ImportSourcesView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB: Audiobookshelf Self-Hosted NAS Client */}
+      {/* TAB 3: Self-Hosted NAS (Audiobookshelf + Private OPDS with Auth) */}
       {tab === 'abs' && (
         <div className="space-y-5">
           <form
@@ -649,25 +1204,28 @@ export const ImportSourcesView: React.FC = () => {
             <div>
               <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
                 <Server className="w-5 h-5 text-[var(--accent)]" />
-                <span>直连自托管 Audiobookshelf 有声书服务器</span>
+                <span>连接 Audiobookshelf 有声书服务器</span>
               </h2>
               <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                连接家中 NAS / Docker 部署的 Audiobookshelf，自动读取封面、内嵌章节时间轴与多轨音频流（Token 仅留存本机，导出备份时自动清除）。
-                {isDesktop ? ' 桌面端已自动走 Rust 无 CORS 通道，支持直连局域网 HTTP。' : ''}
+                直连 NAS / Docker 部署的 Audiobookshelf，读取封面、内嵌章节与音频流（Token 仅存本机）。
+                {isDesktop ? ' 桌面端支持直连局域网 HTTP。' : ''}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  服务器地址 (Server URL)
+                <label
+                  className="block text-xs font-medium mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  服务器地址
                 </label>
                 <input
                   type="url"
                   required
                   value={absServerUrl}
                   onChange={(e) => setAbsServerUrl(e.target.value)}
-                  placeholder="http://192.168.1.10:13378 或 https://abs.yourdomain.com"
+                  placeholder="输入服务器地址（如局域网 IP:13378）"
                   className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
                   style={{
                     backgroundColor: 'var(--bg-app)',
@@ -677,8 +1235,11 @@ export const ImportSourcesView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  API Token（ABS 网页端 → 设置 → 用户中复制）
+                <label
+                  className="block text-xs font-medium mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  API Token（ABS 设置 → 用户中复制）
                 </label>
                 <input
                   type="password"
@@ -703,7 +1264,11 @@ export const ImportSourcesView: React.FC = () => {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                {absLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Server className="w-4 h-4" />}
+                {absLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Server className="w-4 h-4" />
+                )}
                 <span>连接并拉取媒体库</span>
               </button>
 
@@ -738,7 +1303,7 @@ export const ImportSourcesView: React.FC = () => {
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm">
-                  发现 {absItems.length} 部有声书（点击立即导入书架收听）
+                  发现 {absItems.length} 部有声书（点击导入书架）
                 </h3>
                 <div
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl border sm:w-64"
@@ -787,7 +1352,10 @@ export const ImportSourcesView: React.FC = () => {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-sm truncate">{item.title}</div>
-                      <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                      <div
+                        className="text-xs truncate mt-0.5"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         {item.author}
                         {item.narrator ? ` · ${item.narrator}` : ''}
                       </div>
@@ -814,494 +1382,93 @@ export const ImportSourcesView: React.FC = () => {
               </div>
             </section>
           )}
-        </div>
-      )}
 
-      {/* TAB: OPDS 1.2 / 2.0 Catalog Browser */}
-      {tab === 'opds' && (
-        <div className="space-y-5">
-          <section
+          {/* Private OPDS (Calibre-Web / Kavita / Komga with Basic Auth) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setOpdsHistory([]);
+              void handleFetchOpds(opdsUrl, false, true);
+            }}
             className="rounded-3xl border p-6 space-y-4"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
-              boxShadow: 'var(--shadow-card)',
             }}
           >
             <div>
-              <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
+              <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
                 <Library className="w-5 h-5 text-[var(--accent)]" />
-                <span>OPDS 1.2 / 2.0 电子书库浏览与一键下载</span>
-              </h2>
-              <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                兼容自托管 Calibre-Web、Kavita、Komga 及古登堡计划、CBETA 等标准 OPDS 目录，下载 EPUB / PDF / TXT / MOBI 直接入库朗读。
+                <span>私有 OPDS 电子书库（Calibre-Web / Kavita / Komga）</span>
+              </h3>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+                如果书库需要账号密码认证，请在这里连接；公开 OPDS 书库直接在「一键链接」粘贴即可。
               </p>
             </div>
 
-            {/* Public OPDS Presets */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {OPDS_PUBLIC_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setOpdsHistory([]);
-                    void handleFetchOpds(preset.url, false);
-                  }}
-                  className="p-3 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="text-xs font-semibold text-[var(--accent)]">{preset.name}</div>
-                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {preset.description}
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setOpdsHistory([]);
-                void handleFetchOpds(opdsUrl, false);
-              }}
-              className="space-y-3"
-            >
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="url"
-                  required
-                  value={opdsUrl}
-                  onChange={(e) => setOpdsUrl(e.target.value)}
-                  placeholder="https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads 或 http://nas:8083/opds"
-                  className="flex-1 px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <button
-                  type="submit"
-                  disabled={opdsLoading}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  {opdsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Library className="w-4 h-4" />}
-                  <span>加载 OPDS 目录</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="text"
-                  value={opdsUser}
-                  onChange={(e) => setOpdsUser(e.target.value)}
-                  placeholder="Basic Auth 用户名（公开目录留空，Calibre-Web 私有库可填）"
-                  className="px-3 py-1.5 rounded-xl border text-xs outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <input
-                  type="password"
-                  value={opdsPass}
-                  onChange={(e) => setOpdsPass(e.target.value)}
-                  placeholder="Basic Auth 密码（可选，不保存）"
-                  className="px-3 py-1.5 rounded-xl border text-xs outline-none"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-              </div>
-            </form>
-          </section>
-
-          {opdsFeed && (
-            <section
-              className="rounded-3xl border p-5 space-y-4"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  {opdsHistory.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const prevUrl = opdsHistory[opdsHistory.length - 1];
-                        setOpdsHistory((h) => h.slice(0, -1));
-                        void handleFetchOpds(prevUrl, false);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>上级目录</span>
-                    </button>
-                  )}
-                  <h3 className="font-semibold text-sm truncate">
-                    {opdsFeed.title}（{opdsFeed.entries.length} 项）
-                  </h3>
-                </div>
-              </div>
-
-              <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-                {opdsFeed.entries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {entry.coverUrl ? (
-                        <img
-                          src={entry.coverUrl}
-                          alt={entry.title}
-                          className="w-10 h-14 object-cover rounded-lg shrink-0"
-                        />
-                      ) : (
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent)' }}
-                        >
-                          {entry.navigationHref ? (
-                            <FolderOpen className="w-5 h-5" />
-                          ) : (
-                            <BookDown className="w-5 h-5" />
-                          )}
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm truncate">{entry.title}</div>
-                        <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                          {entry.author}
-                        </div>
-                        {entry.summary && (
-                          <div className="text-[11px] line-clamp-1 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                            {entry.summary}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {entry.navigationHref && (
-                        <button
-                          type="button"
-                          onClick={() => void handleFetchOpds(entry.navigationHref!, true)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                        >
-                          进入目录 →
-                        </button>
-                      )}
-                      {entry.acquisitions.slice(0, 3).map((acq) => (
-                        <button
-                          key={acq.href}
-                          type="button"
-                          disabled={opdsDownloadingHref === acq.href}
-                          onClick={() => void handleDownloadOpdsBook(entry, acq)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-                          style={{ backgroundColor: 'var(--accent)' }}
-                        >
-                          {opdsDownloadingHref === acq.href ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Download className="w-3 h-3" />
-                          )}
-                          <span>导入 {acq.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: RSS Podcast */}
-      {tab === 'rss' && (
-        <form
-          onSubmit={(e) => void handleRssImport(e)}
-          className="rounded-3xl border p-6 space-y-5"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          <div>
-            <h2 className="font-serif-editorial text-xl font-bold">导入标准 RSS 2.0 播客 / 有声书</h2>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              兼容标准 Podcast RSS / LibriVox RSS Feed（解析{' '}
-              <code className="text-xs">&lt;enclosure&gt;</code> 音频流与节目简介；单个播客默认导入最新 200 集）。
-            </p>
-          </div>
-
-          {/* Public RSS Presets */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              一键导入 · 精选中文播客与公版有声书
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {RSS_PUBLIC_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  disabled={isImporting}
-                  onClick={() => {
-                    setRssInputMode('url');
-                    setRssUrl(preset.url);
-                    void importRssFromUrl(preset.url);
-                  }}
-                  className="p-3 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--accent)]">{preset.name}</span>
-                    <span
-                      className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                    >
-                      {preset.category}
-                    </span>
-                  </div>
-                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {preset.description}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setRssInputMode('url')}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-              style={
-                rssInputMode === 'url'
-                  ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-                  : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-              }
-            >
-              通过 RSS 链接抓取
-            </button>
-            <button
-              type="button"
-              onClick={() => setRssInputMode('xml')}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
-              style={
-                rssInputMode === 'xml'
-                  ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-                  : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-              }
-            >
-              粘贴 RSS XML 原文（无 CORS 限制）
-            </button>
-          </div>
-
-          {rssInputMode === 'url' ? (
-            <div className="space-y-2">
-              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                RSS Feed URL
-              </label>
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="url"
                 required
-                value={rssUrl}
-                onChange={(e) => setRssUrl(e.target.value)}
-                placeholder="https://example.com/podcast/feed.xml"
-                className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none"
+                value={opdsUrl}
+                onChange={(e) => setOpdsUrl(e.target.value)}
+                placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
+                className="flex-1 px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-primary)',
                 }}
               />
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                {isDesktop
-                  ? '桌面端已内置 Rust 原生网络代理，可直接抓取任意播客 RSS 链接，无浏览器 CORS 跨域限制。'
-                  : '提示：如果目标播客站点未开启浏览器 CORS 跨域头，可切换为「粘贴 RSS XML 原文」直接导入。'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  粘贴 RSS 2.0 XML 内容
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRssXml(SAMPLE_RSS_XML);
-                    showToast('已填充 LibriVox 公版播客示例 XML', 'info');
-                  }}
-                  className="text-xs font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  一键填入公版示例 XML
-                </button>
-              </div>
-              <textarea
-                rows={8}
-                required
-                value={rssXml}
-                onChange={(e) => setRssXml(e.target.value)}
-                placeholder="<rss version='2.0'>...</rss>"
-                className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isImporting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rss className="w-4 h-4" />}
-            <span>解析并加入书架</span>
-          </button>
-        </form>
-      )}
-
-      {/* TAB 3: Custom JSON & Open Provider Architecture */}
-      {tab === 'plugins' && (
-        <div className="space-y-5">
-          <form
-            onSubmit={handleCustomJsonImport}
-            className="rounded-3xl border p-6 space-y-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              boxShadow: 'var(--shadow-card)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
-                  <Code2 className="w-5 h-5 text-[var(--accent)]" />
-                  <span>EchoShelf 开放 JSON 书单导入</span>
-                </h2>
-                <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  支持导入自定义音频直链（如自建 Alist / WebDAV / 对象存储）或纯文本章节集合。
-                </p>
-              </div>
               <button
-                type="button"
-                onClick={() => {
-                  setCustomJson(SAMPLE_CUSTOM_JSON);
-                  showToast('已载入公版古诗 JSON 示例', 'info');
-                }}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                type="submit"
+                disabled={opdsLoading}
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
+                style={{ backgroundColor: 'var(--accent)' }}
               >
-                填入示例 JSON
+                {opdsLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Library className="w-4 h-4" />
+                )}
+                <span>连接书库</span>
               </button>
             </div>
 
-            <textarea
-              rows={9}
-              required
-              value={customJson}
-              onChange={(e) => setCustomJson(e.target.value)}
-              placeholder='{"title": "我的书单", "chapters": [{"title": "第一章", "textContent": "..."}]}'
-              className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
-              style={{
-                backgroundColor: 'var(--bg-app)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            />
-
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>导入自定义 JSON 书籍</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={opdsUser}
+                onChange={(e) => setOpdsUser(e.target.value)}
+                placeholder="用户名（可选）"
+                className="px-3 py-1.5 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <input
+                type="password"
+                value={opdsPass}
+                onChange={(e) => setOpdsPass(e.target.value)}
+                placeholder="密码（可选，不保存）"
+                className="px-3 py-1.5 rounded-xl border text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
           </form>
 
-          <section
-            className="rounded-3xl border p-6 space-y-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div>
-              <h3 className="font-serif-editorial text-lg font-bold">
-                已注册书源插件（BookSourceProvider）
-              </h3>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                EchoShelf 采用松耦合插件接口（见 <code className="font-mono">src/sources/types.ts</code>），社区开发者可扩展 Audiobookshelf、WebDAV、OPDS 等后端适配器。
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              {registeredProviders.map((provider) => (
-                <div
-                  key={provider.id}
-                  className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm">{provider.name}</span>
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-mono"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        id: {provider.id}
-                      </span>
-                    </div>
-                    <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      {provider.description}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1 shrink-0">
-                    {provider.capabilities.map((cap) => (
-                      <span
-                        key={cap}
-                        className="px-2 py-0.5 rounded text-[10px] uppercase font-medium"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {cap}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          {renderOpdsCatalogPanel()}
         </div>
       )}
+
+      {/* TAB 4: Paste Text / Web Article */}
+      {tab === 'web' && <QuickWebTextImportPanel />}
     </div>
   );
 };

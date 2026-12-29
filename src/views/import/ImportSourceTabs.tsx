@@ -1,21 +1,19 @@
 import type React from 'react';
-import { Blocks, CheckCircle2, FolderUp, Globe, Info, Library, Rss, Server } from 'lucide-react';
+import { CheckCircle2, FolderUp, Globe, Info, Link2, Server } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import { EBOOK_FORMAT_MATRIX } from '../../parsers/ebookParsers';
 
-export type ImportMode = 'local' | 'web' | 'abs' | 'opds' | 'rss' | 'plugins';
+export type ImportMode = 'smart' | 'local' | 'abs' | 'web';
 
 const IMPORT_TABS: {
   id: ImportMode;
   labelKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  { id: 'smart', labelKey: 'import.tabSmart', icon: Link2 },
   { id: 'local', labelKey: 'import.tabLocal', icon: FolderUp },
-  { id: 'web', labelKey: 'import.tabWeb', icon: Globe },
   { id: 'abs', labelKey: 'import.tabAbs', icon: Server },
-  { id: 'opds', labelKey: 'import.tabOpds', icon: Library },
-  { id: 'rss', labelKey: 'import.tabRss', icon: Rss },
-  { id: 'plugins', labelKey: 'import.tabJson', icon: Blocks },
+  { id: 'web', labelKey: 'import.tabWeb', icon: Globe },
 ];
 
 /** Source selector tabs at the top of the import page. */
@@ -78,46 +76,51 @@ export const ImportErrorBanner: React.FC<{ message: string | null }> = ({ messag
 
 /** Static capability matrix explaining how each ebook format is parsed. */
 export const ImportCapabilityMatrix: React.FC = () => (
-<section
-  className="rounded-3xl border p-5 sm:p-6 space-y-3"
-  style={{
-    backgroundColor: 'var(--bg-surface)',
-    borderColor: 'var(--border-subtle)',
-  }}
->
-  <div className="flex items-center gap-2">
-    <Info className="w-4 h-4 text-[var(--accent)]" />
-    <h3 className="font-semibold text-sm">电子书格式实际解析能力与支持边界说明</h3>
-  </div>
-  <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-    {EBOOK_FORMAT_MATRIX.map((row) => (
-      <div
-        key={row.ext}
-        className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 text-xs"
-        style={{ borderColor: 'var(--border-subtle)' }}
-      >
-        <div className="flex items-center gap-2 shrink-0 sm:w-52">
-          <span className="font-bold font-mono">{row.ext}</span>
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
-            style={
-              row.level === 'full'
-                ? { backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }
-                : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-            }
-          >
-            {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}
-            {row.level === 'full' ? '完整支持' : '基础支持'}
-          </span>
-        </div>
-        <div className="flex-1 space-y-0.5">
-          <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            {row.label}
-          </div>
-          <div style={{ color: 'var(--text-muted)' }}>{row.details}</div>
-        </div>
+  <details
+    className="rounded-3xl border p-5 sm:p-6 group"
+    style={{
+      backgroundColor: 'var(--bg-surface)',
+      borderColor: 'var(--border-subtle)',
+    }}
+  >
+    <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
+      <div className="flex items-center gap-2">
+        <Info className="w-4 h-4 text-[var(--accent)]" />
+        <h3 className="font-semibold text-sm">查看支持的电子书与音频格式说明</h3>
       </div>
-    ))}
-  </div>
-</section>
+      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        展开 / 收起
+      </span>
+    </summary>
+    <div className="divide-y mt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+      {EBOOK_FORMAT_MATRIX.map((row) => (
+        <div
+          key={row.ext}
+          className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 text-xs"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex items-center gap-2 shrink-0 sm:w-52">
+            <span className="font-bold font-mono">{row.ext}</span>
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0"
+              style={
+                row.level === 'full'
+                  ? { backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }
+                  : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+              }
+            >
+              {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}
+              {row.level === 'full' ? '完整支持' : '基础支持'}
+            </span>
+          </div>
+          <div className="flex-1 space-y-0.5">
+            <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              {row.label}
+            </div>
+            <div style={{ color: 'var(--text-muted)' }}>{row.details}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </details>
 );

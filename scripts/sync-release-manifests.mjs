@@ -22,8 +22,14 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 }
 const tag = `v${version}`;
 const [major, minor, patch] = version.split('.').map((n) => parseInt(n, 10));
-// Matches the existing convention (2.5.0 -> 250).
-const versionCode = major * 100 + minor * 10 + patch;
+// Legacy convention (2.5.0 -> 250, 2.9.0 -> 290) collides once minor >= 10
+// (2.10.0 would compute 300, below the already-shipped 290). From 2.10.0 onward
+// use major * 1000 + minor * 10 + patch (2.10.0 -> 2100, 2.11.0 -> 2110) so
+// Android versionCode stays strictly increasing.
+const versionCode =
+  minor < 10
+    ? major * 100 + minor * 10 + patch
+    : major * 1000 + minor * 10 + patch;
 
 const syncers = [
   {

@@ -4,6 +4,17 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-29
+
+### Unified Source Management Center, Four-Pillar UX Polish & Accessibility
+
+- **Unified Source Management Center**: Added `SourceManagementCenter` inside Settings (Data Sources & Backup) to manage book, music, and podcast sources with category filters, batch connectivity health checks, inline rename, copy URL, 2-step safe delete, single/multi-line batch book source import (skipping comments & duplicates), and live search filtering.
+- **Four-Pillar Source Onboarding & UX**: Added 3-step beginner guidance, collapsed raw code/XML panels, clipboard paste & inline clear buttons, dedupe notices, loading indicators, and empty-state quick links across Reading (`ImportSourcesView`), Music (`MusicView`), Podcasts (`PodcastsView`), and Audiobooks (`AudiobooksView`).
+- **Reader, Notes, Player & Bookshelf Polish**: Added zero-dependency Simplified/Traditional Chinese toggle with synced title conversion; inline clear buttons for reader drawer search and player search/chapter filters; `Escape` cancel on bookshelf collection and notes tag inputs; one-click filter reset buttons in empty states across Bookshelf, Podcasts, OPDS catalog, and Bookmarks.
+- **Audiobooks, Podcasts & Music Safety**: Wired connectivity health badges into `AudiobooksView`, `MusicView`, and `PodcastsView`; added 2-step safe delete and `Escape` cancel for music playlists; added RSS URL copy and error dismiss in Podcasts.
+- **Config Backup, CORS Proxy & A11y**: Added one-click import/export for book sources, music sources, and custom AI API configs with exportable count previews; added SSRF-safe CORS proxy scripts and `/__proxy` fallback; distinguished timeout vs. CORS errors; improved dark-mode contrast and `aria-label` coverage across `SourceHealthBadge`, `App`, `ChapterEditorModal`, `PreferencesModal`, and `QuoteCardModal`.
+- **Tests**: Aligned E2E smoke selectors to the 5-pillar nav and zero-default shelf; added `configBundle.test.ts` and `tests/sourceManagementCenter.test.tsx`, and expanded `sourceHealth.test.ts` and `smartBookImport.test.ts` edge-case tests.
+
 ## [2.15.0] - 2026-12-29
 
 ### LX-Style Settings Navigation, Pure Silent Reading Mode, Decoupled Audiobook Sources & Custom AI API

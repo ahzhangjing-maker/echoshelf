@@ -66,6 +66,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   onCancelDelete,
 }) => {
   const cr = book.copyrightStatus ? COPYRIGHT_BADGE[book.copyrightStatus] : null;
+  const readable = Boolean(onRead) && hasReadableText(book);
   return (
             <article
 key={book.id}
@@ -135,7 +136,7 @@ style={{
       >
         <Play className="w-4 h-4 fill-current ml-0.5" />
       </button>
-      {onRead && hasReadableText(book) && (
+      {readable && onRead && (
         <button
           type="button"
           onClick={() => onRead(book.id)}
@@ -221,7 +222,7 @@ style={{
         {formatRelativeTime(book.lastPlayedAt, locale)}
       </span>
       <div className="flex items-center gap-0.5">
-        {onRead && hasReadableText(book) && (
+        {readable && onRead && (
           <button
             type="button"
             onClick={() => onRead(book.id)}

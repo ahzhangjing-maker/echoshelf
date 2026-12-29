@@ -25,6 +25,7 @@ import {
   saveMusicSources,
   saveMusicTracks,
 } from '../music/musicStore';
+import { schedulePersist } from '../storage/persistScheduler';
 import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
 
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
@@ -172,7 +173,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   currentTimeRef.current = currentTime;
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(initialPrefs.volume);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
   const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
@@ -215,14 +220,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setQueue(nextQueue);
   }, []);
 
-  // Skip redundant synchronous localStorage serialization on initial mount (data was just loaded).
+  // Skip redundant localStorage serialization on initial mount and coalesce rapid writes
+  // (e.g. volume drags or batch track updates) via the shared persist scheduler.
   const sourcesHydratedRef = useRef(false);
   useEffect(() => {
     if (!sourcesHydratedRef.current) {
       sourcesHydratedRef.current = true;
       return;
     }
-    saveMusicSources(sources);
+    schedulePersist('music_sources', () => saveMusicSources(sources), 400);
   }, [sources]);
 
   const tracksHydratedRef = useRef(false);
@@ -231,7 +237,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       tracksHydratedRef.current = true;
       return;
     }
-    saveMusicTracks(tracks);
+    schedulePersist('music_tracks', () => saveMusicTracks(tracks), 400);
   }, [tracks]);
 
   const favoritesHydratedRef = useRef(false);
@@ -240,7 +246,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       favoritesHydratedRef.current = true;
       return;
     }
-    saveFavoriteIds(favoriteIds);
+    schedulePersist('music_favorites', () => saveFavoriteIds(favoriteIds), 400);
   }, [favoriteIds]);
 
   const prefsHydratedRef = useRef(false);
@@ -249,7 +255,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       prefsHydratedRef.current = true;
       return;
     }
-    savePrefs({ volume, repeatMode, eqPreset });
+    schedulePersist('music_prefs', () => savePrefs({ volume, repeatMode, eqPreset }), 400);
   }, [volume, repeatMode, eqPreset]);
 
   useEffect(() => {
@@ -323,14 +329,14 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     (minutes: number | null) => {
       if (!minutes || minutes <= 0) {
         setSleepRemainingSec(null);
-        if (audioRef.current) audioRef.current.volume = volume;
+        if (audioRef.current) audioRef.current.volume = volumeRef.current;
         showToast(t('music.sleepOff'), 'info');
         return;
       }
       setSleepRemainingSec(minutes * 60);
       showToast(t('music.sleepSet', { min: minutes }), 'info');
     },
-    [showToast, t, volume]
+    [showToast, t]
   );
 
   const cycleSleepTimer = useCallback(() => {
@@ -355,20 +361,20 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         const next = prev - 1;
         if (next <= 0) {
           audioRef.current?.pause();
-          if (audioRef.current) audioRef.current.volume = volume;
+          if (audioRef.current) audioRef.current.volume = volumeRef.current;
           setIsPlaying(false);
           showToast(t('music.sleepDone'), 'info');
           return null;
         }
         // Smooth 8-second linear volume fade-out before pausing
         if (next <= 8 && audioRef.current) {
-          audioRef.current.volume = Math.max(0.02, volume * (next / 8));
+          audioRef.current.volume = Math.max(0.02, volumeRef.current * (next / 8));
         }
         return next;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isPlaying, sleepTimerActive, showToast, t, volume]);
+  }, [isPlaying, sleepTimerActive, showToast, t]);
 
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
@@ -388,8 +394,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (el.src !== track.streamUrl) {
         el.src = track.streamUrl;
       }
-      el.volume = volume;
-      el.muted = muted;
+      el.volume = volumeRef.current;
+      el.muted = mutedRef.current;
       void el
         .play()
         .then(() => setIsPlaying(true))
@@ -398,7 +404,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           showToast(t('music.playError'), 'error');
         });
     },
-    [isBookPlaying, muted, pauseBook, showToast, t, updateQueue, volume]
+    [isBookPlaying, pauseBook, showToast, t, updateQueue]
   );
 
   const enqueueNext = useCallback(
@@ -456,25 +462,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (isBookPlaying) {
           pauseBook();
         }
-        el.volume = volume;
-        el.muted = muted;
+        el.volume = volumeRef.current;
+        el.muted = mutedRef.current;
         void el
           .play()
           .then(() => setIsPlaying(true))
           .catch(() => showToast(t('music.playError'), 'error'));
       }
     },
-    [
-      currentTrack,
-      isBookPlaying,
-      isPlaying,
-      muted,
-      pauseBook,
-      playTrack,
-      showToast,
-      t,
-      volume,
-    ]
+    [currentTrack, isBookPlaying, isPlaying, pauseBook, playTrack, showToast, t]
   );
 
   const getActiveQueue = useCallback(() => {

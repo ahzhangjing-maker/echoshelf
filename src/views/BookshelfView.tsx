@@ -152,17 +152,28 @@ export const BookshelfView: React.FC = () => {
   );
 
   const handleCancelDelete = useCallback(() => setConfirmDeleteId(null), []);
+  const handleCloseEditBook = useCallback(() => setEditingBook(null), []);
 
-  const readableCount = useMemo(() => books.filter((b) => hasReadableText(b)).length, [books]);
-  const collectionCountMap = useMemo(() => {
+  const { readableCount, collectionCountMap } = useMemo(() => {
+    let readable = 0;
     const counts = new Map<string, number>();
-    for (const book of books) {
-      for (const col of book.collections ?? []) {
-        counts.set(col, (counts.get(col) ?? 0) + 1);
+    for (let i = 0; i < books.length; i++) {
+      const book = books[i];
+      if (hasReadableText(book)) readable++;
+      const cols = book.collections;
+      if (cols) {
+        for (let j = 0; j < cols.length; j++) {
+          const col = cols[j];
+          counts.set(col, (counts.get(col) ?? 0) + 1);
+        }
       }
     }
-    return counts;
+    return { readableCount: readable, collectionCountMap: counts };
   }, [books]);
+  const activeBookReadable = useMemo(
+    () => (activeBook ? hasReadableText(activeBook) : false),
+    [activeBook]
+  );
   const filterChips: { id: ShelfFilter; label: string }[] = [
     { id: 'all', label: `${t('shelf.filterAll')} (${books.length})` },
     { id: 'readable', label: `${t('shelf.filterReadable')} (${readableCount})` },
@@ -267,7 +278,7 @@ export const BookshelfView: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  hasReadableText(activeBook)
+                  activeBookReadable
                     ? openBookReader(activeBook.id)
                     : openImmersivePlayer()
                 }
@@ -279,7 +290,7 @@ export const BookshelfView: React.FC = () => {
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">
-                  {hasReadableText(activeBook) ? t('reader.openBtn') : t('shelf.transcript')}
+                  {activeBookReadable ? t('reader.openBtn') : t('shelf.transcript')}
                 </span>
               </button>
             </div>
@@ -753,7 +764,7 @@ export const BookshelfView: React.FC = () => {
           <EditBookModal
             key={editingBook.id}
             book={editingBook}
-            onClose={() => setEditingBook(null)}
+            onClose={handleCloseEditBook}
           />
         </Suspense>
       )}

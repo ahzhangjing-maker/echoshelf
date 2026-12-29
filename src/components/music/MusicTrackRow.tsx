@@ -1,0 +1,176 @@
+import React from 'react';
+import { ArrowDown, ArrowUp, Heart, ListPlus, Loader2, X } from 'lucide-react';
+import { AddToPlaylistButton } from './AddToPlaylistButton';
+import type { MusicTrack } from '../../types/music';
+import { formatTime } from '../../utils/format';
+
+export interface MusicTrackRowProps {
+  track: MusicTrack;
+  index: number;
+  active: boolean;
+  isPlayingTrack: boolean;
+  isResolving: boolean;
+  isFav: boolean;
+  playNextLabel: string;
+  favAriaLabel: string;
+  resolvingLabel: string;
+  moveUpLabel?: string;
+  moveDownLabel?: string;
+  removeFromPlaylistLabel?: string;
+  onPlay: (track: MusicTrack) => void;
+  onEnqueueNext: (track: MusicTrack) => void;
+  onToggleFavorite: (trackId: string) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onRemoveFromPlaylist?: () => void;
+}
+
+export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
+  ({
+    track,
+    index,
+    active,
+    isPlayingTrack,
+    isResolving,
+    isFav,
+    playNextLabel,
+    favAriaLabel,
+    resolvingLabel,
+    moveUpLabel,
+    moveDownLabel,
+    removeFromPlaylistLabel,
+    onPlay,
+    onEnqueueNext,
+    onToggleFavorite,
+    onMoveUp,
+    onMoveDown,
+    onRemoveFromPlaylist,
+  }) => (
+    <div
+      className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
+      style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+    >
+      <button
+        type="button"
+        onClick={() => onPlay(track)}
+        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+      >
+        <span
+          className="w-6 text-xs flex items-center justify-center font-tabular shrink-0 font-semibold"
+          style={{
+            color: active
+              ? isPlayingTrack
+                ? 'var(--brand-coral)'
+                : 'var(--accent-text)'
+              : 'var(--text-muted)',
+          }}
+        >
+          {isResolving ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent-text)' }} />
+          ) : isPlayingTrack ? (
+            <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+              <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
+              <span className="w-[2px] h-3 rounded-full bg-[var(--accent)] animate-eq-2" />
+              <span className="w-[2px] h-2 rounded-full bg-[var(--brand-coral)] animate-eq-3" />
+            </span>
+          ) : (
+            index + 1
+          )}
+        </span>
+        <div className="min-w-0">
+          <div
+            className="text-sm font-medium truncate"
+            style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
+          >
+            {track.title}
+          </div>
+          <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+            {isResolving ? (
+              <span style={{ color: 'var(--accent-text)' }}>{resolvingLabel}</span>
+            ) : (
+              <>
+                {track.artist}
+                {track.album ? ` · ${track.album}` : ''}
+              </>
+            )}
+          </div>
+        </div>
+      </button>
+
+      <div
+        className="flex items-center gap-1 sm:gap-1.5 shrink-0 text-xs"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <span
+          className="hidden sm:inline px-2 py-0.5 rounded-full"
+          style={{ backgroundColor: 'var(--bg-app)' }}
+        >
+          {track.sourceName}
+        </span>
+        <span className="font-tabular">
+          {track.durationSec ? formatTime(track.durationSec) : '--:--'}
+        </span>
+        {onMoveUp && (
+          <button
+            type="button"
+            onClick={onMoveUp}
+            title={moveUpLabel}
+            aria-label={moveUpLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onMoveDown && (
+          <button
+            type="button"
+            onClick={onMoveDown}
+            title={moveDownLabel}
+            aria-label={moveDownLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <AddToPlaylistButton track={track} />
+        {!active && (
+          <button
+            type="button"
+            onClick={() => onEnqueueNext(track)}
+            title={playNextLabel}
+            aria-label={playNextLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ListPlus className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(track.id)}
+          aria-label={favAriaLabel}
+          className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+          style={{ color: isFav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+        >
+          <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+        </button>
+        {onRemoveFromPlaylist && (
+          <button
+            type="button"
+            onClick={onRemoveFromPlaylist}
+            title={removeFromPlaylistLabel}
+            aria-label={removeFromPlaylistLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
+            style={{ color: 'var(--brand-coral)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+);
+
+MusicTrackRow.displayName = 'MusicTrackRow';

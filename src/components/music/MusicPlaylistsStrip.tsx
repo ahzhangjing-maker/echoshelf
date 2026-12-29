@@ -1,0 +1,293 @@
+import type React from 'react';
+import type { I18nKey } from '../../i18n';
+import { Check, ListMusic, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import type { MusicPlaylist, MusicTrack } from '../../types/music';
+
+export interface MusicPlaylistsStripProps {
+  playlists: MusicPlaylist[];
+  activePlaylist: MusicPlaylist | null;
+  selectedSourceId: string;
+  filteredTracks: MusicTrack[];
+  showNewPlaylistForm: boolean;
+  newPlaylistName: string;
+  renamingPlaylistId: string | null;
+  renamePlaylistDraft: string;
+  confirmingDeletePlaylistId: string | null;
+  t: (key: I18nKey, params?: Record<string, string | number>) => string;
+  onToggleNewPlaylistForm: () => void;
+  onNewPlaylistNameChange: (val: string) => void;
+  onCreatePlaylist: () => void;
+  onCancelNewPlaylist: () => void;
+  onSelectPlaylist: (key: string) => void;
+  onStartRename: (playlist: MusicPlaylist) => void;
+  onRenameDraftChange: (val: string) => void;
+  onCommitRename: (playlistId: string) => void;
+  onCancelRename: () => void;
+  onRequestDelete: (playlist: MusicPlaylist) => void;
+  onPlayAll: (tracks: MusicTrack[]) => void;
+}
+
+export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
+  playlists,
+  activePlaylist,
+  selectedSourceId,
+  filteredTracks,
+  showNewPlaylistForm,
+  newPlaylistName,
+  renamingPlaylistId,
+  renamePlaylistDraft,
+  confirmingDeletePlaylistId,
+  t,
+  onToggleNewPlaylistForm,
+  onNewPlaylistNameChange,
+  onCreatePlaylist,
+  onCancelNewPlaylist,
+  onSelectPlaylist,
+  onStartRename,
+  onRenameDraftChange,
+  onCommitRename,
+  onCancelRename,
+  onRequestDelete,
+  onPlayAll,
+}) => (
+  <section
+    className="rounded-2xl border p-4 space-y-3"
+    style={{
+      backgroundColor: 'var(--bg-surface)',
+      borderColor: 'var(--border-subtle)',
+    }}
+  >
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <ListMusic className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+        <h3 className="text-sm font-semibold tracking-tight">{t('playlist.sectionTitle')}</h3>
+        <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
+          ({playlists.length})
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={onToggleNewPlaylistForm}
+        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+        style={{
+          backgroundColor: 'var(--bg-app)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+        <span>{t('playlist.newBtn')}</span>
+      </button>
+    </div>
+
+    {showNewPlaylistForm && (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onCreatePlaylist();
+        }}
+        className="flex items-center gap-2"
+      >
+        <div className="relative flex-1 min-w-0">
+          <input
+            type="text"
+            autoFocus
+            value={newPlaylistName}
+            onChange={(e) => onNewPlaylistNameChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                onCancelNewPlaylist();
+              }
+            }}
+            placeholder={t('playlist.namePlaceholder')}
+            aria-label={t('playlist.namePlaceholder')}
+            className="w-full min-w-0 pl-3 pr-7 py-1.5 rounded-xl border text-xs outline-none"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          {newPlaylistName && (
+            <button
+              type="button"
+              onClick={() => onNewPlaylistNameChange('')}
+              aria-label={t('shelf.cancel')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={!newPlaylistName.trim()}
+          className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent)' }}
+        >
+          {t('playlist.createConfirm')}
+        </button>
+        <button
+          type="button"
+          onClick={onCancelNewPlaylist}
+          className="px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+        >
+          {t('shelf.cancel')}
+        </button>
+      </form>
+    )}
+
+    {playlists.length === 0 ? (
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        {t('playlist.noPlaylistsYet')}
+      </p>
+    ) : (
+      <div className="flex flex-wrap items-center gap-2">
+        {playlists.map((pl) => {
+          const key = `playlist:${pl.id}`;
+          const active = selectedSourceId === key;
+          return (
+            <button
+              key={pl.id}
+              type="button"
+              onClick={() => onSelectPlaylist(active ? 'all' : key)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors"
+              style={
+                active
+                  ? {
+                      backgroundColor: 'var(--accent)',
+                      borderColor: 'var(--accent)',
+                      color: '#fff',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              <ListMusic className="w-3 h-3" />
+              <span>{pl.name}</span>
+              <span className="text-[11px] font-tabular opacity-80">({pl.trackIds.length})</span>
+            </button>
+          );
+        })}
+      </div>
+    )}
+
+    {activePlaylist && (
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        {renamingPlaylistId === activePlaylist.id ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onCommitRename(activePlaylist.id);
+            }}
+            className="flex items-center gap-2 flex-1 min-w-[200px]"
+          >
+            <input
+              type="text"
+              autoFocus
+              value={renamePlaylistDraft}
+              onChange={(e) => onRenameDraftChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  onCancelRename();
+                }
+              }}
+              aria-label={t('playlist.rename')}
+              className="flex-1 min-w-0 px-3 py-1 rounded-xl border text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--accent)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!renamePlaylistDraft.trim()}
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {t('playlist.rename')}
+            </button>
+            <button
+              type="button"
+              onClick={onCancelRename}
+              className="px-2 py-1 rounded-lg text-xs cursor-pointer"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              {t('shelf.cancel')}
+            </button>
+          </form>
+        ) : (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-semibold truncate">{activePlaylist.name}</span>
+            <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
+              · {t('music.tracksCount', { n: filteredTracks.length })}
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {filteredTracks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onPlayAll(filteredTracks)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>{t('playlist.playAll')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onStartRename(activePlaylist)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Pencil className="w-3 h-3" />
+            <span>{t('playlist.rename')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onRequestDelete(activePlaylist)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{
+              backgroundColor:
+                confirmingDeletePlaylistId === activePlaylist.id
+                  ? 'color-mix(in srgb, var(--brand-coral) 12%, var(--bg-app))'
+                  : 'var(--bg-app)',
+              borderColor:
+                confirmingDeletePlaylistId === activePlaylist.id
+                  ? 'var(--brand-coral)'
+                  : 'var(--border-subtle)',
+              color: 'var(--brand-coral)',
+            }}
+          >
+            {confirmingDeletePlaylistId === activePlaylist.id ? (
+              <Check className="w-3 h-3" />
+            ) : (
+              <Trash2 className="w-3 h-3" />
+            )}
+            <span>
+              {confirmingDeletePlaylistId === activePlaylist.id
+                ? '确认删除'
+                : t('playlist.delete')}
+            </span>
+          </button>
+        </div>
+      </div>
+    )}
+  </section>
+);

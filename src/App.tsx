@@ -838,7 +838,12 @@ const AppShell: React.FC = () => {
               </div>
             }
           >
-            {activeTab === 'shelf' && <BookshelfView />}
+            {activeTab === 'shelf' && (
+              <BookshelfView
+                onOpenSearch={() => setShowCommandPalette(true)}
+                onOpenPreferences={() => setShowPreferencesModal(true)}
+              />
+            )}
             {activeTab === 'player' && <ImmersivePlayerView />}
             {activeTab === 'music' && <MusicView />}
             {activeTab === 'discover' && <DiscoverView />}

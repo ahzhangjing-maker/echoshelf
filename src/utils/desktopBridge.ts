@@ -119,6 +119,16 @@ export async function toggleDesktopLyricsWindow(show: boolean): Promise<boolean>
   }
 }
 
+export async function setDesktopLyricsClickThrough(ignore: boolean): Promise<boolean> {
+  if (!isTauriDesktop()) return false;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('set_desktop_lyrics_click_through', { ignore });
+  } catch {
+    return false;
+  }
+}
+
 export async function emitDesktopLyricsState(state: DesktopLyricsSyncState): Promise<void> {
   if (!isTauriDesktop()) return;
   try {

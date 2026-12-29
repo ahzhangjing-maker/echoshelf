@@ -201,6 +201,25 @@ fn toggle_desktop_lyrics(show: bool, app: tauri::AppHandle) -> Result<bool, Stri
     }
 }
 
+/// Enable or disable OS-level mouse click-through on the floating desktop lyrics window.
+#[tauri::command]
+fn set_desktop_lyrics_click_through(ignore: bool, app: tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        if let Some(win) = app.get_webview_window("desktop-lyrics") {
+            win.set_ignore_cursor_events(ignore)
+                .map_err(|e| format!("Failed to update desktop lyrics click-through: {e}"))?;
+            return Ok(ignore);
+        }
+        Ok(false)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (ignore, app);
+        Ok(false)
+    }
+}
+
 const NEURAL_TTS_TIMEOUT: Duration = Duration::from_secs(20);
 const NEURAL_TTS_MAX_CHARS: usize = 3000;
 
@@ -855,6 +874,7 @@ pub fn run() {
             show_main_window,
             toggle_mini_bar,
             toggle_desktop_lyrics,
+            set_desktop_lyrics_click_through,
             set_media_hotkeys_enabled,
             native_neural_tts_voices,
             native_neural_tts_synthesize,

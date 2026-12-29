@@ -33,6 +33,7 @@ import {
   listenDesktopLyricsState,
   listenDesktopLyricsStateRequests,
   requestDesktopLyricsInitialState,
+  setDesktopLyricsClickThrough,
   showDesktopMainWindow,
   toggleDesktopLyricsWindow,
 } from '../utils/desktopBridge';
@@ -124,6 +125,14 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
     void emitDesktopLyricsState(payload);
   }, [payload]);
 
+  const [locked, setLocked] = useState(() => loadDesktopLyricsPrefs().locked);
+  useEffect(() => subscribeDesktopLyricsPrefs((next) => setLocked(next.locked)), []);
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    void setDesktopLyricsClickThrough(locked);
+  }, [locked]);
+
   useEffect(() => {
     if (!isTauriDesktop()) return;
     let active = true;
@@ -131,6 +140,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
     void listenDesktopLyricsStateRequests(() => {
       if (active) {
         void emitDesktopLyricsState(payloadRef.current);
+        void setDesktopLyricsClickThrough(loadDesktopLyricsPrefs().locked);
       }
     }).then((fn) => {
       unlisten = fn;
@@ -244,7 +254,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       className={`group fixed z-40 w-[min(92vw,600px)] rounded-2xl border backdrop-blur-xl px-4 py-2.5 select-none transition-shadow ${
-        prefs.locked ? '' : 'cursor-grab active:cursor-grabbing'
+        prefs.locked ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing'
       }`}
       style={{
         ...(pos
@@ -259,11 +269,16 @@ export const WebFloatingLyricsBar: React.FC = () => {
       <div className="flex items-center justify-between gap-2 mb-1">
         <div className="flex items-center gap-1.5 min-w-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
           {prefs.locked ? (
-            <Lock
-              className="w-3 h-3 shrink-0"
+            <button
+              type="button"
+              onClick={() => updatePrefs({ locked: false })}
+              title={t('lyrics.unlock')}
+              aria-label={t('lyrics.unlock')}
+              className="pointer-events-auto p-0.5 -ml-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer transition-opacity opacity-75 hover:opacity-100"
               style={{ color: 'var(--brand-coral)' }}
-              aria-label={t('lyrics.lock')}
-            />
+            >
+              <Lock className="w-3 h-3 shrink-0" />
+            </button>
           ) : (
             <GripHorizontal className="w-3.5 h-3.5 shrink-0 opacity-60" />
           )}

@@ -228,7 +228,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const hasBook = Boolean(activeBook && activeChapter);
   const hasMusic = Boolean(currentMusicTrack);
   const canShowBook = hasBook && activeTab !== 'player';
-  const canShowMusic = hasMusic && activeTab !== 'music';
+  const canShowMusic = hasMusic && activeTab !== 'player';
 
   if (!canShowBook && !canShowMusic) return null;
 

@@ -1,14 +1,17 @@
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   Activity,
+  AlertCircle,
   ArrowLeft,
   BookDown,
   Bookmark,
+  Check,
   ChevronDown,
   ClipboardPaste,
   Code2,
+  Copy,
   Download,
   FileText,
   FolderOpen,
@@ -18,6 +21,7 @@ import {
   Library,
   Link2,
   Loader2,
+  Search,
   Shield,
   Sparkles,
   X,
@@ -90,8 +94,46 @@ export const ImportSourcesView: React.FC = () => {
   const [opdsFeed, setOpdsFeed] = useState<OpdsFeed | null>(null);
   const [opdsLoading, setOpdsLoading] = useState(false);
   const [opdsDownloadingHref, setOpdsDownloadingHref] = useState<string | null>(null);
+  const [opdsFilterQuery, setOpdsFilterQuery] = useState('');
+  const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
+  const confirmRemoveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmRemoveTimerRef.current !== null) {
+        window.clearTimeout(confirmRemoveTimerRef.current);
+      }
+    };
+  }, []);
 
   const isDesktop = isTauriDesktop();
+
+  const normalizeKey = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase();
+
+  const duplicateSavedSource = useMemo(() => {
+    const trimmed = smartUrl.trim();
+    if (!trimmed) return null;
+    const key = normalizeKey(trimmed);
+    return savedSources.find((s) => normalizeKey(s.url) === key) ?? null;
+  }, [smartUrl, savedSources]);
+
+  const isCurrentOpdsSaved = useMemo(() => {
+    if (!opdsFeed?.feedUrl) return false;
+    const key = normalizeKey(opdsFeed.feedUrl);
+    return savedSources.some((s) => normalizeKey(s.url) === key);
+  }, [opdsFeed, savedSources]);
+
+  const filteredOpdsEntries = useMemo(() => {
+    if (!opdsFeed) return [];
+    const q = opdsFilterQuery.trim().toLowerCase();
+    if (!q) return opdsFeed.entries;
+    return opdsFeed.entries.filter(
+      (entry) =>
+        entry.title.toLowerCase().includes(q) ||
+        entry.author.toLowerCase().includes(q) ||
+        (entry.summary || '').toLowerCase().includes(q)
+    );
+  }, [opdsFeed, opdsFilterQuery]);
 
   const handleSmartImportUrl = async (targetUrl = smartUrl, customName?: string) => {
     const trimmed = targetUrl.trim();
@@ -105,6 +147,7 @@ export const ImportSourcesView: React.FC = () => {
       const result = await detectAndImportBookUrl(trimmed);
       if (result.kind === 'opds') {
         setOpdsHistory([]);
+        setOpdsFilterQuery('');
         setOpdsUrl(result.sourceUrl);
         setOpdsFeed(result.feed);
         setSavedSources(
@@ -170,26 +213,58 @@ export const ImportSourcesView: React.FC = () => {
     }
   };
 
-  const handleRemoveSavedSource = (id: string) => {
-    setSavedSources(removeSavedBookSource(id).filter((s) => s.kind !== 'rss'));
-    showToast('已移出已保存书源', 'info');
+  const handleCopyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(label, 'success');
+    } catch {
+      showToast('剪贴板写入失败，请手动复制', 'info');
+    }
+  };
+
+  const handleRequestRemoveSavedSource = (src: SavedBookSource) => {
+    if (confirmingRemoveSourceId === src.id) {
+      if (confirmRemoveTimerRef.current !== null) {
+        window.clearTimeout(confirmRemoveTimerRef.current);
+        confirmRemoveTimerRef.current = null;
+      }
+      setConfirmingRemoveSourceId(null);
+      setSavedSources(removeSavedBookSource(src.id).filter((s) => s.kind !== 'rss'));
+      showToast(`已移除书源「${src.name}」`, 'info');
+      return;
+    }
+    if (confirmRemoveTimerRef.current !== null) {
+      window.clearTimeout(confirmRemoveTimerRef.current);
+    }
+    setConfirmingRemoveSourceId(src.id);
+    showToast(`再次点击确认移除书源「${src.name}」`, 'info');
+    confirmRemoveTimerRef.current = window.setTimeout(() => {
+      setConfirmingRemoveSourceId(null);
+      confirmRemoveTimerRef.current = null;
+    }, 3500);
   };
 
   const handleCheckAllSources = async () => {
     if (isProbingSources) return;
-    const allUrls = [
-      ...savedSources.map((s) => s.url),
-      ...OPDS_PUBLIC_PRESETS.map((p) => p.url),
-    ];
+    const allUrls = Array.from(
+      new Set([...savedSources.map((s) => s.url), ...OPDS_PUBLIC_PRESETS.map((p) => p.url)])
+    );
     if (allUrls.length === 0) return;
     setIsProbingSources(true);
+    setSourceHealthMap((prev) => {
+      const next = { ...prev };
+      for (const u of allUrls) {
+        next[u] = { status: 'checking' };
+      }
+      return next;
+    });
     let okCount = 0;
     try {
       await probeSourcesBatch(allUrls, (url, result) => {
         if (result.status === 'ok') okCount++;
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
-      showToast(`连通性检测完成：${okCount} / ${new Set(allUrls).size} 个书源可用`, 'info');
+      showToast(`连通性检测完成：${okCount} / ${allUrls.length} 个书源可用`, 'info');
     } finally {
       setIsProbingSources(false);
     }
@@ -230,6 +305,7 @@ export const ImportSourcesView: React.FC = () => {
         pushHistory ? opdsFeed?.feedUrl || opdsUrl : targetUrl
       );
       setOpdsUrl(targetUrl);
+      setOpdsFilterQuery('');
       setOpdsFeed(feed);
       if (saveToList) {
         setSavedSources(
@@ -396,7 +472,7 @@ export const ImportSourcesView: React.FC = () => {
           boxShadow: 'var(--shadow-card)',
         }}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {opdsHistory.length > 0 && (
               <button
@@ -415,25 +491,94 @@ export const ImportSourcesView: React.FC = () => {
             )}
             <Library className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
             <h3 className="font-semibold text-sm truncate">
-              {opdsFeed.title}（{opdsFeed.entries.length} 项）
+              {opdsFeed.title}（
+              {opdsFilterQuery.trim()
+                ? `${filteredOpdsEntries.length} / ${opdsFeed.entries.length}`
+                : opdsFeed.entries.length}{' '}
+              项）
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setOpdsFeed(null);
-              setOpdsHistory([]);
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer hover:opacity-80"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>收起</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {opdsFeed.feedUrl && !isCurrentOpdsSaved && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedSources(
+                    saveBookSource({
+                      name: opdsFeed.title,
+                      url: opdsFeed.feedUrl,
+                      kind: 'opds',
+                    }).filter((s) => s.kind !== 'rss')
+                  );
+                  showToast(`已收藏书源「${opdsFeed.title}」`, 'success');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:border-[var(--accent)]"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                <span>收藏书源</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setOpdsFeed(null);
+                setOpdsHistory([]);
+                setOpdsFilterQuery('');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer hover:opacity-80"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>收起</span>
+            </button>
+          </div>
         </div>
 
+        {opdsFeed.entries.length > 5 && (
+          <div
+            className="flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
+            style={{
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              value={opdsFilterQuery}
+              onChange={(e) => setOpdsFilterQuery(e.target.value)}
+              placeholder="在当前书库目录内筛选书名、作者或简介..."
+              className="flex-1 bg-transparent text-xs outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+            {opdsFilterQuery && (
+              <button
+                type="button"
+                aria-label="清空筛选"
+                onClick={() => setOpdsFilterQuery('')}
+                className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-          {opdsFeed.entries.map((entry) => (
+          {filteredOpdsEntries.length === 0 && (
+            <div
+              className="rounded-2xl border border-dashed py-8 text-center text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              没有匹配「{opdsFilterQuery}」的书目，换个关键词试试
+            </div>
+          )}
+          {filteredOpdsEntries.map((entry) => (
             <div
               key={entry.id}
               className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -529,7 +674,11 @@ export const ImportSourcesView: React.FC = () => {
         t={t}
       />
 
-      <ImportErrorBanner message={importError} />
+      <ImportErrorBanner
+        message={importError}
+        onDismiss={() => setImportError(null)}
+        onCopy={(msg) => void handleCopyText(msg, '已复制报错信息')}
+      />
 
       {/* TAB 1 (Default): Smart Single-URL & Online Ebook Sources (Book-only) */}
       {tab === 'smart' && (
@@ -568,19 +717,37 @@ export const ImportSourcesView: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="url"
-                required
-                value={smartUrl}
-                onChange={(e) => setSmartUrl(e.target.value)}
-                placeholder="粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接..."
-                className="flex-1 px-4 py-3 rounded-2xl border text-sm outline-none focus:border-[var(--accent)]"
+              <div
+                className="flex-1 flex items-center gap-2 px-4 py-2.5 rounded-2xl border transition-colors focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
+                  borderColor: duplicateSavedSource ? 'var(--brand-coral)' : 'var(--border-subtle)',
                 }}
-              />
+              >
+                <input
+                  type="text"
+                  inputMode="url"
+                  value={smartUrl}
+                  onChange={(e) => {
+                    setSmartUrl(e.target.value);
+                    if (importError) setImportError(null);
+                  }}
+                  placeholder="粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接..."
+                  className="flex-1 bg-transparent text-sm outline-none min-w-0"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                {smartUrl && (
+                  <button
+                    type="button"
+                    aria-label="清空链接"
+                    onClick={() => setSmartUrl('')}
+                    className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <button
                 type="submit"
                 disabled={smartLoading}
@@ -596,58 +763,124 @@ export const ImportSourcesView: React.FC = () => {
               </button>
             </div>
 
+            {duplicateSavedSource && (
+              <div
+                className="flex flex-wrap items-center gap-2 text-xs"
+                style={{ color: 'var(--brand-terracotta)' }}
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>该地址已保存在「{duplicateSavedSource.name}」</span>
+                <button
+                  type="button"
+                  disabled={smartLoading || opdsLoading}
+                  onClick={() =>
+                    void handleSmartImportUrl(duplicateSavedSource.url, duplicateSavedSource.name)
+                  }
+                  className="underline font-medium cursor-pointer disabled:opacity-60"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  直接打开
+                </button>
+              </div>
+            )}
+
             {/* Saved Book Sources Strip */}
             {savedSources.length > 0 && (
               <div className="pt-1 space-y-2">
-                <div
-                  className="flex items-center gap-1.5 text-xs font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                  <span>我保存的电子书源（点一下直接打开）</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className="flex items-center gap-1.5 text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                    <span>我保存的电子书源（点一下直接打开）</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isProbingSources}
+                    onClick={() => void handleCheckAllSources()}
+                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {isProbingSources ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Activity className="w-3 h-3" />
+                    )}
+                    <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {savedSources.map((src) => (
-                    <div
-                      key={src.id}
-                      className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs transition-colors hover:border-[var(--accent)]"
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        disabled={smartLoading || opdsLoading}
-                        onClick={() => {
-                          setSmartUrl(src.url);
-                          void handleSmartImportUrl(src.url, src.name);
+                  {savedSources.map((src) => {
+                    const isConfirming = confirmingRemoveSourceId === src.id;
+                    const tooltip = [
+                      src.name,
+                      `类型：${SOURCE_KIND_LABELS[src.kind]}`,
+                      `地址：${src.url}`,
+                      src.lastUsedAt ? `最近使用：${new Date(src.lastUsedAt).toLocaleString()}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
+                    return (
+                      <div
+                        key={src.id}
+                        title={tooltip}
+                        className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1.5 rounded-xl border text-xs transition-colors hover:border-[var(--accent)]"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: isConfirming
+                            ? 'var(--brand-coral)'
+                            : 'var(--border-subtle)',
                         }}
-                        className="inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
-                        <span
-                          className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
-                          style={{
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent-text)',
+                        <button
+                          type="button"
+                          disabled={smartLoading || opdsLoading}
+                          onClick={() => {
+                            setSmartUrl(src.url);
+                            void handleSmartImportUrl(src.url, src.name);
                           }}
+                          className="inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                         >
-                          {SOURCE_KIND_LABELS[src.kind]}
-                        </span>
-                        <span className="font-medium max-w-[180px] truncate">{src.name}</span>
-                        <SourceHealthBadge health={sourceHealthMap[src.url]} compact />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`移除书源 ${src.name}`}
-                        onClick={() => handleRemoveSavedSource(src.id)}
-                        className="p-0.5 rounded-md hover:bg-black/10 cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--accent-soft)',
+                              color: 'var(--accent-text)',
+                            }}
+                          >
+                            {SOURCE_KIND_LABELS[src.kind]}
+                          </span>
+                          <span className="font-medium max-w-[180px] truncate">{src.name}</span>
+                          <SourceHealthBadge health={sourceHealthMap[src.url]} compact />
+                        </button>
+                        <button
+                          type="button"
+                          title={`复制书源地址：${src.name}`}
+                          aria-label={`复制书源地址 ${src.name}`}
+                          onClick={() => void handleCopyText(src.url, `已复制书源地址：${src.name}`)}
+                          className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title={isConfirming ? `再次点击确认移除「${src.name}」` : `移除书源 ${src.name}`}
+                          aria-label={isConfirming ? `确认移除书源 ${src.name}` : `移除书源 ${src.name}`}
+                          onClick={() => handleRequestRemoveSavedSource(src)}
+                          className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
+                          style={{ color: isConfirming ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+                        >
+                          {isConfirming ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -704,25 +937,28 @@ export const ImportSourcesView: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {OPDS_PUBLIC_PRESETS.map((preset) => (
-                <button
+                <div
                   key={preset.id}
-                  type="button"
-                  disabled={smartLoading || opdsLoading}
-                  onClick={() => {
-                    setSmartUrl(preset.url);
-                    void handleSmartImportUrl(preset.url, preset.name);
-                  }}
-                  className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-60"
+                  title={`${preset.name}\n${preset.url}`}
+                  className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors flex flex-col gap-1"
                   style={{
                     backgroundColor: 'var(--bg-app)',
                     borderColor: 'var(--border-subtle)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--accent-text)]">
+                    <button
+                      type="button"
+                      disabled={smartLoading || opdsLoading}
+                      onClick={() => {
+                        setSmartUrl(preset.url);
+                        void handleSmartImportUrl(preset.url, preset.name);
+                      }}
+                      className="text-xs font-semibold text-[var(--accent-text)] text-left truncate cursor-pointer disabled:opacity-60 flex-1"
+                    >
                       {preset.name}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
                       <SourceHealthBadge health={sourceHealthMap[preset.url]} compact />
                       {preset.category && (
                         <span
@@ -735,15 +971,31 @@ export const ImportSourcesView: React.FC = () => {
                           {preset.category}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        title={`复制地址：${preset.name}`}
+                        aria-label={`复制地址 ${preset.name}`}
+                        onClick={() => void handleCopyText(preset.url, `已复制地址：${preset.name}`)}
+                        className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <Copy className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
-                  <div
-                    className="text-[11px] mt-1 line-clamp-2"
+                  <button
+                    type="button"
+                    disabled={smartLoading || opdsLoading}
+                    onClick={() => {
+                      setSmartUrl(preset.url);
+                      void handleSmartImportUrl(preset.url, preset.name);
+                    }}
+                    className="text-[11px] text-left line-clamp-2 cursor-pointer disabled:opacity-60"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     {preset.description}
-                  </div>
-                </button>
+                  </button>
+                </div>
               ))}
             </div>
           </section>
@@ -1019,19 +1271,35 @@ export const ImportSourcesView: React.FC = () => {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="url"
-                required
-                value={opdsUrl}
-                onChange={(e) => setOpdsUrl(e.target.value)}
-                placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
-                className="flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
+              <div
+                className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
                 }}
-              />
+              >
+                <input
+                  type="text"
+                  inputMode="url"
+                  required
+                  value={opdsUrl}
+                  onChange={(e) => setOpdsUrl(e.target.value)}
+                  placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
+                  className="flex-1 bg-transparent text-xs font-mono outline-none min-w-0"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                {opdsUrl && (
+                  <button
+                    type="button"
+                    aria-label="清空 OPDS 地址"
+                    onClick={() => setOpdsUrl('')}
+                    className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <button
                 type="submit"
                 disabled={opdsLoading}

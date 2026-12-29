@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ClipboardPaste,
   Clock,
   Copy,
   Disc3,
@@ -783,6 +784,21 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handlePasteSourceUrl = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        notify('剪贴板为空', 'info');
+        return;
+      }
+      setSourceUrl(clip);
+      if (addSourceError) setAddSourceError(null);
+      notify('已粘贴音源链接', 'info');
+    } catch {
+      notify('请直接在输入框按 Ctrl/Cmd+V 粘贴', 'info');
+    }
+  };
+
   const getSourceTooltip = (src: MusicSourceConfig): string => {
     const lines: string[] = [src.name];
     const typeLabel =
@@ -1027,40 +1043,75 @@ export const MusicView: React.FC = () => {
                 color: 'var(--text-primary)',
               }}
             />
-            <input
-              type="url"
-              value={sourceUrl}
-              onChange={(e) => {
-                setSourceUrl(e.target.value);
-                if (addSourceError) setAddSourceError(null);
-              }}
-              placeholder={
-                sourceTab === 'single-url'
-                  ? t('music.singleUrlPlaceholder')
-                  : sourceTab === 'subsonic'
-                    ? t('music.subsonicUrlPlaceholder')
-                    : sourceTab === 'm3u'
-                      ? t('music.m3uUrlPlaceholder')
-                      : t('music.jsonUrlPlaceholder')
-              }
-              className="px-3.5 py-2 rounded-xl border text-sm"
+            <div
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
               style={{
                 backgroundColor: 'var(--bg-app)',
                 borderColor: duplicateSource ? 'var(--brand-coral)' : 'var(--border-subtle)',
-                color: 'var(--text-primary)',
               }}
-            />
+            >
+              <input
+                type="text"
+                inputMode="url"
+                value={sourceUrl}
+                onChange={(e) => {
+                  setSourceUrl(e.target.value);
+                  if (addSourceError) setAddSourceError(null);
+                }}
+                placeholder={
+                  sourceTab === 'single-url'
+                    ? t('music.singleUrlPlaceholder')
+                    : sourceTab === 'subsonic'
+                      ? t('music.subsonicUrlPlaceholder')
+                      : sourceTab === 'm3u'
+                        ? t('music.m3uUrlPlaceholder')
+                        : t('music.jsonUrlPlaceholder')
+                }
+                className="flex-1 bg-transparent text-sm outline-none min-w-0 py-0.5"
+                style={{ color: 'var(--text-primary)' }}
+              />
+              {sourceUrl && (
+                <button
+                  type="button"
+                  aria-label="清空音源地址"
+                  onClick={() => setSourceUrl('')}
+                  className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                title="粘贴剪贴板链接"
+                aria-label="粘贴剪贴板链接"
+                onClick={() => void handlePasteSourceUrl()}
+                className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {duplicateSource && (
             <div
-              className="flex items-center gap-1.5 text-xs"
+              className="flex flex-wrap items-center gap-2 text-xs"
               style={{ color: 'var(--brand-terracotta)' }}
             >
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                已存在相同地址的音源「{duplicateSource.name}」，可直接点击该音源的刷新按钮更新
-              </span>
+              <span>已存在相同地址的音源「{duplicateSource.name}」</span>
+              {duplicateSource.url && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleRefreshSource(duplicateSource)}
+                  className="underline font-medium cursor-pointer disabled:opacity-60"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  立即刷新该音源
+                </button>
+              )}
             </div>
           )}
 

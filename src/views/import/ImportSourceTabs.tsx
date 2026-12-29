@@ -55,12 +55,16 @@ export const ImportSourceTabs: React.FC<{
 );
 
 /** Inline alert shown when the last import attempt failed. */
-export const ImportErrorBanner: React.FC<{ message: string | null }> = ({ message }) => {
+export const ImportErrorBanner: React.FC<{
+  message: string | null;
+  onDismiss?: () => void;
+  onCopy?: (msg: string) => void;
+}> = ({ message, onDismiss, onCopy }) => {
   if (!message) return null;
   return (
     <div
       role="alert"
-      className="p-4 rounded-2xl border text-sm"
+      className="p-4 rounded-2xl border text-sm flex items-start justify-between gap-3"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--danger) 10%, transparent)',
         borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)',
@@ -69,7 +73,30 @@ export const ImportErrorBanner: React.FC<{ message: string | null }> = ({ messag
         color: 'var(--text-primary)',
       }}
     >
-      {message}
+      <span className="min-w-0 break-words leading-relaxed">{message}</span>
+      <div className="flex items-center gap-1 shrink-0">
+        {onCopy && (
+          <button
+            type="button"
+            onClick={() => onCopy(message)}
+            className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-black/10 transition-colors"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            复制
+          </button>
+        )}
+        {onDismiss && (
+          <button
+            type="button"
+            aria-label="关闭提示"
+            onClick={onDismiss}
+            className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-black/10 transition-colors"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            关闭
+          </button>
+        )}
+      </div>
     </div>
   );
 };

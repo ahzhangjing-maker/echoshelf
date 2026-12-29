@@ -210,6 +210,10 @@ export const MusicView: React.FC = () => {
     [playTrack, filteredTracks]
   );
 
+  const handlePickLrcFile = useCallback(() => {
+    lrcFileInputRef.current?.click();
+  }, []);
+
   const importLocalFiles = async (files: File[]) => {
     if (files.length === 0) return;
     setBusy(true);
@@ -716,7 +720,7 @@ export const MusicView: React.FC = () => {
       {/* Active Music Player + Auto-Scrolling Synced Lyrics Bar (isolated from track-list renders) */}
       <MusicNowPlayingBar
         filteredTracks={filteredTracks}
-        onPickLrcFile={() => lrcFileInputRef.current?.click()}
+        onPickLrcFile={handlePickLrcFile}
       />
 
       {/* Sources Strip + Favorites Filter + Search */}

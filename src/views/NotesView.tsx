@@ -1,6 +1,5 @@
-import type React from 'react';
-import { translate } from '../i18n/index';
-import { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ResolvedLocale, translate } from '../i18n/index';
 import {
   Bookmark,
   BookOpen,
@@ -14,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import type { BookmarkNote } from '../types/book';
 import { exportNotesToMarkdown, formatTime } from '../utils/format';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { QuoteCardModal, type QuoteCardPayload } from '../components/QuoteCardModal';
@@ -40,6 +40,238 @@ const COLOR_FILTER_OPTIONS: {
   { color: 'pink', labelKey: 'reader.highlightPink' },
   { color: 'blue', labelKey: 'reader.highlightBlue' },
 ];
+
+const NoteCard = React.memo<{
+  note: BookmarkNote;
+  author?: string;
+  resolvedLocale: ResolvedLocale;
+  onShare: (payload: QuoteCardPayload) => void;
+  onJump: (note: BookmarkNote) => void;
+  onDelete: (id: string) => void;
+}>(({ note, author, resolvedLocale, onShare, onJump, onDelete }) => (
+  <article
+    className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md hover:border-[var(--accent)]"
+    style={{
+      backgroundColor: 'var(--bg-surface)',
+      borderColor: 'var(--border-subtle)',
+      boxShadow: 'var(--shadow-card)',
+    }}
+  >
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="font-serif-editorial font-bold text-sm truncate">
+          {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
+        </span>
+        <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+          · {note.chapterTitle}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() =>
+            onShare({
+              excerpt: note.excerpt || note.note,
+              note: note.excerpt ? note.note : undefined,
+              bookTitle: note.bookTitle,
+              author,
+              chapterTitle: note.chapterTitle,
+            })
+          }
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-secondary)',
+          }}
+          title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
+        >
+          <Share2 className="w-3 h-3" />
+          <span className="hidden sm:inline">
+            {translate(resolvedLocale, 'notes.poster')}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump(note)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums cursor-pointer transition-opacity hover:opacity-90"
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+        >
+          <Play className="w-3 h-3 fill-current" />
+          <span>
+            {note.mode === 'audio'
+              ? formatTime(note.positionSec)
+              : translate(resolvedLocale, 'pNotes.line', {
+                  p0: note.sentenceIndex + 1,
+                })}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(note.id)}
+          className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+          title={translate(resolvedLocale, 'pNotes.delete')}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    {note.excerpt && (
+      <blockquote
+        className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
+        style={{
+          borderColor: 'var(--accent)',
+          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        “{note.excerpt}”
+      </blockquote>
+    )}
+
+    {note.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{note.note}</p>}
+
+    <div
+      className="flex items-center justify-between text-[11px] pt-1"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      <div>
+        {note.tag && (
+          <span
+            className="px-2 py-0.5 rounded-full font-medium"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            #{note.tag}
+          </span>
+        )}
+      </div>
+      <span className="font-tabular">
+        {new Date(note.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
+      </span>
+    </div>
+  </article>
+));
+
+const HighlightCard = React.memo<{
+  hl: ReaderHighlight;
+  bookTitle: string;
+  author?: string;
+  chTitle: string;
+  hasBook: boolean;
+  resolvedLocale: ResolvedLocale;
+  onShare: (payload: QuoteCardPayload) => void;
+  onOpenInReader: (hl: ReaderHighlight) => void;
+  onDelete: (hl: ReaderHighlight) => void;
+}>(
+  ({
+    hl,
+    bookTitle,
+    author,
+    chTitle,
+    hasBook,
+    resolvedLocale,
+    onShare,
+    onOpenInReader,
+    onDelete,
+  }) => {
+    const pal = HIGHLIGHT_PALETTE[hl.color];
+    return (
+      <article
+        className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          borderLeft: `4px solid ${pal.border}`,
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: pal.dot }}
+            />
+            <span className="font-serif-editorial font-bold text-sm truncate">
+              {translate(resolvedLocale, 'fmt.bookTitle', { name: bookTitle })}
+            </span>
+            <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+              · {chTitle}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onShare({
+                  excerpt: hl.text,
+                  note: hl.note,
+                  bookTitle,
+                  author,
+                  chapterTitle: chTitle,
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
+            >
+              <Share2 className="w-3 h-3" />
+              <span className="hidden sm:inline">
+                {translate(resolvedLocale, 'notes.poster')}
+              </span>
+            </button>
+            {hasBook && (
+              <button
+                type="button"
+                onClick={() => onOpenInReader(hl)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-opacity hover:opacity-90"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>{translate(resolvedLocale, 'notes.openInReader')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onDelete(hl)}
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+              title={translate(resolvedLocale, 'pNotes.delete')}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <blockquote
+          className="text-sm px-3.5 py-2 rounded-r-xl font-serif-editorial leading-relaxed"
+          style={{
+            backgroundColor: `color-mix(in srgb, ${pal.dot} 14%, transparent)`,
+            color: 'var(--text-primary)',
+          }}
+        >
+          “{hl.text}”
+        </blockquote>
+
+        {hl.note && <p className="text-sm leading-relaxed whitespace-pre-wrap">{hl.note}</p>}
+
+        <div className="flex justify-end text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="font-tabular">
+            {new Date(hl.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
+          </span>
+        </div>
+      </article>
+    );
+  }
+);
 
 export const NotesView: React.FC = () => {
   const {
@@ -190,19 +422,24 @@ export const NotesView: React.FC = () => {
     );
   };
 
-  const handleDeleteHighlight = (hl: ReaderHighlight) => {
+  const handleDeleteHighlight = useCallback((hl: ReaderHighlight) => {
     removeParagraphHighlight(hl.bookId, hl.chapterIndex, hl.paragraphIndex);
     setAllHighlights(loadAllHighlights());
-  };
+  }, []);
 
-  const handleOpenHighlightInReader = (hl: ReaderHighlight) => {
-    setPendingReaderJump({
-      bookId: hl.bookId,
-      chapterIndex: hl.chapterIndex,
-      paragraphIndex: hl.paragraphIndex,
-    });
-    openBookReader(hl.bookId);
-  };
+  const handleOpenHighlightInReader = useCallback(
+    (hl: ReaderHighlight) => {
+      setPendingReaderJump({
+        bookId: hl.bookId,
+        chapterIndex: hl.chapterIndex,
+        paragraphIndex: hl.paragraphIndex,
+      });
+      openBookReader(hl.bookId);
+    },
+    [openBookReader]
+  );
+
+  const handleCloseQuoteCard = useCallback(() => setQuoteCard(null), []);
 
   return (
     <div className="space-y-6 pb-32 max-w-4xl">
@@ -416,117 +653,15 @@ export const NotesView: React.FC = () => {
             {filteredNotes.map((note) => {
               const matchedBook = bookMap.get(note.bookId);
               return (
-                <article
+                <NoteCard
                   key={note.id}
-                  className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md hover:border-[var(--accent)]"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    boxShadow: 'var(--shadow-card)',
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-serif-editorial font-bold text-sm truncate">
-                        {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
-                      </span>
-                      <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                        · {note.chapterTitle}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuoteCard({
-                            excerpt: note.excerpt || note.note,
-                            note: note.excerpt ? note.note : undefined,
-                            bookTitle: note.bookTitle,
-                            author: matchedBook?.author,
-                            chapterTitle: note.chapterTitle,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                        title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
-                      >
-                        <Share2 className="w-3 h-3" />
-                        <span className="hidden sm:inline">
-                          {translate(resolvedLocale, 'notes.poster')}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => jumpToNote(note)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium tabular-nums cursor-pointer transition-opacity hover:opacity-90"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>
-                          {note.mode === 'audio'
-                            ? formatTime(note.positionSec)
-                            : translate(resolvedLocale, 'pNotes.line', {
-                                p0: note.sentenceIndex + 1,
-                              })}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteNote(note.id)}
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                        title={translate(resolvedLocale, 'pNotes.delete')}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {note.excerpt && (
-                    <blockquote
-                      className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
-                      style={{
-                        borderColor: 'var(--accent)',
-                        backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      “{note.excerpt}”
-                    </blockquote>
-                  )}
-
-                  {note.note && (
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{note.note}</p>
-                  )}
-
-                  <div
-                    className="flex items-center justify-between text-[11px] pt-1"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <div>
-                      {note.tag && (
-                        <span
-                          className="px-2 py-0.5 rounded-full font-medium"
-                          style={{
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          #{note.tag}
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-tabular">
-                      {new Date(note.createdAt).toLocaleString(
-                        translate(resolvedLocale, 'onb.enUs')
-                      )}
-                    </span>
-                  </div>
-                </article>
+                  note={note}
+                  author={matchedBook?.author}
+                  resolvedLocale={resolvedLocale}
+                  onShare={setQuoteCard}
+                  onJump={jumpToNote}
+                  onDelete={deleteNote}
+                />
               );
             })}
           </div>
@@ -551,108 +686,28 @@ export const NotesView: React.FC = () => {
         <div className="space-y-3.5">
           {filteredHighlights.map((hl) => {
             const matchedBook = bookMap.get(hl.bookId);
-            const pal = HIGHLIGHT_PALETTE[hl.color];
             const bookTitle = matchedBook?.title || hl.bookId;
             const chTitle =
               matchedBook?.chapters[hl.chapterIndex]?.title || `#${hl.chapterIndex + 1}`;
             return (
-              <article
+              <HighlightCard
                 key={hl.id}
-                className="rounded-2xl border p-4 sm:p-5 space-y-3 transition-all hover:shadow-md"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  borderLeft: `4px solid ${pal.border}`,
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: pal.dot }}
-                    />
-                    <span className="font-serif-editorial font-bold text-sm truncate">
-                      {translate(resolvedLocale, 'fmt.bookTitle', { name: bookTitle })}
-                    </span>
-                    <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                      · {chTitle}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuoteCard({
-                          excerpt: hl.text,
-                          note: hl.note,
-                          bookTitle,
-                          author: matchedBook?.author,
-                          chapterTitle: chTitle,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }}
-                      title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
-                    >
-                      <Share2 className="w-3 h-3" />
-                      <span className="hidden sm:inline">
-                        {translate(resolvedLocale, 'notes.poster')}
-                      </span>
-                    </button>
-                    {matchedBook && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenHighlightInReader(hl)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-opacity hover:opacity-90"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        <BookOpen className="w-3 h-3" />
-                        <span>{translate(resolvedLocale, 'notes.openInReader')}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteHighlight(hl)}
-                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                      title={translate(resolvedLocale, 'pNotes.delete')}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <blockquote
-                  className="text-sm px-3.5 py-2 rounded-r-xl font-serif-editorial leading-relaxed"
-                  style={{
-                    backgroundColor: `color-mix(in srgb, ${pal.dot} 14%, transparent)`,
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  “{hl.text}”
-                </blockquote>
-
-                {hl.note && (
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{hl.note}</p>
-                )}
-
-                <div className="flex justify-end text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  <span className="font-tabular">
-                    {new Date(hl.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
-                  </span>
-                </div>
-              </article>
+                hl={hl}
+                bookTitle={bookTitle}
+                author={matchedBook?.author}
+                chTitle={chTitle}
+                hasBook={Boolean(matchedBook)}
+                resolvedLocale={resolvedLocale}
+                onShare={setQuoteCard}
+                onOpenInReader={handleOpenHighlightInReader}
+                onDelete={handleDeleteHighlight}
+              />
             );
           })}
         </div>
       )}
 
-      <QuoteCardModal payload={quoteCard} onClose={() => setQuoteCard(null)} />
+      <QuoteCardModal payload={quoteCard} onClose={handleCloseQuoteCard} />
     </div>
   );
 };

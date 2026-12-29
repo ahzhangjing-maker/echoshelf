@@ -1,19 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
+  ChevronUp,
   Disc3,
   Heart,
+  ListMusic,
   ListOrdered,
   Maximize2,
   Moon,
   Pause,
   PictureInPicture2,
   Play,
+  Repeat,
+  Repeat1,
   RotateCcw,
   RotateCw,
+  Shuffle,
   SkipBack,
   SkipForward,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
@@ -62,7 +69,7 @@ const MusicMiniSleepBadge: React.FC = () => {
 };
 
 /** Isolated music elapsed/total time leaf. */
-const MusicMiniTimeDisplay: React.FC<{ artist: string }> = ({ artist }) => {
+const MusicMiniTimeDisplay: React.FC<{ artist: string; album?: string }> = ({ artist, album }) => {
   const { currentTime, duration } = useMusicProgress();
   return (
     <div
@@ -70,6 +77,12 @@ const MusicMiniTimeDisplay: React.FC<{ artist: string }> = ({ artist }) => {
       style={{ color: 'var(--text-secondary)' }}
     >
       {artist}
+      {album ? (
+        <>
+          <span className="hidden md:inline mx-1 opacity-40">·</span>
+          <span className="hidden md:inline opacity-80">{album}</span>
+        </>
+      ) : null}
       <span className="mx-1.5 opacity-40">·</span>
       {formatTime(currentTime)} / {duration > 0 ? formatTime(duration) : '--:--'}
     </div>
@@ -175,7 +188,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
     t,
     togglePlay,
     skipBy,
+    prevChapter,
+    nextChapter,
     openImmersivePlayer,
+    setIsPlayerExpanded,
     openBookReader,
     toggleFloatingMiniBar,
     setOpenQuickNoteModal,
@@ -183,22 +199,65 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const {
     currentTrack: currentMusicTrack,
     isPlaying: isMusicPlaying,
+    lastPlayedAt: musicLastPlayedAt,
+    queue: musicQueue,
+    volume: musicVolume,
+    muted: musicMuted,
+    repeatMode: musicRepeatMode,
     isFavorite: isMusicFavorite,
     toggleFavorite: toggleMusicFavorite,
     togglePlayPause: toggleMusicPlayPause,
     playNext: playNextMusic,
     playPrev: playPrevMusic,
+    setVolume: setMusicVolume,
+    toggleMute: toggleMusicMute,
+    cycleRepeatMode: cycleMusicRepeatMode,
     openImmersive: openMusicImmersive,
   } = useMusicPlayer();
 
-  // Persistent Global Music MiniPlayer when music is active/playing outside the Music view
-  const showMusicMini =
-    Boolean(currentMusicTrack) &&
-    activeTab !== 'music' &&
-    (isMusicPlaying || !activeBook || activeTab === 'player');
+  // Allow user to toggle between Audiobook and Music inside the unified bottom bar
+  // while automatically prioritizing whichever media starts playing.
+  const [manualMode, setManualMode] = useState<'auto' | 'book' | 'music'>('auto');
 
-  if (showMusicMini && currentMusicTrack) {
+  useEffect(() => {
+    if (isPlaying || isMusicPlaying) {
+      setManualMode('auto');
+    }
+  }, [isPlaying, isMusicPlaying]);
+
+  const hasBook = Boolean(activeBook && activeChapter);
+  const hasMusic = Boolean(currentMusicTrack);
+  const canShowBook = hasBook && activeTab !== 'player';
+  const canShowMusic = hasMusic && activeTab !== 'music';
+
+  if (!canShowBook && !canShowMusic) return null;
+
+  let activeSurface: 'book' | 'music';
+  if (manualMode === 'music' && canShowMusic) {
+    activeSurface = 'music';
+  } else if (manualMode === 'book' && canShowBook) {
+    activeSurface = 'book';
+  } else if (isMusicPlaying && canShowMusic) {
+    activeSurface = 'music';
+  } else if (isPlaying && canShowBook) {
+    activeSurface = 'book';
+  } else if (canShowMusic && canShowBook) {
+    const bookTs = activeBook?.lastPlayedAt ?? activeBook?.addedAt ?? 0;
+    activeSurface = musicLastPlayedAt > bookTs ? 'music' : 'book';
+  } else {
+    activeSurface = canShowMusic ? 'music' : 'book';
+  }
+
+  const canSwitchMode = canShowBook && canShowMusic;
+
+  if (activeSurface === 'music' && currentMusicTrack) {
     const musicFav = isMusicFavorite(currentMusicTrack.id);
+    const RepeatIcon =
+      musicRepeatMode === 'one'
+        ? Repeat1
+        : musicRepeatMode === 'shuffle'
+          ? Shuffle
+          : Repeat;
 
     return (
       <aside
@@ -212,7 +271,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
       >
         <MusicMiniProgressBar />
 
-        <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
+        <div className="px-3 sm:px-4 py-2 flex items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={openMusicImmersive}
@@ -267,13 +326,62 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 >
                   {t('nav.musicShort')}
                 </span>
+                {musicQueue.length > 0 && (
+                  <span
+                    className="hidden lg:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <ListMusic className="w-2.5 h-2.5" />
+                    <span>{musicQueue.length}</span>
+                  </span>
+                )}
                 <MusicMiniSleepBadge />
               </div>
-              <MusicMiniTimeDisplay artist={currentMusicTrack.artist} />
+              <MusicMiniTimeDisplay
+                artist={currentMusicTrack.artist}
+                album={currentMusicTrack.album}
+              />
             </div>
           </button>
 
+          {/* Unified Mode Switcher Pill (when both Audiobook and Music have state) */}
+          {canSwitchMode && (
+            <button
+              type="button"
+              onClick={() => setManualMode('book')}
+              title={t('mini.switchToBook')}
+              aria-label={t('mini.switchToBook')}
+              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <BookOpen className="w-3 h-3" />
+              <span>{t('mini.switchToBook')}</span>
+            </button>
+          )}
+
+          {/* Music Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={cycleMusicRepeatMode}
+              title={t('music.repeatMode')}
+              aria-label={t('music.repeatMode')}
+              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{
+                color:
+                  musicRepeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)',
+              }}
+            >
+              <RepeatIcon className="w-3.5 h-3.5" />
+            </button>
+
             <button
               type="button"
               onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
@@ -318,6 +426,33 @@ export const MiniPlayer: React.FC = React.memo(() => {
               <SkipForward className="w-4 h-4" />
             </button>
 
+            <div className="hidden xl:flex items-center gap-1 pl-1">
+              <button
+                type="button"
+                onClick={toggleMusicMute}
+                title={t('music.muteToggle')}
+                aria-label={t('music.muteToggle')}
+                className="flex items-center justify-center w-7 h-7 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {musicMuted || musicVolume === 0 ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={musicMuted ? 0 : musicVolume}
+                onChange={(e) => setMusicVolume(Number(e.target.value))}
+                aria-label={resolvedLocale === 'en' ? 'Volume' : '音量'}
+                className="w-16 accent-[var(--accent)] cursor-pointer"
+              />
+            </div>
+
             <button
               type="button"
               onClick={openMusicImmersive}
@@ -334,8 +469,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
     );
   }
 
-  // Hide audiobook mini player when already inside the dedicated standalone immersive player page
-  if (!activeBook || !activeChapter || activeTab === 'player') return null;
+  if (!activeBook || !activeChapter) return null;
 
   return (
     <aside
@@ -350,7 +484,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
       {/* Top hairline progress */}
       <BookMiniProgressBar mode={mode} sentenceCount={sentences.length} />
 
-      <div className="px-3 sm:px-4 py-2 flex items-center gap-3">
+      <div className="px-3 sm:px-4 py-2 flex items-center gap-2.5 sm:gap-3">
         {/* Clickable Book Info -> Open Standalone Immersive Player */}
         <button
           type="button"
@@ -391,7 +525,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
               </span>
               {playQueue.length > 0 && (
                 <span
-                  className="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                  className="hidden lg:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
                     color: 'var(--text-secondary)',
@@ -414,8 +548,40 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </div>
         </button>
 
+        {/* Unified Mode Switcher Pill (when both Audiobook and Music have state) */}
+        {canSwitchMode && (
+          <button
+            type="button"
+            onClick={() => setManualMode('music')}
+            title={t('mini.switchToMusic')}
+            aria-label={t('mini.switchToMusic')}
+            className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--brand-coral)] hover:text-[var(--brand-coral)] transition-colors shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Disc3 className="w-3 h-3" />
+            <span>{t('mini.switchToMusic')}</span>
+          </button>
+        )}
+
         {/* Playback Controls */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {activeBook.chapters.length > 1 && (
+            <button
+              type="button"
+              onClick={prevChapter}
+              title={t('player.prevChapter')}
+              aria-label={t('player.prevChapter')}
+              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => skipBy(-settings.skipBackSec)}
@@ -452,6 +618,19 @@ export const MiniPlayer: React.FC = React.memo(() => {
             <RotateCw className="w-4 h-4" />
           </button>
 
+          {activeBook.chapters.length > 1 && (
+            <button
+              type="button"
+              onClick={nextChapter}
+              title={t('player.nextChapter')}
+              aria-label={t('player.nextChapter')}
+              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           {hasReadableText(activeBook) && (
             <button
               type="button"
@@ -481,10 +660,21 @@ export const MiniPlayer: React.FC = React.memo(() => {
             onClick={() => void toggleFloatingMiniBar()}
             title={t('player.miniBar')}
             aria-label={t('player.miniBar')}
-            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
             <PictureInPicture2 className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPlayerExpanded(true)}
+            title={t('mini.expandModal')}
+            aria-label={t('mini.expandModal')}
+            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ChevronUp className="w-4 h-4" />
           </button>
 
           <button

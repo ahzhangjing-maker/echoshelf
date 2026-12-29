@@ -31,7 +31,77 @@ import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/mu
 const FAVORITES_STORAGE_KEY = 'echoshelf_music_favorites_v1';
 const PREFS_STORAGE_KEY = 'echoshelf_music_prefs_v1';
 const LYRICS_OFFSETS_STORAGE_KEY = 'echoshelf_music_lyrics_offsets_v1';
+const SESSION_STORAGE_KEY = 'echoshelf_music_session_v1';
 const SLEEP_PRESET_MINUTES = [15, 30, 45, 60] as const;
+const MAX_RECENT_TRACKS = 24;
+
+export interface MusicSessionState {
+  lastTrackId: string | null;
+  lastTimeSec: number;
+  lastPlayedAt: number;
+  recentTrackIds: string[];
+  queueTrackIds: string[];
+}
+
+export function recordRecentTrackId(
+  prev: string[],
+  trackId: string,
+  maxItems = MAX_RECENT_TRACKS
+): string[] {
+  if (!trackId) return prev;
+  const next = [trackId, ...prev.filter((id) => id !== trackId)];
+  return next.length > maxItems ? next.slice(0, maxItems) : next;
+}
+
+export function loadSavedMusicSession(): MusicSessionState {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) {
+      return {
+        lastTrackId: null,
+        lastTimeSec: 0,
+        lastPlayedAt: 0,
+        recentTrackIds: [],
+        queueTrackIds: [],
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<MusicSessionState>;
+    const lastTrackId = typeof parsed.lastTrackId === 'string' ? parsed.lastTrackId : null;
+    const lastTimeSec =
+      typeof parsed.lastTimeSec === 'number' && Number.isFinite(parsed.lastTimeSec)
+        ? Math.max(0, parsed.lastTimeSec)
+        : 0;
+    const lastPlayedAt =
+      typeof parsed.lastPlayedAt === 'number' && Number.isFinite(parsed.lastPlayedAt)
+        ? Math.max(0, parsed.lastPlayedAt)
+        : 0;
+    const recentTrackIds = Array.isArray(parsed.recentTrackIds)
+      ? parsed.recentTrackIds
+          .filter((id): id is string => typeof id === 'string')
+          .slice(0, MAX_RECENT_TRACKS)
+      : [];
+    const queueTrackIds = Array.isArray(parsed.queueTrackIds)
+      ? parsed.queueTrackIds.filter((id): id is string => typeof id === 'string').slice(0, 200)
+      : [];
+    return { lastTrackId, lastTimeSec, lastPlayedAt, recentTrackIds, queueTrackIds };
+  } catch {
+    return {
+      lastTrackId: null,
+      lastTimeSec: 0,
+      lastPlayedAt: 0,
+      recentTrackIds: [],
+      queueTrackIds: [],
+    };
+  }
+}
+
+export function saveMusicSession(session: MusicSessionState): void {
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadSavedLyricsOffsets(): Record<string, number> {
   try {
@@ -118,6 +188,8 @@ export interface MusicPlayerContextValue {
   setTracks: React.Dispatch<React.SetStateAction<MusicTrack[]>>;
   queue: MusicTrack[];
   favoriteIds: string[];
+  recentTrackIds: string[];
+  lastPlayedAt: number;
   isFavorite: (trackId: string) => boolean;
   toggleFavorite: (trackId: string) => void;
   currentTrackId: string | null;
@@ -157,21 +229,59 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const { activeTab, isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
 
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
+  const initialSession = useMemo(() => loadSavedMusicSession(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
   const tracksRef = useRef<MusicTrack[]>(tracks);
   tracksRef.current = tracks;
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
 
+  const initialTrackById = useMemo(() => {
+    const map = new Map<string, MusicTrack>();
+    for (const tr of tracks) map.set(tr.id, tr);
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const restoredTrack = initialSession.lastTrackId
+    ? initialTrackById.get(initialSession.lastTrackId) ?? null
+    : null;
+  const restoredQueue = useMemo(() => {
+    const list: MusicTrack[] = [];
+    for (const id of initialSession.queueTrackIds) {
+      const found = initialTrackById.get(id);
+      if (found) list.push(found);
+    }
+    return list;
+  }, [initialSession.queueTrackIds, initialTrackById]);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [queue, setQueue] = useState<MusicTrack[]>([]);
-  const queueRef = useRef<MusicTrack[]>([]);
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<MusicTrack[]>(restoredQueue);
+  const queueRef = useRef<MusicTrack[]>(restoredQueue);
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(restoredTrack?.id ?? null);
+  const currentTrackIdRef = useRef<string | null>(currentTrackId);
+  currentTrackIdRef.current = currentTrackId;
+  const [recentTrackIds, setRecentTrackIds] = useState<string[]>(() =>
+    initialSession.recentTrackIds.filter((id) => initialTrackById.has(id))
+  );
+  const recentTrackIdsRef = useRef<string[]>(recentTrackIds);
+  recentTrackIdsRef.current = recentTrackIds;
+  const [lastPlayedAt, setLastPlayedAt] = useState<number>(() => initialSession.lastPlayedAt);
+  const lastPlayedAtRef = useRef<number>(lastPlayedAt);
+  lastPlayedAtRef.current = lastPlayedAt;
+  const pendingRestoreTimeRef = useRef<number | null>(
+    restoredTrack && initialSession.lastTimeSec > 0 ? initialSession.lastTimeSec : null
+  );
+  const lastPersistedTimeRef = useRef<number>(
+    restoredTrack ? initialSession.lastTimeSec : 0
+  );
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const currentTimeRef = useRef(0);
+  const [currentTime, setCurrentTime] = useState(() =>
+    restoredTrack ? initialSession.lastTimeSec : 0
+  );
+  const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(() => restoredTrack?.durationSec ?? 0);
   const [volume, setVolumeState] = useState(initialPrefs.volume);
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
@@ -320,10 +430,31 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [isBookPlaying, isPlaying]);
 
+  const persistSessionNow = useCallback(
+    (overrides?: Partial<MusicSessionState>) => {
+      const nextTime = overrides?.lastTimeSec ?? currentTimeRef.current;
+      lastPersistedTimeRef.current = nextTime;
+      const snapshot: MusicSessionState = {
+        lastTrackId:
+          overrides && 'lastTrackId' in overrides
+            ? (overrides.lastTrackId ?? null)
+            : currentTrackIdRef.current,
+        lastTimeSec: Math.max(0, Math.floor(nextTime * 10) / 10),
+        lastPlayedAt: overrides?.lastPlayedAt ?? lastPlayedAtRef.current,
+        recentTrackIds: overrides?.recentTrackIds ?? recentTrackIdsRef.current,
+        queueTrackIds:
+          overrides?.queueTrackIds ?? queueRef.current.map((tr) => tr.id).slice(0, 200),
+      };
+      schedulePersist('music_session', () => saveMusicSession(snapshot), 600);
+    },
+    []
+  );
+
   const pauseMusic = useCallback(() => {
     audioRef.current?.pause();
     setIsPlaying(false);
-  }, []);
+    persistSessionNow();
+  }, [persistSessionNow]);
 
   const setSleepMinutes = useCallback(
     (minutes: number | null) => {
@@ -378,17 +509,36 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
+      let resolvedQueue = queueRef.current;
       if (nextQueue && nextQueue.length > 0) {
         updateQueue(nextQueue);
+        resolvedQueue = nextQueue;
       } else if (queueRef.current.length === 0) {
-        updateQueue(tracksRef.current.length > 0 ? tracksRef.current : [track]);
+        const fallback = tracksRef.current.length > 0 ? tracksRef.current : [track];
+        updateQueue(fallback);
+        resolvedQueue = fallback;
       }
       if (isBookPlaying) {
         pauseBook();
       }
+      const now = Date.now();
+      const nextRecent = recordRecentTrackId(recentTrackIdsRef.current, track.id);
+      recentTrackIdsRef.current = nextRecent;
+      setRecentTrackIds(nextRecent);
+      lastPlayedAtRef.current = now;
+      setLastPlayedAt(now);
+      pendingRestoreTimeRef.current = null;
+      currentTrackIdRef.current = track.id;
       setCurrentTrackId(track.id);
       setCurrentTime(0);
       setDuration(track.durationSec ?? 0);
+      persistSessionNow({
+        lastTrackId: track.id,
+        lastTimeSec: 0,
+        lastPlayedAt: now,
+        recentTrackIds: nextRecent,
+        queueTrackIds: resolvedQueue.map((tr) => tr.id).slice(0, 200),
+      });
       const el = audioRef.current;
       if (!el) return;
       if (el.src !== track.streamUrl) {
@@ -404,7 +554,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           showToast(t('music.playError'), 'error');
         });
     },
-    [isBookPlaying, pauseBook, showToast, t, updateQueue]
+    [isBookPlaying, pauseBook, persistSessionNow, showToast, t, updateQueue]
   );
 
   const enqueueNext = useCallback(
@@ -415,18 +565,22 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
       if (track.id === currentTrackId) return;
       const base = queueRef.current.length > 0 ? queueRef.current : tracksRef.current;
-      updateQueue(insertTrackNextInQueue(base, currentTrackId, track));
+      const nextQueue = insertTrackNextInQueue(base, currentTrackId, track);
+      updateQueue(nextQueue);
+      persistSessionNow({ queueTrackIds: nextQueue.map((tr) => tr.id).slice(0, 200) });
       showToast(t('music.queuedNext', { title: track.title }), 'info');
     },
-    [currentTrackId, playTrack, showToast, t, updateQueue]
+    [currentTrackId, persistSessionNow, playTrack, showToast, t, updateQueue]
   );
 
   const removeFromQueue = useCallback(
     (trackId: string) => {
       if (trackId === currentTrackId) return;
-      updateQueue(queueRef.current.filter((tr) => tr.id !== trackId));
+      const nextQueue = queueRef.current.filter((tr) => tr.id !== trackId);
+      updateQueue(nextQueue);
+      persistSessionNow({ queueTrackIds: nextQueue.map((tr) => tr.id).slice(0, 200) });
     },
-    [currentTrackId, updateQueue]
+    [currentTrackId, persistSessionNow, updateQueue]
   );
 
   const attachLrcToCurrent = useCallback(
@@ -458,10 +612,23 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (isPlaying) {
         el.pause();
         setIsPlaying(false);
+        persistSessionNow();
       } else {
         if (isBookPlaying) {
           pauseBook();
         }
+        if (!el.src || el.src !== currentTrack.streamUrl) {
+          el.src = currentTrack.streamUrl;
+        }
+        if (pendingRestoreTimeRef.current !== null && el.readyState >= 1) {
+          const restoreTo = pendingRestoreTimeRef.current;
+          pendingRestoreTimeRef.current = null;
+          el.currentTime = restoreTo;
+        }
+        const now = Date.now();
+        lastPlayedAtRef.current = now;
+        setLastPlayedAt(now);
+        persistSessionNow({ lastPlayedAt: now });
         el.volume = volumeRef.current;
         el.muted = mutedRef.current;
         void el
@@ -470,7 +637,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .catch(() => showToast(t('music.playError'), 'error'));
       }
     },
-    [currentTrack, isBookPlaying, isPlaying, pauseBook, playTrack, showToast, t]
+    [currentTrack, isBookPlaying, isPlaying, pauseBook, persistSessionNow, playTrack, showToast, t]
   );
 
   const getActiveQueue = useCallback(() => {
@@ -503,13 +670,18 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [currentTrackId, getActiveQueue, playTrack]);
 
-  const seekTo = useCallback((sec: number) => {
-    const clamped = Math.max(0, sec);
-    setCurrentTime(clamped);
-    if (audioRef.current) {
-      audioRef.current.currentTime = clamped;
-    }
-  }, []);
+  const seekTo = useCallback(
+    (sec: number) => {
+      const clamped = Math.max(0, sec);
+      pendingRestoreTimeRef.current = null;
+      setCurrentTime(clamped);
+      if (audioRef.current) {
+        audioRef.current.currentTime = clamped;
+      }
+      persistSessionNow({ lastTimeSec: clamped });
+    },
+    [persistSessionNow]
+  );
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -531,17 +703,25 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const stopIfSource = useCallback(
     (sourceId: string) => {
-      updateQueue(queueRef.current.filter((tr) => tr.sourceId !== sourceId));
+      const nextQueue = queueRef.current.filter((tr) => tr.sourceId !== sourceId);
+      updateQueue(nextQueue);
       if (currentTrack?.sourceId === sourceId) {
         audioRef.current?.pause();
         setIsPlaying(false);
+        currentTrackIdRef.current = null;
         setCurrentTrackId(null);
         setCurrentTime(0);
         setDuration(0);
         setSleepRemainingSec(null);
+        pendingRestoreTimeRef.current = null;
+        persistSessionNow({
+          lastTrackId: null,
+          lastTimeSec: 0,
+          queueTrackIds: nextQueue.map((tr) => tr.id).slice(0, 200),
+        });
       }
     },
-    [currentTrack?.sourceId, updateQueue]
+    [currentTrack?.sourceId, persistSessionNow, updateQueue]
   );
 
   // Keyboard shortcuts when viewing the Music workspace
@@ -660,6 +840,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setTracks,
       queue,
       favoriteIds,
+      recentTrackIds,
+      lastPlayedAt,
       isFavorite,
       toggleFavorite,
       currentTrackId,
@@ -697,6 +879,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       tracks,
       queue,
       favoriteIds,
+      recentTrackIds,
+      lastPlayedAt,
       isFavorite,
       toggleFavorite,
       currentTrackId,
@@ -746,10 +930,30 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         {/* Persistent global music audio engine — stays mounted across tab switches */}
         <audio
           ref={audioRef}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            const nextSec = e.currentTarget.currentTime;
+            setCurrentTime(nextSec);
+            if (Math.abs(nextSec - lastPersistedTimeRef.current) >= 5) {
+              persistSessionNow({ lastTimeSec: nextSec });
+            }
+          }}
           onLoadedMetadata={(e) => {
-            if (Number.isFinite(e.currentTarget.duration)) {
-              setDuration(e.currentTarget.duration);
+            const audioEl = e.currentTarget;
+            if (Number.isFinite(audioEl.duration)) {
+              setDuration(audioEl.duration);
+            }
+            if (pendingRestoreTimeRef.current !== null) {
+              const targetSec = Math.min(
+                pendingRestoreTimeRef.current,
+                Number.isFinite(audioEl.duration) && audioEl.duration > 1
+                  ? audioEl.duration - 1
+                  : pendingRestoreTimeRef.current
+              );
+              pendingRestoreTimeRef.current = null;
+              if (targetSec > 0) {
+                audioEl.currentTime = targetSec;
+                setCurrentTime(targetSec);
+              }
             }
           }}
           onEnded={() => {

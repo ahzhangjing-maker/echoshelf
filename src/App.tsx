@@ -388,9 +388,9 @@ const AppShell: React.FC = () => {
     setShowInstallModal(false);
   };
 
-  // Reserve sufficient bottom padding when MiniPlayer is visible so shelf/content is never obscured
+  // Reserve sufficient bottom padding when Unified MiniPlayer is visible so shelf/content is never obscured
   const hasFloatingMini =
-    (Boolean(currentMusicTrack) && activeTab !== 'music' && (isMusicPlaying || !activeBook || activeTab === 'player')) ||
+    (Boolean(currentMusicTrack) && activeTab !== 'music') ||
     (Boolean(activeBook) && activeTab !== 'player');
   const mainBottomPad =
     activeTab === 'player' && !hasFloatingMini

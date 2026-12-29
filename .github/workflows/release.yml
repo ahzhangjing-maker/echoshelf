@@ -151,7 +151,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # macOS arm64 hosted runners are often starved (queued jobs dropped after
+          # 15 min); the Intel pool builds the same universal binary reliably.
+          - platform: macos-15-intel
             id: macos
             args: '--target universal-apple-darwin --bundles dmg,app'
             rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'

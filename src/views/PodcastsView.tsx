@@ -618,7 +618,11 @@ export const PodcastsView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) setSearchQuery('');
+              }}
               placeholder="筛选节目或单集标题..."
+              aria-label="筛选节目或单集标题"
               className="bg-transparent text-xs outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
             />

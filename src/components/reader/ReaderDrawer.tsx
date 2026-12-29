@@ -158,7 +158,14 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                 type="text"
                 value={tocQuery}
                 onChange={(e) => onChangeTocQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && tocQuery) {
+                    e.stopPropagation();
+                    onChangeTocQuery('');
+                  }
+                }}
                 placeholder={t('reader.tocSearch')}
+                aria-label={t('reader.tocSearch')}
                 className="bg-transparent outline-none w-full min-w-0"
                 style={{ color: tokens.text }}
               />
@@ -328,7 +335,14 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onChangeSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    e.stopPropagation();
+                    onChangeSearchQuery('');
+                  }
+                }}
                 placeholder={t('reader.searchPlaceholder')}
+                aria-label={t('reader.searchPlaceholder')}
                 className="bg-transparent outline-none w-full min-w-0"
                 style={{ color: tokens.text }}
               />

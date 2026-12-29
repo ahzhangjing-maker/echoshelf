@@ -10,8 +10,17 @@ import { synthesizeAudioWithRetry } from '../tts/manager';
 import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
 import { prepareMp3Stream } from './mp3Utils';
 
+const UNSAFE_FILENAME_RE = /[\\/:*?"<>|]+/g;
+const WHITESPACE_RUN_RE = /\s+/g;
+const SYNTH_LINE_SPLIT_RE = /[\r\n]+/;
+const SYNTH_SENTENCE_RE = /[^。！？.!?…]+[。！？.!?…]*/g;
+const FFMETA_ESC_RE = /[=;#\\\n]/g;
+
 export function sanitizeFilename(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'audiobook';
+  return (
+    name.replace(UNSAFE_FILENAME_RE, '_').replace(WHITESPACE_RUN_RE, ' ').trim().slice(0, 80) ||
+    'audiobook'
+  );
 }
 
 /**
@@ -57,30 +66,30 @@ export async function loadBookChapterTexts(
  * Split long chapter text into synthesis-friendly chunks (~500 chars) on sentence boundaries.
  */
 export function splitTextIntoSynthesisChunks(text: string, maxChars = 520): string[] {
-  const paragraphs = text
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
+  const rawLines = text.split(SYNTH_LINE_SPLIT_RE);
   const chunks: string[] = [];
   let buffer = '';
 
   const flush = () => {
-    if (buffer.trim()) {
-      chunks.push(buffer.trim());
+    const trimmed = buffer.trim();
+    if (trimmed) {
+      chunks.push(trimmed);
       buffer = '';
     }
   };
 
-  for (const para of paragraphs) {
+  for (let li = 0; li < rawLines.length; li++) {
+    const para = rawLines[li].trim();
+    if (!para) continue;
     if (para.length <= maxChars) {
       if (buffer.length + para.length + 1 > maxChars) flush();
       buffer = buffer ? `${buffer}\n${para}` : para;
       continue;
     }
     // Split long paragraph by sentence terminators
-    const parts = para.match(/[^。！？.!?…]+[。！？.!?…]*/g) ?? [para];
-    for (const part of parts) {
+    const parts = para.match(SYNTH_SENTENCE_RE) ?? [para];
+    for (let pi = 0; pi < parts.length; pi++) {
+      const part = parts[pi];
       if (part.length > maxChars) {
         flush();
         for (let i = 0; i < part.length; i += maxChars) {
@@ -233,7 +242,7 @@ export function buildFfmetadataText(
   book: Book,
   exportedChapters: { title: string; durationSec: number }[]
 ): string {
-  const esc = (s: string) => s.replace(/[=;#\\\n]/g, (m) => (m === '\n' ? ' ' : `\\${m}`));
+  const esc = (s: string) => s.replace(FFMETA_ESC_RE, (m) => (m === '\n' ? ' ' : `\\${m}`));
   const lines = [
     ';FFMETADATA1',
     `title=${esc(book.title)}`,

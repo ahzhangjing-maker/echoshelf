@@ -537,13 +537,19 @@ export function removeParagraphHighlight(
  * Split raw chapter text into clean reading paragraphs.
  * Preserves natural paragraph breaks without chopping into single sentences.
  */
+const PARA_LINE_SPLIT_RE = /[\r\n]+/;
+const WHITESPACE_COLLAPSE_RE = /\s+/g;
+
 export function splitChapterParagraphs(rawText: string): string[] {
   if (!rawText) return [];
-  return rawText
-    .replace(/\r\n?/g, '\n')
-    .split(/\n+/)
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter((line) => line.length > 0);
+  const lines = rawText.split(PARA_LINE_SPLIT_RE);
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.length === 0) continue;
+    out.push(trimmed.replace(WHITESPACE_COLLAPSE_RE, ' '));
+  }
+  return out;
 }
 
 /**
@@ -633,13 +639,19 @@ export function findSpokenParagraphIndex(
   sentence: string | undefined
 ): number {
   if (!sentence || paragraphs.length === 0) return -1;
-  const cleaned = sentence.replace(/\s+/g, ' ').trim();
+  const cleaned = sentence.replace(WHITESPACE_COLLAPSE_RE, ' ').trim();
   if (cleaned.length < 2) return -1;
-  const probe = cleaned.slice(0, Math.min(28, cleaned.length));
-  const exactIdx = paragraphs.findIndex((p) => p.includes(cleaned) || p.includes(probe));
-  if (exactIdx >= 0) return exactIdx;
-  const shortProbe = cleaned.slice(0, Math.min(14, cleaned.length));
-  return paragraphs.findIndex((p) => p.includes(shortProbe) || cleaned.includes(p.slice(0, 18)));
+  const probe = cleaned.length > 28 ? cleaned.slice(0, 28) : cleaned;
+  const shortProbe = cleaned.length > 14 ? cleaned.slice(0, 14) : cleaned;
+  let fallbackIdx = -1;
+  for (let i = 0; i < paragraphs.length; i++) {
+    const p = paragraphs[i];
+    if (p.includes(cleaned) || p.includes(probe)) return i;
+    if (fallbackIdx === -1 && (p.includes(shortProbe) || cleaned.includes(p.slice(0, 18)))) {
+      fallbackIdx = i;
+    }
+  }
+  return fallbackIdx;
 }
 
 /**

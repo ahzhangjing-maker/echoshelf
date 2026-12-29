@@ -16,6 +16,14 @@ export interface TTSVoiceOption {
  * (e.g. Windows Edge WebView2 Microsoft Xiaoxiao/Yunxi Online Natural, macOS Enhanced/Premium/Siri)
  * over robotic default voices.
  */
+const ZH_CN_LANG_RE = /zh[-_]?cn/i;
+const NATURAL_VOICE_RE = /online\s*\(natural\)|natural|neural/i;
+const PREMIUM_VOICE_RE = /premium|enhanced|siri/i;
+const QUALITY_VOICE_RE =
+  /xiaoxiao|yunxi|yunjian|xiaoyi|yunyang|tingting|ting-ting|meijia|sinji|samantha|ava|daniel|google/i;
+const LOW_QUALITY_VOICE_RE =
+  /compact|espeak|robot|novelty|albert|bad news|bahh|bells|boing|bubbles|cellos|trinoids|whisper|zarvox/i;
+
 export function scoreNaturalVoice(v: TTSVoiceOption, langPrefix = 'zh'): number {
   let score = 0;
   const name = v.name || '';
@@ -23,39 +31,42 @@ export function scoreNaturalVoice(v: TTSVoiceOption, langPrefix = 'zh'): number 
   const prefix = langPrefix.toLowerCase().slice(0, 2);
 
   if (lang.startsWith(prefix)) score += 35;
-  if (prefix === 'zh' && /zh[-_]?cn/i.test(lang)) score += 12;
+  if (prefix === 'zh' && ZH_CN_LANG_RE.test(lang)) score += 12;
 
-  if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 100;
-  else if (/premium|enhanced|siri/i.test(name)) score += 75;
-  else if (/xiaoxiao|yunxi|yunjian|xiaoyi|yunyang|tingting|ting-ting|meijia|sinji|samantha|ava|daniel|google/i.test(name)) {
-    score += 45;
-  }
+  if (NATURAL_VOICE_RE.test(name)) score += 100;
+  else if (PREMIUM_VOICE_RE.test(name)) score += 75;
+  else if (QUALITY_VOICE_RE.test(name)) score += 45;
 
   if (v.localService) score += 8;
-  if (/compact|espeak|robot|novelty|albert|bad news|bahh|bells|boing|bubbles|cellos|trinoids|whisper|zarvox/i.test(name)) {
-    score -= 40;
-  }
+  if (LOW_QUALITY_VOICE_RE.test(name)) score -= 40;
   return score;
 }
 
-export function pickBestNaturalSystemVoice(
-  voices: TTSVoiceOption[],
+export function pickBestNaturalSystemVoice<T extends TTSVoiceOption>(
+  voices: readonly T[],
   langPrefix = 'zh'
-): TTSVoiceOption | null {
+): T | null {
   if (voices.length === 0) return null;
   const prefix = langPrefix.toLowerCase().slice(0, 2);
-  const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-  const pool = matching.length > 0 ? matching : voices;
-  let best = pool[0];
-  let bestScore = scoreNaturalVoice(best, langPrefix);
-  for (let i = 1; i < pool.length; i++) {
-    const s = scoreNaturalVoice(pool[i], langPrefix);
-    if (s > bestScore) {
-      best = pool[i];
-      bestScore = s;
+  let bestMatch: T | null = null;
+  let bestMatchScore = -Infinity;
+  let bestAny: T = voices[0];
+  let bestAnyScore = -Infinity;
+
+  for (let i = 0; i < voices.length; i++) {
+    const v = voices[i];
+    const s = scoreNaturalVoice(v, langPrefix);
+    if (v.lang.toLowerCase().startsWith(prefix)) {
+      if (s > bestMatchScore) {
+        bestMatch = v;
+        bestMatchScore = s;
+      }
+    } else if (bestMatch === null && s > bestAnyScore) {
+      bestAny = v;
+      bestAnyScore = s;
     }
   }
-  return best;
+  return bestMatch ?? bestAny;
 }
 
 export interface TTSSpeakOptions {
@@ -101,6 +112,9 @@ export class TTSEngine {
   /** Keeps the current SpeechSynthesisUtterance alive (prevents GC dropping onend in Chrome). */
   private activeUtterance: SpeechSynthesisUtterance | null = null;
   private nativeListenersPromise: Promise<void> | null = null;
+  private adaptersPromise: Promise<typeof import('../tts/adapters')> | null = null;
+  private cachedVoiceKey = '';
+  private cachedVoice: SpeechSynthesisVoice | null = null;
   /** Runtime output volume multiplier (0..1) for sleep fade-out applied to all TTS output. */
   private runtimeVolumeScale = 1;
   private currentAudioBaseVolume = 1;
@@ -169,25 +183,21 @@ export class TTSEngine {
     const voices = window.speechSynthesis.getVoices();
     if (voices.length === 0) return null;
 
-    if (voiceURI) {
-      const exact = voices.find((v) => v.voiceURI === voiceURI);
-      if (exact) return exact;
+    const cacheKey = `${lang}|${voiceURI ?? ''}|${voices.length}`;
+    if (this.cachedVoiceKey === cacheKey && this.cachedVoice) {
+      return this.cachedVoice;
     }
 
-    const best = pickBestNaturalSystemVoice(
-      voices.map((v) => ({
-        voiceURI: v.voiceURI,
-        name: v.name,
-        lang: v.lang,
-        localService: v.localService,
-      })),
-      lang
-    );
-    if (best) {
-      const found = voices.find((v) => v.voiceURI === best.voiceURI);
-      if (found) return found;
+    let resolved: SpeechSynthesisVoice | null = null;
+    if (voiceURI) {
+      resolved = voices.find((v) => v.voiceURI === voiceURI) ?? null;
     }
-    return voices[0];
+    if (!resolved) {
+      resolved = pickBestNaturalSystemVoice(voices, lang) ?? voices[0];
+    }
+    this.cachedVoiceKey = cacheKey;
+    this.cachedVoice = resolved;
+    return resolved;
   }
 
   private startKeepAlive(): void {
@@ -283,6 +293,8 @@ export class TTSEngine {
     this.isActive = false;
     this.activeUtteranceId = '';
     this.activeUtterance = null;
+    this.cachedVoiceKey = '';
+    this.cachedVoice = null;
     this.stopKeepAlive();
     this.stopHttpAudio();
     if (this.fallbackTimer !== null) {
@@ -342,7 +354,10 @@ export class TTSEngine {
     this.httpAbort = abort;
 
     const loadAdapterAndBlob = async () => {
-      const adapters = await import('../tts/adapters');
+      if (!this.adaptersPromise) {
+        this.adaptersPromise = import('../tts/adapters');
+      }
+      const adapters = await this.adaptersPromise;
       const adapter =
         engine === 'desktop-neural'
           ? adapters.desktopNeuralTtsAdapter

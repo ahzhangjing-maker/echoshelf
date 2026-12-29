@@ -151,11 +151,16 @@ const CURATED_COMPAT_VOICES: Record<string, UnifiedVoice[]> = {
   ],
 };
 
+const ZH_MALE_NAME_RE = /yun|male|kangkang|yunjian|yunxi|男/i;
+const ZH_FEMALE_NAME_RE = /ting|xiao|mei|sin|female|女/i;
+const EMOTION_MODEL_RE = /gpt-4o|cosyvoice|indextts/i;
+const KOKORO_MODEL_RE = /kokoro/i;
+
 function classifyLangCategory(lang: string, name: string, isLocal: boolean): string {
   const lower = lang.toLowerCase();
   if (lower.startsWith('zh')) {
-    if (/yun|male|kangkang|yunjian|yunxi|男/i.test(name)) return '中文男声';
-    if (/ting|xiao|mei|sin|female|女/i.test(name)) return '中文女声';
+    if (ZH_MALE_NAME_RE.test(name)) return '中文男声';
+    if (ZH_FEMALE_NAME_RE.test(name)) return '中文女声';
     return isLocal ? '中文系统音色' : '中文在线音色';
   }
   if (lower.startsWith('en')) return '英文音色';
@@ -494,16 +499,17 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
         };
       }
 
-      const voices = await this.listVoices(config);
+      const voiceCount =
+        discoveredCount > 0 ? discoveredCount : (await this.listVoices(config)).length;
       return {
         engineId: 'openai-compat',
         name: this.name,
         available: true,
         status: 'ready',
         latencyMs,
-        voiceCount: Math.max(discoveredCount, voices.length),
+        voiceCount,
         supportsAudioExport: true,
-        supportsEmotion: /gpt-4o|cosyvoice|indextts/i.test(config.compatModel),
+        supportsEmotion: EMOTION_MODEL_RE.test(config.compatModel),
         message: `连接成功（${latencyMs}ms · ${isLocalEndpointUrl(base) ? '本地服务' : '远程兼容服务'}），支持实时朗读与 MP3 批量合成。`,
       };
     } catch (err) {
@@ -528,8 +534,8 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
   async listVoices(config): Promise<UnifiedVoice[]> {
     const base = normalizeBaseUrl(config.compatBaseUrl);
     const local = isLocalEndpointUrl(base);
-    const supportsEmotion = /gpt-4o|cosyvoice|indextts/i.test(config.compatModel);
-    const curated = /kokoro/i.test(config.compatModel)
+    const supportsEmotion = EMOTION_MODEL_RE.test(config.compatModel);
+    const curated = KOKORO_MODEL_RE.test(config.compatModel)
       ? CURATED_COMPAT_VOICES.kokoro
       : CURATED_COMPAT_VOICES.default;
 

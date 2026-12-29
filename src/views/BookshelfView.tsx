@@ -393,6 +393,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={filter === chip.id}
                 onClick={() => setFilter(chip.id)}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors ${
                   filter === chip.id ? '' : 'hover:bg-[var(--bg-elevated)]'
@@ -423,6 +424,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) setQuery('');
+                }}
                 placeholder={t('shelf.searchPlaceholder')}
                 aria-label={t('shelf.searchAria')}
                 className="bg-transparent text-xs sm:text-sm outline-none w-full"

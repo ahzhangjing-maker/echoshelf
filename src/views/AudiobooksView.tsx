@@ -692,7 +692,11 @@ export const AudiobooksView: React.FC = () => {
                     type="text"
                     value={lvQuery}
                     onChange={(e) => setLvQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && lvQuery) setLvQuery('');
+                    }}
                     placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
+                    aria-label="搜索 LibriVox 免费真人朗读公版有声书"
                     className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
                     style={{ color: 'var(--text-primary)' }}
                   />
@@ -818,7 +822,11 @@ export const AudiobooksView: React.FC = () => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) setQuery('');
+            }}
             placeholder="搜索有声书..."
+            aria-label="搜索有声书"
             className="bg-transparent text-xs outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
           />

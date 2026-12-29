@@ -259,7 +259,9 @@ export function usePlatformBridge(
     startCurrentPlayback,
   ]);
 
-  // Keep OS lock-screen / Control Center scrub bar in sync during audiobook playback
+  const mediaSessionSecond = Math.floor(currentTime);
+
+  // Keep OS lock-screen / Control Center scrub bar in sync at ~1Hz during audiobook playback
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     if (!activeBook || !activeChapter || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
@@ -272,12 +274,12 @@ export function usePlatformBridge(
       ms.setPositionState({
         duration,
         playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
-        position: Math.max(0, Math.min(currentTime, duration)),
+        position: Math.max(0, Math.min(mediaSessionSecond, duration)),
       });
     } catch {
       // ignore invalid position state
     }
-  }, [activeBook?.id, activeChapter?.id, currentTime, duration, isPlaying, mode]);
+  }, [activeBook?.id, activeChapter?.id, mediaSessionSecond, duration, isPlaying, mode]);
 
   // Customizable global keyboard shortcuts when not typing in form controls
   useEffect(() => {

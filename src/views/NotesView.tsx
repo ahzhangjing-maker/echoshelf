@@ -66,6 +66,22 @@ export const NotesView: React.FC = () => {
 
   const bookMap = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
+  const noteCountByBookId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of notes) {
+      counts.set(n.bookId, (counts.get(n.bookId) ?? 0) + 1);
+    }
+    return counts;
+  }, [notes]);
+
+  const highlightCountByBookId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const h of allHighlights) {
+      counts.set(h.bookId, (counts.get(h.bookId) ?? 0) + 1);
+    }
+    return counts;
+  }, [allHighlights]);
+
   const filteredNotes = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes.filter((n) => {
@@ -281,8 +297,8 @@ export const NotesView: React.FC = () => {
             {books.map((b) => {
               const count =
                 activeTab === 'bookmarks'
-                  ? notes.filter((n) => n.bookId === b.id).length
-                  : allHighlights.filter((h) => h.bookId === b.id).length;
+                  ? (noteCountByBookId.get(b.id) ?? 0)
+                  : (highlightCountByBookId.get(b.id) ?? 0);
               if (count === 0) return null;
               return (
                 <option key={b.id} value={b.id}>

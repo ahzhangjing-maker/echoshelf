@@ -103,18 +103,26 @@ const ActionProbe: React.FC = () => {
 
 const musicCounts = { shell: 0, progress: 0 };
 let musicCtxKeys: string[] = [];
+let triggerMusicSleepMinutes: ((min: number | null) => void) | null = null;
+let triggerMusicCycleSleep: (() => void) | null = null;
 
 const MusicShellProbe: React.FC = () => {
   musicCounts.shell += 1;
   const ctx = useMusicPlayer();
   musicCtxKeys = Object.keys(ctx);
+  triggerMusicSleepMinutes = ctx.setSleepMinutes;
+  triggerMusicCycleSleep = ctx.cycleSleepTimer;
   return <div data-testid="music-shell">{ctx.isPlaying ? '1' : '0'}</div>;
 };
 
 const MusicProgressProbe: React.FC = () => {
   musicCounts.progress += 1;
-  const { currentTime } = useMusicProgress();
-  return <div data-testid="music-progress">{currentTime}</div>;
+  const { currentTime, sleepRemainingSec } = useMusicProgress();
+  return (
+    <div data-testid="music-progress" data-sleep={sleepRemainingSec ?? ''}>
+      {currentTime}
+    </div>
+  );
 };
 
 function seedLibrary(): void {
@@ -280,6 +288,26 @@ describe('EchoShelfContext render isolation', () => {
     expect(musicCounts.progress).toBeGreaterThan(baseProgress);
     expect(container.querySelector('[data-testid="music-progress"]')?.textContent).toBe('12.5');
     expect(musicCounts.shell).toBe(baseShell);
+
+    // Music sleep timer changes must also stay isolated from MusicPlayerContext consumers
+    const beforeSleepShell = musicCounts.shell;
+    const beforeSleepProgress = musicCounts.progress;
+    await act(async () => {
+      triggerMusicSleepMinutes?.(15);
+    });
+    expect(musicCounts.progress).toBeGreaterThan(beforeSleepProgress);
+    expect(container.querySelector('[data-testid="music-progress"]')?.getAttribute('data-sleep')).toBe(
+      '900'
+    );
+    expect(musicCounts.shell).toBe(beforeSleepShell);
+
+    await act(async () => {
+      triggerMusicCycleSleep?.();
+    });
+    expect(container.querySelector('[data-testid="music-progress"]')?.getAttribute('data-sleep')).toBe(
+      '1800'
+    );
+    expect(musicCounts.shell).toBe(beforeSleepShell);
   });
 
   it('updates MiniPlayer progress leaf on audio ticks without re-rendering shelf consumers', async () => {

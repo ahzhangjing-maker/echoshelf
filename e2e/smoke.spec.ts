@@ -14,30 +14,29 @@ test('loads the bookshelf and navigates primary views', async ({ page }) => {
   await page.goto('/');
 
   const coreNav = page.locator('nav[aria-label="核心功能"]');
+  const subNav = page.locator('nav[aria-label="板块内导航"]');
   await expect(coreNav).toBeVisible();
   await expect(page.locator('input[aria-label="搜索书架书籍"]')).toBeVisible();
-  // Built-in public-domain demo books hydrate on first launch.
-  await expect(page.getByText('聊斋志异 · 经典选篇').first()).toBeVisible();
 
-  await coreNav.getByRole('button', { name: '导入 / 书源' }).click();
+  await subNav.getByRole('button', { name: '导入书源' }).click();
   await expect(
-    page.getByPlaceholder('粘贴播客 RSS、OPDS 书库、JSON 书单或网页文章链接...')
+    page.getByPlaceholder('粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接...')
   ).toBeVisible();
-  await expect(page.getByText('精选公版书库与中文播客（点一下即用）')).toBeVisible();
-  await expect(page.getByText('声东击西', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '本地文件', exact: true }).click();
-  await expect(page.getByText('本地文件拖拽导入')).toBeVisible();
+  await expect(page.getByText('本地电子书拖拽导入')).toBeVisible();
 
-  await coreNav.getByRole('button', { name: '统计与同步' }).click();
+  await coreNav.getByRole('button', { name: '设置' }).click();
+  await subNav.getByRole('button', { name: '听读统计' }).click();
   await expect(page.getByRole('button', { name: '导出 JSON 备份' })).toBeVisible();
 
-  await coreNav.getByRole('button', { name: '我的书架' }).click();
+  await coreNav.getByRole('button', { name: '阅读' }).click();
+  await subNav.getByRole('button', { name: '书架' }).click();
   await expect(page.locator('input[aria-label="搜索书架书籍"]')).toBeVisible();
 });
 
 test('imports a local TXT book and keeps it across reload', async ({ page }) => {
   await page.goto('/');
-  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '导入 / 书源' }).click();
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '导入书源' }).click();
   await page.getByRole('button', { name: '本地文件', exact: true }).click();
 
   await page.getByPlaceholder('自定义书名（可选，留空自动识别）').fill('E2E 本地测试书');
@@ -81,7 +80,8 @@ test('exports a JSON backup with all credentials stripped', async ({ page }) => 
   );
 
   await page.goto('/');
-  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '统计与同步' }).click();
+  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '设置' }).click();
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '听读统计' }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 JSON 备份' }).click();
@@ -102,7 +102,7 @@ test('exports a JSON backup with all credentials stripped', async ({ page }) => 
     };
   };
   expect(backup.app).toBe('EchoShelf');
-  expect(backup.books.length).toBeGreaterThan(0);
+  expect(Array.isArray(backup.books)).toBe(true);
   expect(backup.settings.ttsConfig.compatApiKey).toBe('');
   expect(backup.settings.aiConfig.apiKey).toBe('');
   expect(backup.settings.webdavConfig.password).toBe('');

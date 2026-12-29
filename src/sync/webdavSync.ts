@@ -59,15 +59,17 @@ export function buildWebDavFileUrl(endpointUrl: string, remotePath: string): str
   return `${base}${path}`;
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
 function buildAuthHeaders(config: WebDAVConfig): Record<string, string> {
   const headers: Record<string, string> = {};
   if (config.username || config.password) {
     const raw = `${config.username}:${config.password}`;
-    const bytes = new TextEncoder().encode(raw);
+    const bytes = UTF8_ENCODER.encode(raw);
     let bin = '';
-    bytes.forEach((b) => {
-      bin += String.fromCharCode(b);
-    });
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
     headers.Authorization = `Basic ${btoa(bin)}`;
   }
   return headers;
@@ -186,18 +188,17 @@ export async function uploadBackupToWebDav(
   }
 
   // 3) Conditional PUT (If-Match). If the server rejects with 412, refetch + re-merge + retry once.
-  if (options?.keepalive && JSON.stringify(outgoing).length >= 60_000) {
-    // Browsers cap keepalive request bodies at ~64KB; only use it when the payload fits.
-    options = { ...options, keepalive: false };
-  }
+  // Serialize once per payload version and reuse across conditional/fallback PUT attempts.
+  let body = JSON.stringify(outgoing, null, 2);
   const putOnce = async (ifMatch?: string) => {
     try {
-      const body = JSON.stringify(outgoing, null, 2);
+      // Browsers cap keepalive request bodies at ~64KB; only use it when the payload fits.
+      const useKeepalive = Boolean(options?.keepalive) && body.length < 60_000;
       return await nativeFetch(url, {
         method: 'PUT',
         headers: ifMatch ? { ...headers, 'If-Match': ifMatch } : headers,
         body,
-        keepalive: Boolean(options?.keepalive) && body.length < 60_000,
+        keepalive: useKeepalive,
       });
     } catch {
       return null;
@@ -214,7 +215,10 @@ export async function uploadBackupToWebDav(
       } catch {
         reRemote = null;
       }
-      if (reRemote) outgoing = mergeWebDavBackups(payload, reRemote);
+      if (reRemote) {
+        outgoing = mergeWebDavBackups(payload, reRemote);
+        body = JSON.stringify(outgoing, null, 2);
+      }
       etag = normEtag(reGet.headers.get('etag')) ?? etag;
       putRes = (await putOnce(etag)) ?? (await putOnce(undefined));
     }

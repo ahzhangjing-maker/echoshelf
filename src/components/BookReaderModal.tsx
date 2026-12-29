@@ -491,12 +491,22 @@ export const BookReaderModal: React.FC = () => {
   }, [book?.id]);
 
   const chapter = book?.chapters[chapterIndex] ?? null;
+  const bookRef = useRef(book);
+  bookRef.current = book;
+  const chapterRef = useRef(chapter);
+  chapterRef.current = chapter;
+  const rawTextRef = useRef(rawText);
+  rawTextRef.current = rawText;
 
   const paragraphs = useMemo(() => splitChapterParagraphs(rawText), [rawText]);
+  const trimmedTextLen = useMemo(() => rawText.trim().length, [rawText]);
   const estMinutes = useMemo(() => estimateReadingMinutes(rawText), [rawText]);
   const pages = useMemo(
-    () => paginateParagraphs(paragraphs, computeCharsPerPage(prefs.fontSize, prefs.width)),
-    [paragraphs, prefs.fontSize, prefs.width]
+    () =>
+      prefs.viewMode === 'paged'
+        ? paginateParagraphs(paragraphs, computeCharsPerPage(prefs.fontSize, prefs.width))
+        : [],
+    [paragraphs, prefs.fontSize, prefs.viewMode, prefs.width]
   );
 
   const isSpreadMode = prefs.viewMode === 'paged' && Boolean(prefs.twoPageSpread);
@@ -601,12 +611,12 @@ export const BookReaderModal: React.FC = () => {
         pendingJumpParaRef.current = null;
         const targetRatio = pendingScrollRatioRef.current;
         pendingScrollRatioRef.current = null;
-        const nextParas = splitChapterParagraphs(text);
-        const nextPages = paginateParagraphs(
-          nextParas,
-          computeCharsPerPage(prefs.fontSize, prefs.width)
-        );
         if (prefs.viewMode === 'paged') {
+          const nextParas = splitChapterParagraphs(text);
+          const nextPages = paginateParagraphs(
+            nextParas,
+            computeCharsPerPage(prefs.fontSize, prefs.width)
+          );
           if (targetPara !== null) {
             const foundPage = nextPages.findIndex((p) =>
               p.items.some((item) => item.idx === targetPara)
@@ -678,16 +688,17 @@ export const BookReaderModal: React.FC = () => {
     return map;
   }, [chapterIndex, highlights]);
 
+  const bookChapters = book?.chapters;
   const visibleChapters = useMemo(() => {
-    if (!book) return [];
+    if (!bookChapters) return [];
     const q = tocQuery.trim().toLowerCase();
-    return book.chapters
+    return bookChapters
       .map((ch, idx) => ({ ch, idx }))
       .filter(({ ch, idx }) => {
         if (!q) return true;
         return ch.title.toLowerCase().includes(q) || String(idx + 1).includes(q);
       });
-  }, [book, tocQuery]);
+  }, [bookChapters, tocQuery]);
 
   const runBookSearch = useCallback(async () => {
     if (!book) return;
@@ -729,8 +740,9 @@ export const BookReaderModal: React.FC = () => {
 
   const goToChapter = useCallback(
     (nextIdx: number, opts?: { jumpPara?: number; startAtEnd?: boolean }) => {
-      if (!book) return;
-      const clamped = Math.max(0, Math.min(book.chapters.length - 1, nextIdx));
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      const clamped = Math.max(0, Math.min(curBook.chapters.length - 1, nextIdx));
       pendingScrollRatioRef.current = opts?.startAtEnd ? 1 : 0;
       pendingJumpParaRef.current = opts?.jumpPara ?? null;
       pendingEndPageRef.current = Boolean(opts?.startAtEnd);
@@ -752,11 +764,11 @@ export const BookReaderModal: React.FC = () => {
         return;
       }
       setChapterIndex(clamped);
-      saveReaderPosition(book.id, clamped, opts?.startAtEnd ? 1 : 0);
-      syncReadingProgress(book.id, clamped, opts?.startAtEnd ? 1 : 0, 0);
+      saveReaderPosition(curBook.id, clamped, opts?.startAtEnd ? 1 : 0);
+      syncReadingProgress(curBook.id, clamped, opts?.startAtEnd ? 1 : 0, 0);
       setShowDrawer(false);
     },
-    [book, chapterIndex, pages, prefs.viewMode, syncReadingProgress]
+    [chapterIndex, pages, prefs.viewMode, syncReadingProgress]
   );
 
   const goPrevPage = useCallback(() => {
@@ -958,14 +970,16 @@ export const BookReaderModal: React.FC = () => {
 
   const handleAskAiSelection = useCallback(
     (selectedText: string) => {
-      if (!book || !chapter) return;
+      const curBook = bookRef.current;
+      const curChapter = chapterRef.current;
+      if (!curBook || !curChapter) return;
       const prompt = t('reader.selAskAiPrompt', {
-        book: book.title,
-        chapter: chapter.title,
+        book: curBook.title,
+        chapter: curChapter.title,
         quote: selectedText,
       });
       setPendingCompanionPrompt({
-        bookId: book.id,
+        bookId: curBook.id,
         chapterIndex,
         prompt,
       });
@@ -974,7 +988,7 @@ export const BookReaderModal: React.FC = () => {
       closeBookReader();
       setActiveTab('companion');
     },
-    [book, chapter, chapterIndex, closeBookReader, setActiveTab, t]
+    [chapterIndex, closeBookReader, setActiveTab, t]
   );
 
   const handleCopySelection = useCallback(
@@ -987,16 +1001,31 @@ export const BookReaderModal: React.FC = () => {
     [showToast, t]
   );
 
+  const handleQuoteCardSelection = useCallback((selectedText: string) => {
+    const curBook = bookRef.current;
+    const curChapter = chapterRef.current;
+    if (!curBook || !curChapter) return;
+    setQuotePayload({
+      excerpt: selectedText,
+      bookTitle: curBook.title,
+      author: curBook.author,
+      chapterTitle: curChapter.title,
+    });
+    setTextSelection(null);
+    window.getSelection()?.removeAllRanges();
+  }, []);
+
   const handleListenFromParagraph = useCallback(
     (paraText: string) => {
-      if (!book) return;
-      const allSentences = splitIntoSentences(rawText);
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      const allSentences = splitIntoSentences(rawTextRef.current);
       const snippet = paraText.slice(0, 24);
       const matchedIdx = Math.max(
         0,
         allSentences.findIndex((s) => s.includes(snippet) || paraText.includes(s.slice(0, 18)))
       );
-      playBook(book.id, {
+      playBook(curBook.id, {
         chapterIndex,
         sentenceIndex: matchedIdx,
         mode: 'tts',
@@ -1005,27 +1034,29 @@ export const BookReaderModal: React.FC = () => {
       });
       setSelectedParaIdx(null);
     },
-    [book, chapterIndex, playBook, rawText]
+    [chapterIndex, playBook]
   );
 
   const handleSaveExcerpt = useCallback(
     (paraText: string) => {
-      if (!book) return;
-      if (activeBook?.id !== book.id) {
-        playBook(book.id, { chapterIndex, autoPlay: false, expandPlayer: false });
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      if (activeBook?.id !== curBook.id) {
+        playBook(curBook.id, { chapterIndex, autoPlay: false, expandPlayer: false });
       }
       addNote('', t('reader.excerptTag'), paraText);
       showToast(t('reader.savedExcerptToast'), 'success');
       setSelectedParaIdx(null);
     },
-    [activeBook?.id, addNote, book, chapterIndex, playBook, showToast, t]
+    [activeBook?.id, addNote, chapterIndex, playBook, showToast, t]
   );
 
   const handleHighlightParagraph = useCallback(
     (paraIdx: number, paraText: string, color: HighlightColor) => {
-      if (!book) return;
+      const curBook = bookRef.current;
+      if (!curBook) return;
       const next = upsertParagraphHighlight({
-        bookId: book.id,
+        bookId: curBook.id,
         chapterIndex,
         paragraphIndex: paraIdx,
         text: paraText,
@@ -1034,7 +1065,7 @@ export const BookReaderModal: React.FC = () => {
       setHighlights(next);
       setSelectedParaIdx(null);
     },
-    [book, chapterIndex]
+    [chapterIndex]
   );
 
   const noteDraftRef = useRef(noteDraft);
@@ -1042,10 +1073,11 @@ export const BookReaderModal: React.FC = () => {
 
   const handleSaveHighlightNote = useCallback(
     (paraIdx: number, paraText: string) => {
-      if (!book) return;
+      const curBook = bookRef.current;
+      if (!curBook) return;
       const currentDraft = noteDraftRef.current;
       const next = updateHighlightNote({
-        bookId: book.id,
+        bookId: curBook.id,
         chapterIndex,
         paragraphIndex: paraIdx,
         note: currentDraft,
@@ -1058,26 +1090,25 @@ export const BookReaderModal: React.FC = () => {
         showToast(t('reader.noteSavedToast'), 'success');
       }
     },
-    [book, chapterIndex, showToast, t]
+    [chapterIndex, showToast, t]
   );
 
-  const handleRemoveHighlight = useCallback(
-    (chIdx: number, paraIdx: number) => {
-      if (!book) return;
-      const next = removeParagraphHighlight(book.id, chIdx, paraIdx);
-      setHighlights(next);
-      setSelectedParaIdx(null);
-      setEditingNoteParaIdx(null);
-    },
-    [book]
-  );
+  const handleRemoveHighlight = useCallback((chIdx: number, paraIdx: number) => {
+    const curBook = bookRef.current;
+    if (!curBook) return;
+    const next = removeParagraphHighlight(curBook.id, chIdx, paraIdx);
+    setHighlights(next);
+    setSelectedParaIdx(null);
+    setEditingNoteParaIdx(null);
+  }, []);
 
   const handleExportHighlightsMd = useCallback(() => {
-    if (!book || highlights.length === 0) return;
-    const md = exportHighlightsToMarkdown(book, highlights, resolvedLocale);
+    const curBook = bookRef.current;
+    if (!curBook || highlights.length === 0) return;
+    const md = exportHighlightsToMarkdown(curBook, highlights, resolvedLocale);
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const safeTitle = book.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'echoshelf';
+    const safeTitle = curBook.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'echoshelf';
     const a = document.createElement('a');
     a.href = url;
     a.download = `${safeTitle}-highlights.md`;
@@ -1086,7 +1117,7 @@ export const BookReaderModal: React.FC = () => {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     showToast(t('reader.exportedNotesToast', { count: highlights.length }), 'success');
-  }, [book, highlights, resolvedLocale, showToast, t]);
+  }, [highlights, resolvedLocale, showToast, t]);
 
   const handleSelectPara = useCallback((idx: number) => {
     setSelectedParaIdx((prev) => {
@@ -1118,23 +1149,34 @@ export const BookReaderModal: React.FC = () => {
     setShowDrawer(false);
   }, []);
 
+  const handleCloseSettings = useCallback(() => {
+    setShowSettings(false);
+  }, []);
+
+  const handleCloseAmbient = useCallback(() => {
+    setShowAmbient(false);
+  }, []);
+
+  const handleCloseQuoteCard = useCallback(() => {
+    setQuotePayload(null);
+  }, []);
+
   const handleRunSearch = useCallback(() => {
     void runBookSearch();
   }, [runBookSearch]);
 
-  const handleOpenQuoteCard = useCallback(
-    (para: string) => {
-      if (!book || !chapter) return;
-      setQuotePayload({
-        excerpt: para,
-        bookTitle: book.title,
-        author: book.author,
-        chapterTitle: chapter.title,
-      });
-      setSelectedParaIdx(null);
-    },
-    [book, chapter]
-  );
+  const handleOpenQuoteCard = useCallback((para: string) => {
+    const curBook = bookRef.current;
+    const curChapter = chapterRef.current;
+    if (!curBook || !curChapter) return;
+    setQuotePayload({
+      excerpt: para,
+      bookTitle: curBook.title,
+      author: curBook.author,
+      chapterTitle: curChapter.title,
+    });
+    setSelectedParaIdx(null);
+  }, []);
 
   const scrollItems = useMemo(
     () => paragraphs.map((text, idx) => ({ idx, text })),
@@ -1440,7 +1482,7 @@ export const BookReaderModal: React.FC = () => {
               prefs={prefs}
               tokens={tokens}
               onUpdatePrefs={updatePrefs}
-              onClose={() => setShowSettings(false)}
+              onClose={handleCloseSettings}
               t={t}
             />
           )}
@@ -1452,7 +1494,7 @@ export const BookReaderModal: React.FC = () => {
               tokens={tokens}
               onSelectPreset={handleSelectAmbient}
               onChangeVolume={handleChangeAmbientVolume}
-              onClose={() => setShowAmbient(false)}
+              onClose={handleCloseAmbient}
               t={t}
             />
           )}
@@ -1579,13 +1621,13 @@ export const BookReaderModal: React.FC = () => {
                 <h1 className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight">
                   {chapter.title}
                 </h1>
-                {rawText.trim().length > 0 && (
+                {trimmedTextLen > 0 && (
                   <div
                     className="flex items-center gap-3 mt-2.5 text-xs"
                     style={{ color: tokens.muted }}
                   >
                     <span>
-                      {t('reader.charCount', { n: rawText.trim().length.toLocaleString() })}
+                      {t('reader.charCount', { n: trimmedTextLen.toLocaleString() })}
                     </span>
                     <span>·</span>
                     <span>{t('reader.estMinutes', { n: estMinutes })}</span>
@@ -1914,16 +1956,7 @@ export const BookReaderModal: React.FC = () => {
         selection={textSelection}
         tokens={tokens}
         onAskAi={handleAskAiSelection}
-        onQuoteCard={(selectedText) => {
-          setQuotePayload({
-            excerpt: selectedText,
-            bookTitle: book.title,
-            author: book.author,
-            chapterTitle: chapter.title,
-          });
-          setTextSelection(null);
-          window.getSelection()?.removeAllRanges();
-        }}
+        onQuoteCard={handleQuoteCardSelection}
         onCopy={handleCopySelection}
         t={t}
       />
@@ -1932,7 +1965,7 @@ export const BookReaderModal: React.FC = () => {
         <ReaderAmbientSleepWatcher onExpire={handleAmbientSleepExpire} />
       )}
 
-      <QuoteCardModal payload={quotePayload} onClose={() => setQuotePayload(null)} />
+      <QuoteCardModal payload={quotePayload} onClose={handleCloseQuoteCard} />
     </div>
   );
 };

@@ -184,17 +184,18 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     return { recommended, others, langPrefix };
   }, [activeBook?.language, availableVoices]);
 
+  const activeBookChapters = activeBook?.chapters;
   const visibleChapters = useMemo(() => {
-    if (!activeBook) return [];
+    if (!activeBookChapters) return [];
     const q = chapterQuery.trim().toLowerCase();
-    const list = activeBook.chapters
+    const list = activeBookChapters
       .map((ch, idx) => ({ ch, idx }))
       .filter(({ ch, idx }) => {
         if (!q) return true;
         return ch.title.toLowerCase().includes(q) || String(idx + 1).includes(q);
       });
     return chapterDesc ? [...list].reverse() : list;
-  }, [activeBook, chapterDesc, chapterQuery]);
+  }, [activeBookChapters, chapterDesc, chapterQuery]);
 
   const scrollToCurrentChapter = useCallback(() => {
     setChapterQuery('');
@@ -286,10 +287,15 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     [activeBook, fullTextQuery]
   );
 
+  const activeBookId = activeBook?.id;
+  const activeBookTitle = activeBook?.title;
+  const activeBookAuthor = activeBook?.author;
+  const activeChapterTitle = activeChapter?.title;
+
   const handleOpenReader = useCallback(() => {
-    if (!activeBook) return;
-    openBookReader(activeBook.id);
-  }, [activeBook, openBookReader]);
+    if (!activeBookId) return;
+    openBookReader(activeBookId);
+  }, [activeBookId, openBookReader]);
   const handleSubmitInBookSearch = useCallback(
     (e: React.FormEvent) => {
       void handleInBookSearch(e);
@@ -298,16 +304,16 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   );
   const handleJumpSearchHit = useCallback(
     (hit: InBookSearchHit) => {
-      if (!activeBook) return;
+      if (!activeBookId) return;
       setPanelTab('transcript');
-      playBook(activeBook.id, {
+      playBook(activeBookId, {
         chapterIndex: hit.chapterIndex,
         sentenceIndex: hit.sentenceIndex,
         mode: 'tts',
         autoPlay: true,
       });
     },
-    [activeBook, playBook]
+    [activeBookId, playBook]
   );
   const handleOpenQuickNote = useCallback(
     () => setOpenQuickNoteModal(true),
@@ -315,16 +321,16 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   );
   const handleShareNote = useCallback(
     (note: BookmarkNote) => {
-      if (!activeBook) return;
+      if (!activeBookAuthor) return;
       setQuoteCardPayload({
         excerpt: note.excerpt || note.note,
         note: note.excerpt ? note.note : undefined,
         bookTitle: note.bookTitle,
-        author: activeBook.author,
+        author: activeBookAuthor,
         chapterTitle: note.chapterTitle,
       });
     },
-    [activeBook]
+    [activeBookAuthor]
   );
 
   const handleShowFullTranscript = useCallback(() => setShowFullTranscript(true), []);
@@ -335,25 +341,41 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   );
   const handleShareQuote = useCallback(
     (sentence: string) => {
-      if (!activeBook || !activeChapter) return;
+      if (!activeBookTitle || !activeChapterTitle) return;
       setQuoteCardPayload({
         excerpt: sentence,
-        bookTitle: activeBook.title,
-        author: activeBook.author,
-        chapterTitle: activeChapter.title,
+        bookTitle: activeBookTitle,
+        author: activeBookAuthor ?? '',
+        chapterTitle: activeChapterTitle,
       });
     },
-    [activeBook, activeChapter]
+    [activeBookAuthor, activeBookTitle, activeChapterTitle]
   );
   const handleToggleChapterDesc = useCallback(() => setChapterDesc((prev) => !prev), []);
   const handleSelectChapter = useCallback((idx: number) => selectChapter(idx, true), [selectChapter]);
   const handleCacheChapter = useCallback(
     (idx: number) => {
-      if (!activeBook) return;
-      void cacheChapterAudio(activeBook.id, idx);
+      if (!activeBookId) return;
+      void cacheChapterAudio(activeBookId, idx);
     },
-    [activeBook, cacheChapterAudio]
+    [activeBookId, cacheChapterAudio]
   );
+  const handleCloseQuoteCard = useCallback(() => setQuoteCardPayload(null), []);
+
+  // Compute windowed slice for huge chapters (memoized to preserve PlayerTranscriptPane React.memo)
+  const { isWindowed, winStart, winEnd, renderedSentences } = useMemo(() => {
+    const windowed = sentences.length > LONG_TRANSCRIPT_THRESHOLD && !showFullTranscript;
+    const start = windowed ? Math.max(0, windowAnchor - WINDOW_BEFORE) : 0;
+    const end = windowed
+      ? Math.min(sentences.length, Math.max(windowAnchor + WINDOW_AFTER, start + 180))
+      : sentences.length;
+    return {
+      isWindowed: windowed,
+      winStart: start,
+      winEnd: end,
+      renderedSentences: windowed ? sentences.slice(start, end) : sentences,
+    };
+  }, [sentences, showFullTranscript, windowAnchor]);
 
   if (!activeBook || !activeChapter) return null;
 
@@ -367,14 +389,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     (mode === 'audio' && (settings.voiceBoost || settings.trimSilence)) ||
     abLoop.active ||
     abLoop.a !== null;
-
-  // Compute windowed slice for huge chapters
-  const isWindowed = sentences.length > LONG_TRANSCRIPT_THRESHOLD && !showFullTranscript;
-  const winStart = isWindowed ? Math.max(0, windowAnchor - WINDOW_BEFORE) : 0;
-  const winEnd = isWindowed
-    ? Math.min(sentences.length, Math.max(windowAnchor + WINDOW_AFTER, winStart + 180))
-    : sentences.length;
-  const renderedSentences = isWindowed ? sentences.slice(winStart, winEnd) : sentences;
 
   const handleSetRate = (rate: number) => {
     if (mode === 'audio') updateSettings({ playbackRate: rate });
@@ -1234,7 +1248,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       </div>
       <QuoteCardModal
         payload={quoteCardPayload}
-        onClose={() => setQuoteCardPayload(null)}
+        onClose={handleCloseQuoteCard}
       />
     </div>
   );

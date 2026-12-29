@@ -38,7 +38,7 @@ import { PlayerSearchPane, type InBookSearchHit } from './player/PlayerSearchPan
 import { PlayerQueuePane } from './player/PlayerQueuePane';
 import { PlayerNotesPane } from './player/PlayerNotesPane';
 import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
-import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { loadBookChapterTexts } from '../studio/audiobookBuilder';
 import type { TranscriptFontSize } from '../types/book';
 
 type SidePanelTab = 'transcript' | 'chapters' | 'search' | 'queue' | 'notes';
@@ -258,10 +258,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     setHasSearchedBook(true);
     try {
       const hits: InBookSearchHit[] = [];
+      const chapterTexts = await loadBookChapterTexts(activeBook.id, activeBook.chapters);
       for (let ci = 0; ci < activeBook.chapters.length; ci++) {
+        const raw = chapterTexts[ci];
+        if (!raw || !raw.toLowerCase().includes(q)) continue;
         const ch = activeBook.chapters[ci];
-        const raw = await loadBookChapterText(activeBook.id, ch);
-        if (!raw) continue;
         const chSents = splitIntoSentences(raw);
         for (let si = 0; si < chSents.length; si++) {
           if (chSents[si].toLowerCase().includes(q)) {

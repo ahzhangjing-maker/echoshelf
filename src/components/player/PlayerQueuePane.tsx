@@ -1,4 +1,4 @@
-import type React from 'react';
+import React, { useMemo } from 'react';
 import { translate } from '../../i18n/index';
 import { ArrowDown, ArrowUp, ListOrdered, Trash2 } from 'lucide-react';
 import type { Book, PlayQueueItem } from '../../types/book';
@@ -14,7 +14,7 @@ interface PlayerQueuePaneProps {
   onClearQueue: () => void;
 }
 
-export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
+export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = React.memo(({
   books,
   playQueue,
   locale,
@@ -23,6 +23,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
   onRemoveItem,
   onClearQueue,
 }) => {
+  const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       <div className="flex items-center justify-between">
@@ -52,7 +53,7 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
       ) : (
         <div className="space-y-2">
           {playQueue.map((item, idx) => {
-            const qBook = books.find((b) => b.id === item.bookId);
+            const qBook = bookById.get(item.bookId);
             if (!qBook) return null;
             const qCh = qBook.chapters[item.chapterIndex];
             return (
@@ -123,4 +124,4 @@ export const PlayerQueuePane: React.FC<PlayerQueuePaneProps> = ({
       )}
     </div>
   );
-};
+});

@@ -4,6 +4,7 @@ import {
   chapterTextKey,
   getAudioBlob,
   getChapterText,
+  getChapterTexts,
 } from '../storage/mediaDb';
 import { synthesizeAudioWithRetry } from '../tts/manager';
 import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
@@ -25,6 +26,31 @@ export async function loadBookChapterText(
     return (await getChapterText(chapterTextKey(bookId, chapter.id))) ?? '';
   }
   return '';
+}
+
+/**
+ * Batch-load plain text for multiple chapters of a book in a single IndexedDB readonly transaction.
+ * Returns an array aligned 1-to-1 with `chapters`.
+ */
+export async function loadBookChapterTexts(
+  bookId: string,
+  chapters: ReadonlyArray<BookChapter>
+): Promise<string[]> {
+  const keysToFetch: string[] = [];
+  for (const ch of chapters) {
+    if (!ch.textContent && ch.hasStoredText) {
+      keysToFetch.push(chapterTextKey(bookId, ch.id));
+    }
+  }
+  const storedMap =
+    keysToFetch.length > 0
+      ? await getChapterTexts(keysToFetch).catch(() => new Map<string, string>())
+      : new Map<string, string>();
+  return chapters.map((ch) => {
+    if (ch.textContent) return ch.textContent;
+    if (ch.hasStoredText) return storedMap.get(chapterTextKey(bookId, ch.id)) ?? '';
+    return '';
+  });
 }
 
 /**

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import { chapterTextKey, saveChapterText } from '../storage/mediaDb';
+import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
 import {
   cleanChapterTextForSpeech,
   DEFAULT_CLEANING_RULES,
@@ -25,6 +25,7 @@ import {
   exportM4bChapterPackage,
   exportMergedBookMp3,
   loadBookChapterText,
+  loadBookChapterTexts,
   synthesizeChapterToMp3Blob,
 } from '../studio/audiobookBuilder';
 import { COMPAT_TTS_PRESETS } from '../tts/adapters';
@@ -159,20 +160,34 @@ export const StudioView: React.FC = () => {
     let cleanedCount = 0;
     let totalRemovedLines = 0;
     try {
+      const targetEntries = selectedIndices
+        .map((idx) => ({ idx, ch: book.chapters[idx] }))
+        .filter((item): item is { idx: number; ch: NonNullable<typeof item.ch> } => Boolean(item.ch));
+      const rawTexts = await loadBookChapterTexts(
+        book.id,
+        targetEntries.map((item) => item.ch)
+      );
       const updatedMap = new Map<number, string>();
-      for (const idx of selectedIndices) {
-        const ch = book.chapters[idx];
-        if (!ch) continue;
-        const raw = await loadBookChapterText(book.id, ch);
+      const storedEntriesToSave: Array<[string, string]> = [];
+      const cleanedByIdx = new Map<number, string>();
+
+      for (let i = 0; i < targetEntries.length; i++) {
+        const { idx, ch } = targetEntries[i];
+        const raw = rawTexts[i];
         if (!raw) continue;
         const res = cleanChapterTextForSpeech(raw, cleaningRules);
         totalRemovedLines += res.stats.removedLines;
+        cleanedByIdx.set(idx, res.cleanedText);
         if (ch.hasStoredText) {
-          await saveChapterText(chapterTextKey(book.id, ch.id), res.cleanedText);
+          storedEntriesToSave.push([chapterTextKey(book.id, ch.id), res.cleanedText]);
         } else {
           updatedMap.set(idx, res.cleanedText);
         }
         cleanedCount++;
+      }
+
+      if (storedEntriesToSave.length > 0) {
+        await saveChapterTexts(storedEntriesToSave);
       }
 
       if (updatedMap.size > 0) {
@@ -183,10 +198,11 @@ export const StudioView: React.FC = () => {
         );
       }
 
-      // Refresh preview
+      // Refresh preview without an extra IDB round-trip when already cleaned in memory
       const curCh = book.chapters[previewChapterIdx];
       if (curCh) {
-        const latest = updatedMap.get(previewChapterIdx) ?? (await loadBookChapterText(book.id, curCh));
+        const latest =
+          cleanedByIdx.get(previewChapterIdx) ?? (await loadBookChapterText(book.id, curCh));
         setRawPreviewText(latest);
       }
       showToast(`已清洗 ${cleanedCount} 个章节（移除 ${totalRemovedLines} 行页码/干扰文本）`, 'success');

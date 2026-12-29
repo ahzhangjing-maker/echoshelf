@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookmarkPlus,
@@ -36,7 +35,7 @@ import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
-import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { loadBookChapterText, loadBookChapterTexts } from '../studio/audiobookBuilder';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { formatTime, splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
@@ -44,6 +43,7 @@ import { AmbientSoundPopover } from './reader/AmbientSoundPopover';
 import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
 import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderSettingsPopover } from './reader/ReaderSettingsPopover';
+import type { I18nKey } from '../i18n';
 import {
   clampReaderFontSize,
   computeCharsPerPage,
@@ -58,6 +58,7 @@ import {
   loadReaderPrefs,
   paginateParagraphs,
   READER_THEME_TOKENS,
+  type ReaderThemeTokens,
   READER_WIDTH_CLASS,
   type ReaderHighlight,
   type ReaderPrefs,
@@ -99,6 +100,251 @@ const ReaderSleepCountdown: React.FC = () => {
   if (sleepRemainingSec === null || sleepRemainingSec <= 0) return null;
   return <span>{formatTime(sleepRemainingSec)}</span>;
 };
+
+interface ReaderParagraphRowProps {
+  idx: number;
+  para: string;
+  selected: boolean;
+  editingNote: boolean;
+  isSpoken: boolean;
+  hl?: ReaderHighlight;
+  isNight: boolean;
+  tokens: ReaderThemeTokens;
+  noteDraft: string;
+  chapterIndex: number;
+  paragraphRefs: React.MutableRefObject<Record<number, HTMLDivElement | null>>;
+  onSelectPara: (idx: number) => void;
+  onOpenNoteEditor: (idx: number, existingNote: string) => void;
+  onToggleNoteEditor: (idx: number, existingNote: string) => void;
+  onChangeNoteDraft: (val: string) => void;
+  onCancelNoteEditor: () => void;
+  onSaveHighlightNote: (idx: number, para: string) => void;
+  onHighlightParagraph: (idx: number, para: string, color: HighlightColor) => void;
+  onRemoveHighlight: (chapterIndex: number, idx: number) => void;
+  onSaveExcerpt: (para: string) => void;
+  onOpenQuoteCard: (para: string) => void;
+  onListenFromParagraph: (para: string) => void;
+  t: (key: I18nKey, params?: Record<string, string | number>) => string;
+}
+
+const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
+  ({
+    idx,
+    para,
+    selected,
+    editingNote,
+    isSpoken,
+    hl,
+    isNight,
+    tokens,
+    noteDraft,
+    chapterIndex,
+    paragraphRefs,
+    onSelectPara,
+    onOpenNoteEditor,
+    onToggleNoteEditor,
+    onChangeNoteDraft,
+    onCancelNoteEditor,
+    onSaveHighlightNote,
+    onHighlightParagraph,
+    onRemoveHighlight,
+    onSaveExcerpt,
+    onOpenQuoteCard,
+    onListenFromParagraph,
+    t,
+  }) => {
+    const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
+    return (
+      <div
+        ref={(el) => {
+          paragraphRefs.current[idx] = el;
+        }}
+        className="group"
+      >
+        {isSpoken && (
+          <div
+            className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-full text-[10px] font-sans font-medium"
+            style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent)' }}
+          >
+            <Volume2 className="w-3 h-3 animate-pulse" />
+            <span>{t('reader.speakingNow')}</span>
+          </div>
+        )}
+        <p
+          onClick={() => {
+            const selText = window.getSelection()?.toString().trim();
+            if (selText && selText.length >= 4) return;
+            onSelectPara(idx);
+          }}
+          className="rounded-xl px-3 py-1.5 -mx-3 cursor-pointer transition-colors"
+          style={{
+            backgroundColor: hlPal
+              ? isNight
+                ? hlPal.nightBg
+                : hlPal.lightBg
+              : isSpoken || selected
+                ? tokens.accentSoft
+                : 'transparent',
+            borderLeft: isSpoken
+              ? '3px solid var(--accent)'
+              : hlPal
+                ? `3px solid ${hlPal.border}`
+                : undefined,
+            textIndent: para.length > 40 ? '2em' : undefined,
+          }}
+        >
+          {para}
+        </p>
+
+        {hl?.note && !editingNote && (
+          <button
+            type="button"
+            onClick={() => onOpenNoteEditor(idx, hl.note ?? '')}
+            className="mt-1.5 block w-full text-left rounded-xl px-3 py-2 text-xs font-sans leading-relaxed cursor-pointer transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: tokens.surface,
+              color: tokens.text,
+              border: `1px solid ${tokens.border}`,
+              borderLeft: `3px solid ${hlPal?.border ?? 'var(--accent)'}`,
+            }}
+          >
+            {hl.note}
+          </button>
+        )}
+
+        {selected && (
+          <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-1.5 text-xs font-sans">
+            <div
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border"
+              style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
+            >
+              {HIGHLIGHT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.color}
+                  type="button"
+                  onClick={() => onHighlightParagraph(idx, para, opt.color)}
+                  title={t(opt.labelKey)}
+                  aria-label={t(opt.labelKey)}
+                  className="w-4 h-4 rounded-full cursor-pointer transition-transform hover:scale-125"
+                  style={{
+                    backgroundColor: HIGHLIGHT_PALETTE[opt.color].dot,
+                    outline: hl?.color === opt.color ? `2px solid ${tokens.text}` : 'none',
+                    outlineOffset: '1px',
+                  }}
+                />
+              ))}
+              {hl && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveHighlight(chapterIndex, idx)}
+                  title={t('reader.highlightClear')}
+                  aria-label={t('reader.highlightClear')}
+                  className="p-0.5 ml-0.5 rounded cursor-pointer hover:opacity-75"
+                  style={{ color: tokens.muted }}
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onToggleNoteEditor(idx, hl?.note ?? '')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
+              style={{
+                backgroundColor: tokens.surface,
+                borderColor: tokens.border,
+                color: tokens.text,
+              }}
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>{hl?.note ? t('reader.editNote') : t('reader.addNote')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSaveExcerpt(para)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
+              style={{
+                backgroundColor: tokens.surface,
+                borderColor: tokens.border,
+                color: tokens.text,
+              }}
+            >
+              <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>{t('reader.saveExcerpt')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenQuoteCard(para)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
+              style={{
+                backgroundColor: tokens.surface,
+                borderColor: tokens.border,
+                color: tokens.text,
+              }}
+            >
+              <Quote className="w-3.5 h-3.5 text-[var(--brand-coral)]" />
+              <span>{t('reader.quoteCard')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onListenFromParagraph(para)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white cursor-pointer hover:opacity-90"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>{t('reader.readFromHere')}</span>
+            </button>
+          </div>
+        )}
+
+        {editingNote && (
+          <div
+            className="mt-2 mb-3 rounded-xl border p-2.5 space-y-2 font-sans"
+            style={{
+              backgroundColor: tokens.surface,
+              borderColor: tokens.border,
+            }}
+          >
+            <textarea
+              rows={2}
+              value={noteDraft}
+              onChange={(e) => onChangeNoteDraft(e.target.value)}
+              placeholder={t('reader.notePlaceholder')}
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none resize-none"
+              style={{
+                backgroundColor: tokens.bg,
+                borderColor: tokens.border,
+                color: tokens.text,
+              }}
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={onCancelNoteEditor}
+                className="px-2.5 py-1 rounded-lg text-xs cursor-pointer hover:opacity-80"
+                style={{ color: tokens.muted }}
+              >
+                {t('shelf.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSaveHighlightNote(idx, para)}
+                className="px-3 py-1 rounded-lg text-xs font-medium text-white cursor-pointer hover:opacity-90"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {t('reader.saveNote')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+);
 
 export const BookReaderModal: React.FC = () => {
   const {
@@ -455,26 +701,23 @@ export const BookReaderModal: React.FC = () => {
     setSearching(true);
     setSearchRan(true);
     const hits: ReaderSearchHit[] = [];
+    const chapterTexts = await loadBookChapterTexts(book.id, book.chapters);
+    if (searchRunIdRef.current !== runId) return;
     for (let i = 0; i < book.chapters.length; i++) {
-      if (searchRunIdRef.current !== runId) return;
+      const text = chapterTexts[i];
+      if (!text || !text.toLowerCase().includes(q)) continue;
       const ch = book.chapters[i];
-      try {
-        const text = await loadBookChapterText(book.id, ch);
-        if (searchRunIdRef.current !== runId) return;
-        const paras = splitChapterParagraphs(text);
-        for (let pIdx = 0; pIdx < paras.length; pIdx++) {
-          if (paras[pIdx].toLowerCase().includes(q)) {
-            hits.push({
-              chapterIndex: i,
-              chapterTitle: ch.title,
-              paragraphIndex: pIdx,
-              text: paras[pIdx],
-            });
-            if (hits.length >= 150) break;
-          }
+      const paras = splitChapterParagraphs(text);
+      for (let pIdx = 0; pIdx < paras.length; pIdx++) {
+        if (paras[pIdx].toLowerCase().includes(q)) {
+          hits.push({
+            chapterIndex: i,
+            chapterTitle: ch.title,
+            paragraphIndex: pIdx,
+            text: paras[pIdx],
+          });
+          if (hits.length >= 150) break;
         }
-      } catch {
-        // Skip unreadable chapter
       }
       if (hits.length >= 150) break;
     }
@@ -794,24 +1037,28 @@ export const BookReaderModal: React.FC = () => {
     [book, chapterIndex]
   );
 
+  const noteDraftRef = useRef(noteDraft);
+  noteDraftRef.current = noteDraft;
+
   const handleSaveHighlightNote = useCallback(
     (paraIdx: number, paraText: string) => {
       if (!book) return;
+      const currentDraft = noteDraftRef.current;
       const next = updateHighlightNote({
         bookId: book.id,
         chapterIndex,
         paragraphIndex: paraIdx,
-        note: noteDraft,
+        note: currentDraft,
         fallbackText: paraText,
       });
       setHighlights(next);
       setEditingNoteParaIdx(null);
       setSelectedParaIdx(null);
-      if (noteDraft.trim()) {
+      if (currentDraft.trim()) {
         showToast(t('reader.noteSavedToast'), 'success');
       }
     },
-    [book, chapterIndex, noteDraft, showToast, t]
+    [book, chapterIndex, showToast, t]
   );
 
   const handleRemoveHighlight = useCallback(
@@ -841,6 +1088,51 @@ export const BookReaderModal: React.FC = () => {
     showToast(t('reader.exportedNotesToast', { count: highlights.length }), 'success');
   }, [book, highlights, resolvedLocale, showToast, t]);
 
+  const handleSelectPara = useCallback((idx: number) => {
+    setSelectedParaIdx((prev) => {
+      const closing = prev === idx;
+      if (closing) setEditingNoteParaIdx(null);
+      return closing ? null : idx;
+    });
+  }, []);
+
+  const handleOpenNoteEditor = useCallback((idx: number, existingNote: string) => {
+    setSelectedParaIdx(idx);
+    setEditingNoteParaIdx(idx);
+    setNoteDraft(existingNote);
+  }, []);
+
+  const handleToggleNoteEditor = useCallback((idx: number, existingNote: string) => {
+    setEditingNoteParaIdx((prev) => {
+      if (prev === idx) return null;
+      setNoteDraft(existingNote);
+      return idx;
+    });
+  }, []);
+
+  const handleCancelNoteEditor = useCallback(() => {
+    setEditingNoteParaIdx(null);
+  }, []);
+
+  const handleOpenQuoteCard = useCallback(
+    (para: string) => {
+      if (!book || !chapter) return;
+      setQuotePayload({
+        excerpt: para,
+        bookTitle: book.title,
+        author: book.author,
+        chapterTitle: chapter.title,
+      });
+      setSelectedParaIdx(null);
+    },
+    [book, chapter]
+  );
+
+  const scrollItems = useMemo(
+    () => paragraphs.map((text, idx) => ({ idx, text })),
+    [paragraphs]
+  );
+
   if (!book || !chapter) return null;
 
   const tokens = READER_THEME_TOKENS[prefs.theme];
@@ -853,9 +1145,7 @@ export const BookReaderModal: React.FC = () => {
       : 0;
 
   const leftItems =
-    prefs.viewMode === 'paged'
-      ? (pages[pageIndex]?.items ?? [])
-      : paragraphs.map((text, idx) => ({ idx, text }));
+    prefs.viewMode === 'paged' ? (pages[pageIndex]?.items ?? []) : scrollItems;
   const rightItems = isSpreadMode ? (pages[pageIndex + 1]?.items ?? []) : [];
 
   const canPrevPage = pageIndex > 0 || chapterIndex > 0;
@@ -863,220 +1153,34 @@ export const BookReaderModal: React.FC = () => {
     pageIndex < Math.max(0, pages.length - 1) || chapterIndex < book.chapters.length - 1;
 
   const renderParagraphBlock = ({ idx, text: para }: { idx: number; text: string }) => {
-    const selected = selectedParaIdx === idx;
-    const editingNote = editingNoteParaIdx === idx;
-    const isSpoken = spokenParaIdx === idx;
-    const hl = chapterHighlightMap.get(idx);
-    const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
+    const isEditing = editingNoteParaIdx === idx;
     return (
-      <div
+      <ReaderParagraphRow
         key={idx}
-        ref={(el) => {
-          paragraphRefs.current[idx] = el;
-        }}
-        className="group"
-      >
-        {isSpoken && (
-          <div
-            className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-full text-[10px] font-sans font-medium"
-            style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent)' }}
-          >
-            <Volume2 className="w-3 h-3 animate-pulse" />
-            <span>{t('reader.speakingNow')}</span>
-          </div>
-        )}
-        <p
-          onClick={() => {
-            const selText = window.getSelection()?.toString().trim();
-            if (selText && selText.length >= 4) return;
-            setSelectedParaIdx(selected ? null : idx);
-            if (selected) setEditingNoteParaIdx(null);
-          }}
-          className="rounded-xl px-3 py-1.5 -mx-3 cursor-pointer transition-colors"
-          style={{
-            backgroundColor: hlPal
-              ? isNight
-                ? hlPal.nightBg
-                : hlPal.lightBg
-              : isSpoken || selected
-                ? tokens.accentSoft
-                : 'transparent',
-            borderLeft: isSpoken
-              ? '3px solid var(--accent)'
-              : hlPal
-                ? `3px solid ${hlPal.border}`
-                : undefined,
-            textIndent: para.length > 40 ? '2em' : undefined,
-          }}
-        >
-          {para}
-        </p>
-
-        {hl?.note && !editingNote && (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedParaIdx(idx);
-              setEditingNoteParaIdx(idx);
-              setNoteDraft(hl.note ?? '');
-            }}
-            className="mt-1.5 block w-full text-left rounded-xl px-3 py-2 text-xs font-sans leading-relaxed cursor-pointer transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: tokens.surface,
-              color: tokens.text,
-              border: `1px solid ${tokens.border}`,
-              borderLeft: `3px solid ${hlPal?.border ?? 'var(--accent)'}`,
-            }}
-          >
-            {hl.note}
-          </button>
-        )}
-
-        {selected && (
-          <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-1.5 text-xs font-sans">
-            <div
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border"
-              style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
-            >
-              {HIGHLIGHT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.color}
-                  type="button"
-                  onClick={() => handleHighlightParagraph(idx, para, opt.color)}
-                  title={t(opt.labelKey)}
-                  aria-label={t(opt.labelKey)}
-                  className="w-4 h-4 rounded-full cursor-pointer transition-transform hover:scale-125"
-                  style={{
-                    backgroundColor: HIGHLIGHT_PALETTE[opt.color].dot,
-                    outline: hl?.color === opt.color ? `2px solid ${tokens.text}` : 'none',
-                    outlineOffset: '1px',
-                  }}
-                />
-              ))}
-              {hl && (
-                <button
-                  type="button"
-                  onClick={() => handleRemoveHighlight(chapterIndex, idx)}
-                  title={t('reader.highlightClear')}
-                  aria-label={t('reader.highlightClear')}
-                  className="p-0.5 ml-0.5 rounded cursor-pointer hover:opacity-75"
-                  style={{ color: tokens.muted }}
-                >
-                  <Eraser className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (editingNote) {
-                  setEditingNoteParaIdx(null);
-                } else {
-                  setEditingNoteParaIdx(idx);
-                  setNoteDraft(hl?.note ?? '');
-                }
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: tokens.surface,
-                borderColor: tokens.border,
-                color: tokens.text,
-              }}
-            >
-              <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>{hl?.note ? t('reader.editNote') : t('reader.addNote')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSaveExcerpt(para)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: tokens.surface,
-                borderColor: tokens.border,
-                color: tokens.text,
-              }}
-            >
-              <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>{t('reader.saveExcerpt')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setQuotePayload({
-                  excerpt: para,
-                  bookTitle: book.title,
-                  author: book.author,
-                  chapterTitle: chapter.title,
-                });
-                setSelectedParaIdx(null);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: tokens.surface,
-                borderColor: tokens.border,
-                color: tokens.text,
-              }}
-            >
-              <Quote className="w-3.5 h-3.5 text-[var(--brand-coral)]" />
-              <span>{t('reader.quoteCard')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleListenFromParagraph(para)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white cursor-pointer hover:opacity-90"
-              style={{ backgroundColor: 'var(--accent)' }}
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{t('reader.readFromHere')}</span>
-            </button>
-          </div>
-        )}
-
-        {editingNote && (
-          <div
-            className="mt-2 mb-3 rounded-xl border p-2.5 space-y-2 font-sans"
-            style={{
-              backgroundColor: tokens.surface,
-              borderColor: tokens.border,
-            }}
-          >
-            <textarea
-              rows={2}
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder={t('reader.notePlaceholder')}
-              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none resize-none"
-              style={{
-                backgroundColor: tokens.bg,
-                borderColor: tokens.border,
-                color: tokens.text,
-              }}
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingNoteParaIdx(null)}
-                className="px-2.5 py-1 rounded-lg text-xs cursor-pointer hover:opacity-80"
-                style={{ color: tokens.muted }}
-              >
-                {t('shelf.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSaveHighlightNote(idx, para)}
-                className="px-3 py-1 rounded-lg text-xs font-medium text-white cursor-pointer hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                {t('reader.saveNote')}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+        idx={idx}
+        para={para}
+        selected={selectedParaIdx === idx}
+        editingNote={isEditing}
+        isSpoken={spokenParaIdx === idx}
+        hl={chapterHighlightMap.get(idx)}
+        isNight={isNight}
+        tokens={tokens}
+        noteDraft={isEditing ? noteDraft : ''}
+        chapterIndex={chapterIndex}
+        paragraphRefs={paragraphRefs}
+        onSelectPara={handleSelectPara}
+        onOpenNoteEditor={handleOpenNoteEditor}
+        onToggleNoteEditor={handleToggleNoteEditor}
+        onChangeNoteDraft={setNoteDraft}
+        onCancelNoteEditor={handleCancelNoteEditor}
+        onSaveHighlightNote={handleSaveHighlightNote}
+        onHighlightParagraph={handleHighlightParagraph}
+        onRemoveHighlight={handleRemoveHighlight}
+        onSaveExcerpt={handleSaveExcerpt}
+        onOpenQuoteCard={handleOpenQuoteCard}
+        onListenFromParagraph={handleListenFromParagraph}
+        t={t}
+      />
     );
   };
 

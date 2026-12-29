@@ -120,7 +120,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
   )
 );
 
-export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
+export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.memo(({
   sentences,
   renderedSentences,
   winStart,
@@ -231,34 +231,39 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
         </button>
       )}
 
-      {renderedSentences.map((sentence, offset) => {
-        const idx = winStart + offset;
-        const isCurrent = idx === currentSentenceIndex;
-        const inTtsLoop =
-          mode === 'tts' &&
-          abLoop.active &&
-          abLoop.a !== null &&
-          abLoop.b !== null &&
-          idx >= abLoop.a &&
-          idx <= abLoop.b;
-        return (
-          <TranscriptSentenceRow
-            key={idx}
-            idx={idx}
-            sentence={sentence}
-            isCurrent={isCurrent}
-            inTtsLoop={inTtsLoop}
-            focusMode={focusMode}
-            fontSizeClass={FONT_SIZE_CLASS[fontSize]}
-            activeSentenceRef={activeSentenceRef}
-            shareTitle={translate(locale, 'pTranscript.createQuoteCardPng')}
-            bookmarkTitle={translate(locale, 'pTranscript.saveSentenceAsBookmark')}
-            onJumpSentence={onJumpSentence}
-            onBookmarkSentence={onBookmarkSentence}
-            onShareQuote={onShareQuote}
-          />
-        );
-      })}
+      {(() => {
+        const shareTitle = translate(locale, 'pTranscript.createQuoteCardPng');
+        const bookmarkTitle = translate(locale, 'pTranscript.saveSentenceAsBookmark');
+        const fontSizeClass = FONT_SIZE_CLASS[fontSize];
+        return renderedSentences.map((sentence, offset) => {
+          const idx = winStart + offset;
+          const isCurrent = idx === currentSentenceIndex;
+          const inTtsLoop =
+            mode === 'tts' &&
+            abLoop.active &&
+            abLoop.a !== null &&
+            abLoop.b !== null &&
+            idx >= abLoop.a &&
+            idx <= abLoop.b;
+          return (
+            <TranscriptSentenceRow
+              key={idx}
+              idx={idx}
+              sentence={sentence}
+              isCurrent={isCurrent}
+              inTtsLoop={inTtsLoop}
+              focusMode={focusMode}
+              fontSizeClass={fontSizeClass}
+              activeSentenceRef={activeSentenceRef}
+              shareTitle={shareTitle}
+              bookmarkTitle={bookmarkTitle}
+              onJumpSentence={onJumpSentence}
+              onBookmarkSentence={onBookmarkSentence}
+              onShareQuote={onShareQuote}
+            />
+          );
+        });
+      })()}
 
       {isWindowed && winEnd < sentences.length && (
         <button
@@ -272,4 +277,4 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = ({
       )}
     </div>
   );
-};
+});

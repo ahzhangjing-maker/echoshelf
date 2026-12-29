@@ -480,11 +480,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
         {/* Left: Vinyl Cover & Core Playback Console */}
         <section
-          className="lg:col-span-5 flex flex-col items-center justify-center px-5 py-4 lg:border-r relative overflow-y-auto"
+          className="lg:col-span-5 flex flex-col items-center justify-center px-4 sm:px-5 py-3 xl:py-4 lg:border-r relative overflow-y-auto"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {/* Vinyl Disc + Book Cover Art */}
-          <div className="relative flex items-center justify-center mb-4">
+          <div className="relative flex items-center justify-center mb-2.5 xl:mb-4 scale-90 lg:scale-95 xl:scale-100 origin-center">
             <div
               className={`hidden sm:flex items-center justify-center w-44 h-44 rounded-full -mr-32 translate-x-9 transition-transform duration-500 ${
                 isPlaying
@@ -526,8 +526,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           </div>
 
           {/* Title & Meta */}
-          <div className="text-center max-w-md w-full mb-4">
-            <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight">
+          <div className="text-center max-w-md w-full mb-2.5 xl:mb-4">
+            <h2 className="font-serif-editorial text-lg sm:text-xl xl:text-2xl font-bold leading-tight">
               {activeBook.title}
             </h2>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -574,7 +574,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           )}
 
           {/* Scrubber / Sentence Progress Bar */}
-          <div className="w-full max-w-md mb-4">
+          <div className="w-full max-w-md mb-2.5 xl:mb-4">
             {mode === 'audio' ? (
               <PlayerAudioScrubber
                 onSeek={seekAudio}
@@ -612,13 +612,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           </div>
 
           {/* Primary Transport Controls */}
-          <div className="flex items-center justify-center gap-3 sm:gap-5 mb-5">
+          <div className="flex items-center justify-center gap-2.5 sm:gap-4 xl:gap-5 mb-3 xl:mb-5">
             <button
               type="button"
               onClick={prevChapter}
               title={t('player.prevChapter')}
               aria-label={t('player.prevChapter')}
-              className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="p-2 sm:p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
               <SkipBack className="w-5 h-5" />
@@ -629,7 +629,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               onClick={() => skipBy(-settings.skipBackSec)}
               title={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
               aria-label={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
-              className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center w-11 h-11 xl:w-12 xl:h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
               <RotateCcw className="w-5 h-5" />
@@ -642,7 +642,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               type="button"
               disabled={isLoadingChapter}
               onClick={togglePlay}
-              className="flex items-center justify-center w-16 h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
+              className="flex items-center justify-center w-14 h-14 xl:w-16 xl:h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
               style={{ backgroundColor: 'var(--accent)' }}
               aria-label={isPlaying ? t('player.pausePlaybackAria') : t('player.startPlaybackAria')}
             >
@@ -682,7 +682,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           </div>
 
           {/* Secondary Controls */}
-          <div className="w-full max-w-md space-y-3">
+          <div className="w-full max-w-md space-y-2 xl:space-y-3">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -1135,12 +1135,12 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
         {/* Right: Synced Transcript, Chapters, Play Queue & Book Notes */}
         <section
-          className="lg:col-span-7 flex flex-col min-h-[420px] lg:min-h-0 overflow-hidden"
+          className="lg:col-span-7 flex flex-col min-h-[380px] lg:min-h-0 overflow-hidden"
           style={{ backgroundColor: 'var(--bg-surface)' }}
         >
           {/* Right Panel Tabs */}
           <div
-            className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-2.5 border-b shrink-0 gap-2"
+            className="flex flex-wrap items-center justify-between px-3.5 sm:px-5 xl:px-6 py-2 xl:py-2.5 border-b shrink-0 gap-2"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex items-center gap-1 overflow-x-auto" role="tablist">

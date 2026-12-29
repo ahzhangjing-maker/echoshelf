@@ -75,6 +75,7 @@ const SECTIONS: ShortcutSection[] = [
     accentSoftVar: 'var(--brand-coral-soft, rgba(255, 98, 46, 0.14))',
     rows: [
       { keys: ['Ctrl / ⌘', 'K'], labelKey: 'shortcuts.commandPalette' },
+      { keys: ['Ctrl / ⌘', 'B'], labelKey: 'shortcuts.toggleSidebar' },
       { keys: ['?'], labelKey: 'shortcuts.openCheatsheet' },
       { keys: ['Esc'], labelKey: 'shortcuts.closeModal' },
     ],

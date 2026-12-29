@@ -266,7 +266,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
     return (
       <aside
         aria-label={t('music.miniPlayerAria')}
-        className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
+        className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-xl transition-all"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -275,7 +275,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
       >
         <MusicMiniProgressBar />
 
-        <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+        <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-2.5 lg:gap-4">
           {/* Left Zone: Cover + Title + Artist/Time */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
@@ -527,7 +527,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
   return (
     <aside
       aria-label="全局播放控制条"
-      className="fixed bottom-mini-safe left-3 right-3 md:left-64 md:right-6 z-30 rounded-2xl border backdrop-blur-xl transition-all"
+      className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-xl transition-all"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
         borderColor: 'var(--border-subtle)',
@@ -537,7 +537,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
       {/* Top hairline progress */}
       <BookMiniProgressBar mode={mode} sentenceCount={sentences.length} />
 
-      <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+      <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-2.5 lg:gap-4">
         {/* Left Zone: Cover + Book Title + Chapter/Time */}
         <button
           type="button"

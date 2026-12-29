@@ -248,35 +248,51 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Fluid DPI-friendly bookshelf grid (Standard / Large / Compact cover densities) */
+/* Fluid DPI-friendly bookshelf grid (Mobile / Tablet 768-1024 / 1280x720 / Wide) */
 .shelf-grid,
 .shelf-grid-standard {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 0.8rem;
 }
 
 .shelf-grid-large {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 1.15rem;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 1rem;
 }
 
 .shelf-grid-compact {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 0.7rem;
 }
 
 @media (min-width: 640px) {
   .shelf-grid,
   .shelf-grid-standard {
-    grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
-    gap: 1.1rem;
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    gap: 0.95rem;
+  }
+  .shelf-grid-large {
+    grid-template-columns: repeat(auto-fill, minmax(204px, 1fr));
+    gap: 1.15rem;
+  }
+  .shelf-grid-compact {
+    grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .shelf-grid,
+  .shelf-grid-standard {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 1.05rem;
   }
   .shelf-grid-large {
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1.35rem;
+    gap: 1.3rem;
   }
   .shelf-grid-compact {
     grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
@@ -284,15 +300,15 @@ body,
   }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1440px) {
   .shelf-grid,
   .shelf-grid-standard {
     grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
-    gap: 1.25rem;
+    gap: 1.2rem;
   }
   .shelf-grid-large {
     grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
-    gap: 1.5rem;
+    gap: 1.45rem;
   }
   .shelf-grid-compact {
     grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
@@ -523,9 +539,26 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   bottom: calc(4.25rem + env(safe-area-inset-bottom));
 }
 
+.echo-main-offset {
+  transition: margin-left 0.2s var(--ease-standard);
+}
+
+.echo-mini-offset {
+  left: 0.75rem;
+  right: 0.75rem;
+  transition: left 0.2s var(--ease-standard), right 0.2s var(--ease-standard);
+}
+
 @media (min-width: 768px) {
   .bottom-mini-safe {
     bottom: 0.9rem;
+  }
+  .echo-main-offset {
+    margin-left: var(--sidebar-width, 15rem);
+  }
+  .echo-mini-offset {
+    left: calc(var(--sidebar-width, 15rem) + 1rem);
+    right: 1.5rem;
   }
 }
 

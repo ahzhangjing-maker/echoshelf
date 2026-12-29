@@ -70,7 +70,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   return (
             <article
 key={book.id}
-className="group book-card-hover rounded-2xl border p-3 flex flex-col relative"
+className="group book-card-hover rounded-2xl border p-2.5 sm:p-3 flex flex-col relative"
 style={{
   backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
   borderColor:
@@ -226,7 +226,7 @@ style={{
           <button
             type="button"
             onClick={() => onRead(book.id)}
-            className="md:hidden p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+            className="lg:hidden p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
             style={{ color: 'var(--accent)' }}
             title={t('reader.openBtn')}
             aria-label={t('reader.openAria', { title: book.title })}
@@ -329,7 +329,7 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   return (
             <article
 key={book.id}
-className="rounded-2xl border p-3.5 flex items-center gap-4 transition-all hover:border-[var(--border-strong)]"
+className="rounded-2xl border p-2.5 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition-all hover:border-[var(--border-strong)]"
 style={{
   backgroundColor: 'var(--bg-surface)',
   borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
@@ -411,7 +411,7 @@ style={{
   <button
     type="button"
     onClick={() => onEnqueue(book.id)}
-    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+    className="hidden sm:inline-flex p-1.5 sm:p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
     style={{ color: 'var(--text-muted)' }}
     title={t('shelf.addQueueTitle')}
     aria-label={t('shelf.addQueueAria', { title: book.title })}
@@ -421,7 +421,7 @@ style={{
   <button
     type="button"
     onClick={() => onEdit(book)}
-    className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
+    className="hidden sm:inline-flex p-1.5 sm:p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
     style={{ color: 'var(--text-muted)' }}
     title={t('shelf.editInfoTitle')}
     aria-label={t('shelf.editAria', { title: book.title })}

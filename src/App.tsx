@@ -17,6 +17,8 @@ import {
   Monitor,
   Moon,
   Music,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   ScrollText,
   Search,
@@ -58,6 +60,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
 
 const ONBOARDING_STORAGE_KEY = 'echoshelf_onboarding_done_v2';
+const SIDEBAR_COLLAPSED_KEY = 'echoshelf_sidebar_collapsed_v1';
 
 const ImmersiveMusicModal = lazy(() =>
   import('./components/ImmersiveMusicModal').then((m) => ({ default: m.ImmersiveMusicModal }))
@@ -224,6 +227,27 @@ const AppShell: React.FC = () => {
       return false;
     }
   });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1100;
+  });
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
   const isOnline = useOnlineStatus();
   // Compute highlight count once per relevant state change instead of parsing localStorage 7x inside nav.map()
@@ -300,6 +324,21 @@ const AppShell: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        toggleSidebarCollapsed();
         return;
       }
       if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -414,48 +453,86 @@ const AppShell: React.FC = () => {
         ? 'pb-44 md:pb-28'
         : 'pb-24 md:pb-10';
 
+  const currentThemeItem = THEMES.find((th) => th.id === settings.theme) ?? THEMES[0];
+  const CurrentThemeIcon = currentThemeItem.icon;
+  const cycleTheme = () => {
+    const idx = THEMES.findIndex((th) => th.id === settings.theme);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    updateSettings({ theme: next.id });
+  };
+
   return (
     <div
       className="min-h-screen flex flex-col md:flex-row"
-      style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
+      style={{
+        backgroundColor: 'var(--bg-app)',
+        color: 'var(--text-primary)',
+        ['--sidebar-width' as string]: sidebarCollapsed ? '4.5rem' : '15rem',
+      }}
     >
       <a href="#main-content" className="skip-to-content">
         {t('skip.content')}
       </a>
 
-      {/* Desktop Sidebar */}
+      {/* Desktop / Tablet Collapsible Sidebar */}
       <aside
         aria-label={t('app.navAria')}
-        className="hidden md:flex md:flex-col md:w-60 md:fixed md:inset-y-0 border-r px-3 py-3.5 justify-between z-20 overflow-y-auto"
+        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 border-r py-3 justify-between z-20 overflow-y-auto transition-[width,padding] duration-200 ${
+          sidebarCollapsed ? 'md:w-[72px] px-2 items-center' : 'md:w-60 px-3'
+        }`}
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="space-y-3">
-          {/* Brand Logo */}
-          <button
-            type="button"
-            onClick={() => setShowAboutModal(true)}
-            title={t('app.aboutTitle')}
-            className="w-full flex items-center gap-3 px-2 py-1 rounded-xl text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-          >
-            <BrandLogo size={36} className="drop-shadow-xs" decorative />
-            <div className="min-w-0">
-              <h1 className="font-brand font-bold text-[17px] leading-none tracking-tight">
-                EchoShelf
-              </h1>
-              <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
-                {t('app.subtitle')}
-              </p>
-            </div>
-          </button>
+        <div className={sidebarCollapsed ? 'w-full space-y-2.5 flex flex-col items-center' : 'space-y-2.5'}>
+          {/* Brand Logo & Sidebar Collapse Toggle */}
+          <div className={sidebarCollapsed ? 'flex flex-col items-center gap-1.5 w-full' : 'flex items-center justify-between gap-1 w-full'}>
+            <button
+              type="button"
+              onClick={() => setShowAboutModal(true)}
+              title={t('app.aboutTitle')}
+              className={`flex items-center rounded-xl text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'justify-center p-1.5' : 'flex-1 min-w-0 gap-2.5 px-2 py-1'
+              }`}
+            >
+              <BrandLogo size={sidebarCollapsed ? 32 : 36} className="drop-shadow-xs shrink-0" decorative />
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <h1 className="font-brand font-bold text-[17px] leading-none tracking-tight">
+                    EchoShelf
+                  </h1>
+                  <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
+                    {t('app.subtitle')}
+                  </p>
+                </div>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title={sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
+              aria-label={sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
 
           {/* Quick Command Palette Trigger (Ctrl/Cmd + K) */}
           <button
             type="button"
             onClick={() => setShowCommandPalette(true)}
-            className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer hover:border-[var(--accent)] transition-colors"
+            title={`${t('app.searchPlaceholder')} (⌘K)`}
+            aria-label={t('app.searchPlaceholder')}
+            className={`w-full flex items-center rounded-xl border text-xs cursor-pointer hover:border-[var(--accent)] transition-colors ${
+              sidebarCollapsed ? 'justify-center p-2' : 'justify-between gap-2 px-3 py-1.5'
+            }`}
             style={{
               backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
@@ -464,18 +541,20 @@ const AppShell: React.FC = () => {
           >
             <span className="inline-flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{t('app.searchPlaceholder')}</span>
+              {!sidebarCollapsed && <span className="truncate">{t('app.searchPlaceholder')}</span>}
             </span>
-            <kbd
-              className="text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0"
-              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-            >
-              ⌘K
-            </kbd>
+            {!sidebarCollapsed && (
+              <kbd
+                className="text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0"
+                style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                ⌘K
+              </kbd>
+            )}
           </button>
 
           {/* Primary Navigation */}
-          <nav aria-label={t('app.coreNavAria')} className="space-y-0.5">
+          <nav aria-label={t('app.coreNavAria')} className="w-full space-y-0.5">
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -491,8 +570,12 @@ const AppShell: React.FC = () => {
                   key={item.id}
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
+                  title={sidebarCollapsed ? t(item.labelKey) : undefined}
+                  aria-label={sidebarCollapsed ? t(item.labelKey) : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                  className={`relative w-full flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                    sidebarCollapsed ? 'justify-center py-2' : 'justify-between px-3 py-1.5'
+                  } ${
                     isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
                   }`}
                   style={
@@ -510,9 +593,18 @@ const AppShell: React.FC = () => {
                   )}
                   <span className="flex items-center gap-2.5">
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span>{t(item.labelKey)}</span>
+                    {!sidebarCollapsed && <span>{t(item.labelKey)}</span>}
                   </span>
-                  {item.id === 'player' && isPlaying ? (
+                  {sidebarCollapsed ? (
+                    item.id === 'player' && isPlaying ? (
+                      <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+                    ) : item.id === 'music' && isMusicPlaying ? (
+                      <span
+                        className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
+                        style={{ backgroundColor: 'var(--brand-coral)' }}
+                      />
+                    ) : null
+                  ) : item.id === 'player' && isPlaying ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
                   ) : item.id === 'music' && isMusicPlaying ? (
                     <span
@@ -538,10 +630,12 @@ const AppShell: React.FC = () => {
           </nav>
 
           {/* AI Workbench Group */}
-          <div className="space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              {t('nav.workbench')}
-            </div>
+          <div className="w-full space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            {!sidebarCollapsed && (
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                {t('nav.workbench')}
+              </div>
+            )}
             <nav aria-label={t('app.workbenchNavAria')} className="space-y-0.5">
               {WORKBENCH_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -551,8 +645,12 @@ const AppShell: React.FC = () => {
                     key={item.id}
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
+                    title={sidebarCollapsed ? t(item.labelKey) : undefined}
+                    aria-label={sidebarCollapsed ? t(item.labelKey) : undefined}
                     onClick={() => setActiveTab(item.id)}
-                    className={`relative w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                    className={`relative w-full flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
+                      sidebarCollapsed ? 'justify-center py-2' : 'gap-2.5 px-3 py-1.5'
+                    } ${
                       isActive ? 'font-semibold' : 'font-medium hover:bg-[var(--bg-elevated)]'
                     }`}
                     style={
@@ -569,7 +667,7 @@ const AppShell: React.FC = () => {
                       />
                     )}
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span>{t(item.labelKey)}</span>
+                    {!sidebarCollapsed && <span>{t(item.labelKey)}</span>}
                   </button>
                 );
               })}
@@ -578,143 +676,188 @@ const AppShell: React.FC = () => {
         </div>
 
         {/* Bottom Theme Switcher & Preferences / Open-Source Info */}
-        <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          {!isOnline && (
-            <div
-              role="status"
-              title={t('app.offlineHint')}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-medium"
-              style={{
-                backgroundColor: 'color-mix(in srgb, #f59e0b 14%, var(--bg-elevated))',
-                color: 'var(--text-primary)',
-                border: '1px solid color-mix(in srgb, #f59e0b 32%, transparent)',
-              }}
-            >
-              <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-              <span className="truncate">{t('app.offlineBadge')}</span>
-            </div>
-          )}
-          {!isRunningStandalone && (
+        {sidebarCollapsed ? (
+          <div className="w-full flex flex-col items-center gap-1.5 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            {!isOnline && (
+              <div
+                role="status"
+                title={t('app.offlineHint')}
+                className="p-1.5 rounded-lg"
+                style={{ backgroundColor: 'color-mix(in srgb, #f59e0b 14%, var(--bg-elevated))' }}
+              >
+                <WifiOff className="w-3.5 h-3.5 text-amber-500" />
+              </div>
+            )}
             <button
               type="button"
-              onClick={() => setShowInstallModal(true)}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
-              style={{ backgroundColor: 'var(--accent)' }}
+              onClick={cycleTheme}
+              title={`${t('theme.heading')}: ${t(currentThemeItem.labelKey)}`}
+              aria-label={t('theme.heading')}
+              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--accent)' }}
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>{installPrompt ? t('install.cta') : t('install.clients')}</span>
+              <CurrentThemeIcon className="w-4 h-4" />
             </button>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between px-1 mb-1.5">
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('theme.heading')}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowPreferencesModal(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer hover:underline"
-                style={{ color: 'var(--accent)' }}
-              >
-                <SlidersHorizontal className="w-3 h-3" />
-                <span>{t('theme.prefs')}</span>
-              </button>
-            </div>
-            <div
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl"
-              style={{ backgroundColor: 'var(--bg-elevated)' }}
+            <button
+              type="button"
+              onClick={() => setShowPreferencesModal(true)}
+              title={t('theme.prefs')}
+              aria-label={t('app.prefsAria')}
+              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
             >
-              {THEMES.map((th) => {
-                const Icon = th.icon;
-                const active = settings.theme === th.id;
-                const thLabel = t(th.labelKey);
-                return (
-                  <button
-                    key={th.id}
-                    type="button"
-                    onClick={() => updateSettings({ theme: th.id })}
-                    title={thLabel}
-                    className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-all"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--bg-surface)',
-                            color: 'var(--accent)',
-                            boxShadow: 'var(--shadow-card)',
-                          }
-                        : { color: 'var(--text-secondary)' }
-                    }
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{thLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
+              title={t('app.langSwitchTitle')}
+              aria-label={t('app.langSwitchTitle')}
+              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <Globe className="w-4 h-4" />
+            </button>
           </div>
-
-          <div
-            className="flex items-center justify-between px-1 text-[11px] gap-1 whitespace-nowrap"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <div className="flex items-center gap-1 shrink-0">
-              <a
-                href="https://github.com/ahzhangjing-maker/echoshelf"
-                target="_blank"
-                rel="noreferrer"
-                title={t('app.repoTitle')}
-                className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
+        ) : (
+          <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            {!isOnline && (
+              <div
+                role="status"
+                title={t('app.offlineHint')}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, #f59e0b 14%, var(--bg-elevated))',
+                  color: 'var(--text-primary)',
+                  border: '1px solid color-mix(in srgb, #f59e0b 32%, transparent)',
+                }}
               >
-                <GithubMark className="w-3.5 h-3.5" />
-              </a>
+                <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span className="truncate">{t('app.offlineBadge')}</span>
+              </div>
+            )}
+            {!isRunningStandalone && (
               <button
                 type="button"
-                onClick={() => setShowAboutModal(true)}
-                title={t('nav.about')}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
-                style={{ color: 'var(--text-secondary)' }}
+                onClick={() => setShowInstallModal(true)}
+                className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
+                style={{ backgroundColor: 'var(--accent)' }}
               >
-                <Info className="w-3 h-3 shrink-0" />
-                <span>{t('app.about')}</span>
+                <Download className="w-3.5 h-3.5" />
+                <span>{installPrompt ? t('install.cta') : t('install.clients')}</span>
               </button>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between px-1 mb-1">
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {t('theme.heading')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPreferencesModal(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                  <span>{t('theme.prefs')}</span>
+                </button>
+              </div>
+              <div
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl"
+                style={{ backgroundColor: 'var(--bg-elevated)' }}
+              >
+                {THEMES.map((th) => {
+                  const Icon = th.icon;
+                  const active = settings.theme === th.id;
+                  const thLabel = t(th.labelKey);
+                  return (
+                    <button
+                      key={th.id}
+                      type="button"
+                      onClick={() => updateSettings({ theme: th.id })}
+                      title={thLabel}
+                      className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-all"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--bg-surface)',
+                              color: 'var(--accent)',
+                              boxShadow: 'var(--shadow-card)',
+                            }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{thLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className="flex items-center justify-between px-1 text-[11px] gap-1 whitespace-nowrap"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <div className="flex items-center gap-1 shrink-0">
+                <a
+                  href="https://github.com/ahzhangjing-maker/echoshelf"
+                  target="_blank"
+                  rel="noreferrer"
+                  title={t('app.repoTitle')}
+                  className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
+                >
+                  <GithubMark className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowAboutModal(true)}
+                  title={t('nav.about')}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Info className="w-3 h-3 shrink-0" />
+                  <span>{t('app.about')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
+                  }
+                  title={t('app.langSwitchTitle')}
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium whitespace-nowrap"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>{t('app.langToggle')}</span>
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() =>
-                  updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })
+                onClick={() => setShowUpdateModal(true)}
+                title={t('app.checkUpdateTitle')}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] font-tabular shrink-0"
+                style={
+                  updateInfo?.hasUpdate
+                    ? {
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--text-muted)' }
                 }
-                title={t('app.langSwitchTitle')}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-elevated)] font-medium whitespace-nowrap"
-                style={{ color: 'var(--text-secondary)' }}
               >
-                <Globe className="w-3 h-3 shrink-0" />
-                <span>{t('app.langToggle')}</span>
+                <RefreshCw className="w-3 h-3" />
+                <span>
+                  {updateInfo?.hasUpdate
+                    ? `${t('update.available')} v${updateInfo.latestVersion}`
+                    : `v${APP_VERSION}`}
+                </span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowUpdateModal(true)}
-              title={t('app.checkUpdateTitle')}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-elevated)] font-tabular shrink-0"
-              style={
-                updateInfo?.hasUpdate
-                  ? {
-                      backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent)',
-                      fontWeight: 600,
-                    }
-                  : { color: 'var(--text-muted)' }
-              }
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>
-                {updateInfo?.hasUpdate
-                  ? `${t('update.available')} v${updateInfo.latestVersion}`
-                  : `v${APP_VERSION}`}
-              </span>
-            </button>
           </div>
-        </div>
+        )}
       </aside>
 
       {/* Mobile Header */}
@@ -835,7 +978,7 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 md:ml-60 px-4 sm:px-6 lg:px-8 pt-5 w-full mx-auto ${
+        className={`flex-1 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 w-full mx-auto ${
           activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
         } ${mainBottomPad}`}
       >

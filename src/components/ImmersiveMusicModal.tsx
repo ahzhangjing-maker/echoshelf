@@ -218,7 +218,7 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                         : 'text-base sm:text-lg opacity-50 hover:opacity-95'
                   }`}
                   style={{
-                    color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                    color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     borderLeft: active ? '3px solid var(--accent)' : '3px solid transparent',
                   }}
@@ -534,7 +534,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
               onClick={cycleRepeatMode}
               title={`${t('music.repeatMode')} (R)`}
               className="p-2.5 rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-              style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)' }}
+              style={{ color: repeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent-text)' }}
             >
               {repeatMode === 'one' ? (
                 <Repeat1 className="w-5 h-5" />

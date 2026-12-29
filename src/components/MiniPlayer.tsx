@@ -364,7 +364,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
               className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{
                 color:
-                  musicRepeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent)',
+                  musicRepeatMode === 'list' ? 'var(--text-secondary)' : 'var(--accent-text)',
               }}
             >
               <RepeatIcon className="w-3.5 h-3.5" />

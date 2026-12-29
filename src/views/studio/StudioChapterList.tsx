@@ -54,7 +54,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
               type="button"
               onClick={onSelectAll}
               className="hover:underline cursor-pointer"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               全选
             </button>
@@ -116,7 +116,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
                       </span>
                     )}
                     {job?.status === 'running' && (
-                      <span className="text-[var(--accent)]">
+                      <span className="text-[var(--accent-text)]">
                         合成中 {job.chunkDone}/{job.chunkTotal}
                       </span>
                     )}

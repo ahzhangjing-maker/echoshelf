@@ -419,7 +419,7 @@ export const CompanionView: React.FC = () => {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold text-sm flex items-center gap-1.5">
-              <Bot className="w-4 h-4 text-[var(--accent)]" />
+              <Bot className="w-4 h-4 text-[var(--accent-text)]" />
               <span>AI 伴读引擎配置（优先本地运行，绝不默认上传原文）</span>
             </h3>
             <div className="inline-flex p-0.5 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
@@ -564,7 +564,7 @@ export const CompanionView: React.FC = () => {
 
       {isLoadingBookText ? (
         <div className="py-16 flex flex-col items-center gap-3">
-          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent)]" />
+          <Loader2 className="w-7 h-7 animate-spin text-[var(--accent-text)]" />
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             正在载入本书文本索引...
           </p>
@@ -668,7 +668,7 @@ export const CompanionView: React.FC = () => {
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span>调用本地/兼容大模型生成章节深度总结</span>
@@ -715,7 +715,7 @@ export const CompanionView: React.FC = () => {
                       className="p-3 rounded-xl border text-xs space-y-1"
                       style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
                     >
-                      <div className="font-semibold" style={{ color: 'var(--accent)' }}>
+                      <div className="font-semibold" style={{ color: 'var(--accent-text)' }}>
                         {d.chapterIndex + 1}. {d.chapterTitle}
                       </div>
                       <div className="line-clamp-2 font-serif-editorial" style={{ color: 'var(--text-secondary)' }}>
@@ -740,7 +740,7 @@ export const CompanionView: React.FC = () => {
                       );
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     <span>调用大模型生成全书总览</span>
@@ -802,7 +802,7 @@ export const CompanionView: React.FC = () => {
                     );
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>大模型解读人物关系</span>
@@ -970,7 +970,7 @@ export const CompanionView: React.FC = () => {
                     );
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>大模型提炼结构化观点</span>
@@ -1099,7 +1099,7 @@ export const CompanionView: React.FC = () => {
                         <span>
                           [原文 {idx + 1}] {q.chapterTitle} · 第 {q.sentenceIndex + 1} 句
                         </span>
-                        <span style={{ color: 'var(--accent)' }}>跳转听此句 →</span>
+                        <span style={{ color: 'var(--accent-text)' }}>跳转听此句 →</span>
                       </div>
                       <p className="text-xs sm:text-sm font-serif-editorial leading-relaxed">
                         “{q.quote}”
@@ -1172,7 +1172,7 @@ export const CompanionView: React.FC = () => {
                         )
                       }
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>大模型润色提纲</span>

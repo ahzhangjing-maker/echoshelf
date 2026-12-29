@@ -116,7 +116,7 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
           }}
         >
           {isResolving ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent)' }} />
+            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent-text)' }} />
           ) : isPlayingTrack ? (
             <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
               <span className="w-[2px] h-2.5 rounded-full bg-[var(--brand-coral)] animate-eq-1" />
@@ -136,7 +136,7 @@ const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
           </div>
           <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
             {isResolving ? (
-              <span style={{ color: 'var(--accent)' }}>{resolvingLabel}</span>
+              <span style={{ color: 'var(--accent-text)' }}>{resolvingLabel}</span>
             ) : (
               <>
                 {track.artist}
@@ -983,7 +983,7 @@ export const MusicView: React.FC = () => {
                         type="button"
                         onClick={() => setInlinePayload(SAMPLE_API_MANIFEST_JSON)}
                         className="text-xs font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--accent)' }}
+                        style={{ color: 'var(--accent-text)' }}
                       >
                         {t('music.loadSampleManifest')}
                       </button>
@@ -991,7 +991,7 @@ export const MusicView: React.FC = () => {
                         type="button"
                         onClick={() => setInlinePayload(SAMPLE_PLUGIN_JS)}
                         className="text-xs font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--accent)' }}
+                        style={{ color: 'var(--accent-text)' }}
                       >
                         {t('music.loadSamplePlugin')}
                       </button>
@@ -1002,7 +1002,7 @@ export const MusicView: React.FC = () => {
                       type="button"
                       onClick={() => setInlinePayload(SAMPLE_MUSIC_JSON)}
                       className="text-xs font-medium cursor-pointer hover:underline"
-                      style={{ color: 'var(--accent)' }}
+                      style={{ color: 'var(--accent-text)' }}
                     >
                       {t('music.loadSampleJson')}
                     </button>
@@ -1076,7 +1076,7 @@ export const MusicView: React.FC = () => {
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
                 <input
                   type="text"
                   value={onlineQuery}
@@ -1234,7 +1234,7 @@ export const MusicView: React.FC = () => {
                 type="button"
                 onClick={() => setSelectedAlbum(null)}
                 className="text-xs font-medium px-2.5 py-1 rounded-full cursor-pointer transition-colors"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 {t('music.allAlbums')}
               </button>
@@ -1335,7 +1335,7 @@ export const MusicView: React.FC = () => {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ListMusic className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <ListMusic className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
             <h3 className="text-sm font-semibold tracking-tight">{t('playlist.sectionTitle')}</h3>
             <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
               ({playlists.length})
@@ -1351,7 +1351,7 @@ export const MusicView: React.FC = () => {
               color: 'var(--text-primary)',
             }}
           >
-            <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+            <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
             <span>{t('playlist.newBtn')}</span>
           </button>
         </div>

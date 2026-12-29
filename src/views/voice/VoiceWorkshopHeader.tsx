@@ -26,7 +26,7 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
   <div className="flex items-start gap-3.5 min-w-0">
     <div
       className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
     >
       <AudioWaveform className="w-5 h-5" />
     </div>
@@ -44,7 +44,7 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
       type="button"
       onClick={onAutoPickNaturalVoice}
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-opacity hover:opacity-90"
-      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
     >
       <Wand2 className="w-4 h-4" />
       <span>{translate(isEn ? 'en' : 'zh', 'voiceHdr.autoPickBestVoice')}</span>
@@ -60,9 +60,9 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
       }}
     >
       {isProbingLocal ? (
-        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
       ) : (
-        <Radar className="w-4 h-4 text-[var(--accent)]" />
+        <Radar className="w-4 h-4 text-[var(--accent-text)]" />
       )}
       <span>{translate(isEn ? 'en' : 'zh', 'voiceHdr.scanLocalAiServices')}</span>
     </button>

@@ -30,7 +30,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({ isEn, book, books, o
   <div className="flex items-start gap-3.5 min-w-0">
     <div
       className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
     >
       <Wrench className="w-5 h-5" />
     </div>

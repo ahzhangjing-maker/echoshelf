@@ -134,7 +134,7 @@ const VoiceCatalogRow = React.memo<{
         <span style={{ color: 'var(--text-muted)' }}>{v.lang}</span>
         {v.isLocal && <span style={{ color: 'var(--success)' }}>· 本地</span>}
         {v.supportsAudioExport && (
-          <span style={{ color: 'var(--accent)' }}>· 可导出MP3</span>
+          <span style={{ color: 'var(--accent-text)' }}>· 可导出MP3</span>
         )}
       </div>
     </div>
@@ -145,7 +145,7 @@ const VoiceCatalogRow = React.memo<{
         onAudition(v);
       }}
       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
-      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }}
+      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)' }}
     >
       <Play className="w-3 h-3 fill-current" />
       <span>试听</span>
@@ -425,7 +425,7 @@ export const VoiceWorkshopView: React.FC = () => {
         >
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold flex items-center gap-1.5">
-              <Radar className="w-4 h-4 text-[var(--accent)]" />
+              <Radar className="w-4 h-4 text-[var(--accent-text)]" />
               <span>
                 {discoveredServices.length > 0
                   ? `已自动发现 ${discoveredServices.length} 个本机运行中的开源 AI 服务`
@@ -481,7 +481,7 @@ export const VoiceWorkshopView: React.FC = () => {
           <div className="space-y-1">
             <div
               className="inline-flex items-center gap-1.5 text-xs font-semibold"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>桌面端专属 · 零 Docker 开箱免费神经真人声</span>
@@ -586,7 +586,7 @@ export const VoiceWorkshopView: React.FC = () => {
                   style={
                     isPrimary
                       ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                      : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                      : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                   }
                 >
                   {isPrimary ? '当前主引擎' : '设为主引擎'}
@@ -609,7 +609,7 @@ export const VoiceWorkshopView: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
-              <Server className="w-4 h-4 text-[var(--accent)]" />
+              <Server className="w-4 h-4 text-[var(--accent-text)]" />
               <span>本地开源神经语音 / 兼容引擎与故障降级配置</span>
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -639,7 +639,7 @@ export const VoiceWorkshopView: React.FC = () => {
                   </div>
                   <span
                     className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent)' }}
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent-text)' }}
                   >
                     {preset.badge}
                   </span>
@@ -900,13 +900,13 @@ export const VoiceWorkshopView: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-base flex items-center gap-1.5">
-              <Volume2 className="w-4 h-4 text-[var(--accent)]" />
+              <Volume2 className="w-4 h-4 text-[var(--accent-text)]" />
               <span>参数调校、试听与预设保存</span>
             </h3>
             {selectedVoice && (
               <span
                 className="text-[11px] px-2 py-0.5 rounded-full truncate max-w-[150px]"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 {selectedVoice.name}
               </span>
@@ -1020,7 +1020,7 @@ export const VoiceWorkshopView: React.FC = () => {
                 borderColor: 'var(--accent)',
               }}
             >
-              <ShieldAlert className="w-4 h-4 shrink-0 text-[var(--accent)] mt-0.5" />
+              <ShieldAlert className="w-4 h-4 shrink-0 text-[var(--accent-text)] mt-0.5" />
               <span>{auditionNote}</span>
             </div>
           )}
@@ -1074,7 +1074,7 @@ export const VoiceWorkshopView: React.FC = () => {
             <button
               type="submit"
               className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>存为预设</span>

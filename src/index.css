@@ -56,6 +56,7 @@
   --text-secondary: #5B564F;
   --text-muted: #827D75;
   --accent: #4F46E5;
+  --accent-text: var(--accent);
   --accent-hover: #4338CA;
   --accent-light: #6366F1;
   --accent-soft: rgba(79, 70, 229, 0.085);
@@ -82,6 +83,7 @@
   --text-secondary: #465A51;
   --text-muted: #6C7D75;
   --accent: #345448;
+  --accent-text: var(--accent);
   --accent-hover: #264036;
   --accent-light: #4B7565;
   --accent-soft: rgba(52, 84, 72, 0.12);
@@ -108,6 +110,7 @@
   --text-secondary: #C5C0B7;
   --text-muted: #8E8980;
   --accent: #3B6FF5;
+  --accent-text: #7CB3FF;
   --accent-hover: #60A5FA;
   --accent-light: #60A5FA;
   --accent-soft: rgba(59, 111, 245, 0.2);
@@ -124,12 +127,14 @@
 /* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
 [data-accent="clay"] {
   --accent: #C45D35;
+  --accent-text: var(--accent);
   --accent-hover: #A34128;
   --accent-soft: rgba(196, 93, 53, 0.13);
   --accent-ring: rgba(196, 93, 53, 0.32);
 }
 [data-theme="vinyl"][data-accent="clay"] {
   --accent: #E07A52;
+  --accent-text: #F2A07E;
   --accent-hover: #EC9471;
   --accent-soft: rgba(224, 122, 82, 0.18);
   --accent-ring: rgba(224, 122, 82, 0.36);
@@ -137,12 +142,14 @@
 
 [data-accent="coral"] {
   --accent: #FF622E;
+  --accent-text: var(--accent);
   --accent-hover: #E54D1A;
   --accent-soft: rgba(255, 98, 46, 0.14);
   --accent-ring: rgba(255, 98, 46, 0.34);
 }
 [data-theme="vinyl"][data-accent="coral"] {
   --accent: #FF7A4D;
+  --accent-text: #FF9C7A;
   --accent-hover: #FF9470;
   --accent-soft: rgba(255, 122, 77, 0.18);
   --accent-ring: rgba(255, 122, 77, 0.38);
@@ -150,12 +157,14 @@
 
 [data-accent="forest"] {
   --accent: #345448;
+  --accent-text: var(--accent);
   --accent-hover: #264036;
   --accent-soft: rgba(52, 84, 72, 0.13);
   --accent-ring: rgba(52, 84, 72, 0.3);
 }
 [data-theme="vinyl"][data-accent="forest"] {
   --accent: #5FA88A;
+  --accent-text: #7CC7A7;
   --accent-hover: #74BC9E;
   --accent-soft: rgba(95, 168, 138, 0.18);
   --accent-ring: rgba(95, 168, 138, 0.35);
@@ -163,12 +172,14 @@
 
 [data-accent="indigo"] {
   --accent: #3B5BDB;
+  --accent-text: var(--accent);
   --accent-hover: #304BC0;
   --accent-soft: rgba(59, 91, 219, 0.12);
   --accent-ring: rgba(59, 91, 219, 0.3);
 }
 [data-theme="vinyl"][data-accent="indigo"] {
   --accent: #748FFC;
+  --accent-text: #94AAFF;
   --accent-hover: #8CA2FF;
   --accent-soft: rgba(116, 143, 252, 0.18);
   --accent-ring: rgba(116, 143, 252, 0.35);
@@ -176,12 +187,14 @@
 
 [data-accent="plum"] {
   --accent: #8B4367;
+  --accent-text: var(--accent);
   --accent-hover: #733454;
   --accent-soft: rgba(139, 67, 103, 0.13);
   --accent-ring: rgba(139, 67, 103, 0.3);
 }
 [data-theme="vinyl"][data-accent="plum"] {
   --accent: #D67BA8;
+  --accent-text: #E89CC2;
   --accent-hover: #E090B8;
   --accent-soft: rgba(214, 123, 168, 0.18);
   --accent-ring: rgba(214, 123, 168, 0.35);
@@ -189,12 +202,14 @@
 
 [data-accent="amber"] {
   --accent: #B86B1A;
+  --accent-text: var(--accent);
   --accent-hover: #9C5812;
   --accent-soft: rgba(184, 107, 26, 0.13);
   --accent-ring: rgba(184, 107, 26, 0.3);
 }
 [data-theme="vinyl"][data-accent="amber"] {
   --accent: #E6A23C;
+  --accent-text: #F2B95E;
   --accent-hover: #F0B454;
   --accent-soft: rgba(230, 162, 60, 0.18);
   --accent-ring: rgba(230, 162, 60, 0.35);

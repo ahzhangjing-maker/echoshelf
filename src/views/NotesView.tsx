@@ -110,7 +110,7 @@ const NoteCard = React.memo<{
             type="button"
             onClick={() => onJump(note)}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium font-tabular cursor-pointer transition-opacity hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
           >
             <Play className="w-3 h-3 fill-current" />
             <span>
@@ -326,7 +326,7 @@ const HighlightCard = React.memo<{
                 type="button"
                 onClick={() => onOpenInReader(hl)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-opacity hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 <BookOpen className="w-3 h-3" />
                 <span>{translate(resolvedLocale, 'notes.openInReader')}</span>
@@ -742,7 +742,7 @@ export const NotesView: React.FC = () => {
                   ? {
                       backgroundColor: 'var(--accent-soft)',
                       borderColor: 'var(--accent)',
-                      color: 'var(--accent)',
+                      color: 'var(--accent-text)',
                     }
                   : {
                       backgroundColor: 'var(--bg-surface)',
@@ -794,7 +794,7 @@ export const NotesView: React.FC = () => {
           <div className="echo-empty-state">
             <div
               className="w-11 h-11 rounded-2xl flex items-center justify-center"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Bookmark className="w-5 h-5" />
             </div>
@@ -849,7 +849,7 @@ export const NotesView: React.FC = () => {
         <div className="echo-empty-state">
           <div
             className="w-11 h-11 rounded-2xl flex items-center justify-center"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
           >
             <Highlighter className="w-5 h-5" />
           </div>

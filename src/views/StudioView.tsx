@@ -471,7 +471,7 @@ export const StudioView: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                   <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>移除干扰行</div>
-                  <div className="font-bold text-sm mt-0.5 text-[var(--accent)]">
+                  <div className="font-bold text-sm mt-0.5 text-[var(--accent-text)]">
                     {cleanedPreview.stats.removedLines} 行
                   </div>
                 </div>
@@ -532,7 +532,7 @@ export const StudioView: React.FC = () => {
                   type="button"
                   onClick={() => setActiveTab('voices')}
                   className="px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   配置语音引擎
                 </button>
@@ -548,7 +548,7 @@ export const StudioView: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">
-                    当前合成接口：<code className="font-mono text-[var(--accent)]">{settings.ttsConfig.compatBaseUrl || '未配置'}</code>
+                    当前合成接口：<code className="font-mono text-[var(--accent-text)]">{settings.ttsConfig.compatBaseUrl || '未配置'}</code>
                     （模型：{settings.ttsConfig.compatModel}）
                   </span>
                   <button
@@ -687,7 +687,7 @@ export const StudioView: React.FC = () => {
                       type="button"
                       onClick={() => void runBatchSynthesis(failedIndices)}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>仅重试失败章节（{failedIndices.length}）</span>
@@ -719,7 +719,7 @@ export const StudioView: React.FC = () => {
                         disabled={isBatchRunning}
                         onClick={() => void runBatchSynthesis([idx])}
                         className="px-2 py-1 rounded-lg text-[11px] font-medium shrink-0 cursor-pointer"
-                        style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }}
+                        style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)' }}
                       >
                         单章重试
                       </button>
@@ -767,7 +767,7 @@ export const StudioView: React.FC = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 font-semibold text-sm">
-                      <FileAudio className="w-4 h-4 text-[var(--accent)]" />
+                      <FileAudio className="w-4 h-4 text-[var(--accent-text)]" />
                       <span>导出合并 MP3（含 ID3v2.3 + 封面）</span>
                     </div>
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -792,7 +792,7 @@ export const StudioView: React.FC = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 font-semibold text-sm">
-                      <FolderArchive className="w-4 h-4 text-[var(--accent)]" />
+                      <FolderArchive className="w-4 h-4 text-[var(--accent-text)]" />
                       <span>导出 M4B 章节制作包 (.zip)</span>
                     </div>
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -804,7 +804,7 @@ export const StudioView: React.FC = () => {
                     disabled={isExporting || audioReadyIndices.length === 0}
                     onClick={() => void handleExportM4bBundle()}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
-                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                    style={{ borderColor: 'var(--accent)', color: 'var(--accent-text)' }}
                   >
                     {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderArchive className="w-4 h-4" />}
                     <span>导出 M4B 章节包</span>

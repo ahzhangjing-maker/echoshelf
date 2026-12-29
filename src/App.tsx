@@ -580,7 +580,7 @@ const AppShell: React.FC = () => {
                   }`}
                   style={
                     isActive
-                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                       : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                   }
                 >
@@ -655,7 +655,7 @@ const AppShell: React.FC = () => {
                     }`}
                     style={
                       isActive
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                         : { color: 'var(--text-secondary)' }
                     }
                   >
@@ -694,7 +694,7 @@ const AppShell: React.FC = () => {
               title={`${t('theme.heading')}: ${t(currentThemeItem.labelKey)}`}
               aria-label={t('theme.heading')}
               className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               <CurrentThemeIcon className="w-4 h-4" />
             </button>
@@ -757,7 +757,7 @@ const AppShell: React.FC = () => {
                   type="button"
                   onClick={() => setShowPreferencesModal(true)}
                   className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer hover:underline"
-                  style={{ color: 'var(--accent)' }}
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
                   <span>{t('theme.prefs')}</span>
@@ -782,7 +782,7 @@ const AppShell: React.FC = () => {
                         active
                           ? {
                               backgroundColor: 'var(--bg-surface)',
-                              color: 'var(--accent)',
+                              color: 'var(--accent-text)',
                               boxShadow: 'var(--shadow-card)',
                             }
                           : { color: 'var(--text-secondary)' }
@@ -806,7 +806,7 @@ const AppShell: React.FC = () => {
                   target="_blank"
                   rel="noreferrer"
                   title={t('app.repoTitle')}
-                  className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent)] transition-colors"
+                  className="inline-flex items-center p-1 rounded-md hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-text)] transition-colors"
                 >
                   <GithubMark className="w-3.5 h-3.5" />
                 </a>
@@ -842,7 +842,7 @@ const AppShell: React.FC = () => {
                   updateInfo?.hasUpdate
                     ? {
                         backgroundColor: 'var(--accent-soft)',
-                        color: 'var(--accent)',
+                        color: 'var(--accent-text)',
                         fontWeight: 600,
                       }
                     : { color: 'var(--text-muted)' }
@@ -877,7 +877,7 @@ const AppShell: React.FC = () => {
           <BrandLogo size={28} decorative />
           <div className="flex items-baseline gap-1.5">
             <span className="font-brand font-bold text-base tracking-tight">EchoShelf</span>
-            <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
+            <span className="text-[11px] font-medium" style={{ color: 'var(--accent-text)' }}>
               {t('app.brandEcho')}
             </span>
           </div>
@@ -988,7 +988,7 @@ const AppShell: React.FC = () => {
               <div className="py-20 flex flex-col items-center justify-center gap-3">
                 <BrandLogo size={42} className="opacity-90" decorative />
                 <div className="inline-flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
                   <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                     {t('loading.module')}
                   </span>
@@ -1134,7 +1134,7 @@ const AppShell: React.FC = () => {
             boxShadow: '0 2px 10px rgba(0,0,0,0.12)',
           }}
         >
-          <span style={{ color: 'var(--accent)' }}>⚠️</span>
+          <span style={{ color: 'var(--accent-text)' }}>⚠️</span>
           <span>{t('app.storageFull')}</span>
           <button
             type="button"

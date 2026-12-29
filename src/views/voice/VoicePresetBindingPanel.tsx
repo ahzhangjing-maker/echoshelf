@@ -30,7 +30,7 @@ export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = R
     }}
   >
     <h3 className="font-semibold text-base flex items-center gap-2">
-      <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+      <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
       <span>我的音色预设（{voicePresets.length}）</span>
     </h3>
     <div className="space-y-2">
@@ -51,7 +51,7 @@ export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = R
                   {preset.name}
                 </span>
                 {isCurrent && (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                 )}
               </div>
               <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
@@ -102,7 +102,7 @@ export const VoicePresetBindingPanel: React.FC<VoicePresetBindingPanelProps> = R
   >
     <div>
       <h3 className="font-semibold text-base flex items-center gap-2">
-        <BookMarked className="w-4 h-4 text-[var(--accent)]" />
+        <BookMarked className="w-4 h-4 text-[var(--accent-text)]" />
         <span>按书籍绑定专属音色</span>
       </h3>
       <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>

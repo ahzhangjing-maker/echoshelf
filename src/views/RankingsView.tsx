@@ -257,7 +257,7 @@ export const RankingsView: React.FC = () => {
             type="button"
             onClick={() => setActiveTab(category === 'music' ? 'music' : 'import')}
             className="echo-btn-secondary"
-            style={{ color: 'var(--accent)' }}
+            style={{ color: 'var(--accent-text)' }}
           >
             {category === 'music' ? (
               <Music className="w-3.5 h-3.5" />
@@ -315,7 +315,7 @@ export const RankingsView: React.FC = () => {
       {/* Ranked List */}
       {isLoading && activeEntries.length === 0 ? (
         <div className="py-16 flex flex-col items-center justify-center gap-2.5">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {t('rankings.loading')}
           </span>
@@ -395,7 +395,7 @@ export const RankingsView: React.FC = () => {
                         className="w-12 h-12 rounded-xl flex items-center justify-center"
                         style={{
                           backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
+                          color: 'var(--accent-text)',
                         }}
                       >
                         <Podcast className="w-6 h-6" />
@@ -460,7 +460,7 @@ export const RankingsView: React.FC = () => {
                       : alreadyOnShelf
                         ? {
                             backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--accent)',
+                            color: 'var(--accent-text)',
                           }
                         : {
                             backgroundColor: 'var(--accent)',

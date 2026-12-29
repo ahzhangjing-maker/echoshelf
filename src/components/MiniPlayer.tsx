@@ -319,7 +319,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
               className="min-w-0 flex-1 text-left group cursor-pointer"
             >
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
+                <span className="font-semibold text-sm truncate group-hover:text-[var(--accent-text)] transition-colors">
                   {currentMusicTrack.title}
                 </span>
                 <span
@@ -409,7 +409,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 onClick={() => setManualMode('book')}
                 title={t('mini.switchToBook')}
                 aria-label={t('mini.switchToBook')}
-                className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
+                className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors shrink-0"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-subtle)',
@@ -432,7 +432,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
                   ? {
                       backgroundColor: 'var(--accent-soft)',
                       borderColor: 'var(--accent)',
-                      color: 'var(--accent)',
+                      color: 'var(--accent-text)',
                     }
                   : {
                       backgroundColor: 'var(--bg-elevated)',
@@ -562,14 +562,14 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-sm truncate group-hover:text-[var(--accent)] transition-colors">
+              <span className="font-semibold text-sm truncate group-hover:text-[var(--accent-text)] transition-colors">
                 {activeBook.title}
               </span>
               <span
                 className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 font-tabular"
                 style={{
                   backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent)',
+                  color: 'var(--accent-text)',
                 }}
               >
                 {mode === 'audio'
@@ -692,7 +692,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
               title={t('reader.openBtn')}
               aria-label={t('reader.openAria', { title: activeBook.title })}
               className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--accent-text)' }}
             >
               <BookOpen className="w-4 h-4" />
             </button>

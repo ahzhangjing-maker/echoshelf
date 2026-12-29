@@ -897,7 +897,8 @@ export const StatsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleRollbackToV1}
-                  className="px-3 py-1.5 rounded-lg font-semibold bg-red-600 text-white cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg font-semibold text-white cursor-pointer"
+                  style={{ backgroundColor: 'var(--danger)' }}
                 >
                   确认回滚至 v1
                 </button>

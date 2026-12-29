@@ -18,6 +18,7 @@ export interface ResolvedLyricsDisplay {
 }
 
 const PREFS_KEY = 'echoshelf_desktop_lyrics_prefs_v1';
+export const DESKTOP_LYRICS_PREFS_EVENT = 'echoshelf:desktop-lyrics-prefs';
 
 const DEFAULT_PREFS: DesktopLyricsPrefs = {
   fontSize: 'md',
@@ -48,6 +49,34 @@ export function saveDesktopLyricsPrefs(prefs: DesktopLyricsPrefs): void {
   } catch {
     // ignore storage quota errors
   }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent<DesktopLyricsPrefs>(DESKTOP_LYRICS_PREFS_EVENT, { detail: prefs })
+    );
+  }
+}
+
+export function subscribeDesktopLyricsPrefs(
+  onChange: (prefs: DesktopLyricsPrefs) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const handleCustom = (event: Event) => {
+    const detail = (event as CustomEvent<DesktopLyricsPrefs>).detail;
+    onChange(detail ? { ...detail } : loadDesktopLyricsPrefs());
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === PREFS_KEY) {
+      onChange(loadDesktopLyricsPrefs());
+    }
+  };
+  window.addEventListener(DESKTOP_LYRICS_PREFS_EVENT, handleCustom);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    window.removeEventListener(DESKTOP_LYRICS_PREFS_EVENT, handleCustom);
+    window.removeEventListener('storage', handleStorage);
+  };
 }
 
 export function cycleDesktopLyricsFontSize(

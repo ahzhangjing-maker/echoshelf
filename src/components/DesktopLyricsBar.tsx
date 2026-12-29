@@ -23,6 +23,7 @@ import {
   loadDesktopLyricsPrefs,
   resolveLyricsDisplayFromLines,
   saveDesktopLyricsPrefs,
+  subscribeDesktopLyricsPrefs,
 } from '../music/desktopLyrics';
 import { parseLrc } from '../music/musicSources';
 import {
@@ -178,6 +179,8 @@ export const WebFloatingLyricsBar: React.FC = () => {
     });
   }, []);
 
+  useEffect(() => subscribeDesktopLyricsPrefs(setPrefs), []);
+
   const parsedLines = useMemo(
     () => (currentTrack?.lrcContent ? parseLrc(currentTrack.lrcContent) : []),
     [currentTrack?.lrcContent]
@@ -255,7 +258,15 @@ export const WebFloatingLyricsBar: React.FC = () => {
       {/* Top slim bar: song info + controls */}
       <div className="flex items-center justify-between gap-2 mb-1">
         <div className="flex items-center gap-1.5 min-w-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          {!prefs.locked && <GripHorizontal className="w-3.5 h-3.5 shrink-0 opacity-60" />}
+          {prefs.locked ? (
+            <Lock
+              className="w-3 h-3 shrink-0"
+              style={{ color: 'var(--brand-coral)' }}
+              aria-label={t('lyrics.lock')}
+            />
+          ) : (
+            <GripHorizontal className="w-3.5 h-3.5 shrink-0 opacity-60" />
+          )}
           <Music2 className="w-3 h-3 shrink-0" style={{ color: 'var(--brand-coral)' }} />
           <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
             {currentTrack.title}
@@ -265,7 +276,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
           {display.hasLyrics && (
             <div
               className="hidden sm:inline-flex items-center gap-0.5 px-1 rounded-lg text-[10px] font-tabular mr-1"
@@ -429,6 +440,8 @@ export const DesktopLyricsWindowApp: React.FC = () => {
     });
   }, []);
 
+  useEffect(() => subscribeDesktopLyricsPrefs(setPrefs), []);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
     if (state.accentHex) {
@@ -454,7 +467,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
 
   return (
     <div
-      className="h-screen w-screen flex flex-col justify-between px-4 py-2 select-none overflow-hidden border"
+      className="group h-screen w-screen flex flex-col justify-between px-4 py-2 select-none overflow-hidden border"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'color-mix(in srgb, var(--accent) 30%, var(--border-subtle))',
@@ -471,6 +484,13 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           className="flex items-center gap-1.5 min-w-0 flex-1 text-[11px]"
           style={{ color: 'var(--text-muted)' }}
         >
+          {prefs.locked && (
+            <Lock
+              className="w-3 h-3 shrink-0"
+              style={{ color: 'var(--brand-coral)' }}
+              aria-label={translate(locale, 'lyrics.lock')}
+            />
+          )}
           <Music2 className="w-3 h-3 shrink-0" style={{ color: 'var(--brand-coral)' }} />
           <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
             {state.title}
@@ -478,7 +498,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           {state.artist && <span className="truncate opacity-70">· {state.artist}</span>}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
           {state.hasLyrics && (
             <div
               className="inline-flex items-center gap-0.5 px-1 rounded text-[10px] font-tabular mr-1"

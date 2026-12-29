@@ -27,6 +27,7 @@ import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { hasReadableText } from '../reader/readerLight';
+import { loadDesktopLyricsPrefs, saveDesktopLyricsPrefs } from '../music/desktopLyrics';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
 
@@ -195,6 +196,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
     openBookReader,
     toggleFloatingMiniBar,
     setOpenQuickNoteModal,
+    showToast,
   } = useEchoShelf();
   const {
     currentTrack: currentMusicTrack,
@@ -281,7 +283,19 @@ export const MiniPlayer: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={openMusicImmersive}
-              title={t('music.immersiveOpen')}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setActiveTab('music');
+                showToast(
+                  resolvedLocale === 'en' ? 'Located in Music Space' : '已定位到音乐空间',
+                  'info'
+                );
+              }}
+              title={
+                resolvedLocale === 'en'
+                  ? `${t('music.immersiveOpen')} (Right-click to locate in Music)`
+                  : `${t('music.immersiveOpen')}（右键定位到音乐空间）`
+              }
               aria-label={t('music.immersiveOpen')}
               className="relative shrink-0 cursor-pointer hover:scale-105 transition-transform"
             >
@@ -491,7 +505,27 @@ export const MiniPlayer: React.FC = React.memo(() => {
             <button
               type="button"
               onClick={() => void toggleDesktopLyrics()}
-              title={t('lyrics.desktopToggle')}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const current = loadDesktopLyricsPrefs();
+                const next = { ...current, locked: !current.locked };
+                saveDesktopLyricsPrefs(next);
+                showToast(
+                  next.locked
+                    ? resolvedLocale === 'en'
+                      ? 'Desktop lyrics locked'
+                      : '桌面歌词已锁定（防误触）'
+                    : resolvedLocale === 'en'
+                      ? 'Desktop lyrics unlocked'
+                      : '桌面歌词已解锁',
+                  'info'
+                );
+              }}
+              title={
+                resolvedLocale === 'en'
+                  ? `${t('lyrics.desktopToggle')} (Right-click to lock/unlock)`
+                  : `${t('lyrics.desktopToggle')}（右键快速锁定/解锁）`
+              }
               aria-label={t('lyrics.desktopToggle')}
               className="flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={
@@ -542,6 +576,19 @@ export const MiniPlayer: React.FC = React.memo(() => {
         <button
           type="button"
           onClick={openImmersivePlayer}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setActiveTab('shelf');
+            showToast(
+              resolvedLocale === 'en' ? 'Located in Bookshelf' : '已定位到我的书架',
+              'info'
+            );
+          }}
+          title={
+            resolvedLocale === 'en'
+              ? 'Open immersive player (Right-click to locate in Bookshelf)'
+              : '进入沉浸播放页（右键定位到我的书架）'
+          }
           className="flex items-center gap-2.5 sm:gap-3 min-w-0 text-left group cursor-pointer"
         >
           <div className="relative shrink-0">

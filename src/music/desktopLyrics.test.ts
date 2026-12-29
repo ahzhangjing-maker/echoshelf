@@ -5,6 +5,7 @@ import {
   loadDesktopLyricsPrefs,
   resolveLyricsDisplay,
   saveDesktopLyricsPrefs,
+  subscribeDesktopLyricsPrefs,
 } from './desktopLyrics';
 
 const SAMPLE_LRC = [
@@ -54,5 +55,19 @@ describe('desktopLyrics helpers', () => {
       locked: true,
       showNextLine: false,
     });
+  });
+
+  it('broadcasts preference updates to subscribers and cleans up on unsubscribe', () => {
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeDesktopLyricsPrefs((next) => {
+      seen.push(next.locked);
+    });
+
+    saveDesktopLyricsPrefs({ fontSize: 'md', locked: true, showNextLine: true });
+    saveDesktopLyricsPrefs({ fontSize: 'md', locked: false, showNextLine: true });
+    unsubscribe();
+    saveDesktopLyricsPrefs({ fontSize: 'md', locked: true, showNextLine: true });
+
+    expect(seen).toEqual([true, false]);
   });
 });

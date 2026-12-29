@@ -19,7 +19,7 @@ import {
   moveBookChapter,
   renameBookChapter,
 } from '../context/bookStateHelpers';
-import { chapterTextKey, getChapterText, saveChapterText } from '../storage/mediaDb';
+import { chapterTextKey, getChapterText, getChapterTexts, saveChapterTexts } from '../storage/mediaDb';
 import { estimateTextDurationSec, formatDurationHuman } from '../utils/format';
 
 interface ChapterEditorModalProps {
@@ -93,31 +93,41 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
     const cur = draftChapters[idx];
     const next = draftChapters[idx + 1];
     if (!cur || !next) return;
-    // Hydrate stored texts before merging so content is never lost
+    // Hydrate stored texts in a single IndexedDB transaction before merging so content is never lost
     const hydrated = [...draftChapters];
-    if (cur.textContent === undefined && cur.hasStoredText) {
-      const txt = await getChapterText(chapterTextKey(book.id, cur.id));
-      hydrated[idx] = { ...cur, textContent: txt ?? '' };
-    }
-    if (next.textContent === undefined && next.hasStoredText) {
-      const txt = await getChapterText(chapterTextKey(book.id, next.id));
-      hydrated[idx + 1] = { ...next, textContent: txt ?? '' };
+    const keysToFetch: string[] = [];
+    const curKey = chapterTextKey(book.id, cur.id);
+    const nextKey = chapterTextKey(book.id, next.id);
+    if (cur.textContent === undefined && cur.hasStoredText) keysToFetch.push(curKey);
+    if (next.textContent === undefined && next.hasStoredText) keysToFetch.push(nextKey);
+    if (keysToFetch.length > 0) {
+      const storedMap = await getChapterTexts(keysToFetch);
+      if (cur.textContent === undefined && cur.hasStoredText) {
+        hydrated[idx] = { ...cur, textContent: storedMap.get(curKey) ?? '' };
+      }
+      if (next.textContent === undefined && next.hasStoredText) {
+        hydrated[idx + 1] = { ...next, textContent: storedMap.get(nextKey) ?? '' };
+      }
     }
     setDraftChapters(mergeBookChapterWithNext(hydrated, idx, book.language));
     setEditingTextIndex(null);
   };
 
   const handleSaveAll = async () => {
-    // Persist large edited texts cleanly to IndexedDB if chapter is large (>40k chars)
+    // Persist large edited texts cleanly to IndexedDB in a single transaction if chapter is large (>40k chars)
     const finalChapters: BookChapter[] = [];
+    const entriesToSave: Array<[string, string]> = [];
     for (let i = 0; i < draftChapters.length; i++) {
       const ch = { ...draftChapters[i], index: i };
       if (ch.textContent && ch.textContent.length > 40_000) {
-        await saveChapterText(chapterTextKey(book.id, ch.id), ch.textContent);
+        entriesToSave.push([chapterTextKey(book.id, ch.id), ch.textContent]);
         finalChapters.push({ ...ch, textContent: undefined, hasStoredText: true });
       } else {
         finalChapters.push(ch);
       }
+    }
+    if (entriesToSave.length > 0) {
+      await saveChapterTexts(entriesToSave);
     }
     updateBookChapters(book.id, () => finalChapters);
     showToast(

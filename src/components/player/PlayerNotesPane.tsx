@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { translate } from '../../i18n/index';
 import { Bookmark, Share2, Trash2 } from 'lucide-react';
 import type { BookmarkNote } from '../../types/book';
@@ -13,14 +13,15 @@ interface PlayerNotesPaneProps {
   onShareNote: (note: BookmarkNote) => void;
 }
 
-export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
-  notes,
-  locale,
-  onOpenQuickNote,
-  onJumpNote,
-  onDeleteNote,
-  onShareNote,
-}) => {
+export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = React.memo(
+  ({
+    notes,
+    locale,
+    onOpenQuickNote,
+    onJumpNote,
+    onDeleteNote,
+    onShareNote,
+  }) => {
   return (
     <div className="max-w-2xl mx-auto space-y-3 pb-12">
       {notes.length === 0 ? (
@@ -103,4 +104,4 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = ({
       )}
     </div>
   );
-};
+});

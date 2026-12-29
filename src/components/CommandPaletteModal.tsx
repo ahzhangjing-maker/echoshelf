@@ -328,8 +328,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allItems.slice(0, 14);
-    return allItems.filter((item) => item.searchText?.includes(q)).slice(0, 18);
+    const matches: PaletteAction[] = [];
+    for (let i = 0; i < allItems.length; i++) {
+      const item = allItems[i];
+      if (item.searchText?.includes(q)) {
+        matches.push(item);
+        if (matches.length >= 18) break;
+      }
+    }
+    return matches;
   }, [allItems, query]);
+
+  const selectedIdxRef = useRef(selectedIdx);
+  selectedIdxRef.current = selectedIdx;
 
   useEffect(() => {
     setSelectedIdx(0);
@@ -349,14 +360,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         setSelectedIdx((i) =>
           filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0
         );
-      } else if (e.key === 'Enter' && filtered[selectedIdx]) {
-        e.preventDefault();
-        filtered[selectedIdx].run();
+      } else if (e.key === 'Enter') {
+        const active = filtered[selectedIdxRef.current];
+        if (active) {
+          e.preventDefault();
+          active.run();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [filtered, onClose, open, selectedIdx]);
+  }, [filtered, onClose, open]);
 
   const listRef = useRef<HTMLDivElement>(null);
 

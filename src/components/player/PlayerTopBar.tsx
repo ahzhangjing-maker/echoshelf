@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import {
   ArrowLeft,
   BookmarkPlus,
@@ -37,26 +37,27 @@ interface PlayerTopBarProps {
 }
 
 /** Player header: back / collapse, audio↔TTS switcher, offline-cache, mini-bar, favorite, note. */
-export const PlayerTopBar: React.FC<PlayerTopBarProps> = ({
-  variant,
-  onBack,
-  t,
-  mode,
-  canUseAudio,
-  canUseTts,
-  switchMode,
-  activeBook,
-  activeChapter,
-  activeChapterIndex,
-  isCurrentChapterCached,
-  cachingChapterKey,
-  currentCacheTag,
-  cacheChapterAudio,
-  toggleFloatingMiniBar,
-  toggleFavorite,
-  setOpenQuickNoteModal,
-  onOpenReader,
-}) => (
+export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
+  ({
+    variant,
+    onBack,
+    t,
+    mode,
+    canUseAudio,
+    canUseTts,
+    switchMode,
+    activeBook,
+    activeChapter,
+    activeChapterIndex,
+    isCurrentChapterCached,
+    cachingChapterKey,
+    currentCacheTag,
+    cacheChapterAudio,
+    toggleFloatingMiniBar,
+    toggleFavorite,
+    setOpenQuickNoteModal,
+    onOpenReader,
+  }) => (
 <header
   className={`flex items-center justify-between px-4 sm:px-6 pb-3 border-b shrink-0 gap-2 ${
     variant === 'modal' ? 'pt-safe' : 'pt-3'
@@ -216,4 +217,5 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = ({
     </button>
   </div>
 </header>
+  )
 );

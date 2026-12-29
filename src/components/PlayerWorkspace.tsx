@@ -39,7 +39,7 @@ import { PlayerQueuePane } from './player/PlayerQueuePane';
 import { PlayerNotesPane } from './player/PlayerNotesPane';
 import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
 import { loadBookChapterTexts } from '../studio/audiobookBuilder';
-import type { TranscriptFontSize } from '../types/book';
+import type { BookmarkNote, TranscriptFontSize } from '../types/book';
 
 type SidePanelTab = 'transcript' | 'chapters' | 'search' | 'queue' | 'notes';
 
@@ -245,43 +245,87 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     }
   }, [sentences.length, panelTab]);
 
-  const handleInBookSearch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!activeBook) return;
-    const q = fullTextQuery.trim().toLowerCase();
-    if (!q) {
-      setSearchHits([]);
-      setHasSearchedBook(false);
-      return;
-    }
-    setIsSearchingBook(true);
-    setHasSearchedBook(true);
-    try {
-      const hits: InBookSearchHit[] = [];
-      const chapterTexts = await loadBookChapterTexts(activeBook.id, activeBook.chapters);
-      for (let ci = 0; ci < activeBook.chapters.length; ci++) {
-        const raw = chapterTexts[ci];
-        if (!raw || !raw.toLowerCase().includes(q)) continue;
-        const ch = activeBook.chapters[ci];
-        const chSents = splitIntoSentences(raw);
-        for (let si = 0; si < chSents.length; si++) {
-          if (chSents[si].toLowerCase().includes(q)) {
-            hits.push({
-              chapterIndex: ci,
-              chapterTitle: ch.title,
-              sentenceIndex: si,
-              text: chSents[si],
-            });
-            if (hits.length >= 120) break;
-          }
-        }
-        if (hits.length >= 120) break;
+  const handleInBookSearch = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      if (!activeBook) return;
+      const q = fullTextQuery.trim().toLowerCase();
+      if (!q) {
+        setSearchHits([]);
+        setHasSearchedBook(false);
+        return;
       }
-      setSearchHits(hits);
-    } finally {
-      setIsSearchingBook(false);
-    }
-  };
+      setIsSearchingBook(true);
+      setHasSearchedBook(true);
+      try {
+        const hits: InBookSearchHit[] = [];
+        const chapterTexts = await loadBookChapterTexts(activeBook.id, activeBook.chapters);
+        for (let ci = 0; ci < activeBook.chapters.length; ci++) {
+          const raw = chapterTexts[ci];
+          if (!raw || !raw.toLowerCase().includes(q)) continue;
+          const ch = activeBook.chapters[ci];
+          const chSents = splitIntoSentences(raw);
+          for (let si = 0; si < chSents.length; si++) {
+            if (chSents[si].toLowerCase().includes(q)) {
+              hits.push({
+                chapterIndex: ci,
+                chapterTitle: ch.title,
+                sentenceIndex: si,
+                text: chSents[si],
+              });
+              if (hits.length >= 120) break;
+            }
+          }
+          if (hits.length >= 120) break;
+        }
+        setSearchHits(hits);
+      } finally {
+        setIsSearchingBook(false);
+      }
+    },
+    [activeBook, fullTextQuery]
+  );
+
+  const handleOpenReader = useCallback(() => {
+    if (!activeBook) return;
+    openBookReader(activeBook.id);
+  }, [activeBook, openBookReader]);
+  const handleSubmitInBookSearch = useCallback(
+    (e: React.FormEvent) => {
+      void handleInBookSearch(e);
+    },
+    [handleInBookSearch]
+  );
+  const handleJumpSearchHit = useCallback(
+    (hit: InBookSearchHit) => {
+      if (!activeBook) return;
+      setPanelTab('transcript');
+      playBook(activeBook.id, {
+        chapterIndex: hit.chapterIndex,
+        sentenceIndex: hit.sentenceIndex,
+        mode: 'tts',
+        autoPlay: true,
+      });
+    },
+    [activeBook, playBook]
+  );
+  const handleOpenQuickNote = useCallback(
+    () => setOpenQuickNoteModal(true),
+    [setOpenQuickNoteModal]
+  );
+  const handleShareNote = useCallback(
+    (note: BookmarkNote) => {
+      if (!activeBook) return;
+      setQuoteCardPayload({
+        excerpt: note.excerpt || note.note,
+        note: note.excerpt ? note.note : undefined,
+        bookTitle: note.bookTitle,
+        author: activeBook.author,
+        chapterTitle: note.chapterTitle,
+      });
+    },
+    [activeBook]
+  );
 
   const handleShowFullTranscript = useCallback(() => setShowFullTranscript(true), []);
   const handleJumpSentence = useCallback((idx: number) => jumpToSentence(idx, true), [jumpToSentence]);
@@ -370,7 +414,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         toggleFloatingMiniBar={toggleFloatingMiniBar}
         toggleFavorite={toggleFavorite}
         setOpenQuickNoteModal={setOpenQuickNoteModal}
-        onOpenReader={canUseTts ? () => openBookReader(activeBook.id) : undefined}
+        onOpenReader={canUseTts ? handleOpenReader : undefined}
       />
 
       {/* Main Split Workspace */}
@@ -1158,16 +1202,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 hits={searchHits}
                 locale={resolvedLocale}
                 onQueryChange={setFullTextQuery}
-                onSubmit={(e) => void handleInBookSearch(e)}
-                onJumpHit={(hit) => {
-                  setPanelTab('transcript');
-                  playBook(activeBook.id, {
-                    chapterIndex: hit.chapterIndex,
-                    sentenceIndex: hit.sentenceIndex,
-                    mode: 'tts',
-                    autoPlay: true,
-                  });
-                }}
+                onSubmit={handleSubmitInBookSearch}
+                onJumpHit={handleJumpSearchHit}
               />
             )}
 
@@ -1187,18 +1223,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <PlayerNotesPane
                 notes={bookNotes}
                 locale={resolvedLocale}
-                onOpenQuickNote={() => setOpenQuickNoteModal(true)}
+                onOpenQuickNote={handleOpenQuickNote}
                 onJumpNote={jumpToNote}
                 onDeleteNote={deleteNote}
-                onShareNote={(note) =>
-                  setQuoteCardPayload({
-                    excerpt: note.excerpt || note.note,
-                    note: note.excerpt ? note.note : undefined,
-                    bookTitle: note.bookTitle,
-                    author: activeBook.author,
-                    chapterTitle: note.chapterTitle,
-                  })
-                }
+                onShareNote={handleShareNote}
               />
             )}
           </div>

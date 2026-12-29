@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { translate } from '../../i18n/index';
 import { Loader2, Search } from 'lucide-react';
 import type { Book } from '../../types/book';
@@ -22,17 +22,18 @@ interface PlayerSearchPaneProps {
   onJumpHit: (hit: InBookSearchHit) => void;
 }
 
-export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = ({
-  book,
-  query,
-  isSearching,
-  hasSearched,
-  hits,
-  locale,
-  onQueryChange,
-  onSubmit,
-  onJumpHit,
-}) => {
+export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
+  ({
+    book,
+    query,
+    isSearching,
+    hasSearched,
+    hits,
+    locale,
+    onQueryChange,
+    onSubmit,
+    onJumpHit,
+  }) => {
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-12">
       <form onSubmit={onSubmit} className="flex items-center gap-2">
@@ -115,4 +116,4 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = ({
       )}
     </div>
   );
-};
+});

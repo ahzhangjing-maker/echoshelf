@@ -4,19 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderUp, Loader2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BrandLogo } from './BrandLogo';
-import {
-  AUDIO_EXTENSIONS,
-  importEpubFile,
-  importLocalAudioFiles,
-  importTxtFile,
-} from '../parsers/localImport';
 import type { Book } from '../types/book';
-import {
-  importDocxFile,
-  importMobiFile,
-  importPdfFile,
-} from '../parsers/ebookParsers';
 
+const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac'];
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
@@ -65,7 +55,7 @@ export const GlobalDropOverlay: React.FC = () => {
 
       for (const f of files) {
         const lower = f.name.toLowerCase();
-        if (AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+        if (AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
           audioFiles.push(f);
         } else if (EBOOK_EXTS.some((ext) => lower.endsWith(ext))) {
           ebookFiles.push(f);
@@ -82,11 +72,27 @@ export const GlobalDropOverlay: React.FC = () => {
 
       try {
         let importedCount = 0;
-        if (audioFiles.length > 0) {
+        const needsLocalImport =
+          audioFiles.length > 0 ||
+          ebookFiles.some((f) => {
+            const l = f.name.toLowerCase();
+            return l.endsWith('.txt') || l.endsWith('.epub');
+          });
+        const needsEbookParsers = ebookFiles.some((f) => {
+          const l = f.name.toLowerCase();
+          return l.endsWith('.docx') || l.endsWith('.pdf') || l.endsWith('.mobi');
+        });
+
+        const [localImportMod, ebookParsersMod] = await Promise.all([
+          needsLocalImport ? import('../parsers/localImport') : Promise.resolve(null),
+          needsEbookParsers ? import('../parsers/ebookParsers') : Promise.resolve(null),
+        ]);
+
+        if (audioFiles.length > 0 && localImportMod) {
           setBusyText(
             translate(resolvedLocale, 'drop.importingAudioFileS', { p0: audioFiles.length })
           );
-          const book = await importLocalAudioFiles(audioFiles);
+          const book = await localImportMod.importLocalAudioFiles(audioFiles);
           addBook(book, ebookFiles.length === 0);
           importedCount++;
         }
@@ -96,11 +102,11 @@ export const GlobalDropOverlay: React.FC = () => {
           const lower = f.name.toLowerCase();
           setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: f.name }));
           let book: Book | null = null;
-          if (lower.endsWith('.txt')) book = await importTxtFile(f);
-          else if (lower.endsWith('.epub')) book = await importEpubFile(f);
-          else if (lower.endsWith('.docx')) book = await importDocxFile(f);
-          else if (lower.endsWith('.pdf')) book = await importPdfFile(f);
-          else if (lower.endsWith('.mobi')) book = await importMobiFile(f);
+          if (lower.endsWith('.txt') && localImportMod) book = await localImportMod.importTxtFile(f);
+          else if (lower.endsWith('.epub') && localImportMod) book = await localImportMod.importEpubFile(f);
+          else if (lower.endsWith('.docx') && ebookParsersMod) book = await ebookParsersMod.importDocxFile(f);
+          else if (lower.endsWith('.pdf') && ebookParsersMod) book = await ebookParsersMod.importPdfFile(f);
+          else if (lower.endsWith('.mobi') && ebookParsersMod) book = await ebookParsersMod.importMobiFile(f);
           if (book) {
             addBook(book, i === ebookFiles.length - 1);
             importedCount++;

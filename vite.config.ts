@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => {
         ],
         manifest: {
           id: './',
-          name: 'EchoShelf · 回声',
+          name: 'EchoShelf · 回音',
           short_name: 'EchoShelf',
           description:
             '开源 AI 有声阅读工作台 · 让每一本书，都被听见。Every book deserves a voice.',

@@ -43,7 +43,7 @@ export class ErrorBoundary extends React.Component<
             <BrandLogo size={34} decorative />
             <AlertTriangle className="w-6 h-6 text-[var(--accent)]" />
           </div>
-          <h2 className="font-serif-editorial text-lg font-bold">EchoShelf · 回声视图遇到意外异常</h2>
+          <h2 className="font-serif-editorial text-lg font-bold">EchoShelf · 回音视图遇到意外异常</h2>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
             {this.state.message}（你的本地书籍、播放进度和笔记均已安全保留）
           </p>

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { useMusicProgress } from '../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
 import { formatTime } from '../utils/format';
 
@@ -32,12 +33,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     muted,
     repeatMode,
-    sleepRemainingSec,
     cycleSleepTimer,
     eqPreset,
     cycleEqPreset,
@@ -55,6 +53,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = ({ open, 
     toggleMute,
     cycleRepeatMode,
   } = useMusicPlayer();
+  const { currentTime, duration, sleepRemainingSec } = useMusicProgress();
 
   const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const lrcInputRef = useRef<HTMLInputElement | null>(null);

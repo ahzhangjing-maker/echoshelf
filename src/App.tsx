@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AudioWaveform,
   BarChart3,
@@ -22,6 +22,7 @@ import {
   Search,
   SlidersHorizontal,
   Sun,
+  WifiOff,
   Wrench,
 } from 'lucide-react';
 import { GithubMark } from './components/GithubMark';
@@ -31,23 +32,53 @@ import type { ActiveTab, AppTheme } from './types/book';
 import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
-import { ImmersiveMusicModal } from './components/ImmersiveMusicModal';
-import { FullPlayerModal } from './components/FullPlayerModal';
-import { BookReaderModal } from './components/BookReaderModal';
-import { QuickNoteModal } from './components/QuickNoteModal';
-import { InstallAppModal } from './components/InstallAppModal';
-import { UpdateModal } from './components/UpdateModal';
-import { AboutModal } from './components/AboutModal';
 import { BrandLogo } from './components/BrandLogo';
-import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
-import { PreferencesModal } from './components/PreferencesModal';
-import { OnboardingModal, ONBOARDING_STORAGE_KEY } from './components/OnboardingModal';
-import { DesktopMiniBarWindowApp, WebFloatingMiniBar } from './components/FloatingMiniBar';
+import { WebFloatingMiniBar } from './components/FloatingMiniBar';
+
+const DesktopMiniBarWindowApp = lazy(() =>
+  import('./components/FloatingMiniBar').then((m) => ({ default: m.DesktopMiniBarWindowApp }))
+);
 import { ToastStack } from './components/ToastStack';
 import { loadAllHighlights } from './reader/readerPrefs';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
+
+const ONBOARDING_STORAGE_KEY = 'echoshelf_onboarding_done_v2';
+
+const ImmersiveMusicModal = lazy(() =>
+  import('./components/ImmersiveMusicModal').then((m) => ({ default: m.ImmersiveMusicModal }))
+);
+const FullPlayerModal = lazy(() =>
+  import('./components/FullPlayerModal').then((m) => ({ default: m.FullPlayerModal }))
+);
+const BookReaderModal = lazy(() =>
+  import('./components/BookReaderModal').then((m) => ({ default: m.BookReaderModal }))
+);
+const QuickNoteModal = lazy(() =>
+  import('./components/QuickNoteModal').then((m) => ({ default: m.QuickNoteModal }))
+);
+const PreferencesModal = lazy(() =>
+  import('./components/PreferencesModal').then((m) => ({ default: m.PreferencesModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const InstallAppModal = lazy(() =>
+  import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal }))
+);
+const UpdateModal = lazy(() =>
+  import('./components/UpdateModal').then((m) => ({ default: m.UpdateModal }))
+);
+const AboutModal = lazy(() =>
+  import('./components/AboutModal').then((m) => ({ default: m.AboutModal }))
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal }))
+);
 
 const ImmersivePlayerView = lazy(() =>
   import('./views/ImmersivePlayerView').then((m) => ({ default: m.ImmersivePlayerView }))
@@ -170,6 +201,13 @@ const AppShell: React.FC = () => {
     }
   });
   const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
+  const isOnline = useOnlineStatus();
+  // Compute highlight count once per relevant state change instead of parsing localStorage 7x inside nav.map()
+  const totalNotesBadge = useMemo(
+    () => notes.length + loadAllHighlights().length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notes.length, readerBookId, activeTab]
+  );
 
   const isRunningStandalone =
     typeof window !== 'undefined' &&
@@ -418,12 +456,11 @@ const AppShell: React.FC = () => {
             {CORE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
-              const totalNotes = notes.length + loadAllHighlights().length;
               const badge =
                 item.id === 'shelf'
                   ? books.length
-                  : item.id === 'notes' && totalNotes > 0
-                    ? totalNotes
+                  : item.id === 'notes' && totalNotesBadge > 0
+                    ? totalNotesBadge
                     : null;
 
               return (
@@ -519,6 +556,21 @@ const AppShell: React.FC = () => {
 
         {/* Bottom Theme Switcher & Preferences / Open-Source Info */}
         <div className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          {!isOnline && (
+            <div
+              role="status"
+              title={t('app.offlineHint')}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11px] font-medium"
+              style={{
+                backgroundColor: 'color-mix(in srgb, #f59e0b 14%, var(--bg-elevated))',
+                color: 'var(--text-primary)',
+                border: '1px solid color-mix(in srgb, #f59e0b 32%, transparent)',
+              }}
+            >
+              <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span className="truncate">{t('app.offlineBadge')}</span>
+            </div>
+          )}
           {!isRunningStandalone && (
             <button
               type="button"
@@ -666,6 +718,20 @@ const AppShell: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-1.5">
+          {!isOnline && (
+            <span
+              role="status"
+              title={t('app.offlineHint')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold"
+              style={{
+                backgroundColor: 'color-mix(in srgb, #f59e0b 15%, var(--bg-elevated))',
+                color: '#d97706',
+              }}
+            >
+              <WifiOff className="w-3 h-3" />
+              <span>{t('app.offlineBadge')}</span>
+            </span>
+          )}
           <button
             type="button"
             onClick={() => updateSettings({ locale: resolvedLocale === 'zh' ? 'en' : 'zh' })}
@@ -817,50 +883,68 @@ const AppShell: React.FC = () => {
 
       {/* Persistent Mini Player, Floating Subtitle Bar & Overlays */}
       <MiniPlayer />
-      <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
       <WebFloatingMiniBar />
-      <FullPlayerModal />
-      <BookReaderModal />
-      <QuickNoteModal />
-      <PreferencesModal
-        open={showPreferencesModal}
-        onClose={() => setShowPreferencesModal(false)}
-        onReplayOnboarding={() => setShowOnboardingModal(true)}
-      />
-      <OnboardingModal
-        open={showOnboardingModal}
-        onClose={() => setShowOnboardingModal(false)}
-      />
-      <InstallAppModal
-        open={showInstallModal}
-        onClose={() => setShowInstallModal(false)}
-        canPromptPwa={Boolean(installPrompt)}
-        onPromptPwa={() => void handleInstallPwa()}
-      />
-      <UpdateModal
-        open={showUpdateModal}
-        onClose={() => setShowUpdateModal(false)}
-        initialInfo={updateInfo}
-        onUpdateChecked={(next) => setUpdateInfo(next)}
-      />
-      <AboutModal
-        open={showAboutModal}
-        onClose={() => setShowAboutModal(false)}
-        onCheckUpdate={() => setShowUpdateModal(true)}
-        onReplayOnboarding={() => setShowOnboardingModal(true)}
-      />
-      <CommandPaletteModal
-        open={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        onOpenPreferences={() => setShowPreferencesModal(true)}
-        onOpenAbout={() => setShowAboutModal(true)}
-        onOpenUpdate={() => setShowUpdateModal(true)}
-        onOpenShortcuts={() => setShowShortcutsModal(true)}
-      />
-      <KeyboardShortcutsModal
-        open={showShortcutsModal}
-        onClose={() => setShowShortcutsModal(false)}
-      />
+      <Suspense fallback={null}>
+        {musicImmersiveOpen && (
+          <ImmersiveMusicModal open={musicImmersiveOpen} onClose={closeMusicImmersive} />
+        )}
+        {isPlayerExpanded && <FullPlayerModal />}
+        {Boolean(readerBookId) && <BookReaderModal />}
+        {openQuickNoteModal && <QuickNoteModal />}
+        {showPreferencesModal && (
+          <PreferencesModal
+            open={showPreferencesModal}
+            onClose={() => setShowPreferencesModal(false)}
+            onReplayOnboarding={() => setShowOnboardingModal(true)}
+          />
+        )}
+        {showOnboardingModal && (
+          <OnboardingModal
+            open={showOnboardingModal}
+            onClose={() => setShowOnboardingModal(false)}
+          />
+        )}
+        {showInstallModal && (
+          <InstallAppModal
+            open={showInstallModal}
+            onClose={() => setShowInstallModal(false)}
+            canPromptPwa={Boolean(installPrompt)}
+            onPromptPwa={() => void handleInstallPwa()}
+          />
+        )}
+        {showUpdateModal && (
+          <UpdateModal
+            open={showUpdateModal}
+            onClose={() => setShowUpdateModal(false)}
+            initialInfo={updateInfo}
+            onUpdateChecked={(next) => setUpdateInfo(next)}
+          />
+        )}
+        {showAboutModal && (
+          <AboutModal
+            open={showAboutModal}
+            onClose={() => setShowAboutModal(false)}
+            onCheckUpdate={() => setShowUpdateModal(true)}
+            onReplayOnboarding={() => setShowOnboardingModal(true)}
+          />
+        )}
+        {showCommandPalette && (
+          <CommandPaletteModal
+            open={showCommandPalette}
+            onClose={() => setShowCommandPalette(false)}
+            onOpenPreferences={() => setShowPreferencesModal(true)}
+            onOpenAbout={() => setShowAboutModal(true)}
+            onOpenUpdate={() => setShowUpdateModal(true)}
+            onOpenShortcuts={() => setShowShortcutsModal(true)}
+          />
+        )}
+        {showShortcutsModal && (
+          <KeyboardShortcutsModal
+            open={showShortcutsModal}
+            onClose={() => setShowShortcutsModal(false)}
+          />
+        )}
+      </Suspense>
       <GlobalDropOverlay />
 
       {/* Persistent banner (P0-02): a failed localStorage write (e.g. quota exceeded) must not
@@ -902,7 +986,11 @@ export function App() {
     new URLSearchParams(window.location.search).get('mode') === 'mini-bar';
 
   if (isMiniBarMode) {
-    return <DesktopMiniBarWindowApp />;
+    return (
+      <Suspense fallback={null}>
+        <DesktopMiniBarWindowApp />
+      </Suspense>
+    );
   }
 
   return (

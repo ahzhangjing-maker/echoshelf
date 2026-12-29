@@ -33,6 +33,7 @@ import {
 } from '../ai/llmClient';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { clampCompanionPrompt } from '../ai/promptLimits';
+import { consumePendingCompanionPrompt } from '../reader/readerPrefs';
 
 
 /** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
@@ -52,9 +53,14 @@ export const CompanionView: React.FC = () => {
   } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
 
-  const [selectedBookId, setSelectedBookId] = useState(activeBook?.id ?? books[0]?.id ?? '');
-  const [chapterIdx, setChapterIdx] = useState(activeChapterIndex || 0);
-  const [tab, setTab] = useState<CompanionTab>('summary');
+  const [initialPrompt] = useState(() => consumePendingCompanionPrompt());
+  const [selectedBookId, setSelectedBookId] = useState(
+    initialPrompt?.bookId ?? activeBook?.id ?? books[0]?.id ?? ''
+  );
+  const [chapterIdx, setChapterIdx] = useState(
+    initialPrompt?.chapterIndex ?? activeChapterIndex ?? 0
+  );
+  const [tab, setTab] = useState<CompanionTab>(initialPrompt ? 'qa' : 'summary');
   const [showModelConfig, setShowModelConfig] = useState(false);
 
   const [chapterRecords, setChapterRecords] = useState<ChapterTextRecord[]>([]);
@@ -79,7 +85,7 @@ export const CompanionView: React.FC = () => {
   const [aiNotesDigest, setAiNotesDigest] = useState<string | null>(null);
 
   // Q&A state
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(() => initialPrompt?.prompt ?? '');
   const [qaQuotes, setQaQuotes] = useState<GroundedQuote[]>([]);
   const [qaAiAnswer, setQaAiAnswer] = useState<string | null>(null);
   const [selectedCharacterName, setSelectedCharacterName] = useState<string | null>(null);

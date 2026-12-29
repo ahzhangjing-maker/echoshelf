@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { hasReadableText } from '../reader/readerPrefs';
 import { BookCover } from './BookCover';
@@ -47,9 +48,6 @@ export const MiniPlayer: React.FC = () => {
   const {
     currentTrack: currentMusicTrack,
     isPlaying: isMusicPlaying,
-    currentTime: musicCurrentTime,
-    duration: musicDuration,
-    sleepRemainingSec: musicSleepRemainingSec,
     isFavorite: isMusicFavorite,
     toggleFavorite: toggleMusicFavorite,
     togglePlayPause: toggleMusicPlayPause,
@@ -57,6 +55,11 @@ export const MiniPlayer: React.FC = () => {
     playPrev: playPrevMusic,
     openImmersive: openMusicImmersive,
   } = useMusicPlayer();
+  const {
+    currentTime: musicCurrentTime,
+    duration: musicDuration,
+    sleepRemainingSec: musicSleepRemainingSec,
+  } = useMusicProgress();
 
   // Persistent Global Music MiniPlayer when music is active/playing outside the Music view
   const showMusicMini =

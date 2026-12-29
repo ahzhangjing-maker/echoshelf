@@ -491,21 +491,34 @@ export const PodcastsView: React.FC = () => {
                   />
                   <span className="break-words">{importError}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                      void navigator.clipboard.writeText(importError).then(() => {
-                        showToast('已复制报错信息', 'success');
-                      });
-                    }
-                  }}
-                  title="复制报错信息"
-                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Copy className="w-3 h-3" />
-                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    aria-label="复制报错信息"
+                    onClick={() => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(importError).then(() => {
+                          showToast('已复制报错信息', 'success');
+                        });
+                      }
+                    }}
+                    title="复制报错信息"
+                    className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="关闭错误提示"
+                    title="关闭"
+                    onClick={() => setImportError(null)}
+                    className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             )}
           </form>
@@ -612,6 +625,7 @@ export const PodcastsView: React.FC = () => {
             {searchQuery && (
               <button
                 type="button"
+                aria-label="清空搜索"
                 onClick={() => setSearchQuery('')}
                 className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
@@ -636,8 +650,20 @@ export const PodcastsView: React.FC = () => {
             {podcastBooks.length === 0 ? '还没有订阅任何播客源' : '没有匹配的播客或单集'}
           </div>
           <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-            点击上方「导入播客源」，粘贴任意 RSS 2.0 订阅链接或从精选中文播客一键订阅。
+            {podcastBooks.length === 0
+              ? '点击上方「导入播客源」，粘贴任意 RSS 2.0 订阅链接或从精选中文播客一键订阅。'
+              : '试试更换关键词，或清空当前筛选查看全部已订阅节目。'}
           </p>
+          {podcastBooks.length > 0 && searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="echo-btn-secondary !h-8 !text-xs mt-1"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>清空筛选条件</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

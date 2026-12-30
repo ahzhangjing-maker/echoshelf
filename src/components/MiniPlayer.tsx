@@ -1112,8 +1112,28 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </button>
         </div>
 
-        {/* Right Zone: Channel Switch + Volume + Queue + Note + MiniBar + Expand */}
+        {/* Right Zone: Speed + Channel Switch + Volume + Queue + Note + MiniBar + Expand */}
         <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const presets = [0.75, 1.0, 1.25, 1.5, 2.0];
+              const cur = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
+              const next = presets.find((p) => p > cur + 0.01) ?? presets[0];
+              updateSettings(mode === 'audio' ? { playbackRate: next } : { ttsRate: next });
+            }}
+            title={t('reader.speedTitle')}
+            aria-label={t('reader.speedTitle')}
+            className="hidden sm:inline-flex items-center px-2 py-1 rounded-full border text-[11px] font-mono font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {mode === 'audio' ? `${settings.playbackRate}x` : `${settings.ttsRate}x`}
+          </button>
+
           {canSwitchMode && (
             <button
               type="button"

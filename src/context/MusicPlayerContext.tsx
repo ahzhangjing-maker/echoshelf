@@ -610,6 +610,13 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     persistSessionNow();
   }, [persistSessionNow]);
 
+  // Two-way audio focus: automatically pause music whenever audiobook/podcast playback starts.
+  useEffect(() => {
+    if (isBookPlaying && isPlayingRef.current) {
+      pauseMusic();
+    }
+  }, [isBookPlaying, pauseMusic]);
+
   const setSleepMinutes = useCallback(
     (minutes: number | null) => {
       if (!minutes || minutes <= 0) {

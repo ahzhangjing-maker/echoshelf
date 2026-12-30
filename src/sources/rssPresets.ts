@@ -22,7 +22,7 @@ export const RSS_PUBLIC_PRESETS: RssPresetCatalog[] = [
   {
     id: 'chizaogengxin',
     name: '迟早更新',
-    url: 'https://podcast.weareones.com/feed',
+    url: 'https://podcast.weareones.com/feed.xml',
     category: '科技 / 商业 / 轻松闲聊',
     description: '围绕科技、商业与生活方式的深度对谈',
   },

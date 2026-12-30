@@ -64,7 +64,7 @@ export async function testLlmConnection(config: AICompanionConfig): Promise<{
   }
   const start = performance.now();
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 5000);
+  const timer = globalThis.setTimeout(() => controller.abort(), 5000);
   try {
     const res = await nativeFetch(`${base}/models`, { headers, signal: controller.signal, timeoutMs: 5000 });
     const latencyMs = Math.round(performance.now() - start);
@@ -100,7 +100,7 @@ export async function testLlmConnection(config: AICompanionConfig): Promise<{
           : '无法连接到模型服务（请检查地址、端口及 CORS 跨域设置）。',
     };
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }
 

@@ -4,6 +4,20 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-30
+
+### Life Guide Revision Summary & Toast, Boot Bundle Split & Five-Module Refactoring
+
+- **《高性价比人生指南》 Upstream Update UX**: Added `formatLifeGuideVersionLabel` and `hasLifeGuideUpstreamUpdate`, surfaced the first line of the upstream `commitMessage` inside the book description (`src/data/howToLiveBetter.ts`), triggered a bilingual toast notification when existing readers receive an upstream SHA update (`src/context/useLibraryStore.ts`), and expanded `src/data/howToLiveBetter.test.ts`.
+- **Bundle Splitting & Lazy Loading**: Split `/src/i18n/` into a dedicated `i18n` Rollup chunk (`108K` / gzip `38.82 kB`) in `vite.config.ts` and dynamically imported `src/data/seedBooks.ts` (`9.43 kB`) inside `restoreSeedBooks()`. Reduced the `EchoShelfContext` chunk from **196K → 80K (-116K / -59%)**.
+- **Large-File Modularization (5 Extractions)**:
+  - `src/components/reader/ReaderTopBar.tsx` (273 lines) — shrank `BookReaderModal.tsx` **1,671 → 1,492 lines** (-560 lines / -27.3% from original 2,052).
+  - `src/music/pluginCryptoShims.ts` (174 lines) & `src/music/pluginTrackNormalizer.ts` (240 lines) — shrank `pluginEngine.ts` **1,756 → 1,368 lines** (-388 lines / -22.1%).
+  - `src/views/import/LocalEbookImportPanel.tsx` (222 lines) — shrank `ImportSourcesView.tsx` **1,408 → 1,239 lines** (-169 lines).
+  - `src/context/musicPlayerStorage.ts` (160 lines) — shrank `MusicPlayerContext.tsx` **1,393 → 1,255 lines** (-138 lines).
+  - `src/views/settings/SettingsAiApiSection.tsx` (405 lines) — shrank `SettingsView.tsx` **1,339 → 951 lines** (-388 lines / -29%).
+- **Verification**: `check:versions` OK, `biome lint src/` 237 files / 0 issues, `typecheck` 0 errors, `npm test` 63/63 files (392/392 tests) passing, `npm run build` OK.
+
 ## [2.17.0] - 2026-12-30
 
 ### Built-In *HowToLiveBetter* Guide (Auto-Synced), Reader & Music Modularization, In-App Cloud Consent & Full A11y Pass

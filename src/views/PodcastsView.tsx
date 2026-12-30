@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  BookmarkPlus,
+  Captions,
   Check,
   CheckCheck,
   ChevronDown,
@@ -27,13 +29,16 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { transcribeAudioWithAi } from '../ai/customAiApi';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { translate } from '../i18n/index';
 import { BookCover } from '../components/BookCover';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
 import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
+import { getAudioBlob } from '../storage/mediaDb';
 import { exportTextFile } from '../utils/exportHelper';
 import {
   fetchAndParseRssBooks,
@@ -41,19 +46,44 @@ import {
   SAMPLE_RSS_XML,
 } from '../sources/rssParser';
 import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
-import type { Book } from '../types/book';
+import type { Book, BookChapter } from '../types/book';
 import { formatTime } from '../utils/format';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+
+const PodcastTimestampNoteButton: React.FC<{
+  showTitle: string;
+  chapterTitle: string;
+  fallbackSec: number;
+  label: string;
+  onSave: (sec: number, showTitle: string, chapterTitle: string) => void;
+}> = ({ showTitle, chapterTitle, fallbackSec, label, onSave }) => {
+  const { currentTime } = usePlaybackProgress();
+  const sec = currentTime > 0 ? currentTime : fallbackSec;
+  return (
+    <button
+      type="button"
+      onClick={() => onSave(sec, showTitle, chapterTitle)}
+      title={label}
+      aria-label={label}
+      className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+      style={{ color: 'var(--text-muted)' }}
+    >
+      <BookmarkPlus className="w-3.5 h-3.5" />
+    </button>
+  );
+};
 
 export const PodcastsView: React.FC = () => {
   const {
     books,
     activeBook,
     isPlaying,
+    settings,
     resolvedLocale,
     cachingChapterKey = null,
     cacheChapterAudio,
     addBook,
+    addNote,
     updateBookChapters,
     removeBook,
     toggleFavorite,
@@ -81,6 +111,57 @@ export const PodcastsView: React.FC = () => {
   const [directorySearched, setDirectorySearched] = useState(false);
   const [directoryResults, setDirectoryResults] = useState<PodcastSearchResult[]>([]);
   const [expandedNotesKey, setExpandedNotesKey] = useState<string | null>(null);
+  const [transcribingKey, setTranscribingKey] = useState<string | null>(null);
+  const [transcriptByKey, setTranscriptByKey] = useState<Record<string, string>>({});
+
+  const handleSaveTimestampNote = (sec: number, showTitle: string, chapterTitle: string) => {
+    const label = formatTime(Math.max(0, Math.floor(sec)));
+    addNote(`[${label}] ${showTitle} · ${chapterTitle}`, 'podcast', chapterTitle);
+    showToast(
+      translate(resolvedLocale, 'podcasts.quickNoteSaved', { time: label }),
+      'success'
+    );
+  };
+
+  const handleTranscribeEpisode = async (show: Book, ch: BookChapter) => {
+    const noteKey = `${show.id}:${ch.id}`;
+    if (transcribingKey) return;
+    if (!settings.aiConfig?.baseUrl?.trim()) {
+      showToast(translate(resolvedLocale, 'podcasts.transcribeNeedApi'), 'warning');
+      return;
+    }
+    const blobKey = ch.cachedAudioKey || ch.localBlobKey;
+    if (!blobKey) {
+      showToast(translate(resolvedLocale, 'podcasts.transcribeNoAudio'), 'info');
+      return;
+    }
+    setTranscribingKey(noteKey);
+    try {
+      const blob = await getAudioBlob(blobKey);
+      if (!blob) {
+        showToast(translate(resolvedLocale, 'podcasts.transcribeNoAudio'), 'warning');
+        return;
+      }
+      const text = await transcribeAudioWithAi(
+        settings.aiConfig,
+        blob,
+        `${ch.id}.mp3`
+      );
+      setTranscriptByKey((prev) => ({ ...prev, [noteKey]: text.trim() }));
+      setExpandedNotesKey(noteKey);
+      showToast(
+        translate(resolvedLocale, 'podcasts.transcribeDone', { title: ch.title }),
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : translate(resolvedLocale, 'podcasts.transcribeNeedApi'),
+        'error'
+      );
+    } finally {
+      setTranscribingKey(null);
+    }
+  };
   const [feedUrl, setFeedUrl] = useState('');
   const [xmlPayload, setXmlPayload] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -1643,6 +1724,79 @@ export const PodcastsView: React.FC = () => {
                                   >
                                     <Check className="w-3.5 h-3.5" />
                                   </button>
+                                  {(isCachedEp || Boolean(ch.localBlobKey)) && (
+                                    <button
+                                      type="button"
+                                      disabled={transcribingKey === noteKey}
+                                      onClick={() => void handleTranscribeEpisode(show, ch)}
+                                      title={translate(
+                                        resolvedLocale,
+                                        transcribingKey === noteKey
+                                          ? 'podcasts.transcribingBtn'
+                                          : 'podcasts.transcribeBtn'
+                                      )}
+                                      aria-label={translate(
+                                        resolvedLocale,
+                                        transcribingKey === noteKey
+                                          ? 'podcasts.transcribingBtn'
+                                          : 'podcasts.transcribeBtn'
+                                      )}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
+                                      style={{
+                                        backgroundColor: transcriptByKey[noteKey]
+                                          ? 'var(--accent-soft)'
+                                          : 'var(--bg-surface)',
+                                        borderColor: transcriptByKey[noteKey]
+                                          ? 'var(--accent)'
+                                          : 'var(--border-subtle)',
+                                        color: transcriptByKey[noteKey]
+                                          ? 'var(--accent-text)'
+                                          : 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      {transcribingKey === noteKey ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Captions className="w-3 h-3" />
+                                      )}
+                                      <span className="hidden sm:inline">
+                                        {translate(
+                                          resolvedLocale,
+                                          transcribingKey === noteKey
+                                            ? 'podcasts.transcribingBtn'
+                                            : 'podcasts.transcribeBtn'
+                                        )}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {isActiveEp ? (
+                                    <PodcastTimestampNoteButton
+                                      showTitle={show.title}
+                                      chapterTitle={ch.title}
+                                      fallbackSec={show.progress.positionSec ?? 0}
+                                      label={translate(resolvedLocale, 'podcasts.quickNoteBtn')}
+                                      onSave={handleSaveTimestampNote}
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleSaveTimestampNote(
+                                          show.progress.chapterIndex === idx
+                                            ? (show.progress.positionSec ?? 0)
+                                            : 0,
+                                          show.title,
+                                          ch.title
+                                        )
+                                      }
+                                      title={translate(resolvedLocale, 'podcasts.quickNoteBtn')}
+                                      aria-label={translate(resolvedLocale, 'podcasts.quickNoteBtn')}
+                                      className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      <BookmarkPlus className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1669,42 +1823,93 @@ export const PodcastsView: React.FC = () => {
                                   </span>
                                 </div>
                               </div>
-                              {isNoteOpen && ch.textContent && (
+                              {isNoteOpen && (ch.textContent || transcriptByKey[noteKey]) && (
                                 <div
-                                  className="px-4 pb-3 pl-13 text-xs leading-relaxed whitespace-pre-wrap break-words border-t"
+                                  className="px-4 pb-3 pl-13 text-xs leading-relaxed whitespace-pre-wrap break-words border-t space-y-2.5"
                                   style={{
                                     borderColor: 'var(--border-subtle)',
                                     color: 'var(--text-secondary)',
                                     backgroundColor: 'var(--bg-surface)',
                                   }}
                                 >
-                                  <div className="pt-2.5">
-                                    {parseShownotesSegments(ch.textContent).map((seg, segIdx) =>
-                                      seg.type === 'timestamp' && typeof seg.seconds === 'number' ? (
-                                        <button
-                                          key={`${seg.value}-${segIdx}`}
-                                          type="button"
-                                          onClick={() =>
-                                            handleJumpTimestamp(
-                                              show.id,
-                                              idx,
-                                              seg.seconds!,
-                                              seg.value
-                                            )
-                                          }
-                                          className="inline px-1 py-0.25 mx-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
-                                          style={{
-                                            backgroundColor: 'var(--accent-soft)',
-                                            color: 'var(--accent-text)',
-                                          }}
+                                  {ch.textContent && (
+                                    <div className="pt-2.5">
+                                      {parseShownotesSegments(ch.textContent).map((seg, segIdx) =>
+                                        seg.type === 'timestamp' && typeof seg.seconds === 'number' ? (
+                                          <button
+                                            key={`${seg.value}-${segIdx}`}
+                                            type="button"
+                                            onClick={() =>
+                                              handleJumpTimestamp(
+                                                show.id,
+                                                idx,
+                                                seg.seconds!,
+                                                seg.value
+                                              )
+                                            }
+                                            className="inline px-1 py-0.25 mx-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                                            style={{
+                                              backgroundColor: 'var(--accent-soft)',
+                                              color: 'var(--accent-text)',
+                                            }}
+                                          >
+                                            {seg.value}
+                                          </button>
+                                        ) : (
+                                          <span key={`txt-${segIdx}`}>{seg.value}</span>
+                                        )
+                                      )}
+                                    </div>
+                                  )}
+                                  {transcriptByKey[noteKey] && (
+                                    <div
+                                      className="rounded-xl border p-3 space-y-1.5"
+                                      style={{
+                                        borderColor: 'var(--border-subtle)',
+                                        backgroundColor: 'var(--bg-app)',
+                                      }}
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span
+                                          className="text-[11px] font-semibold"
+                                          style={{ color: 'var(--accent-text)' }}
                                         >
-                                          {seg.value}
+                                          {translate(resolvedLocale, 'podcasts.transcriptLabel')}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            if (
+                                              typeof navigator !== 'undefined' &&
+                                              navigator.clipboard?.writeText
+                                            ) {
+                                              void navigator.clipboard
+                                                .writeText(transcriptByKey[noteKey])
+                                                .then(() => {
+                                                  showToast(
+                                                    translate(
+                                                      resolvedLocale,
+                                                      'podcasts.copyTranscript'
+                                                    ),
+                                                    'success'
+                                                  );
+                                                });
+                                            }
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[10px] font-medium cursor-pointer hover:opacity-80"
+                                          style={{ color: 'var(--text-secondary)' }}
+                                        >
+                                          <Copy className="w-3 h-3" />
+                                          <span>
+                                            {translate(resolvedLocale, 'podcasts.copyTranscript')}
+                                          </span>
                                         </button>
-                                      ) : (
-                                        <span key={`txt-${segIdx}`}>{seg.value}</span>
-                                      )
-                                    )}
-                                  </div>
+                                      </div>
+                                      <div className="text-xs leading-relaxed">
+                                        {transcriptByKey[noteKey]}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>

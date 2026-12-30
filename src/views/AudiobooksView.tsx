@@ -116,13 +116,22 @@ export const AudiobooksView: React.FC = () => {
     };
   }, [showImportPanel, sourceTab, lvLoadedOnce]);
 
+  const allNativeAudiobooksCount = useMemo(
+    () => books.filter((b) => AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind)).length,
+    [books]
+  );
+
   const nativeAudiobooks = useMemo(() => {
     const q = query.trim().toLowerCase();
     return books
       .filter(
         (b) =>
           AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind) &&
-          (!q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q))
+          (!q ||
+            b.title.toLowerCase().includes(q) ||
+            b.author.toLowerCase().includes(q) ||
+            (b.narrator || '').toLowerCase().includes(q) ||
+            b.tags.some((tag) => tag.toLowerCase().includes(q)))
       )
       .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt));
   }, [books, query]);
@@ -869,30 +878,49 @@ export const AudiobooksView: React.FC = () => {
             >
               <Headphones className="w-5 h-5" />
             </div>
-            <div className="text-sm font-semibold">暂无原声有声书</div>
+            <div className="text-sm font-semibold">
+              {allNativeAudiobooksCount > 0 && query.trim()
+                ? '没有匹配的有声书'
+                : '暂无原声有声书'}
+            </div>
             <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              没有现成的有声书文件？可以直接去免费公开库里挑，或者上传本地 MP3 / M4B 专辑。
+              {allNativeAudiobooksCount > 0 && query.trim()
+                ? '试试更换书名、作者、演播者或标签关键词，或一键清空当前搜索。'
+                : '没有现成的有声书文件？可以直接去免费公开库里挑，或者上传本地 MP3 / M4B 专辑。'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setSourceTab('librivox');
-                  setShowImportPanel(true);
-                }}
-                className="echo-btn-primary !h-8 !text-xs"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>浏览免费有声书</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => audioInputRef.current?.click()}
-                className="echo-btn-secondary !h-8 !text-xs"
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>选择本地音频</span>
-              </button>
+              {allNativeAudiobooksCount > 0 && query.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="echo-btn-secondary !h-8 !text-xs"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>清空搜索条件</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceTab('librivox');
+                      setShowImportPanel(true);
+                    }}
+                    className="echo-btn-primary !h-8 !text-xs"
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>浏览免费有声书</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => audioInputRef.current?.click()}
+                    className="echo-btn-secondary !h-8 !text-xs"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>选择本地音频</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ) : (

@@ -49,10 +49,12 @@ const NoteCard = React.memo<{
   author?: string;
   resolvedLocale: ResolvedLocale;
   onShare: (payload: QuoteCardPayload) => void;
+  onCopy: (note: BookmarkNote) => void;
   onJump: (note: BookmarkNote) => void;
   onUpdate: (id: string, updates: { note?: string; tag?: string }) => void;
   onDelete: (id: string) => void;
-}>(({ note, author, resolvedLocale, onShare, onJump, onUpdate, onDelete }) => {
+}>(({ note, author, resolvedLocale, onShare, onCopy, onJump, onUpdate, onDelete }) => {
+  const isZh = resolvedLocale.startsWith('zh');
   const [editing, setEditing] = useState(false);
   const [draftNote, setDraftNote] = useState(note.note);
   const [draftTag, setDraftTag] = useState(note.tag ?? '');
@@ -123,11 +125,21 @@ const NoteCard = React.memo<{
           </button>
           <button
             type="button"
+            onClick={() => onCopy(note)}
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+            title={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
+            aria-label={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={startEdit}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
-            title={resolvedLocale === 'zh' ? '编辑笔记' : 'Edit note'}
-            aria-label={resolvedLocale === 'zh' ? '编辑笔记' : 'Edit note'}
+            title={isZh ? '编辑笔记' : 'Edit note'}
+            aria-label={isZh ? '编辑笔记' : 'Edit note'}
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -163,7 +175,7 @@ const NoteCard = React.memo<{
             value={draftNote}
             onChange={(e) => setDraftNote(e.target.value)}
             rows={3}
-            placeholder={resolvedLocale === 'zh' ? '写下你的想法与批注…' : 'Write your note…'}
+            placeholder={isZh ? '写下你的想法与批注…' : 'Write your note…'}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
               if (e.key === 'Escape') {
@@ -189,7 +201,7 @@ const NoteCard = React.memo<{
                   setEditing(false);
                 }
               }}
-              placeholder={resolvedLocale === 'zh' ? '标签（可选，如：灵感）' : 'Tag (optional)'}
+              placeholder={isZh ? '标签（可选，如：灵感）' : 'Tag (optional)'}
               className="px-2.5 py-1 rounded-lg border text-xs outline-none focus:border-[var(--accent)] w-44"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -872,6 +884,19 @@ export const NotesView: React.FC = () => {
                   author={matchedBook?.author}
                   resolvedLocale={resolvedLocale}
                   onShare={setQuoteCard}
+                  onCopy={(n) => {
+                    const parts = [
+                      n.excerpt ? `“${n.excerpt}”` : '',
+                      n.note || '',
+                      `—— 《${n.bookTitle}》 · ${n.chapterTitle}`,
+                    ].filter(Boolean);
+                    void copyTextToClipboard(parts.join('\n')).then(() => {
+                      showToast(
+                        resolvedLocale.startsWith('zh') ? '已复制摘录与笔记' : 'Copied excerpt & note',
+                        'success'
+                      );
+                    });
+                  }}
                   onJump={jumpToNote}
                   onUpdate={updateNote}
                   onDelete={deleteNote}

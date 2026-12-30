@@ -198,6 +198,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
         </div>
         <button
           type="button"
+          aria-pressed={chapterDesc}
           onClick={onToggleDesc}
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
           style={{

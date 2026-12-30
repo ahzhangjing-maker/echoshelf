@@ -96,6 +96,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             onChange={(e) => onNewPlaylistNameChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
+                e.stopPropagation();
                 onCancelNewPlaylist();
               }
             }}
@@ -152,6 +153,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             <button
               key={pl.id}
               type="button"
+              aria-pressed={active}
               onClick={() => onSelectPlaylist(active ? 'all' : key)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors"
               style={
@@ -197,6 +199,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
               onChange={(e) => onRenameDraftChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
+                  e.stopPropagation();
                   onCancelRename();
                 }
               }}

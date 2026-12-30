@@ -101,6 +101,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
         >
           <button
             type="button"
+            aria-pressed={drawerTab === 'toc'}
             onClick={() => onChangeTab('toc')}
             className="py-1 rounded-lg text-[11px] font-medium cursor-pointer truncate px-1"
             style={
@@ -113,6 +114,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
           </button>
           <button
             type="button"
+            aria-pressed={drawerTab === 'highlights'}
             onClick={() => onChangeTab('highlights')}
             className="py-1 rounded-lg text-[11px] font-medium cursor-pointer truncate px-1"
             style={
@@ -125,6 +127,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
           </button>
           <button
             type="button"
+            aria-pressed={drawerTab === 'search'}
             onClick={() => onChangeTab('search')}
             className="py-1 rounded-lg text-[11px] font-medium cursor-pointer truncate px-1"
             style={

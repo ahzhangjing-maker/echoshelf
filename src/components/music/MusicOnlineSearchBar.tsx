@@ -72,6 +72,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
             onChange={(e) => onOnlineQueryChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && (onlineQuery || onlineResults !== null)) {
+                e.stopPropagation();
                 onClearAll();
               }
             }}

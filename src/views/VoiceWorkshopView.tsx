@@ -782,6 +782,7 @@ export const VoiceWorkshopView: React.FC = () => {
               <button
                 key={n}
                 type="button"
+                aria-pressed={settings.ttsConfig.maxRetries === n}
                 onClick={() => updateTtsConfig({ maxRetries: n })}
                 className="px-2.5 py-1 rounded-lg font-medium cursor-pointer"
                 style={
@@ -822,6 +823,7 @@ export const VoiceWorkshopView: React.FC = () => {
                 <button
                   key={e.id}
                   type="button"
+                  aria-pressed={engineFilter === e.id}
                   onClick={() => setEngineFilter(e.id)}
                   className="px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
                   style={
@@ -847,7 +849,10 @@ export const VoiceWorkshopView: React.FC = () => {
                 value={voiceQuery}
                 onChange={(e) => setVoiceQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape' && voiceQuery) setVoiceQuery('');
+                  if (e.key === 'Escape' && voiceQuery) {
+                    e.stopPropagation();
+                    setVoiceQuery('');
+                  }
                 }}
                 placeholder="筛选音色名称或语言（zh / en / Xiaoxiao）..."
                 aria-label="筛选音色名称或语言"
@@ -869,6 +874,7 @@ export const VoiceWorkshopView: React.FC = () => {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="筛选音色分类"
               className="px-3 py-1.5 rounded-xl border text-xs outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',

@@ -618,6 +618,7 @@ export const SourceManagementCenter: React.FC<{
             <button
               key={tab.id}
               type="button"
+              aria-pressed={active}
               onClick={() => setFilter(tab.id)}
               className="px-2.5 py-1 rounded-full text-[11px] font-medium font-tabular cursor-pointer transition-colors border"
               style={
@@ -691,7 +692,10 @@ export const SourceManagementCenter: React.FC<{
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && searchQuery) setSearchQuery('');
+              if (e.key === 'Escape' && searchQuery) {
+                e.stopPropagation();
+                setSearchQuery('');
+              }
             }}
             placeholder="搜索名称或地址..."
             aria-label="搜索名称或地址"

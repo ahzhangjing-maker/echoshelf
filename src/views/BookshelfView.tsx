@@ -425,7 +425,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape' && query) setQuery('');
+                  if (e.key === 'Escape' && query) {
+                    e.stopPropagation();
+                    setQuery('');
+                  }
                 }}
                 placeholder={t('shelf.searchPlaceholder')}
                 aria-label={t('shelf.searchAria')}
@@ -488,6 +491,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={density === opt.id}
                     onClick={() => handleSetDensity(opt.id)}
                     className="px-2 py-1 rounded-lg font-medium cursor-pointer transition-colors"
                     style={
@@ -505,6 +509,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             {/* Batch Mode Toggle */}
             <button
               type="button"
+              aria-pressed={batchMode}
               onClick={() => {
                 setBatchMode((prev) => !prev);
                 setSelectedIds([]);
@@ -538,6 +543,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             >
               <button
                 type="button"
+                aria-pressed={viewMode === 'grid'}
                 onClick={() => setViewMode('grid')}
                 aria-label={t('shelf.gridView')}
                 className="p-1.5 rounded-lg cursor-pointer"
@@ -551,6 +557,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
                 aria-label={t('shelf.listView')}
                 className="p-1.5 rounded-lg cursor-pointer"
@@ -630,6 +637,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 onChange={(e) => setNewCollectionName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
+                    e.stopPropagation();
                     setShowNewCollection(false);
                     setNewCollectionName('');
                   }

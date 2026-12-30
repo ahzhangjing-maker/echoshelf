@@ -28,6 +28,75 @@ export function sanitizeFilename(name: string): string {
   );
 }
 
+export interface SynthesisJobEstimate {
+  totalChars: number;
+  pendingChapters: number;
+  cachedChapters: number;
+  estimatedDurationSec: number;
+  estimatedCostUsd: number;
+  isFreeLocal: boolean;
+}
+
+/**
+ * Estimate total characters, output audio duration, and API cost before running a batch synthesis job.
+ */
+export function estimateSynthesisJob(params: {
+  charCounts: ReadonlyArray<number>;
+  cachedFlags: ReadonlyArray<boolean>;
+  rate: number;
+  ttsConfig: TTSEngineConfig;
+}): SynthesisJobEstimate {
+  const safeRate = Math.max(0.5, Math.min(2.5, Number.isFinite(params.rate) ? params.rate : 1));
+  let totalChars = 0;
+  let pendingChapters = 0;
+  let cachedChapters = 0;
+
+  for (let i = 0; i < params.charCounts.length; i++) {
+    if (params.cachedFlags[i]) {
+      cachedChapters++;
+    } else {
+      pendingChapters++;
+      totalChars += Math.max(0, params.charCounts[i] ?? 0);
+    }
+  }
+
+  // ~4.2 CJK chars/sec (250 chars/min) baseline at 1.0x
+  const estimatedDurationSec =
+    totalChars > 0 ? Math.max(1, Math.round(totalChars / (4.2 * safeRate))) : 0;
+
+  const engine = params.ttsConfig.primaryEngine;
+  let usdPer1kChars = 0;
+  let isFreeLocal = true;
+
+  if (engine === 'openai-compat') {
+    const endpoint = (params.ttsConfig.compatBaseUrl || '').toLowerCase();
+    const isLocalHost =
+      !endpoint ||
+      endpoint.includes('localhost') ||
+      endpoint.includes('127.0.0.1') ||
+      endpoint.includes('0.0.0.0') ||
+      endpoint.includes('.local');
+    if (!isLocalHost) {
+      isFreeLocal = false;
+      const model = (params.ttsConfig.compatModel || '').toLowerCase();
+      usdPer1kChars = model.includes('hd') ? 0.03 : 0.015;
+    }
+  }
+
+  const estimatedCostUsd = isFreeLocal
+    ? 0
+    : Math.round((totalChars / 1000) * usdPer1kChars * 10000) / 10000;
+
+  return {
+    totalChars,
+    pendingChapters,
+    cachedChapters,
+    estimatedDurationSec,
+    estimatedCostUsd,
+    isFreeLocal,
+  };
+}
+
 /**
  * Load chapter plain text from inline `textContent`, IndexedDB, or lazy-loaded guide bundle.
  */

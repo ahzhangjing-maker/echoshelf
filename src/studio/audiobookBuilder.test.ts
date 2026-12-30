@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Book } from '../types/book';
 import {
   buildFfmetadataText,
+  estimateSynthesisJob,
   pickSingleChapterTrackMeta,
   sanitizeFilename,
   splitTextIntoSynthesisChunks,
 } from './audiobookBuilder';
+import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 
 function makeBook(): Book {
   return {
@@ -79,5 +81,38 @@ describe('audiobookBuilder helpers', () => {
       title: book.title,
       track: '1/1',
     });
+  });
+
+  it('estimates pending chars, duration, and free vs cloud TTS cost accurately', () => {
+    const localEst = estimateSynthesisJob({
+      charCounts: [4200, 2100, 1000],
+      cachedFlags: [false, true, false],
+      rate: 1.0,
+      ttsConfig: {
+        ...DEFAULT_SETTINGS.ttsConfig,
+        primaryEngine: 'openai-compat',
+        compatBaseUrl: 'http://localhost:8880/v1',
+      },
+    });
+    expect(localEst.pendingChapters).toBe(2);
+    expect(localEst.cachedChapters).toBe(1);
+    expect(localEst.totalChars).toBe(5200);
+    expect(localEst.isFreeLocal).toBe(true);
+    expect(localEst.estimatedCostUsd).toBe(0);
+    expect(localEst.estimatedDurationSec).toBeGreaterThan(1000);
+
+    const cloudEst = estimateSynthesisJob({
+      charCounts: [10000],
+      cachedFlags: [false],
+      rate: 1.25,
+      ttsConfig: {
+        ...DEFAULT_SETTINGS.ttsConfig,
+        primaryEngine: 'openai-compat',
+        compatBaseUrl: 'https://api.openai.com/v1',
+        compatModel: 'tts-1',
+      },
+    });
+    expect(cloudEst.isFreeLocal).toBe(false);
+    expect(cloudEst.estimatedCostUsd).toBeCloseTo(0.15, 4);
   });
 });

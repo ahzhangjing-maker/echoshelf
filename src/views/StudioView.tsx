@@ -22,12 +22,15 @@ import {
   type TextCleaningRules,
 } from '../studio/textCleaner';
 import {
+  estimateSynthesisJob,
   exportM4bChapterPackage,
   exportMergedBookMp3,
   loadBookChapterText,
   loadBookChapterTexts,
   synthesizeChapterToMp3Blob,
+  type SynthesisJobEstimate,
 } from '../studio/audiobookBuilder';
+import { formatDurationHuman } from '../utils/format';
 import { COMPAT_TTS_PRESETS } from '../tts/adapters';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { StudioChapterList, type ChapterJobState } from './studio/StudioChapterList';
@@ -92,6 +95,35 @@ export const StudioView: React.FC = () => {
 
   // Export state
   const [isExporting, setIsExporting] = useState(false);
+  const [batchEstimate, setBatchEstimate] = useState<SynthesisJobEstimate | null>(null);
+
+  useEffect(() => {
+    if (!book || studioTab !== 'synthesize' || selectedIndices.length === 0) {
+      setBatchEstimate(null);
+      return;
+    }
+    let cancelled = false;
+    const targets = selectedIndices
+      .map((idx) => book.chapters[idx])
+      .filter((ch): ch is NonNullable<typeof ch> => Boolean(ch));
+    const cachedFlags = targets.map((ch) => Boolean(ch.cachedAudioKey || ch.localBlobKey));
+
+    void loadBookChapterTexts(book.id, targets).then((texts) => {
+      if (cancelled) return;
+      const charCounts = texts.map((t) => t.trim().length);
+      setBatchEstimate(
+        estimateSynthesisJob({
+          charCounts,
+          cachedFlags,
+          rate: synthRate,
+          ttsConfig: settings.ttsConfig,
+        })
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [book, studioTab, selectedIndices, synthRate, settings.ttsConfig]);
 
   useEffect(() => {
     if (!book) return;
@@ -620,6 +652,47 @@ export const StudioView: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {/* Pre-synthesis Estimate Card */}
+              {batchEstimate && (
+                <div className="grid grid-cols-3 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>待合成字数</div>
+                    <div className="font-bold text-sm mt-0.5 font-tabular">
+                      {batchEstimate.totalChars.toLocaleString()} 字
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      待合成 {batchEstimate.pendingChapters} 章
+                      {batchEstimate.cachedChapters > 0 ? ` · 跳过已缓存 ${batchEstimate.cachedChapters} 章` : ''}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>预估成片时长</div>
+                    <div className="font-bold text-sm mt-0.5 font-tabular">
+                      {batchEstimate.estimatedDurationSec > 0
+                        ? formatDurationHuman(batchEstimate.estimatedDurationSec, 'zh-CN')
+                        : '0 分钟'}
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      按 {synthRate.toFixed(2)}× 语速估算
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>预估接口费用</div>
+                    <div
+                      className="font-bold text-sm mt-0.5 font-tabular"
+                      style={{ color: batchEstimate.isFreeLocal ? 'var(--success)' : 'var(--text-primary)' }}
+                    >
+                      {batchEstimate.isFreeLocal
+                        ? '$0 免费'
+                        : `≈ $${batchEstimate.estimatedCostUsd.toFixed(3)}`}
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {batchEstimate.isFreeLocal ? '本地 / 免费引擎' : '云端按字数估算'}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Progress Bar & Controls */}
               <div className="space-y-3">

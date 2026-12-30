@@ -26,6 +26,18 @@ export const AudioSpectrumBar: React.FC<AudioSpectrumBarProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const logicalW = 280;
+    const logicalH = 32;
+    const dpr =
+      typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+    canvas.width = Math.round(logicalW * dpr);
+    canvas.height = Math.round(logicalH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (heightsRef.current.length !== barCount) {
+      heightsRef.current = Array.from({ length: barCount }, () => 0.12);
+    }
+
     const reducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -42,21 +54,32 @@ export const AudioSpectrumBar: React.FC<AudioSpectrumBarProps> = ({
       }
     };
 
+    let cachedAccent = resolveAccent();
+    let frameTick = 0;
     let rafId = 0;
     let phase = 0;
 
     const renderFrame = () => {
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
+      rafId = 0;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
 
-      const accent = resolveAccent();
+      ctx.clearRect(0, 0, logicalW, logicalH);
+
+      // Refresh theme accent periodically (~every 0.5s) instead of triggering style recalc at 60Hz
+      if (frameTick % 30 === 0) {
+        cachedAccent = resolveAccent();
+      }
+      frameTick += 1;
+
       const gap = 4;
-      const barW = Math.max(2, (w - gap * (barCount - 1)) / barCount);
+      const barW = Math.max(2, (logicalW - gap * (barCount - 1)) / barCount);
       const heights = heightsRef.current;
       phase += 0.095;
 
       let stillMoving = false;
+      const hasRoundRect = typeof ctx.roundRect === 'function';
       for (let i = 0; i < barCount; i++) {
         // Bell-curve vocal band emphasis centered in the middle
         const norm = (i / Math.max(1, barCount - 1)) * 2 - 1;
@@ -79,15 +102,19 @@ export const AudioSpectrumBar: React.FC<AudioSpectrumBarProps> = ({
         heights[i] = next;
         if (Math.abs(next - target) > 0.01) stillMoving = true;
 
-        const bh = Math.max(3, Math.round(next * (h - 4)));
+        const bh = Math.max(3, Math.round(next * (logicalH - 4)));
         const x = i * (barW + gap);
-        const y = Math.round((h - bh) / 2);
+        const y = Math.round((logicalH - bh) / 2);
 
-        ctx.fillStyle = accent;
+        ctx.fillStyle = cachedAccent;
         ctx.globalAlpha = isPlaying ? 0.45 + next * 0.55 : 0.22;
-        ctx.beginPath();
-        ctx.roundRect(x, y, barW, bh, barW / 2);
-        ctx.fill();
+        if (hasRoundRect) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, bh, barW / 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(x, y, barW, bh);
+        }
       }
       ctx.globalAlpha = 1;
 
@@ -96,8 +123,17 @@ export const AudioSpectrumBar: React.FC<AudioSpectrumBarProps> = ({
       }
     };
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !rafId) {
+        cachedAccent = resolveAccent();
+        renderFrame();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     renderFrame();
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [barCount, isPlaying]);

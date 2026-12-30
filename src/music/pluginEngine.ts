@@ -3,15 +3,11 @@ import type {
   MusicQuality,
   MusicSourceCapabilities,
   MusicSourceConfig,
-  MusicSourceManifest,
   MusicTrack,
 } from '../types/music';
 import { generateId } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
-import {
-  sanitizeRemoteHttpUrl,
-  sanitizeUrlFromFeed,
-} from '../utils/remoteUrlSafety';
+import { sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
 import { parseCustomMusicJson, parseM3uPlaylist } from './musicSources';
 import {
   base64ToBytes,
@@ -23,352 +19,36 @@ import {
   withPluginTimeout,
 } from './pluginCryptoShims';
 import {
-  appendQueryParams,
+  type ParsedPluginMetadata,
+  parseLxMetadata,
+  parseOpenApiManifest,
+  parsePluginSubscriptionBundle,
+  SAMPLE_API_MANIFEST_JSON,
+  SAMPLE_PLUGIN_JS,
+  type SubscriptionPluginEntry,
+} from './pluginManifestParser';
+import { createAxiosShim, createRequireShim } from './pluginRuntimeShims';
+import {
   autoExtractTrackList,
   getByDotPath,
   normalizePluginTrack,
   resolveTemplateUrl,
-  safeOutboundUrl,
 } from './pluginTrackNormalizer';
 
-const SAMPLE_API_ORIGIN = ['https:', '', 'api.music.example.invalid'].join('/');
-
-export const SAMPLE_API_MANIFEST_JSON = JSON.stringify(
-  {
-    name: 'My Open Music API',
-    version: '1.0.0',
-    author: 'Self-Hosted',
-    description: 'Open JSON music search, stream resolver & synced lyrics API',
-    searchUrl: `${SAMPLE_API_ORIGIN}/search?q={{query}}&page={{page}}&limit={{limit}}`,
-    tracksPath: 'data.tracks',
-    streamUrl: `${SAMPLE_API_ORIGIN}/stream/{{id}}?quality={{quality}}`,
-    streamField: 'url',
-    lyricUrl: `${SAMPLE_API_ORIGIN}/lyric/{{id}}`,
-    lyricField: 'lrc',
-  },
-  null,
-  2
-);
-
-export const SAMPLE_PLUGIN_JS = `/**
- * @name My Open Music Plugin
- * @description Example MusicFree / EchoShelf-compatible single-URL plugin
- * @version 1.0.0
- * @author Self-Hosted
- */
-module.exports = {
-  platform: 'My Open Music Plugin',
-  version: '1.0.0',
-  author: 'Self-Hosted',
-  async search(query, page) {
-    const axios = require('axios');
-    const res = await axios.get('${SAMPLE_API_ORIGIN}/search', {
-      params: { q: query, page: page || 1 },
-    });
-    const list = (res.data && res.data.tracks) || [];
-    return { isEnd: true, data: list };
-  },
-  async getMediaSource(musicItem, quality) {
-    const axios = require('axios');
-    const res = await axios.get('${SAMPLE_API_ORIGIN}/stream/' + encodeURIComponent(musicItem.id), {
-      params: { quality: quality || 'standard' },
-    });
-    return { url: res.data && res.data.url };
-  },
-  async getLyric(musicItem) {
-    const axios = require('axios');
-    const res = await axios.get('${SAMPLE_API_ORIGIN}/lyric/' + encodeURIComponent(musicItem.id));
-    return { rawLrc: (res.data && res.data.lrc) || '' };
-  },
+export {
+  type ParsedPluginMetadata,
+  parseLxMetadata,
+  parseOpenApiManifest,
+  parsePluginSubscriptionBundle,
+  SAMPLE_API_MANIFEST_JSON,
+  SAMPLE_PLUGIN_JS,
+  type SubscriptionPluginEntry,
 };
-`;
 
 const MAX_PLUGIN_CODE_BYTES = 512 * 1024;
-const MAX_SUBSCRIPTION_PLUGINS = 10;
-const HTTP_SCHEME_RE = /^https?:\/\//i;
-const LX_META_LINE_RE = /@(name|description|version|author|homepage)\s+(.+)/gi;
 const AUDIO_EXT_URL_RE = /\.(mp3|m4a|flac|wav|ogg|opus|aac|webm|m3u8)(\?|#|$)/i;
 
-// ─── JSDoc Metadata Parser (LX Music & MusicFree Headers) ─────────────────────
-
-export interface ParsedPluginMetadata {
-  name?: string;
-  description?: string;
-  version?: string;
-  author?: string;
-  homepage?: string;
-}
-
-export function parseLxMetadata(code: string): ParsedPluginMetadata {
-  const meta: ParsedPluginMetadata = {};
-  if (!code) return meta;
-  const headerSlice = code.slice(0, 4096);
-  LX_META_LINE_RE.lastIndex = 0;
-  let match: RegExpExecArray | null = null;
-  while (true) {
-    match = LX_META_LINE_RE.exec(headerSlice);
-    if (!match) break;
-    const key = match[1].toLowerCase() as keyof ParsedPluginMetadata;
-    const val = match[2].replace(/\*\/.*$/, '').trim();
-    if (val && !meta[key]) {
-      meta[key] = val;
-    }
-  }
-  return meta;
-}
-
-// ─── Open JSON API Manifest & Subscription Bundle Parsers ─────────────────────
-
-export interface SubscriptionPluginEntry {
-  name: string;
-  url: string;
-  version?: string;
-}
-
-/**
- * Recognizes MusicFree-style subscription manifests:
- * `{ plugins: [{ name, url, version? }] }`
- */
-export function parsePluginSubscriptionBundle(
-  raw: string,
-  feedUrl?: string
-): SubscriptionPluginEntry[] | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
-  if (!Array.isArray(obj.plugins)) return null;
-
-  const entries: SubscriptionPluginEntry[] = [];
-  for (const item of obj.plugins) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const rawUrl = typeof rec.url === 'string' ? rec.url.trim() : '';
-    if (!rawUrl) continue;
-    let resolved = rawUrl;
-    if (feedUrl && !HTTP_SCHEME_RE.test(rawUrl)) {
-      try {
-        resolved = new URL(rawUrl, feedUrl).toString();
-      } catch {
-        continue;
-      }
-    }
-    const safeUrl = feedUrl
-      ? sanitizeUrlFromFeed(resolved, feedUrl)
-      : sanitizeRemoteHttpUrl(resolved, { allowLocal: true });
-    if (!safeUrl) continue;
-    entries.push({
-      name:
-        typeof rec.name === 'string' && rec.name.trim()
-          ? rec.name.trim()
-          : `Plugin ${entries.length + 1}`,
-      url: safeUrl,
-      version: typeof rec.version === 'string' ? rec.version.trim() : undefined,
-    });
-    if (entries.length >= MAX_SUBSCRIPTION_PLUGINS) break;
-  }
-  return entries.length > 0 ? entries : null;
-}
-
-/**
- * Parses an Open JSON API Manifest (`searchUrl` / `streamUrl` / `lyricUrl` or `endpoints.*`).
- */
-export function parseOpenApiManifest(
-  raw: string,
-  opts?: { sourceUrl?: string; fallbackName?: string }
-): MusicSourceManifest | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
-  const endpoints =
-    obj.endpoints && typeof obj.endpoints === 'object'
-      ? (obj.endpoints as Record<string, unknown>)
-      : undefined;
-
-  const pickStr = (...vals: unknown[]): string | undefined => {
-    for (const v of vals) {
-      if (typeof v === 'string' && v.trim()) return v.trim();
-    }
-    return undefined;
-  };
-
-  const searchUrl = pickStr(obj.searchUrl, endpoints?.search);
-  const streamUrl = pickStr(obj.streamUrl, endpoints?.stream, endpoints?.mediaUrl);
-  const lyricUrl = pickStr(obj.lyricUrl, endpoints?.lyric, endpoints?.lyrics);
-
-  if (!searchUrl && !streamUrl) {
-    return null;
-  }
-
-  // Validate template URLs structurally by replacing tokens with safe dummy values
-  if (searchUrl) {
-    const testSearch = resolveTemplateUrl(
-      searchUrl,
-      { query: 'test', page: 1, limit: 20 },
-      opts?.sourceUrl
-    );
-    if (!testSearch) {
-      throw new Error('Manifest searchUrl is invalid or points to a blocked address.');
-    }
-  }
-  if (streamUrl) {
-    const testStream = resolveTemplateUrl(
-      streamUrl,
-      { id: 'test', quality: '320k', platform: 'default' },
-      opts?.sourceUrl
-    );
-    if (!testStream) {
-      throw new Error('Manifest streamUrl is invalid or points to a blocked address.');
-    }
-  }
-
-  let headers: Record<string, string> | undefined;
-  if (obj.headers && typeof obj.headers === 'object' && !Array.isArray(obj.headers)) {
-    const clean: Record<string, string> = {};
-    for (const [k, v] of Object.entries(obj.headers as Record<string, unknown>)) {
-      if (typeof v === 'string') clean[k] = v;
-    }
-    if (Object.keys(clean).length > 0) headers = clean;
-  }
-
-  const searchMethod = obj.searchMethod === 'POST' ? 'POST' : 'GET';
-
-  return {
-    name: pickStr(obj.name, obj.platform) || opts?.fallbackName || 'Open Music API',
-    version: pickStr(obj.version),
-    author: pickStr(obj.author),
-    description: pickStr(obj.description),
-    searchUrl,
-    searchMethod,
-    tracksPath: pickStr(obj.tracksPath),
-    streamUrl,
-    streamField: pickStr(obj.streamField),
-    lyricUrl,
-    lyricField: pickStr(obj.lyricField),
-    headers,
-  };
-}
-
 // ─── Isolated JS Plugin Sandbox (MusicFree / LX Music / EchoShelf) ────────────
-
-interface AxiosLikeConfig {
-  url?: string;
-  method?: string;
-  headers?: Record<string, string>;
-  params?: Record<string, unknown>;
-  data?: unknown;
-  timeout?: number;
-  responseType?: 'json' | 'text' | 'arraybuffer';
-}
-
-interface AxiosLikeResponse {
-  status: number;
-  statusCode: number;
-  headers: Record<string, string>;
-  data: unknown;
-}
-
-function createAxiosShim(sourceUrl?: string) {
-  const request = async (
-    configOrUrl: string | AxiosLikeConfig,
-    maybeConfig?: AxiosLikeConfig
-  ): Promise<AxiosLikeResponse> => {
-    const cfg: AxiosLikeConfig =
-      typeof configOrUrl === 'string'
-        ? { ...(maybeConfig ?? {}), url: configOrUrl }
-        : { ...(configOrUrl ?? {}) };
-    if (!cfg.url) throw new Error('Request URL is required.');
-    const withParams = appendQueryParams(cfg.url, cfg.params);
-    const safeUrl = safeOutboundUrl(withParams, sourceUrl);
-
-    const headers: Record<string, string> = { ...(cfg.headers ?? {}) };
-    let body: string | undefined;
-    if (cfg.data !== undefined && cfg.data !== null) {
-      if (typeof cfg.data === 'string') {
-        body = cfg.data;
-      } else {
-        body = JSON.stringify(cfg.data);
-        if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
-          headers['Content-Type'] = 'application/json';
-        }
-      }
-    }
-
-    const res = await nativeFetch(safeUrl, {
-      method: (cfg.method || 'GET').toUpperCase(),
-      headers,
-      body,
-      timeoutMs: typeof cfg.timeout === 'number' && cfg.timeout > 0 ? cfg.timeout : 20_000,
-    });
-
-    const respHeaders: Record<string, string> = {};
-    res.headers.forEach((v, k) => {
-      respHeaders[k] = v;
-    });
-
-    let data: unknown;
-    if (cfg.responseType === 'arraybuffer') {
-      data = await res.arrayBuffer();
-    } else if (cfg.responseType === 'text') {
-      data = await res.text();
-    } else {
-      const text = await res.text();
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = text;
-      }
-    }
-
-    return {
-      status: res.status,
-      statusCode: res.status,
-      headers: respHeaders,
-      data,
-    };
-  };
-
-  const fn = Object.assign(
-    (configOrUrl: string | AxiosLikeConfig, maybeConfig?: AxiosLikeConfig) =>
-      request(configOrUrl, maybeConfig),
-    {
-      request,
-      get: (url: string, cfg?: AxiosLikeConfig) => request(url, { ...(cfg ?? {}), method: 'GET' }),
-      post: (url: string, data?: unknown, cfg?: AxiosLikeConfig) =>
-        request(url, { ...(cfg ?? {}), method: 'POST', data }),
-      create: (defaults?: AxiosLikeConfig) => {
-        const merged = (c: AxiosLikeConfig) => ({
-          ...(defaults ?? {}),
-          ...c,
-          headers: { ...(defaults?.headers ?? {}), ...(c.headers ?? {}) },
-        });
-        return Object.assign(
-          (configOrUrl: string | AxiosLikeConfig, maybeConfig?: AxiosLikeConfig) =>
-            typeof configOrUrl === 'string'
-              ? request(merged({ ...(maybeConfig ?? {}), url: configOrUrl }))
-              : request(merged(configOrUrl)),
-          {
-            get: (url: string, cfg?: AxiosLikeConfig) =>
-              request(merged({ ...(cfg ?? {}), url, method: 'GET' })),
-            post: (url: string, data?: unknown, cfg?: AxiosLikeConfig) =>
-              request(merged({ ...(cfg ?? {}), url, method: 'POST', data })),
-          }
-        );
-      },
-    }
-  );
-
-  return fn;
-}
 
 interface LxRequestOptions {
   method?: string;
@@ -394,86 +74,6 @@ interface LoadedPluginRuntime {
   supportedPlatforms: string[];
   exported: Record<string, unknown>;
   lxRequestHandler?: LxRequestHandler;
-}
-
-function createRequireShim(sourceUrl?: string) {
-  const axios = createAxiosShim(sourceUrl);
-  const cryptoJs = {
-    MD5: (val: string) => ({
-      toString: () => md5Hex(String(val)),
-    }),
-    enc: {
-      Utf8: {
-        parse: (s: string) => new TextEncoder().encode(String(s)),
-        stringify: (b: Uint8Array) => new TextDecoder().decode(b),
-      },
-      Base64: {
-        parse: (s: string) => base64ToBytes(String(s)),
-        stringify: (b: Uint8Array) => bytesToBase64(b),
-      },
-      Hex: {
-        parse: (s: string) => hexToBytes(String(s)),
-        stringify: (b: Uint8Array) => bytesToHex(b),
-      },
-    },
-  };
-
-  const querystring = {
-    stringify: (obj: Record<string, unknown>) => {
-      const p = new URLSearchParams();
-      for (const [k, v] of Object.entries(obj ?? {})) {
-        if (v !== undefined && v !== null) p.set(k, String(v));
-      }
-      return p.toString();
-    },
-    parse: (str: string) => Object.fromEntries(new URLSearchParams(str).entries()),
-  };
-
-  const he = {
-    decode: (str: string) =>
-      String(str)
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'"),
-  };
-
-  return (modName: string): unknown => {
-    const clean = modName.replace(/^node:/, '').trim();
-    switch (clean) {
-      case 'axios':
-        return axios;
-      case 'querystring':
-        return querystring;
-      case 'url':
-        return { URL, URLSearchParams };
-      case 'crypto-js':
-        return cryptoJs;
-      case 'crypto':
-        return {
-          createHash: (alg: string) => {
-            if (alg.toLowerCase() !== 'md5') {
-              throw new Error(`Unsupported hash algorithm in sandbox: ${alg}`);
-            }
-            let acc = '';
-            return {
-              update(chunk: string) {
-                acc += String(chunk);
-                return this;
-              },
-              digest() {
-                return md5Hex(acc);
-              },
-            };
-          },
-        };
-      case 'he':
-        return he;
-      default:
-        throw new Error(`Module "${modName}" is not available in EchoShelf plugin sandbox.`);
-    }
-  };
 }
 
 function executeSandboxedPlugin(

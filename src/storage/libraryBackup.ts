@@ -93,10 +93,18 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
     voicePresets: Array.isArray(obj.voicePresets) ? obj.voicePresets : undefined,
     collections: Array.isArray(obj.collections) ? obj.collections : undefined,
     readerState:
-      obj.readerState && typeof obj.readerState === 'object' ? obj.readerState : undefined,
+      obj.readerState && typeof obj.readerState === 'object' && !Array.isArray(obj.readerState)
+        ? obj.readerState
+        : undefined,
     bookSpeeds:
-      obj.bookSpeeds && typeof obj.bookSpeeds === 'object' ? obj.bookSpeeds : undefined,
+      obj.bookSpeeds && typeof obj.bookSpeeds === 'object' && !Array.isArray(obj.bookSpeeds)
+        ? obj.bookSpeeds
+        : undefined,
     lyricsOffsets:
-      obj.lyricsOffsets && typeof obj.lyricsOffsets === 'object' ? obj.lyricsOffsets : undefined,
+      obj.lyricsOffsets &&
+      typeof obj.lyricsOffsets === 'object' &&
+      !Array.isArray(obj.lyricsOffsets)
+        ? obj.lyricsOffsets
+        : undefined,
   };
 }

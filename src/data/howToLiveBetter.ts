@@ -78,6 +78,27 @@ export async function getLifeGuideChapterTexts(
   return chapters.map((ch) => map.get(ch.id) ?? '');
 }
 
+export function formatLifeGuideVersionLabel(payload: Pick<LifeGuidePayload, 'commitDate' | 'commitSha'>): string {
+  const shortSha =
+    payload.commitSha && payload.commitSha !== 'unknown'
+      ? payload.commitSha.slice(0, 7)
+      : '';
+  const dateLabel = payload.commitDate ? payload.commitDate.slice(0, 10) : '';
+  return [dateLabel, shortSha].filter(Boolean).join(' · ');
+}
+
+export function hasLifeGuideUpstreamUpdate(
+  savedSha: string | null,
+  payload: Pick<LifeGuidePayload, 'commitSha'>
+): boolean {
+  return Boolean(
+    savedSha &&
+      payload.commitSha &&
+      payload.commitSha !== 'unknown' &&
+      savedSha !== payload.commitSha
+  );
+}
+
 export function buildLifeGuideBook(payload: LifeGuidePayload, existing?: Book): Book {
   const chapters: BookChapter[] = payload.chapters.map((ch, idx) => ({
     id: ch.id,
@@ -88,20 +109,18 @@ export function buildLifeGuideBook(payload: LifeGuidePayload, existing?: Book): 
   }));
 
   const maxChapterIdx = Math.max(0, chapters.length - 1);
-  const shortSha = payload.commitSha && payload.commitSha !== 'unknown'
-    ? payload.commitSha.slice(0, 7)
-    : '';
-  const dateLabel = payload.commitDate ? payload.commitDate.slice(0, 10) : '';
-  const updateSuffix = [dateLabel, shortSha].filter(Boolean).join(' · ');
+  const updateSuffix = formatLifeGuideVersionLabel(payload);
+  const commitSummary = payload.commitMessage?.split('\n')[0]?.trim() ?? '';
+  const descLines = [payload.description];
+  if (updateSuffix) descLines.push(`最近同步：${updateSuffix}`);
+  if (commitSummary) descLines.push(`最新修订：${commitSummary}`);
 
   return {
     id: LIFE_GUIDE_BOOK_ID,
     title: payload.title,
     author: payload.author,
     narrator: payload.narrator,
-    description: updateSuffix
-      ? `${payload.description}\n最近同步：${updateSuffix}`
-      : payload.description,
+    description: descLines.join('\n'),
     language: payload.language,
     tags: ['高性价比', '实用指南', 'CC BY 4.0', '自动更新'],
     collections: existing?.collections,

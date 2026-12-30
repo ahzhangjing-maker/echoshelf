@@ -40,7 +40,9 @@ import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
   buildLifeGuideBook,
   fetchLifeGuidePayload,
+  formatLifeGuideVersionLabel,
   getSavedLifeGuideSha,
+  hasLifeGuideUpstreamUpdate,
   LIFE_GUIDE_BOOK_ID,
   saveLifeGuideSha,
 } from '../data/howToLiveBetter';
@@ -202,6 +204,8 @@ export function useLibraryStore(toast: ToastCenter) {
     void fetchLifeGuidePayload().then((payload) => {
       if (cancelled || !payload) return;
       const savedSha = getSavedLifeGuideSha();
+      const hadExisting = booksRef.current.some((b) => b.id === LIFE_GUIDE_BOOK_ID);
+      const didUpdate = hadExisting && hasLifeGuideUpstreamUpdate(savedSha, payload);
       setBooks((prev) => {
         const idx = prev.findIndex((b) => b.id === LIFE_GUIDE_BOOK_ID);
         if (idx >= 0 && savedSha === payload.commitSha && prev[idx].chapters.length === payload.chapters.length) {
@@ -217,11 +221,26 @@ export function useLibraryStore(toast: ToastCenter) {
         return [nextBook, ...prev];
       });
       saveLifeGuideSha(payload.commitSha);
+      if (didUpdate) {
+        const label = formatLifeGuideVersionLabel(payload);
+        showToast(
+          label
+            ? bi(
+                `《高性价比人生指南》已同步至最新版（${label}）`,
+                `HowToLiveBetter updated to the latest revision (${label})`
+              )
+            : bi(
+                '《高性价比人生指南》已同步至最新版',
+                'HowToLiveBetter updated to the latest revision'
+              ),
+          'info'
+        );
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showToast]);
 
   const recordListeningDelta = useCallback(
     (deltaSec: number, completedChapter = false) => {

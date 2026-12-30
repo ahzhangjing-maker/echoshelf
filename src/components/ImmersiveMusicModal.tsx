@@ -31,7 +31,10 @@ interface ImmersiveMusicModalProps {
   onClose: () => void;
 }
 
-const ImmersiveMusicScrubber: React.FC<{ onSeek: (sec: number) => void }> = ({ onSeek }) => {
+const ImmersiveMusicScrubber: React.FC<{ onSeek: (sec: number) => void; ariaLabel: string }> = ({
+  onSeek,
+  ariaLabel,
+}) => {
   const { currentTime, duration } = useMusicProgress();
   const maxDur = duration > 0 ? duration : 100;
   return (
@@ -42,6 +45,7 @@ const ImmersiveMusicScrubber: React.FC<{ onSeek: (sec: number) => void }> = ({ o
         max={maxDur}
         value={Math.min(currentTime, maxDur)}
         onChange={(e) => onSeek(Number(e.target.value))}
+        aria-label={ariaLabel}
         className="w-full echo-slider"
       />
       <div
@@ -366,6 +370,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
         return;
       }
@@ -549,7 +554,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           </div>
 
           {/* Progress */}
-          <ImmersiveMusicScrubber onSeek={seekTo} />
+          <ImmersiveMusicScrubber onSeek={seekTo} ariaLabel={t('mini.seekAria')} />
 
           {/* Row 1: Primary Centered Playback Transport */}
           <div className="flex items-center justify-center gap-4">

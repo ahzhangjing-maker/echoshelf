@@ -217,6 +217,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && openPopover !== 'none') {
         e.preventDefault();
+        e.stopPropagation();
         setOpenPopover('none');
         return;
       }

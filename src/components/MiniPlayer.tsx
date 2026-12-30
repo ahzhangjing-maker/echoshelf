@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
@@ -347,14 +348,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
     }
   }, [isPlaying, isMusicPlaying]);
 
+  useModalEscape(showMusicQueue, () => setShowMusicQueue(false));
+
   useEffect(() => {
     if (!showMusicQueue) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowMusicQueue(false);
-      }
-    };
     const onPointerDown = (e: MouseEvent) => {
       if (
         queuePopoverRef.current &&
@@ -363,10 +360,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
         setShowMusicQueue(false);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
     document.addEventListener('mousedown', onPointerDown);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onPointerDown);
     };
   }, [showMusicQueue]);

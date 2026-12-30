@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, FolderPlus, Plus } from 'lucide-react';
 import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
+import { useModalEscape } from '../../hooks/useModalEscape';
 import type { MusicTrack } from '../../types/music';
 
 interface AddToPlaylistButtonProps {
@@ -17,6 +18,8 @@ export const AddToPlaylistButton: React.FC<AddToPlaylistButtonProps> = ({ track 
   const [quickName, setQuickName] = useState('');
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
+  useModalEscape(open, () => setOpen(false));
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -24,14 +27,9 @@ export const AddToPlaylistButton: React.FC<AddToPlaylistButtonProps> = ({ track 
         setOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
     document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
 

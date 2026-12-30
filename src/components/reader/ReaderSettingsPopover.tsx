@@ -333,6 +333,41 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Reading Aids: Focus Dimming & Bionic Reading */}
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
+          {t('reader.assistLabel')}
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            aria-pressed={Boolean(prefs.focusDimming)}
+            onClick={() => onUpdatePrefs({ focusDimming: !prefs.focusDimming })}
+            className="py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors"
+            style={
+              prefs.focusDimming
+                ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: tokens.bg, borderColor: tokens.border, color: tokens.text }
+            }
+          >
+            {t('reader.focusDimming')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(prefs.bionicReading)}
+            onClick={() => onUpdatePrefs({ bionicReading: !prefs.bionicReading })}
+            className="py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors"
+            style={
+              prefs.bionicReading
+                ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: tokens.bg, borderColor: tokens.border, color: tokens.text }
+            }
+          >
+            {t('reader.bionicReading')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

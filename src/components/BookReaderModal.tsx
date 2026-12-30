@@ -1196,6 +1196,8 @@ export const BookReaderModal: React.FC = () => {
         isTranslating={translatingParaIdx === idx}
         onTranslateParagraph={(i, p) => void handleTranslateParagraph(i, p)}
         onDismissTranslation={handleDismissTranslation}
+        focusDimming={Boolean(prefs.focusDimming)}
+        bionicReading={Boolean(prefs.bionicReading)}
         t={t}
       />
     );

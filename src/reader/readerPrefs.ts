@@ -32,6 +32,8 @@ export interface ReaderPrefs {
   twoPageSpread?: boolean;
   followAppTheme?: boolean;
   scriptMode?: ReaderScriptMode;
+  focusDimming?: boolean;
+  bionicReading?: boolean;
 }
 
 export interface ReaderPosition {

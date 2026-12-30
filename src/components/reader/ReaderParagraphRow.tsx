@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
+import { splitBionicSegments } from '../../reader/bionicReading';
 import {
   HIGHLIGHT_PALETTE,
   type HighlightColor,
@@ -58,6 +59,8 @@ export interface ReaderParagraphRowProps {
   isTranslating?: boolean;
   onTranslateParagraph?: (idx: number, para: string) => void;
   onDismissTranslation?: (idx: number) => void;
+  focusDimming?: boolean;
+  bionicReading?: boolean;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
 }
 
@@ -89,6 +92,8 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
     isTranslating,
     onTranslateParagraph,
     onDismissTranslation,
+    focusDimming,
+    bionicReading,
     t,
   }) => {
     const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
@@ -118,7 +123,9 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
             if (selText && selText.length >= 4) return;
             onSelectPara(idx);
           }}
-          className="rounded-xl px-3 py-1.5 -mx-3 cursor-pointer transition-colors"
+          className={`rounded-xl px-3 py-1.5 -mx-3 cursor-pointer transition-all ${
+            focusDimming && !selected && !isSpoken ? 'opacity-45 hover:opacity-100' : ''
+          }`}
           style={{
             backgroundColor: hlPal
               ? isNight
@@ -135,7 +142,14 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
             textIndent: para.length > 40 ? '2em' : undefined,
           }}
         >
-          {para}
+          {bionicReading
+            ? splitBionicSegments(para).map((seg, si) => (
+                <React.Fragment key={si}>
+                  {seg.bold && <strong className="font-bold">{seg.bold}</strong>}
+                  {seg.rest}
+                </React.Fragment>
+              ))
+            : para}
         </p>
 
         {translation && (

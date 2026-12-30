@@ -308,7 +308,7 @@ describe('Unified Shared MiniPlayer (Audiobooks, Podcasts & Music)', () => {
       expect(src).toContain('grid-cols-5');
       expect(src).toContain('min-h-[44px]');
       expect(src).toContain('min-w-[48px] min-h-[48px]');
-      expect(src).toContain('deltaY > 64');
+      expect(src).toContain('useSwipeDownDismiss');
     }
 
     expect(miniSrc.match(/h-\[58px\]/g)?.length).toBe(3);

@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  ArrowDown,
-  ArrowUp,
   BookmarkPlus,
   Captions,
   Check,
@@ -18,7 +16,6 @@ import {
   Globe,
   Heart,
   Inbox,
-  ListOrdered,
   ListPlus,
   Loader2,
   Moon,
@@ -39,6 +36,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { translate } from '../i18n/index';
 import { BookCover } from '../components/BookCover';
+import { PodcastUpNextPanel } from '../components/podcasts/PodcastUpNextPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
@@ -1353,100 +1351,14 @@ export const PodcastsView: React.FC = () => {
       ) : (
       <>
       {/* Podcast Up Next Queue */}
-      {podcastUpNextItems.length > 0 && (
-        <section
-          aria-label={translate(resolvedLocale, 'podcasts.upNextTitle')}
-          className="rounded-2xl border p-4 space-y-2.5 min-w-0 max-w-full overflow-hidden"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <ListOrdered className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
-              <span>{translate(resolvedLocale, 'podcasts.upNextTitle')}</span>
-              <span className="font-tabular" style={{ color: 'var(--text-muted)' }}>
-                ({podcastUpNextItems.length})
-              </span>
-            </div>
-            {clearQueue && (
-              <button
-                type="button"
-                onClick={clearQueue}
-                className="text-[11px] font-medium px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {translate(resolvedLocale, 'podcasts.upNextClear')}
-              </button>
-            )}
-          </div>
-          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {podcastUpNextItems.map(({ item, show, chapter }, qIdx) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 py-2 text-xs min-w-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => playQueueItem?.(item.id)}
-                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer hover:opacity-85"
-                >
-                  <span
-                    className="w-5 text-center font-tabular font-semibold shrink-0"
-                    style={{ color: 'var(--accent-text)' }}
-                  >
-                    {qIdx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium truncate">{chapter.title}</div>
-                    <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                      {show.title}
-                    </div>
-                  </div>
-                </button>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {moveQueueItem && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={qIdx === 0}
-                        onClick={() => moveQueueItem(item.id, 'up')}
-                        aria-label="上移"
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={qIdx === podcastUpNextItems.length - 1}
-                        onClick={() => moveQueueItem(item.id, 'down')}
-                        aria-label="下移"
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                  {removeFromQueue && (
-                    <button
-                      type="button"
-                      onClick={() => removeFromQueue(item.id)}
-                      aria-label="移除"
-                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <PodcastUpNextPanel
+        items={podcastUpNextItems}
+        resolvedLocale={resolvedLocale}
+        onPlayItem={playQueueItem}
+        onMoveItem={moveQueueItem}
+        onRemoveItem={removeFromQueue}
+        onClearQueue={clearQueue}
+      />
 
       {/* Podcast Shows List */}
       {filteredShows.length === 0 ? (

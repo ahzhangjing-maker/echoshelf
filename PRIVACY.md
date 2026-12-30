@@ -1,6 +1,6 @@
 # Privacy Policy / 隐私政策
 
-**Effective Date / 生效日期**: 2026-12-30 · **Applies to / 适用版本**: v2.18.x+
+**Effective Date / 生效日期**: 2026-12-30 · **Applies to / 适用版本**: v3.0.x+
 
 EchoShelf is a **privacy-first, local-first** open-source audiobook and TTS client. `src/sources/zhPublicDomainProvider.ts` is fully offline, and `index.html` contains **no third-party CDN, analytics, tracking scripts, or external fonts**.
 

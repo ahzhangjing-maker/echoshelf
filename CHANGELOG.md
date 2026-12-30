@@ -4,7 +4,9 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
-### Major Product Polish, AI Upgrades, PKM & PWA Ecosystem (68+ commits since v2.18.0)
+## [3.0.0] - 2026-12-30
+
+### Milestone Release: AI Bilingual Reader, Director Mode, PKM Export, OPML 2.0 & OS-Level PWA (69 commits since v2.18.0)
 
 - **Reading & Study Experience**:
   - **AI Bilingual Paragraph Translation**: 1-click inline translation per paragraph in the reader using local Ollama or any OpenAI-compatible LLM, with auto zh↔en detection and 200-paragraph local caching (`src/reader/paragraphTranslate.ts`).

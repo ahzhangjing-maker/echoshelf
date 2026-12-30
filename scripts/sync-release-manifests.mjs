@@ -27,9 +27,9 @@ const [major, minor, patch] = version.split('.').map((n) => parseInt(n, 10));
 // use major * 1000 + minor * 10 + patch (2.10.0 -> 2100, 2.11.0 -> 2110, 2.12.0 -> 2120) so
 // Android versionCode stays strictly increasing.
 const versionCode =
-  minor < 10
-    ? major * 100 + minor * 10 + patch
-    : major * 1000 + minor * 10 + patch;
+  major >= 3 || minor >= 10
+    ? major * 1000 + minor * 10 + patch
+    : major * 100 + minor * 10 + patch;
 
 const syncers = [
   {

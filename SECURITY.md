@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| Latest stable release (`2.18.x`) | ✅ Yes |
+| Latest stable release (`3.0.x`) | ✅ Yes |
 | Older versions | ❌ Please upgrade to the latest release |
 
 ## Reporting a Vulnerability / 报告安全漏洞

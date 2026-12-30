@@ -31,6 +31,7 @@ const NowPlayingSleepButton: React.FC<{ onCycle: () => void; title: string }> = 
       onClick={onCycle}
       title={title}
       aria-label={title}
+      aria-pressed={sleepRemainingSec !== null}
       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
       style={
         sleepRemainingSec !== null
@@ -256,6 +257,7 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
             onClick={() => setShowQueue((v) => !v)}
             title={t('music.queueTitle')}
             aria-label={t('music.queueTitle')}
+            aria-pressed={showQueue}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-tabular cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={
               showQueue
@@ -295,6 +297,12 @@ export const MusicNowPlayingBar: React.FC<MusicNowPlayingBarProps> = React.memo(
       {/* Collapsible Up Next Queue Drawer */}
       {showQueue && (
         <div
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setShowQueue(false);
+            }
+          }}
           className="rounded-xl border p-3 space-y-2"
           style={{
             backgroundColor: 'var(--bg-app)',

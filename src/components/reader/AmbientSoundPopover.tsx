@@ -37,6 +37,12 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
 }) => {
   return (
     <div
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       className="absolute right-4 sm:right-6 top-full mt-2 w-72 rounded-2xl border p-4 shadow-2xl space-y-3.5 z-30"
       style={{
         backgroundColor: tokens.surface,
@@ -65,6 +71,7 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={active}
               onClick={() => onSelectPreset(opt.id)}
               className="flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] cursor-pointer transition-all"
               style={

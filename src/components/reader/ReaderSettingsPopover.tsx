@@ -55,6 +55,12 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
 }) => {
   return (
     <div
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       className="absolute right-4 sm:right-6 top-full mt-2 w-72 sm:w-80 rounded-2xl border p-4 shadow-2xl space-y-4 z-30"
       style={{
         backgroundColor: tokens.surface,
@@ -88,6 +94,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             <button
               key={vm}
               type="button"
+              aria-pressed={prefs.viewMode === vm}
               onClick={() => onUpdatePrefs({ viewMode: vm })}
               className="py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
               style={
@@ -109,6 +116,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
           >
             <button
               type="button"
+              aria-pressed={!prefs.twoPageSpread}
               onClick={() => onUpdatePrefs({ twoPageSpread: false })}
               className="inline-flex items-center justify-center gap-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
               style={
@@ -122,6 +130,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={Boolean(prefs.twoPageSpread)}
               onClick={() => onUpdatePrefs({ twoPageSpread: true })}
               className="inline-flex items-center justify-center gap-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
               style={
@@ -150,6 +159,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onUpdatePrefs({ theme: opt.id })}
                 className="flex flex-col items-center gap-1 p-1.5 rounded-xl border text-[11px] cursor-pointer transition-all"
                 style={{
@@ -186,6 +196,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
               <button
                 key={ff}
                 type="button"
+                aria-pressed={prefs.fontFamily === ff}
                 onClick={() => onUpdatePrefs({ fontFamily: ff })}
                 className="py-1 rounded-lg text-[11px] font-medium cursor-pointer"
                 style={
@@ -246,6 +257,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             <button
               key={opt.value}
               type="button"
+              aria-pressed={Math.abs(prefs.lineHeight - opt.value) < 0.05}
               onClick={() => onUpdatePrefs({ lineHeight: opt.value })}
               className="py-1 rounded-lg text-[11px] font-medium cursor-pointer"
               style={
@@ -273,6 +285,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={prefs.width === opt.id}
               onClick={() => onUpdatePrefs({ width: opt.id })}
               className="py-1 rounded-lg text-[11px] font-medium cursor-pointer"
               style={
@@ -306,6 +319,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={(prefs.scriptMode ?? 'original') === opt.id}
               onClick={() => onUpdatePrefs({ scriptMode: opt.id })}
               className="py-1 rounded-lg text-[11px] font-medium cursor-pointer"
               style={

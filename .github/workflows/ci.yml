@@ -118,6 +118,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@cargo-audit
 

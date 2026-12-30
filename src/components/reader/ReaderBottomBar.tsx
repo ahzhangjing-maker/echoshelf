@@ -17,6 +17,7 @@ export interface ReaderBottomBarProps {
   pageCount: number;
   chapterPct: number;
   bookPct: number;
+  remainingMinLabel?: string;
   isThisBookSpeaking: boolean;
   isThisBookPlaying: boolean;
   autoFollow: boolean;
@@ -37,6 +38,7 @@ export const ReaderBottomBar: React.FC<ReaderBottomBarProps> = ({
   pageCount,
   chapterPct,
   bookPct,
+  remainingMinLabel,
   isThisBookSpeaking,
   isThisBookPlaying,
   autoFollow,
@@ -79,6 +81,12 @@ export const ReaderBottomBar: React.FC<ReaderBottomBarProps> = ({
         <span className="hidden sm:inline shrink-0">
           {t('reader.bookProgress', { pct: bookPct })}
         </span>
+        {remainingMinLabel && (
+          <>
+            <span className="hidden lg:inline shrink-0">·</span>
+            <span className="hidden lg:inline shrink-0">{remainingMinLabel}</span>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5">

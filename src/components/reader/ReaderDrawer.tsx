@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { BookOpen, Download, Highlighter, Loader2, Search, Trash2, X } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import {
@@ -86,6 +86,13 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
     tokens,
     t,
   }) => {
+  const activeTocBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (drawerTab !== 'toc' || tocQuery.trim()) return;
+    activeTocBtnRef.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  }, [drawerTab, chapterIndex, tocQuery]);
+
   return (
     <aside
       className="absolute inset-y-0 left-0 z-20 w-72 sm:w-80 border-r flex flex-col shadow-2xl"
@@ -192,6 +199,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
               return (
                 <button
                   key={ch.id}
+                  ref={active ? activeTocBtnRef : undefined}
                   type="button"
                   onClick={() => onGoToChapter(idx)}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-between gap-2"

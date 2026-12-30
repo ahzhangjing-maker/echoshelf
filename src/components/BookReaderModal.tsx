@@ -1453,6 +1453,14 @@ export const BookReaderModal: React.FC = () => {
           pageCount={pages.length}
           chapterPct={chapterPct}
           bookPct={bookPct}
+          remainingMinLabel={(() => {
+            if (!rawText) return undefined;
+            const totalMin = estimateReadingMinutes(rawText);
+            const rate = Math.max(0.5, settings.ttsRate || 1);
+            const remMin = Math.round(((totalMin * Math.max(0, 100 - chapterPct)) / 100) / rate);
+            if (remMin <= 0) return resolvedLocale.startsWith('zh') ? '本章即将读完' : '<1 min left';
+            return resolvedLocale.startsWith('zh') ? `本章约剩 ${remMin} 分钟` : `~${remMin}m left`;
+          })()}
           isThisBookSpeaking={isThisBookSpeaking}
           isThisBookPlaying={isThisBookPlaying}
           autoFollow={autoFollow}

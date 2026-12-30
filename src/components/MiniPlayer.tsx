@@ -374,9 +374,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const canShowMusic = hasMusic && activeTab !== 'player';
 
   const dockStyle: React.CSSProperties = {
-    backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
-    borderColor: 'color-mix(in srgb, var(--border-strong) 80%, transparent)',
-    boxShadow: 'var(--shadow-float)',
+    backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
+    borderColor: 'color-mix(in srgb, var(--border-strong) 82%, transparent)',
+    boxShadow: 'var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
   };
 
   // Idle docked shared player bar when browsing Audiobooks, Podcasts, or Music before any media is loaded

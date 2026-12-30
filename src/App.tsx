@@ -875,7 +875,7 @@ const AppShell: React.FC = () => {
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
-            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-3 mb-3 border-b"
+            className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-2 mb-3.5 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {subNavItems.map((sub) => {
@@ -888,18 +888,18 @@ const AppShell: React.FC = () => {
                   type="button"
                   aria-current={isSubActive ? 'page' : undefined}
                   onClick={() => setActiveTab(sub.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer"
+                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer hover:bg-[var(--bg-elevated)]"
                   style={
                     isSubActive
                       ? {
-                          backgroundColor: 'var(--accent)',
-                          borderColor: 'var(--accent)',
-                          color: '#fff',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-text)',
+                          fontWeight: 600,
                         }
                       : {
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-subtle)',
+                          backgroundColor: 'transparent',
                           color: 'var(--text-secondary)',
+                          fontWeight: 500,
                         }
                   }
                 >
@@ -909,12 +909,19 @@ const AppShell: React.FC = () => {
                     <span
                       className="text-[10px] px-1.5 py-0.5 rounded-full font-tabular"
                       style={{
-                        backgroundColor: isSubActive ? 'rgba(255,255,255,0.22)' : 'var(--bg-elevated)',
+                        backgroundColor: isSubActive ? 'var(--accent)' : 'var(--bg-elevated)',
                         color: isSubActive ? '#fff' : 'var(--text-muted)',
                       }}
                     >
                       {subBadge}
                     </span>
+                  )}
+                  {isSubActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-[9px] left-2.5 right-2.5 h-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
                   )}
                 </button>
               );
@@ -937,33 +944,37 @@ const AppShell: React.FC = () => {
             }
           >
             {activeTab === 'shelf' && (
-              <BookshelfView
-                onOpenSearch={() => setShowCommandPalette(true)}
-                onOpenPreferences={() => setActiveTab('settings')}
-              />
+              <div key="shelf" className="animate-view-fade">
+                <BookshelfView
+                  onOpenSearch={() => setShowCommandPalette(true)}
+                  onOpenPreferences={() => setActiveTab('settings')}
+                />
+              </div>
             )}
-            {activeTab === 'audiobooks' && <AudiobooksView />}
-            {activeTab === 'podcasts' && <PodcastsView />}
-            {activeTab === 'player' && <ImmersivePlayerView />}
-            {activeTab === 'music' && <MusicView />}
+            {activeTab === 'audiobooks' && <div key="audiobooks" className="animate-view-fade"><AudiobooksView /></div>}
+            {activeTab === 'podcasts' && <div key="podcasts" className="animate-view-fade"><PodcastsView /></div>}
+            {activeTab === 'player' && <div key="player" className="animate-view-fade"><ImmersivePlayerView /></div>}
+            {activeTab === 'music' && <div key="music" className="animate-view-fade"><MusicView /></div>}
             {activeTab === 'settings' && (
-              <SettingsView
-                onOpenAbout={() => setShowAboutModal(true)}
-                onOpenUpdate={() => setShowUpdateModal(true)}
-                onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
-                onReplayOnboarding={() => setShowOnboardingModal(true)}
-                updateInfo={updateInfo}
-              />
+              <div key="settings" className="animate-view-fade">
+                <SettingsView
+                  onOpenAbout={() => setShowAboutModal(true)}
+                  onOpenUpdate={() => setShowUpdateModal(true)}
+                  onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
+                  onReplayOnboarding={() => setShowOnboardingModal(true)}
+                  updateInfo={updateInfo}
+                />
+              </div>
             )}
-            {activeTab === 'rankings' && <RankingsView />}
-            {activeTab === 'discover' && <DiscoverView />}
-            {activeTab === 'import' && <ImportSourcesView />}
-            {activeTab === 'voices' && <VoiceWorkshopView />}
-            {activeTab === 'studio' && <StudioView />}
-            {activeTab === 'drama' && <DramaView />}
-            {activeTab === 'companion' && <CompanionView />}
-            {activeTab === 'notes' && <NotesView />}
-            {activeTab === 'stats' && <StatsView />}
+            {activeTab === 'rankings' && <div key="rankings" className="animate-view-fade"><RankingsView /></div>}
+            {activeTab === 'discover' && <div key="discover" className="animate-view-fade"><DiscoverView /></div>}
+            {activeTab === 'import' && <div key="import" className="animate-view-fade"><ImportSourcesView /></div>}
+            {activeTab === 'voices' && <div key="voices" className="animate-view-fade"><VoiceWorkshopView /></div>}
+            {activeTab === 'studio' && <div key="studio" className="animate-view-fade"><StudioView /></div>}
+            {activeTab === 'drama' && <div key="drama" className="animate-view-fade"><DramaView /></div>}
+            {activeTab === 'companion' && <div key="companion" className="animate-view-fade"><CompanionView /></div>}
+            {activeTab === 'notes' && <div key="notes" className="animate-view-fade"><NotesView /></div>}
+            {activeTab === 'stats' && <div key="stats" className="animate-view-fade"><StatsView /></div>}
           </Suspense>
         </ErrorBoundary>
       </main>

@@ -813,6 +813,24 @@ const AppShell: React.FC = () => {
           activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
         } ${mainBottomPad}`}
       >
+        {!isOnline &&
+          (activeTab === 'discover' ||
+            activeTab === 'rankings' ||
+            activeTab === 'podcasts' ||
+            activeTab === 'import') && (
+            <div
+              role="status"
+              className="mb-4 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border text-xs font-medium"
+              style={{
+                backgroundColor: 'color-mix(in srgb, #f59e0b 12%, var(--bg-surface))',
+                borderColor: 'color-mix(in srgb, #f59e0b 32%, transparent)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <WifiOff className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <span>{t('app.offlineHint')}</span>
+            </div>
+          )}
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}

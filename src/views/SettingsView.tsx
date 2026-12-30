@@ -80,21 +80,28 @@ const NAV_ITEMS: {
   { id: 'about', label: '关于 EchoShelf', icon: Info },
 ];
 
-const THEME_OPTIONS: { id: AppTheme; label: string }[] = [
-  { id: 'system', label: '跟随系统（自动浅/深色）' },
-  { id: 'paper', label: '纸墨浅色（温暖宣纸）' },
-  { id: 'sepia', label: '护眼森绿（低蓝光舒缓）' },
-  { id: 'vinyl', label: '夜读深夜（深黑低眩光）' },
+const THEME_OPTIONS: {
+  id: AppTheme;
+  label: string;
+  shortLabel: string;
+  bg: string;
+  surface: string;
+  text: string;
+}[] = [
+  { id: 'system', label: '跟随系统（自动浅/深色）', shortLabel: '跟随系统', bg: 'linear-gradient(135deg, #F7F3EB 50%, #17191D 50%)', surface: '#FFFCF7', text: '#242220' },
+  { id: 'paper', label: '纸墨浅色（温暖宣纸）', shortLabel: '纸墨浅色', bg: '#F7F3EB', surface: '#FFFCF7', text: '#242220' },
+  { id: 'sepia', label: '护眼森绿（低蓝光舒缓）', shortLabel: '护眼森绿', bg: '#EEF2EC', surface: '#F9FBF7', text: '#1F2B26' },
+  { id: 'vinyl', label: '夜读深夜（深黑低眩光）', shortLabel: '夜读深夜', bg: '#17191D', surface: '#23262B', text: '#F7F3EB' },
 ];
 
-const ACCENT_PRESETS: { id: AccentPresetId | 'custom'; label: string }[] = [
-  { id: 'terracotta', label: '品牌声波蓝' },
-  { id: 'clay', label: '陶土橙' },
-  { id: 'coral', label: '珊瑚橙' },
-  { id: 'forest', label: '森林绿' },
-  { id: 'indigo', label: '靛青蓝' },
-  { id: 'plum', label: '暮梅紫' },
-  { id: 'amber', label: '琥珀金' },
+const ACCENT_PRESETS: { id: AccentPresetId | 'custom'; label: string; swatch?: string }[] = [
+  { id: 'clay', label: '陶土橙（品牌同源）', swatch: '#C45D35' },
+  { id: 'terracotta', label: '品牌声波蓝', swatch: '#4F46E5' },
+  { id: 'coral', label: '珊瑚橙', swatch: '#FF622E' },
+  { id: 'forest', label: '森林绿', swatch: '#345448' },
+  { id: 'indigo', label: '靛青蓝', swatch: '#3B5BDB' },
+  { id: 'plum', label: '暮梅紫', swatch: '#8B4367' },
+  { id: 'amber', label: '琥珀金', swatch: '#B86B1A' },
   { id: 'custom', label: '自定义色值...' },
 ];
 
@@ -384,30 +391,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               <div className="space-y-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    外观主题
-                  </span>
-                  <select
-                    aria-label="外观主题"
-                    value={settings.theme}
-                    onChange={(e) => updateSettings({ theme: e.target.value as AppTheme })}
-                    className={selectClass}
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {THEME_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="space-y-2.5">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      外观主题
+                    </span>
+                    <select
+                      aria-label="外观主题"
+                      value={settings.theme}
+                      onChange={(e) => updateSettings({ theme: e.target.value as AppTheme })}
+                      className={selectClass}
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {THEME_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {THEME_OPTIONS.map((opt) => {
+                      const active = settings.theme === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ theme: opt.id })}
+                          aria-pressed={active}
+                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-5 h-5 rounded-full shrink-0 border shadow-inner"
+                            style={{
+                              background: opt.bg,
+                              borderColor: 'var(--border-strong)',
+                            }}
+                          />
+                          <span className="truncate">{opt.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2.5">
                   <label className="block space-y-1.5">
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       主题强调色
@@ -418,7 +456,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => {
                         const val = e.target.value as AccentPresetId | 'custom';
                         if (val === 'custom') {
-                          updateSettings({ customAccentHex: settings.customAccentHex || '#4F46E5' });
+                          updateSettings({ customAccentHex: settings.customAccentHex || '#C45D35' });
                         } else {
                           updateSettings({ accentPreset: val, customAccentHex: undefined });
                         }
@@ -437,6 +475,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ))}
                     </select>
                   </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ACCENT_PRESETS.filter((p) => p.swatch).map((preset) => {
+                      const active = !settings.customAccentHex && settings.accentPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            updateSettings({
+                              accentPreset: preset.id as AccentPresetId,
+                              customAccentHex: undefined,
+                            })
+                          }
+                          aria-pressed={active}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
+                            style={{ backgroundColor: preset.swatch }}
+                          />
+                          <span>{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   {settings.customAccentHex && (
                     <div className="flex items-center gap-2 pt-1">
                       <input

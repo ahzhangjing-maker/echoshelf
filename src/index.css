@@ -716,6 +716,52 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   box-shadow: var(--shadow-float);
 }
 
+/* Editorial Hardcover & Frosted Surface Polish */
+.book-card-hover {
+  transition:
+    transform 0.24s var(--ease-standard),
+    box-shadow 0.24s var(--ease-standard),
+    border-color 0.2s var(--ease-standard);
+}
+
+.book-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 12px 28px -8px rgba(37, 35, 33, 0.14),
+    0 4px 10px -2px rgba(37, 35, 33, 0.06);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+}
+
+[data-theme="vinyl"] .book-card-hover:hover {
+  box-shadow:
+    0 14px 32px -6px rgba(0, 0, 0, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.echo-book-spine-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.26) 0%,
+      rgba(0, 0, 0, 0.24) 3.2%,
+      rgba(255, 255, 255, 0.14) 5.5%,
+      transparent 11%,
+      transparent 96.5%,
+      rgba(0, 0, 0, 0.14) 100%
+    );
+}
+
+.echo-glass-bar {
+  background-color: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+}
+
 /* Off-screen rendering optimizations for long chapters and large bookshelves */
 .echo-cv-paragraph {
   content-visibility: auto;

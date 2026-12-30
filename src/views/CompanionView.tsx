@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  GitBranch,
   Loader2,
   Send,
   Sparkles,
@@ -15,7 +16,8 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { CompanionHeader } from './companion/CompanionHeader';
 import { CompanionTabs, type CompanionTab } from './companion/CompanionTabs';
-import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { loadBookChapterText, sanitizeFilename } from '../studio/audiobookBuilder';
+import { buildBookMindMapTree, exportMindMapToMarkdown } from '../ai/bookMindMap';
 import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import {
   analyzeCharactersOffline,
@@ -104,6 +106,17 @@ export const CompanionView: React.FC = () => {
     () => notes.filter((n) => n.bookId === book?.id),
     [notes, book?.id]
   );
+
+  const mindMapTree = useMemo(() => {
+    if (!book) return null;
+    const textsByIdx = new Array<string>(book.chapters.length).fill('');
+    for (const rec of chapterRecords) {
+      if (rec.chapterIndex >= 0 && rec.chapterIndex < textsByIdx.length) {
+        textsByIdx[rec.chapterIndex] = rec.text;
+      }
+    }
+    return buildBookMindMapTree(book, textsByIdx);
+  }, [book, chapterRecords]);
 
   useEffect(() => {
     // Switching books cancels any in-flight LLM request so stale answers cannot leak across books.
@@ -779,6 +792,98 @@ export const CompanionView: React.FC = () => {
                   )}
                 </div>
               </section>
+
+              {/* Whole-book Offline Mind Map Outline + Markmap / XMind Export */}
+              {mindMapTree && mindMapTree.branches.length > 0 && (
+                <section
+                  className="col-span-full rounded-3xl border p-5 sm:p-6 space-y-4"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    boxShadow: 'var(--shadow-card)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+                      <h3 className="font-semibold text-base">
+                        {translate(resolvedLocale, 'companion.mindMapTitle')}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const md = exportMindMapToMarkdown(mindMapTree);
+                        void exportTextFile(
+                          `${sanitizeFilename(book.title)}-mindmap.md`,
+                          md,
+                          'text/markdown;charset=utf-8'
+                        ).then((result) => {
+                          if (result !== 'cancelled') {
+                            showToast(
+                              translate(resolvedLocale, 'companion.mindMapExported'),
+                              'success'
+                            );
+                          }
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{translate(resolvedLocale, 'companion.mindMapExport')}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
+                    {mindMapTree.branches.map((branch) => (
+                      <div
+                        key={branch.chapterIndex}
+                        className="rounded-2xl border p-3.5 space-y-1.5"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingReaderJump({
+                              bookId: book.id,
+                              chapterIndex: branch.chapterIndex,
+                              paragraphIndex: 0,
+                            });
+                            openBookReader(book.id);
+                          }}
+                          className="text-left text-xs font-semibold hover:underline cursor-pointer flex items-center gap-1.5"
+                          style={{ color: 'var(--accent-text)' }}
+                        >
+                          <span className="opacity-60">#{branch.chapterIndex + 1}</span>
+                          <span className="line-clamp-1">{branch.title}</span>
+                        </button>
+                        {branch.keyPoints.length > 0 && (
+                          <ul
+                            className="space-y-1 pl-3 border-l-2 text-xs leading-relaxed"
+                            style={{
+                              borderColor: 'var(--border-strong)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            {branch.keyPoints.map((pt, idx) => (
+                              <li key={idx} className="line-clamp-2">
+                                {pt}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

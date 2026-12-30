@@ -1523,24 +1523,31 @@ export const BookReaderModal: React.FC = () => {
                 : undefined
             }
           >
-            {/* Chapter Title Header (shown always in scroll mode, or on page 1 in paged mode) */}
+            {/* Editorial Chapter Opening Header (shown always in scroll mode, or on page 1 in paged mode) */}
             {(prefs.viewMode === 'scroll' || pageIndex === 0) && (
-              <header className="mb-8 pb-5 border-b" style={{ borderColor: tokens.border }}>
-                <div
-                  className="text-xs font-medium uppercase tracking-wider mb-2"
-                  style={{ color: 'var(--brand-coral)' }}
-                >
-                  {t('reader.chapterCounter', {
-                    current: chapterIndex + 1,
-                    total: book.chapters.length,
-                  })}
+              <header className="mb-10 pb-6 border-b" style={{ borderColor: tokens.border }}>
+                <div className="flex items-center gap-2.5 mb-3">
+                  <span
+                    aria-hidden="true"
+                    className="w-7 h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                  <span
+                    className="text-[11px] font-semibold uppercase tracking-[0.16em]"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    {t('reader.chapterCounter', {
+                      current: chapterIndex + 1,
+                      total: book.chapters.length,
+                    })}
+                  </span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold leading-snug tracking-tight">
+                <h1 className="font-serif-editorial text-2xl sm:text-[2rem] font-bold leading-snug tracking-tight">
                   {displayChapterTitle}
                 </h1>
                 {trimmedTextLen > 0 && (
                   <div
-                    className="flex items-center gap-3 mt-2.5 text-xs"
+                    className="flex flex-wrap items-center gap-3 mt-3 text-xs"
                     style={{ color: tokens.muted }}
                   >
                     <span>

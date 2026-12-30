@@ -196,6 +196,7 @@ const StatsLiveDashboard: React.FC = () => {
               <button
                 key={min}
                 type="button"
+                aria-pressed={dailyGoalMin === min}
                 onClick={() => {
                   setDailyGoalMin(min);
                   saveDailyGoalMinutes(min);
@@ -549,6 +550,7 @@ export const StatsView: React.FC = () => {
           >
             <button
               type="button"
+              aria-pressed={restoreStrategy === 'merge'}
               onClick={() => setRestoreStrategy('merge')}
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
@@ -561,6 +563,7 @@ export const StatsView: React.FC = () => {
             </button>
             <button
               type="button"
+              aria-pressed={restoreStrategy === 'replace'}
               onClick={() => setRestoreStrategy('replace')}
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
@@ -599,6 +602,7 @@ export const StatsView: React.FC = () => {
 
           <button
             type="button"
+            aria-pressed={showPasteRestore}
             onClick={() => setShowPasteRestore((v) => !v)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={{
@@ -617,6 +621,13 @@ export const StatsView: React.FC = () => {
               rows={5}
               value={pastedBackupJson}
               onChange={(e) => setPastedBackupJson(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setShowPasteRestore(false);
+                }
+              }}
+              aria-label="粘贴 EchoShelf JSON 备份内容"
               placeholder='在此粘贴 EchoShelf 导出的 JSON 备份内容...'
               className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
               style={{
@@ -777,6 +788,7 @@ export const StatsView: React.FC = () => {
                     <button
                       key={min}
                       type="button"
+                      aria-pressed={(settings.webdavConfig.autoSyncIntervalMin ?? 30) === min}
                       onClick={() => updateWebdav({ autoSyncIntervalMin: min })}
                       className="px-2 py-1 rounded-lg text-[11px] font-medium font-tabular cursor-pointer"
                       style={

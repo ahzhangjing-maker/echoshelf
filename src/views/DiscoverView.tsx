@@ -236,6 +236,7 @@ export const DiscoverView: React.FC = () => {
                   <button
                     key={p.id}
                     type="button"
+                    aria-pressed={selectedProviderId === p.id}
                     onClick={() => setSelectedProviderId(p.id)}
                     className="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                     style={
@@ -269,6 +270,17 @@ export const DiscoverView: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation();
+                  void handleSearch('');
+                }
+              }}
+              aria-label={
+                isZhCatalog
+                  ? translate(resolvedLocale, 'discover.searchCuratedChineseClassicsE')
+                  : translate(resolvedLocale, 'discover.searchThousandsOfFreeLibrivox')
+              }
               placeholder={
                 isZhCatalog
                   ? translate(resolvedLocale, 'discover.searchCuratedChineseClassicsE')
@@ -311,6 +323,7 @@ export const DiscoverView: React.FC = () => {
               <button
                 key={kw}
                 type="button"
+                aria-pressed={isActiveKw}
                 onClick={() => void handleSearch(kw)}
                 className="px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
                 style={

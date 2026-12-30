@@ -1,6 +1,5 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
   Activity,
   AlertCircle,
@@ -13,16 +12,11 @@ import {
   Code2,
   Copy,
   Download,
-  FileText,
   FolderOpen,
-  FolderSearch,
-  FolderUp,
-  HardDrive,
   Library,
   Link2,
   Loader2,
   Search,
-  Shield,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -51,11 +45,11 @@ import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 import {
-  ImportCapabilityMatrix,
   ImportErrorBanner,
   type ImportMode,
   ImportSourceTabs,
 } from './import/ImportSourceTabs';
+import { LocalEbookImportPanel } from './import/LocalEbookImportPanel';
 
 const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
   opds: 'OPDS',
@@ -1119,183 +1113,20 @@ export const ImportSourcesView: React.FC = () => {
 
       {/* TAB 2: Local Ebook Files */}
       {tab === 'local' && (
-        <div className="space-y-5">
-          {isDesktop && (
-            <section
-              className="rounded-3xl border p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--accent)',
-              }}
-            >
-              <div className="space-y-1">
-                <div
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold"
-                  style={{ color: 'var(--accent-text)' }}
-                >
-                  <HardDrive className="w-3.5 h-3.5" />
-                  <span>桌面端专属 · 批量扫描本地书库</span>
-                </div>
-                <h3 className="font-serif-editorial text-lg font-bold">
-                  一键扫描本机电子书文件夹
-                </h3>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  批量扫描电脑硬盘里的 EPUB / TXT / PDF / DOCX / MOBI 电子书目录，自动提取书名、作者与章节目录。
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isImporting}
-                onClick={() => void handleDesktopFolderScan()}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold text-white shrink-0 cursor-pointer hover:opacity-95 disabled:opacity-60 shadow-sm"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                {isImporting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <FolderSearch className="w-4 h-4" />
-                )}
-                <span>选择本机文件夹</span>
-              </button>
-            </section>
-          )}
-
-          <div className="echo-card p-5 sm:p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="font-serif-editorial text-xl font-bold">本地电子书拖拽导入</h2>
-                <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  所有电子书均在本地离线解析，不上传任何个人文件。
-                </p>
-              </div>
-              <span
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs shrink-0"
-                style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-              >
-                <Shield className="w-3.5 h-3.5 text-[var(--success)]" />
-                <span>100% 本地解析</span>
-              </span>
-            </div>
-
-            {/* Drag & Drop Zone */}
-            <div
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                void processFiles(e.dataTransfer.files);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className="rounded-2xl border-2 border-dashed p-8 sm:p-10 text-center cursor-pointer transition-all hover:border-[var(--accent)]"
-              style={{
-                borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)',
-                backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-app)',
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={
-                  Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
-                    ? '*/*'
-                    : '.txt,.epub,.pdf,.docx,.mobi,.prc'
-                }
-                onChange={(e) => {
-                  if (e.target.files) void processFiles(e.target.files);
-                  e.target.value = '';
-                }}
-                className="hidden"
-              />
-
-              {isImporting ? (
-                <div className="flex flex-col items-center gap-3">
-                  <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-                  <p className="text-sm font-medium">{importProgressText || '正在本地解析...'}</p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-3">
-                  <div
-                    className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-                  >
-                    <FolderUp className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-base">拖拽电子书到这里，或点击选择本地文件</p>
-                    <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                      支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Optional metadata overrides */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder="自定义书名（可选，留空自动识别）"
-                className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <input
-                type="text"
-                value={customAuthor}
-                onChange={(e) => setCustomAuthor(e.target.value)}
-                placeholder="作者（可选）"
-                className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-
-            {/* Quick Capabilities */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <FileText className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>五种主流电子书格式</span>
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI 智能分章与目录提取。
-                </p>
-              </div>
-              <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <div className="flex items-center gap-2 font-medium text-xs mb-1">
-                  <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>沉浸阅读与 AI 伴读</span>
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  导入后即可享受双页排版、高亮笔记划线与 AI 伴读总结。
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <ImportCapabilityMatrix />
-        </div>
+        <LocalEbookImportPanel
+          isDesktop={isDesktop}
+          isImporting={isImporting}
+          isDragging={isDragging}
+          importProgressText={importProgressText}
+          customTitle={customTitle}
+          customAuthor={customAuthor}
+          fileInputRef={fileInputRef}
+          onDesktopFolderScan={() => void handleDesktopFolderScan()}
+          onSetDragging={setIsDragging}
+          onProcessFiles={(files) => void processFiles(files)}
+          onChangeCustomTitle={setCustomTitle}
+          onChangeCustomAuthor={setCustomAuthor}
+        />
       )}
 
       {/* TAB 3: Self-Hosted Private OPDS Ebook Library */}

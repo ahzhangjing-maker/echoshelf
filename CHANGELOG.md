@@ -4,6 +4,16 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-30
+
+### Built-In *HowToLiveBetter* Guide (Auto-Synced), Reader & Music Modularization, In-App Cloud Consent & Full A11y Pass
+
+- **Built-In 《高性价比人生指南》 (`eternity4719/HowToLiveBetter`, CC BY 4.0)**: Bundled all 35 chapters as a lazy-loaded static JSON (`public/books/how-to-live-better.json`, 2.44 MB, excluded from install-time PWA precache with `NetworkFirst` runtime caching). Auto-appears on the Reading bookshelf and refreshes seamlessly when upstream commits advance while preserving reading progress, favorites, and collections (`src/data/howToLiveBetter.ts`, `src/studio/audiobookBuilder.ts`, `src/context/useLibraryStore.ts`). Added `npm run sync:life-guide` (`scripts/sync-how-to-live-better.mjs`) and a daily GitHub Actions sync workflow (`.github/workflows/sync-life-guide.yml`).
+- **`MusicView` & `BookReaderModal` Refactoring**: Extracted `MusicTrackRow`, `MusicPlaylistsStrip`, `MusicOnlineSearchBar`, `MusicAlbumWall`, and `MusicAddSourcePanel` (shrinking `MusicView.tsx` by 43.7%, 2,272 → 1,279 lines); extracted `ReaderParagraphRow` and `ReaderBottomBar` (shrinking `BookReaderModal.tsx` by 18.6%, 2,052 → 1,671 lines).
+- **Source Diagnostics & In-App Cloud Consent**: Added `异常 (N)` failure filter pill (`aria-pressed`), one-click `复制诊断` report export, and empty-state `清空筛选` reset in `SourceManagementCenter`. Replaced native `window.confirm` in `llmClient` and `tts/adapters` with global in-app `CloudConsentDialog` (`ensureCloudConsentAsync`).
+- **Accessibility & Keyboard Polish**: Added `Escape` one-key clear (with `stopPropagation()` inside modals/drawers), `aria-label`, and inline clear buttons across `BookshelfView`, `AudiobooksView`, `PodcastsView`, `ReaderDrawer`, `PlayerSearchPane`, `PlayerChaptersPane`, `VoiceWorkshopView`, `ImportSourcesView`, and `SourceManagementCenter`. Added `aria-pressed` to reader toolbar/bottom-bar toggles and highlight swatches. Added missing `aria-label="关闭"` to the final 5 icon-only close buttons (`InstallAppModal`, `UpdateModal`, `AmbientSoundPopover`, `ReaderDrawer`, `ReaderSettingsPopover`).
+- **Tests**: Added `src/data/howToLiveBetter.test.ts`; expanded `tests/sourceManagementCenter.test.tsx` and `src/utils/cloudConsent.test.ts`; updated `tests/uxRegression.test.tsx` for extracted `ReaderParagraphRow`.
+
 ## [2.16.0] - 2026-12-29
 
 ### Unified Source Management Center, Four-Pillar UX Polish & Accessibility

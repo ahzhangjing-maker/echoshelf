@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
-# Populate InstallerSha256 from SHA256SUMS.txt of Release v2.16.0 before submitting to microsoft/winget-pkgs.
+# Populate InstallerSha256 from SHA256SUMS.txt of Release v2.17.0 before submitting to microsoft/winget-pkgs.
 
 PackageIdentifier: EchoShelf.EchoShelf
-PackageVersion: 2.16.0
+PackageVersion: 2.17.0
 PackageLocale: en-US
 Publisher: EchoShelf Contributors
 PublisherUrl: https://github.com/ahzhangjing-maker/echoshelf
@@ -27,7 +27,7 @@ Tags:
   - podcast
   - open-source
   - local-first
-ReleaseNotesUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/tag/v2.16.0
+ReleaseNotesUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/tag/v2.17.0
 InstallerType: nullsoft
 Scope: user
 InstallModes:
@@ -36,7 +36,7 @@ InstallModes:
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.16.0/EchoShelf_2.16.0_x64-setup.exe
+    InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.17.0/EchoShelf_2.17.0_x64-setup.exe
     InstallerSha256: DC43F96AD37664E2B9962F8817EF02A05E6EAE7BDCD0D85E96B70808F80F493C
 ManifestType: singleton
 ManifestVersion: 1.6.0

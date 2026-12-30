@@ -16,6 +16,14 @@ describe('scriptParser (P1-16)', () => {
     expect(dialogue?.role).toBe('王生');
   });
 
+  it('parses two-character Chinese speech verbs like 回答/解释/追问 without splitting the verb', () => {
+    const { lines } = parseNovelToDramaScript(
+      '林默回答：“引擎已完成校准。”苏晴追问：“确定吗？”张明解释：“是的，全部正常。”'
+    );
+    const dialogue = lines.filter((l) => l.type === 'dialogue');
+    expect(dialogue.map((l) => l.role)).toEqual(['林默', '苏晴', '张明']);
+  });
+
   it('allows long monologues beyond 400 characters', () => {
     const longQuote = '长'.repeat(520);
     const { lines } = parseNovelToDramaScript(`“${longQuote}”`);

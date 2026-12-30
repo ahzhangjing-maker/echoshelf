@@ -330,6 +330,7 @@ export const PodcastsView: React.FC = () => {
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
+              e.stopPropagation();
               setShowImportPanel(false);
             }
           }}
@@ -385,6 +386,7 @@ export const PodcastsView: React.FC = () => {
                 <input
                   type="text"
                   inputMode="url"
+                  aria-label="播客 RSS 订阅链接"
                   value={feedUrl}
                   onChange={(e) => {
                     setFeedUrl(e.target.value);
@@ -619,7 +621,10 @@ export const PodcastsView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && searchQuery) setSearchQuery('');
+                if (e.key === 'Escape' && searchQuery) {
+                  e.stopPropagation();
+                  setSearchQuery('');
+                }
               }}
               placeholder="筛选节目或单集标题..."
               aria-label="筛选节目或单集标题"
@@ -814,6 +819,7 @@ export const PodcastsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setExpandedShowId(isExpanded ? null : show.id)}
+                      aria-expanded={isExpanded}
                       aria-label={isExpanded ? '收起单集' : '展开单集'}
                       className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
                       style={{

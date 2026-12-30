@@ -166,7 +166,10 @@ const NoteCard = React.memo<{
             placeholder={resolvedLocale === 'zh' ? '写下你的想法与批注…' : 'Write your note…'}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
-              if (e.key === 'Escape') setEditing(false);
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setEditing(false);
+              }
             }}
             className="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] resize-y"
             style={{
@@ -181,7 +184,10 @@ const NoteCard = React.memo<{
               value={draftTag}
               onChange={(e) => setDraftTag(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditing(false);
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setEditing(false);
+                }
               }}
               placeholder={resolvedLocale === 'zh' ? '标签（可选，如：灵感）' : 'Tag (optional)'}
               className="px-2.5 py-1 rounded-lg border text-xs outline-none focus:border-[var(--accent)] w-44"
@@ -377,7 +383,10 @@ const HighlightCard = React.memo<{
               placeholder={resolvedLocale === 'zh' ? '补充或修改这段划线的批注…' : 'Add or edit your annotation…'}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
-                if (e.key === 'Escape') setEditing(false);
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setEditing(false);
+                }
               }}
               className="w-full rounded-xl border px-3 py-2 text-sm outline-none focus:border-[var(--accent)] resize-y"
               style={{
@@ -649,6 +658,7 @@ export const NotesView: React.FC = () => {
           >
             <button
               type="button"
+              aria-pressed={activeTab === 'bookmarks'}
               onClick={() => setActiveTab('bookmarks')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
               style={
@@ -663,6 +673,7 @@ export const NotesView: React.FC = () => {
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'highlights'}
               onClick={() => setActiveTab('highlights')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
               style={
@@ -682,6 +693,7 @@ export const NotesView: React.FC = () => {
             <select
               value={selectedBookId}
               onChange={(e) => setSelectedBookId(e.target.value)}
+              aria-label={resolvedLocale === 'zh' ? '按书籍筛选' : 'Filter by book'}
               className="h-[var(--control-h-md)] px-3 rounded-xl border text-xs sm:text-sm outline-none shrink-0"
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -714,6 +726,13 @@ export const NotesView: React.FC = () => {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.stopPropagation();
+                    setQuery('');
+                  }
+                }}
+                aria-label={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
                 placeholder={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
                 className="bg-transparent text-sm outline-none w-full"
                 style={{ color: 'var(--text-primary)' }}
@@ -738,6 +757,7 @@ export const NotesView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              aria-pressed={selectedColor === 'all'}
               onClick={() => setSelectedColor('all')}
               className="px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors"
               style={
@@ -763,6 +783,7 @@ export const NotesView: React.FC = () => {
                 <button
                   key={opt.color}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedColor(active ? 'all' : opt.color)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors"
                   style={

@@ -77,6 +77,7 @@ export const QuickNoteModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setOpenQuickNoteModal(false)}
+            aria-label="关闭"
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -112,10 +113,15 @@ export const QuickNoteModal: React.FC = () => {
         </blockquote>
 
         <div>
-          <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label
+            htmlFor="quick-note-textarea"
+            className="block text-xs font-medium mb-1.5"
+            style={{ color: 'var(--text-secondary)' }}
+          >
             我的想法 / 听后感（可选）
           </label>
           <textarea
+            id="quick-note-textarea"
             rows={3}
             autoFocus
             value={noteText}
@@ -126,6 +132,7 @@ export const QuickNoteModal: React.FC = () => {
                 handleSubmit(e);
               } else if (e.key === 'Escape') {
                 e.preventDefault();
+                e.stopPropagation();
                 setOpenQuickNoteModal(false);
               }
             }}
@@ -144,6 +151,7 @@ export const QuickNoteModal: React.FC = () => {
             <button
               key={tag}
               type="button"
+              aria-pressed={selectedTag === tag}
               onClick={() => setSelectedTag(selectedTag === tag ? '' : tag)}
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer transition-colors"
               style={

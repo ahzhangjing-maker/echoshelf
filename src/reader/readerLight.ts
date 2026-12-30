@@ -1,4 +1,5 @@
 import type { Book } from '../types/book';
+import { LIFE_GUIDE_BOOK_ID } from '../data/howToLiveBetter';
 
 export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue';
 
@@ -20,6 +21,7 @@ export const READER_HIGHLIGHTS_KEY = 'echoshelf_reader_highlights_v1';
  */
 export function hasReadableText(book: Book | null | undefined): boolean {
   if (!book) return false;
+  if (book.id === LIFE_GUIDE_BOOK_ID && book.chapters.length > 0) return true;
   return book.chapters.some(
     (ch) => Boolean(ch.textContent && ch.textContent.trim().length > 0) || Boolean(ch.hasStoredText)
   );

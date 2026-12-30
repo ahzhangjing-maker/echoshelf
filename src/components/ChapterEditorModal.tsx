@@ -20,7 +20,8 @@ import {
   moveBookChapter,
   renameBookChapter,
 } from '../context/bookStateHelpers';
-import { chapterTextKey, getChapterText, getChapterTexts, saveChapterTexts } from '../storage/mediaDb';
+import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
+import { loadBookChapterText, loadBookChapterTexts } from '../studio/audiobookBuilder';
 import { estimateTextDurationSec, formatDurationHuman } from '../utils/format';
 
 interface ChapterEditorModalProps {
@@ -57,16 +58,12 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
       setEditingTextValue(ch.textContent);
       return;
     }
-    if (ch.hasStoredText) {
-      setIsLoadingText(true);
-      try {
-        const stored = await getChapterText(chapterTextKey(book.id, ch.id));
-        setEditingTextValue(stored ?? '');
-      } finally {
-        setIsLoadingText(false);
-      }
-    } else {
-      setEditingTextValue('');
+    setIsLoadingText(true);
+    try {
+      const loaded = await loadBookChapterText(book.id, ch);
+      setEditingTextValue(loaded);
+    } finally {
+      setIsLoadingText(false);
     }
   };
 
@@ -95,20 +92,21 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
     const cur = draftChapters[idx];
     const next = draftChapters[idx + 1];
     if (!cur || !next) return;
-    // Hydrate stored texts in a single IndexedDB transaction before merging so content is never lost
+    // Hydrate lazy/stored texts before merging so content is never lost
     const hydrated = [...draftChapters];
-    const keysToFetch: string[] = [];
-    const curKey = chapterTextKey(book.id, cur.id);
-    const nextKey = chapterTextKey(book.id, next.id);
-    if (cur.textContent === undefined && cur.hasStoredText) keysToFetch.push(curKey);
-    if (next.textContent === undefined && next.hasStoredText) keysToFetch.push(nextKey);
-    if (keysToFetch.length > 0) {
-      const storedMap = await getChapterTexts(keysToFetch);
-      if (cur.textContent === undefined && cur.hasStoredText) {
-        hydrated[idx] = { ...cur, textContent: storedMap.get(curKey) ?? '' };
+    const toLoad: BookChapter[] = [];
+    if (cur.textContent === undefined) toLoad.push(cur);
+    if (next.textContent === undefined) toLoad.push(next);
+    if (toLoad.length > 0) {
+      const texts = await loadBookChapterTexts(book.id, toLoad).catch(() =>
+        toLoad.map(() => '')
+      );
+      let cursor = 0;
+      if (cur.textContent === undefined) {
+        hydrated[idx] = { ...cur, textContent: texts[cursor++] ?? '' };
       }
-      if (next.textContent === undefined && next.hasStoredText) {
-        hydrated[idx + 1] = { ...next, textContent: storedMap.get(nextKey) ?? '' };
+      if (next.textContent === undefined) {
+        hydrated[idx + 1] = { ...next, textContent: texts[cursor++] ?? '' };
       }
     }
     setDraftChapters(mergeBookChapterWithNext(hydrated, idx, book.language));

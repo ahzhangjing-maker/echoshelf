@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Book } from '../types/book';
+import { LIFE_GUIDE_BOOK_ID } from '../data/howToLiveBetter';
 import {
   hasReadableText,
   loadAllHighlights,
@@ -48,6 +49,12 @@ describe('readerLight', () => {
     ).toBe(true);
     expect(
       hasReadableText(makeBook([{ id: 'c1', index: 0, title: 'Ch1', hasStoredText: true }]))
+    ).toBe(true);
+    expect(
+      hasReadableText({
+        ...makeBook([{ id: 'c1', index: 0, title: 'Ch1' }]),
+        id: LIFE_GUIDE_BOOK_ID,
+      })
     ).toBe(true);
   });
 

@@ -1,7 +1,8 @@
 import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useRef } from 'react';
 import type { Book, BookChapter, PlaybackMode } from '../types/book';
-import { chapterTextKey, getAudioBlob, getChapterText } from '../storage/mediaDb';
+import { getAudioBlob } from '../storage/mediaDb';
+import { loadBookChapterText } from '../studio/audiobookBuilder';
 import { applyPronunciationRules } from '../tts/pronunciation';
 import { sanitizeSentenceForSpeech } from '../studio/textCleaner';
 import { computeChapterSkipBounds } from '../utils/audioPlaybackHelpers';
@@ -198,11 +199,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
             ? `blob:${chapter.cachedAudioKey}`
             : `url:${chapter.audioUrl ?? ''}`;
 
-      const textPromise: Promise<string> = chapter.textContent
-        ? Promise.resolve(chapter.textContent)
-        : chapter.hasStoredText
-          ? getChapterText(chapterTextKey(book.id, chapter.id)).then((t) => t ?? '')
-          : Promise.resolve('');
+      const textPromise: Promise<string> = loadBookChapterText(book.id, chapter).catch(() => '');
 
       const needsAudioFetch =
         hasAud &&

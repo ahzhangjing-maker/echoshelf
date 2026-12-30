@@ -144,13 +144,19 @@ export const DiscoverView: React.FC = () => {
       .then((res) => {
         if (!cancelled) setItems(res);
       })
+      .catch(() => {
+        if (!cancelled) {
+          setItems([]);
+          showToast(translate(resolvedLocale, 'discover.catalogSearchTimedOutShowing'));
+        }
+      })
       .finally(() => {
         if (!cancelled) setIsSearching(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [activeProvider]);
+  }, [activeProvider, resolvedLocale, showToast]);
 
   const handleSearch = async (term: string) => {
     if (!activeProvider) return;
@@ -183,6 +189,15 @@ export const DiscoverView: React.FC = () => {
   const handleAddCatalogBook = useCallback(
     async (item: CatalogBookItem) => {
       if (!activeProvider) return;
+      const existing = books.find(
+        (b) =>
+          (item.sourceUrl && b.sourceUrl === item.sourceUrl) ||
+          (item.id && b.sourceId === item.id)
+      );
+      if (existing) {
+        openBookReader(existing.id);
+        return;
+      }
       setResolvingId(item.id);
       try {
         const resolved = await activeProvider.resolveBook(item);
@@ -198,7 +213,7 @@ export const DiscoverView: React.FC = () => {
         setResolvingId(null);
       }
     },
-    [activeProvider, addBook, openBookReader, resolvedLocale, showToast]
+    [activeProvider, addBook, books, openBookReader, resolvedLocale, showToast]
   );
 
   const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;

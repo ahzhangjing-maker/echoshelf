@@ -60,10 +60,11 @@ export const MusicAlbumWall: React.FC<MusicAlbumWallProps> = ({
         return (
           <div
             key={alb.key}
-            className="group rounded-2xl border p-2.5 transition-all hover:shadow-md"
+            className="group book-card-hover rounded-2xl border p-2.5"
             style={{
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+              boxShadow: 'var(--shadow-card)',
             }}
           >
             <div className="relative aspect-square rounded-xl overflow-hidden mb-2">
@@ -99,11 +100,21 @@ export const MusicAlbumWall: React.FC<MusicAlbumWallProps> = ({
                   </div>
                 )}
               </button>
+              {isAlbumPlaying && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 left-2 px-1.5 py-1 rounded-lg bg-black/60 backdrop-blur-md flex items-end gap-[2px] h-5"
+                >
+                  <span className="w-[2.5px] h-full rounded-full bg-white origin-bottom animate-eq-1" />
+                  <span className="w-[2.5px] h-full rounded-full bg-white origin-bottom animate-eq-2" />
+                  <span className="w-[2.5px] h-full rounded-full bg-white origin-bottom animate-eq-3" />
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => onPlayAlbum(alb)}
                 aria-label={`${t('player.startPlaybackAria')} ${alb.title}`}
-                className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-lg opacity-90 sm:opacity-0 sm:scale-90 sm:group-hover:opacity-100 sm:group-hover:scale-100 hover:brightness-110 focus-visible:opacity-100 transition-all cursor-pointer"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Play className="w-3.5 h-3.5 fill-current ml-0.5" />

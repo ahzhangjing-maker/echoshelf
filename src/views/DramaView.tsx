@@ -820,7 +820,7 @@ export const DramaView: React.FC = () => {
                 }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>一键导演配音</span>
+                <span>{translate(resolvedLocale, 'drama.autoDirectorCast')}</span>
               </button>
             </div>
 

@@ -953,15 +953,20 @@ export const StatsView: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-medium">按书籍离线音频缓存占用（{cacheBreakdown.length} 本）</span>
+              <span className="font-medium">
+                {translate(resolvedLocale, 'stats.cacheBreakdownTitle', {
+                  count: cacheBreakdown.length,
+                })}
+              </span>
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                仅清理可重新生成的离线缓存音频，绝不删除本地导入原声
+                {translate(resolvedLocale, 'stats.cacheSafeNote')}
               </span>
             </div>
             <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
               {cacheBreakdown.map((item) => {
                 const matchedTitle = bookTitleById.get(item.bookId);
-                const displayTitle = matchedTitle ?? '已删除书籍的孤立缓存';
+                const displayTitle =
+                  matchedTitle ?? translate(resolvedLocale, 'stats.orphanCacheTitle');
                 const isClearing = clearingBookId === item.bookId;
                 return (
                   <div
@@ -972,7 +977,10 @@ export const StatsView: React.FC = () => {
                     <div className="min-w-0">
                       <div className="font-medium truncate">{displayTitle}</div>
                       <div className="text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
-                        {item.keyCount} 个缓存章节 · {formatCacheBytes(item.bytes)}
+                        {translate(resolvedLocale, 'stats.cachedChaptersMeta', {
+                          count: item.keyCount,
+                          size: formatCacheBytes(item.bytes),
+                        })}
                       </div>
                     </div>
                     <button
@@ -987,7 +995,7 @@ export const StatsView: React.FC = () => {
                       ) : (
                         <Trash2 className="w-3 h-3" />
                       )}
-                      <span>清理缓存</span>
+                      <span>{translate(resolvedLocale, 'stats.clearCache')}</span>
                     </button>
                   </div>
                 );

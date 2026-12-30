@@ -14,6 +14,7 @@ import {
   Save,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { translate } from '../i18n/index';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
 import {
@@ -657,38 +658,55 @@ export const StudioView: React.FC = () => {
               {batchEstimate && (
                 <div className="grid grid-cols-3 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-                    <div style={{ color: 'var(--text-muted)' }}>待合成字数</div>
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      {translate(resolvedLocale, 'studio.estPendingChars')}
+                    </div>
                     <div className="font-bold text-sm mt-0.5 font-tabular">
-                      {batchEstimate.totalChars.toLocaleString()} 字
+                      {batchEstimate.totalChars.toLocaleString()}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      待合成 {batchEstimate.pendingChapters} 章
-                      {batchEstimate.cachedChapters > 0 ? ` · 跳过已缓存 ${batchEstimate.cachedChapters} 章` : ''}
+                      {translate(resolvedLocale, 'studio.estPendingMeta', {
+                        pending: batchEstimate.pendingChapters,
+                      })}
+                      {batchEstimate.cachedChapters > 0
+                        ? translate(resolvedLocale, 'studio.estSkippedCached', {
+                            cached: batchEstimate.cachedChapters,
+                          })
+                        : ''}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-                    <div style={{ color: 'var(--text-muted)' }}>预估成片时长</div>
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      {translate(resolvedLocale, 'studio.estDuration')}
+                    </div>
                     <div className="font-bold text-sm mt-0.5 font-tabular">
                       {batchEstimate.estimatedDurationSec > 0
-                        ? formatDurationHuman(batchEstimate.estimatedDurationSec, 'zh-CN')
-                        : '0 分钟'}
+                        ? formatDurationHuman(batchEstimate.estimatedDurationSec, resolvedLocale)
+                        : '0m'}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      按 {synthRate.toFixed(2)}× 语速估算
+                      {translate(resolvedLocale, 'studio.estRateMeta', {
+                        rate: synthRate.toFixed(2),
+                      })}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-                    <div style={{ color: 'var(--text-muted)' }}>预估接口费用</div>
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      {translate(resolvedLocale, 'studio.estCost')}
+                    </div>
                     <div
                       className="font-bold text-sm mt-0.5 font-tabular"
                       style={{ color: batchEstimate.isFreeLocal ? 'var(--success)' : 'var(--text-primary)' }}
                     >
                       {batchEstimate.isFreeLocal
-                        ? '$0 免费'
+                        ? translate(resolvedLocale, 'studio.estFreeLocal')
                         : `≈ $${batchEstimate.estimatedCostUsd.toFixed(3)}`}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {batchEstimate.isFreeLocal ? '本地 / 免费引擎' : '云端按字数估算'}
+                      {translate(
+                        resolvedLocale,
+                        batchEstimate.isFreeLocal ? 'studio.estLocalHint' : 'studio.estCloudHint'
+                      )}
                     </div>
                   </div>
                 </div>

@@ -272,7 +272,7 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
                 ) : (
                   <Languages className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 )}
-                <span>{translation ? '重译' : '译'}</span>
+                <span>{translation ? t('reader.retranslate') : t('reader.translate')}</span>
               </button>
             )}
 

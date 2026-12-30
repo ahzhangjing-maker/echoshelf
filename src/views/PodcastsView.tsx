@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { translate } from '../i18n/index';
 import { BookCover } from '../components/BookCover';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
@@ -43,6 +44,7 @@ export const PodcastsView: React.FC = () => {
     books,
     activeBook,
     isPlaying,
+    resolvedLocale,
     addBook,
     updateBookChapters,
     removeBook,
@@ -382,7 +384,7 @@ export const PodcastsView: React.FC = () => {
               title="导出当前所有播客订阅为标准 OPML 2.0 文件"
             >
               <Download className="w-4 h-4" />
-              <span>导出 OPML</span>
+              <span>{translate(resolvedLocale, 'podcasts.exportOpml')}</span>
             </button>
           )}
           <input
@@ -397,14 +399,19 @@ export const PodcastsView: React.FC = () => {
             onClick={() => opmlInputRef.current?.click()}
             disabled={importingOpml}
             className="echo-btn-secondary"
-            title="从 Apple Podcasts / Pocket Casts / AntennaPod 导出的 OPML 文件批量导入"
+            title="OPML 2.0"
           >
             {importingOpml ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <Upload className="w-4 h-4" />
             )}
-            <span>{importingOpml ? '导入 OPML...' : '导入 OPML'}</span>
+            <span>
+              {translate(
+                resolvedLocale,
+                importingOpml ? 'podcasts.importingOpml' : 'podcasts.importOpml'
+              )}
+            </span>
           </button>
           <button
             type="button"

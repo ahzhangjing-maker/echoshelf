@@ -69,6 +69,8 @@ export const PodcastsView: React.FC = () => {
   const [expandedShowId, setExpandedShowId] = useState<string | null>(
     () => podcastBooks[0]?.id ?? null
   );
+  const [episodeLimitByShow, setEpisodeLimitByShow] = useState<Record<string, number>>({});
+  const [episodeDescByShow, setEpisodeDescByShow] = useState<Record<string, boolean>>({});
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
 
@@ -279,7 +281,7 @@ export const PodcastsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
             <button
               type="button"
@@ -836,73 +838,175 @@ export const PodcastsView: React.FC = () => {
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div
-                    className="border-t divide-y max-h-80 overflow-y-auto"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      backgroundColor: 'var(--bg-app)',
-                    }}
-                  >
-                    {show.chapters.slice(0, 40).map((ch, idx) => {
-                      const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
-                      return (
+                {isExpanded && (() => {
+                  const q = searchQuery.trim().toLowerCase();
+                  const showMatchesDirectly =
+                    !q ||
+                    show.title.toLowerCase().includes(q) ||
+                    show.author.toLowerCase().includes(q) ||
+                    show.description.toLowerCase().includes(q);
+                  const indexedEps = show.chapters.map((ch, idx) => ({ ch, idx }));
+                  const matchedEps =
+                    q && !showMatchesDirectly
+                      ? indexedEps.filter(({ ch }) => ch.title.toLowerCase().includes(q))
+                      : indexedEps;
+                  const isReversed = Boolean(episodeDescByShow[show.id]);
+                  const orderedEps = isReversed ? [...matchedEps].reverse() : matchedEps;
+                  const limit = episodeLimitByShow[show.id] ?? 40;
+                  const visibleEps = orderedEps.slice(0, limit);
+                  const completedSet = new Set(show.progress.completedChapters ?? []);
+
+                  return (
+                    <div
+                      className="border-t"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        backgroundColor: 'var(--bg-app)',
+                      }}
+                    >
+                      <div
+                        className="flex items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        <span>
+                          {q && !showMatchesDirectly
+                            ? `匹配 ${matchedEps.length} / ${show.chapters.length} 集`
+                            : `共 ${show.chapters.length} 集`}
+                          {completedSet.size > 0 ? ` · 已听 ${completedSet.size} 集` : ''}
+                        </span>
                         <button
-                          key={ch.id}
                           type="button"
                           onClick={() =>
-                            playBook(show.id, {
-                              chapterIndex: idx,
-                              autoPlay: true,
-                              expandPlayer: false,
-                            })
+                            setEpisodeDescByShow((prev) => ({
+                              ...prev,
+                              [show.id]: !prev[show.id],
+                            }))
                           }
-                          className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-                          style={
-                            isActiveEp ? { backgroundColor: 'var(--accent-soft)' } : undefined
-                          }
+                          aria-pressed={isReversed}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span
-                              className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
-                              style={{
-                                color: isActiveEp ? 'var(--accent-text)' : 'var(--text-muted)',
-                              }}
-                            >
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <div
-                                className="text-xs sm:text-sm font-medium truncate"
-                                style={{
-                                  color: isActiveEp
-                                    ? 'var(--accent-text)'
-                                    : 'var(--text-primary)',
-                                }}
-                              >
-                                {ch.title}
-                              </div>
-                              {ch.textContent && (
-                                <div
-                                  className="text-[11px] truncate mt-0.5"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  {ch.textContent}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <span
-                            className="text-xs font-tabular shrink-0"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
-                          </span>
+                          <span>{isReversed ? '倒序' : '正序'}</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
+                      </div>
+                      <div className="divide-y max-h-80 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                        {visibleEps.map(({ ch, idx }) => {
+                          const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
+                          const isCompleted = completedSet.has(idx);
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() =>
+                                playBook(show.id, {
+                                  chapterIndex: idx,
+                                  autoPlay: true,
+                                  expandPlayer: false,
+                                })
+                              }
+                              className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                              style={
+                                isActiveEp ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                              }
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <span
+                                  className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
+                                  style={{
+                                    color: isActiveEp ? 'var(--accent-text)' : 'var(--text-muted)',
+                                  }}
+                                >
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className="text-xs sm:text-sm font-medium truncate"
+                                      style={{
+                                        color: isActiveEp
+                                          ? 'var(--accent-text)'
+                                          : 'var(--text-primary)',
+                                      }}
+                                    >
+                                      {ch.title}
+                                    </span>
+                                    {isCompleted && (
+                                      <span
+                                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                                        style={{
+                                          backgroundColor: 'var(--bg-elevated)',
+                                          color: 'var(--text-muted)',
+                                        }}
+                                      >
+                                        已听
+                                      </span>
+                                    )}
+                                  </div>
+                                  {ch.textContent && (
+                                    <div
+                                      className="text-[11px] truncate mt-0.5"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      {ch.textContent}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              <span
+                                className="text-xs font-tabular shrink-0"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {orderedEps.length > visibleEps.length && (
+                        <div
+                          className="flex items-center justify-center gap-2 px-4 py-2 border-t text-xs"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEpisodeLimitByShow((prev) => ({
+                                ...prev,
+                                [show.id]: (prev[show.id] ?? 40) + 40,
+                              }))
+                            }
+                            className="px-3 py-1 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer font-medium"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            加载更多（剩余 {orderedEps.length - visibleEps.length} 集）
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEpisodeLimitByShow((prev) => ({
+                                ...prev,
+                                [show.id]: orderedEps.length,
+                              }))
+                            }
+                            className="px-3 py-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                            style={{ color: 'var(--accent-text)' }}
+                          >
+                            显示全部
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </article>
             );
           })}

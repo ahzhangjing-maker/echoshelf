@@ -931,6 +931,21 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const stopIfSource = useCallback(
     (sourceId: string) => {
       clearPluginRuntimeCache(sourceId);
+      const revoked = new Set<string>();
+      for (const tr of [...tracks, ...queueRef.current]) {
+        if (
+          tr.sourceId === sourceId &&
+          tr.streamUrl?.startsWith('blob:') &&
+          !revoked.has(tr.streamUrl)
+        ) {
+          revoked.add(tr.streamUrl);
+          try {
+            URL.revokeObjectURL(tr.streamUrl);
+          } catch {
+            // ignore revoke errors
+          }
+        }
+      }
       const nextQueue = queueRef.current.filter((tr) => tr.sourceId !== sourceId);
       updateQueue(nextQueue);
       if (currentTrack?.sourceId === sourceId) {
@@ -949,7 +964,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         });
       }
     },
-    [currentTrack?.sourceId, persistSessionNow, updateQueue]
+    [currentTrack?.sourceId, persistSessionNow, tracks, updateQueue]
   );
 
   // Keyboard shortcuts when viewing the Music workspace
@@ -958,6 +973,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (activeTab !== 'music') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        typeof document !== 'undefined' &&
+        document.querySelector('[role="dialog"][aria-modal="true"]:not([data-music-immersive="true"])')
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&

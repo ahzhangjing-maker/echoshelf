@@ -674,7 +674,8 @@ export const BookReaderModal: React.FC = () => {
         return;
       }
       if (inInput) return;
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setChromeHidden((prev) => {
           const next = !prev;

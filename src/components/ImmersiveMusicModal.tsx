@@ -515,6 +515,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     <div
       role="dialog"
       aria-modal="true"
+      data-music-immersive="true"
       aria-label={t('music.immersiveTitle')}
       className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl animate-player-sheet-up"
       style={{

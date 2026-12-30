@@ -162,12 +162,23 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // `mjs` is required for pdfjs's worker (pdf.worker.min-*.mjs).
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,mjs}'],
-          // The PDF engine (~444KB) and its worker (~1.27MB) are only loaded when a user
-          // imports a PDF. Keeping them out of the install-time precache saves ~1.7MB on
-          // first visit; the runtime rules below cache them on first use so PDF import
-          // still works offline afterwards.
-          globIgnores: ['**/pdf-engine-*.js', '**/pdf.worker.min-*.mjs'],
+          // The PDF engine (~444KB), its worker (~1.27MB), and the synced life-guide book
+          // (~2.4MB) are loaded on demand so first visit stays fast; runtime rules below
+          // cache them for offline reading/import afterwards.
+          globIgnores: [
+            '**/pdf-engine-*.js',
+            '**/pdf.worker.min-*.mjs',
+            '**/books/how-to-live-better.json',
+          ],
           runtimeCaching: [
+            {
+              urlPattern: /\/books\/how-to-live-better\.json(\?.*)?$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'life-guide-book-cache',
+                expiration: { maxEntries: 2, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              },
+            },
             {
               urlPattern: /\/assets\/pdf-engine-.*\.js$/i,
               handler: 'CacheFirst',

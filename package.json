@@ -47,7 +47,8 @@
     "cap:sync": "npm run build && npx cap sync android",
     "cap:sync:ios": "npm run build && npx cap sync ios",
     "check:release": "node scripts/sync-release-manifests.mjs",
-    "sync:release": "node scripts/sync-release-manifests.mjs --write"
+    "sync:release": "node scripts/sync-release-manifests.mjs --write",
+    "sync:life-guide": "node scripts/sync-how-to-live-better.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",

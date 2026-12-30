@@ -156,7 +156,11 @@ describe('Wave 7–8 UI/UX & Performance Regressions', () => {
     expect(css).toContain('--accent-text:');
 
     const readerSrc = readFileSync(resolve(process.cwd(), 'src/components/BookReaderModal.tsx'), 'utf8');
-    expect(readerSrc).toContain("selected || editingNote ? '' : ' echo-cv-paragraph'");
+    const readerRowSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/reader/ReaderParagraphRow.tsx'),
+      'utf8'
+    );
+    expect(readerRowSrc).toContain("selected || editingNote ? '' : ' echo-cv-paragraph'");
     expect(readerSrc).toContain("e.key === 't' || e.key === 'T'");
     expect(readerSrc).toContain("e.key === 'h' || e.key === 'H'");
     expect(readerSrc).toContain("e.key === 'a' || e.key === 'A'");

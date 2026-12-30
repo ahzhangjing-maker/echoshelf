@@ -37,6 +37,13 @@ import {
 import { generateId, getTodayDateKey } from '../utils/format';
 import { syncKeychainSecrets } from '../utils/secretStorage';
 import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
+import {
+  buildLifeGuideBook,
+  fetchLifeGuidePayload,
+  getSavedLifeGuideSha,
+  LIFE_GUIDE_BOOK_ID,
+  saveLifeGuideSha,
+} from '../data/howToLiveBetter';
 import type { ToastCenter } from './useToastCenter';
 
 /**
@@ -186,6 +193,35 @@ export function useLibraryStore(toast: ToastCenter) {
   }, [voicePresets]);
   // Flush pending debounced writes when the provider unmounts.
   useEffect(() => () => flushScheduledPersists(), []);
+
+  // Auto-sync the CC BY 4.0 "高性价比人生指南" book into the shelf and refresh metadata
+  // whenever the bundled/hosted JSON carries a newer upstream commit SHA, while preserving
+  // the user's reading progress, favorites, collections, and notes.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchLifeGuidePayload().then((payload) => {
+      if (cancelled || !payload) return;
+      const savedSha = getSavedLifeGuideSha();
+      setBooks((prev) => {
+        const idx = prev.findIndex((b) => b.id === LIFE_GUIDE_BOOK_ID);
+        if (idx >= 0 && savedSha === payload.commitSha && prev[idx].chapters.length === payload.chapters.length) {
+          return prev;
+        }
+        const existing = idx >= 0 ? prev[idx] : undefined;
+        const nextBook = buildLifeGuideBook(payload, existing);
+        if (idx >= 0) {
+          const copy = prev.slice();
+          copy[idx] = nextBook;
+          return copy;
+        }
+        return [nextBook, ...prev];
+      });
+      saveLifeGuideSha(payload.commitSha);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const recordListeningDelta = useCallback(
     (deltaSec: number, completedChapter = false) => {

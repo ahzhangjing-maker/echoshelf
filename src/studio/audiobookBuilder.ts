@@ -6,6 +6,11 @@ import {
   getChapterText,
   getChapterTexts,
 } from '../storage/mediaDb';
+import {
+  getLifeGuideChapterText,
+  getLifeGuideChapterTexts,
+  LIFE_GUIDE_BOOK_ID,
+} from '../data/howToLiveBetter';
 import { synthesizeAudioWithRetry } from '../tts/manager';
 import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
 import { prepareMp3Stream } from './mp3Utils';
@@ -24,13 +29,16 @@ export function sanitizeFilename(name: string): string {
 }
 
 /**
- * Load chapter plain text from either inline `textContent` or IndexedDB.
+ * Load chapter plain text from inline `textContent`, IndexedDB, or lazy-loaded guide bundle.
  */
 export async function loadBookChapterText(
   bookId: string,
   chapter: BookChapter
 ): Promise<string> {
   if (chapter.textContent) return chapter.textContent;
+  if (bookId === LIFE_GUIDE_BOOK_ID) {
+    return getLifeGuideChapterText(chapter.id);
+  }
   if (chapter.hasStoredText) {
     return (await getChapterText(chapterTextKey(bookId, chapter.id))) ?? '';
   }
@@ -45,6 +53,9 @@ export async function loadBookChapterTexts(
   bookId: string,
   chapters: ReadonlyArray<BookChapter>
 ): Promise<string[]> {
+  if (bookId === LIFE_GUIDE_BOOK_ID) {
+    return getLifeGuideChapterTexts(chapters);
+  }
   const keysToFetch: string[] = [];
   for (const ch of chapters) {
     if (!ch.textContent && ch.hasStoredText) {

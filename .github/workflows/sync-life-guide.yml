@@ -1,0 +1,37 @@
+name: Sync HowToLiveBetter Guide
+
+on:
+  schedule:
+    # Run daily at 01:30 UTC (09:30 Beijing Time)
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync HowToLiveBetter chapters
+        run: node scripts/sync-how-to-live-better.mjs
+
+      - name: Commit updated guide if changed
+        run: |
+          if git diff --quiet public/books/how-to-live-better.json; then
+            echo "No upstream changes detected."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/books/how-to-live-better.json
+          git commit -m "chore(books): sync HowToLiveBetter to latest upstream"
+          git push

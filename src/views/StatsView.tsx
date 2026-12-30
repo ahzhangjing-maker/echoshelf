@@ -20,6 +20,7 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Target,
   Trash2,
@@ -49,6 +50,7 @@ import {
   uploadBackupToWebDav,
 } from '../sync/webdavSync';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
 import {
   formatDurationHuman,
   formatRelativeTime,
@@ -68,8 +70,9 @@ import {
  */
 const StatsLiveDashboard: React.FC = () => {
   const { dailyStats, history } = useListeningStats();
-  const { books, notes, playBook, openBookReader, resolvedLocale } = useEchoShelf();
+  const { books, notes, playBook, openBookReader, resolvedLocale, showToast } = useEchoShelf();
   const [dailyGoalMin, setDailyGoalMin] = useState<number>(() => loadDailyGoalMinutes());
+  const [exportingPoster, setExportingPoster] = useState(false);
   const totalHighlightsCount = useMemo(() => loadAllHighlights().length, [books.length]);
 
   const summary = useMemo(() => {
@@ -164,6 +167,40 @@ const StatsLiveDashboard: React.FC = () => {
   const goalRemaining = Math.max(0, dailyGoalMin - todayMinutes);
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
+  const handleExportReportPoster = async () => {
+    setExportingPoster(true);
+    try {
+      const topTitles = [...books]
+        .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt))
+        .slice(0, 3)
+        .map((b) => b.title);
+      const blob = await generateListeningReportPosterBlob({
+        totalSeconds: summary.totalSeconds,
+        streakDays: summary.streak,
+        completedChapters: summary.totalChapters,
+        bookCount: books.length,
+        notesCount: notes.length,
+        highlightsCount: totalHighlightsCount,
+        last7Days: last7Days.map((d) => ({ label: d.label, minutes: d.minutes })),
+        topBookTitles: topTitles,
+        locale: resolvedLocale === 'en' ? 'en' : 'zh',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `echoshelf-report-${getTodayDateKey()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(translate(resolvedLocale, 'stats.reportPosterReady'), 'success');
+    } catch {
+      showToast('Failed to generate poster', 'error');
+    } finally {
+      setExportingPoster(false);
+    }
+  };
+
   return (
     <>
       {/* Daily Listening & Reading Goal Card */}
@@ -198,7 +235,21 @@ const StatsLiveDashboard: React.FC = () => {
               })}
             </span>
           </div>
-          <div className="inline-flex items-center gap-1">
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={exportingPoster}
+              onClick={() => void handleExportReportPoster()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60 mr-1"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
+            >
+              {exportingPoster ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Share2 className="w-3 h-3" />
+              )}
+              <span>{translate(resolvedLocale, 'stats.exportReportPoster')}</span>
+            </button>
             {[15, 30, 45, 60].map((min) => (
               <button
                 key={min}

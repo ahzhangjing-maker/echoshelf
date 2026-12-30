@@ -15,9 +15,12 @@ import {
   saveDesktopLyricsPrefs,
 } from '../music/desktopLyrics';
 import {
+  clampEqGainDb,
   cycleMusicEqPreset,
+  getMusicEqBandGains,
   MusicEqProcessor,
   type MusicEqPreset,
+  normalizeEqBands,
 } from '../music/musicEq';
 import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetcher';
 import {
@@ -142,6 +145,10 @@ export interface MusicPlayerContextValue {
   nudgeLyricsOffset: (deltaSec: number) => void;
   resetLyricsOffset: () => void;
   eqPreset: MusicEqPreset;
+  eqCustomBands: number[];
+  setEqPreset: (preset: MusicEqPreset) => void;
+  setEqBandGain: (bandIndex: number, gainDb: number) => void;
+  resetEqBands: () => void;
   cycleEqPreset: () => void;
   audioQuality: MusicQuality;
   setAudioQuality: (quality: MusicQuality) => void;
@@ -252,7 +259,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
-  const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const [eqPreset, setEqPresetState] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const [eqCustomBands, setEqCustomBands] = useState<number[]>(initialPrefs.eqCustomBands);
   const [audioQuality, setAudioQualityState] = useState<MusicQuality>(initialPrefs.audioQuality);
   const audioQualityRef = useRef<MusicQuality>(audioQuality);
   audioQualityRef.current = audioQuality;
@@ -461,10 +469,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
     schedulePersist(
       'music_prefs',
-      () => savePrefs({ volume, repeatMode, eqPreset, audioQuality }),
+      () => savePrefs({ volume, repeatMode, eqPreset, eqCustomBands, audioQuality }),
       400
     );
-  }, [volume, repeatMode, eqPreset, audioQuality]);
+  }, [volume, repeatMode, eqPreset, eqCustomBands, audioQuality]);
 
   useEffect(() => {
     const eq = new MusicEqProcessor();
@@ -479,25 +487,66 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     if (audioRef.current && eqProcessorRef.current) {
       eqProcessorRef.current.attach(audioRef.current);
-      eqProcessorRef.current.applyPreset(eqPreset);
+      eqProcessorRef.current.applyPreset(eqPreset, eqCustomBands);
     }
-  }, [eqPreset, currentTrackId, isPlaying]);
+  }, [eqPreset, eqCustomBands, currentTrackId, isPlaying]);
+
+  const getEqLabelKey = useCallback((preset: MusicEqPreset) => {
+    switch (preset) {
+      case 'bass':
+        return 'music.eqBass' as const;
+      case 'vocal':
+        return 'music.eqVocal' as const;
+      case 'theater':
+        return 'music.eqTheater' as const;
+      case 'night':
+        return 'music.eqNight' as const;
+      case 'pop':
+        return 'music.eqPop' as const;
+      case 'classical':
+        return 'music.eqClassical' as const;
+      case 'custom':
+        return 'music.eqCustom' as const;
+      default:
+        return 'music.eqFlat' as const;
+    }
+  }, []);
+
+  const setEqPreset = useCallback(
+    (next: MusicEqPreset) => {
+      setEqPresetState(next);
+      showToast(t('music.eqToast', { preset: t(getEqLabelKey(next)) }), 'info');
+    },
+    [getEqLabelKey, showToast, t]
+  );
+
+  const setEqBandGain = useCallback(
+    (bandIndex: number, gainDb: number) => {
+      setEqCustomBands((prev) => {
+        const base = eqPreset === 'custom' ? normalizeEqBands(prev) : getMusicEqBandGains(eqPreset);
+        if (bandIndex >= 0 && bandIndex < base.length) {
+          base[bandIndex] = clampEqGainDb(gainDb);
+        }
+        return base;
+      });
+      setEqPresetState('custom');
+    },
+    [eqPreset]
+  );
+
+  const resetEqBands = useCallback(() => {
+    setEqCustomBands(normalizeEqBands());
+    setEqPresetState('flat');
+    showToast(t('music.eqToast', { preset: t('music.eqFlat') }), 'info');
+  }, [showToast, t]);
 
   const cycleEqPreset = useCallback(() => {
-    setEqPreset((prev) => {
+    setEqPresetState((prev) => {
       const next = cycleMusicEqPreset(prev);
-      const labelKey =
-        next === 'bass'
-          ? 'music.eqBass'
-          : next === 'vocal'
-            ? 'music.eqVocal'
-            : next === 'theater'
-              ? 'music.eqTheater'
-              : 'music.eqFlat';
-      showToast(t('music.eqToast', { preset: t(labelKey) }), 'info');
+      showToast(t('music.eqToast', { preset: t(getEqLabelKey(next)) }), 'info');
       return next;
     });
-  }, [showToast, t]);
+  }, [getEqLabelKey, showToast, t]);
 
   const getQualityLabel = useCallback(
     (q: MusicQuality): string => {
@@ -1626,6 +1675,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       nudgeLyricsOffset,
       resetLyricsOffset,
       eqPreset,
+      eqCustomBands,
+      setEqPreset,
+      setEqBandGain,
+      resetEqBands,
       cycleEqPreset,
       audioQuality,
       setAudioQuality: applyAudioQuality,
@@ -1673,6 +1726,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       muted,
       repeatMode,
       eqPreset,
+      eqCustomBands,
+      setEqPreset,
+      setEqBandGain,
+      resetEqBands,
       cycleEqPreset,
       audioQuality,
       applyAudioQuality,

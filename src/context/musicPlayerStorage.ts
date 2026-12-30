@@ -1,4 +1,4 @@
-import { isMusicEqPreset, type MusicEqPreset } from '../music/musicEq';
+import { isMusicEqPreset, type MusicEqPreset, normalizeEqBands } from '../music/musicEq';
 import { clampLyricsOffsetSec } from '../music/musicStore';
 import { isMusicQuality } from '../music/pluginEngine';
 import type { MusicQuality, MusicRepeatMode } from '../types/music';
@@ -106,13 +106,22 @@ export interface MusicPrefs {
   volume: number;
   repeatMode: MusicRepeatMode;
   eqPreset: MusicEqPreset;
+  eqCustomBands: number[];
   audioQuality: MusicQuality;
 }
 
 export function loadSavedPrefs(): MusicPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat', audioQuality: 'high' };
+    if (!raw) {
+      return {
+        volume: 0.9,
+        repeatMode: 'list',
+        eqPreset: 'flat',
+        eqCustomBands: normalizeEqBands(),
+        audioQuality: 'high',
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<MusicPrefs>;
     const volume =
       typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
@@ -123,12 +132,19 @@ export function loadSavedPrefs(): MusicPrefs {
         ? parsed.repeatMode
         : 'list';
     const eqPreset: MusicEqPreset = isMusicEqPreset(parsed.eqPreset) ? parsed.eqPreset : 'flat';
+    const eqCustomBands = normalizeEqBands(Array.isArray(parsed.eqCustomBands) ? parsed.eqCustomBands : null);
     const audioQuality: MusicQuality = isMusicQuality(parsed.audioQuality)
       ? parsed.audioQuality
       : 'high';
-    return { volume, repeatMode, eqPreset, audioQuality };
+    return { volume, repeatMode, eqPreset, eqCustomBands, audioQuality };
   } catch {
-    return { volume: 0.9, repeatMode: 'list', eqPreset: 'flat', audioQuality: 'high' };
+    return {
+      volume: 0.9,
+      repeatMode: 'list',
+      eqPreset: 'flat',
+      eqCustomBands: normalizeEqBands(),
+      audioQuality: 'high',
+    };
   }
 }
 

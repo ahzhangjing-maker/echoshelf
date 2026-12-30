@@ -7,6 +7,7 @@ import {
   Music,
   Play,
   Plus,
+  Sliders,
   Upload,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music
 import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicChartsSection } from '../components/music/MusicChartsSection';
 import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
+import { MusicEqModal } from '../components/music/MusicEqModal';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
@@ -114,8 +116,10 @@ export const MusicView: React.FC = () => {
     toggleMusicShortcuts,
     crossfadeEnabled = true,
     toggleCrossfade,
+    eqPreset = 'flat',
     restoredTimeSec = 0,
   } = useMusicPlayer();
+  const [eqModalOpen, setEqModalOpen] = useState(false);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
@@ -1679,10 +1683,28 @@ export const MusicView: React.FC = () => {
                   <span>{crossfadeEnabled ? t('music.crossfadeOn') : t('music.crossfadeOff')}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setEqModalOpen(true)}
+                title={t('music.eqTitle')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  backgroundColor: eqPreset !== 'flat' ? 'var(--accent-soft)' : 'var(--bg-app)',
+                  borderColor:
+                    eqPreset !== 'flat'
+                      ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                      : 'var(--border-subtle)',
+                  color: eqPreset !== 'flat' ? 'var(--accent-text)' : 'var(--text-muted)',
+                }}
+              >
+                <Sliders className="w-3 h-3" />
+                <span>{t('music.eqButton')}</span>
+              </button>
             </div>
           )}
         </div>
       ) : null}
+      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
 
       {/* Add Music Source Panel */}
       {showAddPanel && (

@@ -18,6 +18,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sliders,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { DriveModeModal } from './DriveModeModal';
+import { MusicEqModal } from './music/MusicEqModal';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 
 const LYRICS_SCALE_KEY = 'echoshelf_music_lyrics_scale_v1';
@@ -615,6 +617,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
 
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
   const [driveModeOpen, setDriveModeOpen] = useState(false);
+  const [eqModalOpen, setEqModalOpen] = useState(false);
   const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
   const touchStartYRef = useRef<number | null>(null);
 
@@ -792,6 +795,16 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEqModalOpen(true)}
+            aria-label={t('music.eqPanelTitle')}
+            title={t('music.eqTitle')}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Sliders className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => setDriveModeOpen(true)}
@@ -1156,6 +1169,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         payload={lyricPosterPayload}
         onClose={() => setLyricPosterPayload(null)}
       />
+      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
       {driveModeOpen && (
         <MusicDriveModeBridge
           title={currentTrack.title}

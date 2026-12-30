@@ -60,6 +60,7 @@ const DramaRoleCard = React.memo<{
     <select
       value={r.voiceId}
       onChange={(e) => onUpdateCast(r.role, { voiceId: e.target.value })}
+      aria-label={`${r.role} 配音音色`}
       className="w-full px-2.5 py-1.5 rounded-xl border text-xs outline-none"
       style={{
         backgroundColor: 'var(--bg-surface)',
@@ -609,6 +610,7 @@ export const DramaView: React.FC = () => {
             type="button"
             onClick={() => void loadAndParseChapter()}
             title="重新解析本章对话"
+            aria-label="重新解析本章对话"
             className="p-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
             style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
           >
@@ -716,6 +718,7 @@ export const DramaView: React.FC = () => {
               <button
                 key={ap.id}
                 type="button"
+                aria-pressed={ambientPreset === ap.id}
                 onClick={() => handleAmbientChange(ap.id)}
                 title={ap.desc}
                 className="px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
@@ -793,7 +796,14 @@ export const DramaView: React.FC = () => {
                 type="text"
                 value={newRoleName}
                 onChange={(e) => setNewRoleName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && newRoleName) {
+                    e.stopPropagation();
+                    setNewRoleName('');
+                  }
+                }}
                 placeholder="手动新增角色名（如：老道士）..."
+                aria-label="手动新增角色名"
                 className="flex-1 px-3 py-1.5 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',

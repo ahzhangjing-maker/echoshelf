@@ -399,6 +399,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
             onClick={() => updatePrefs({ locked: !prefs.locked })}
             title={prefs.locked ? t('lyrics.unlock') : t('lyrics.lock')}
             aria-label={prefs.locked ? t('lyrics.unlock') : t('lyrics.lock')}
+            aria-pressed={prefs.locked}
             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: prefs.locked ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
           >
@@ -614,6 +615,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
             type="button"
             onClick={() => updatePrefs({ locked: !prefs.locked })}
             aria-label={translate(locale, prefs.locked ? 'lyrics.unlock' : 'lyrics.lock')}
+            aria-pressed={prefs.locked}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: prefs.locked ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
           >

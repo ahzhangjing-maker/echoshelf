@@ -961,6 +961,20 @@ export const ZH_DICT = {
   'studio.estLocalHint': '本地 / 免费引擎',
   'studio.estCloudHint': '云端按字数估算',
   'drama.autoDirectorCast': '一键导演配音',
+  'shelf.statusAll': '全部进度',
+  'shelf.statusReading': '在读中',
+  'shelf.statusUnread': '未开始',
+  'shelf.statusFinished': '已读完',
+  'reader.jumpBack': '返回原位 · 第 {chapter} 章',
+  'reader.lookupWord': '查词',
+  'reader.lookupLoading': '查词中...',
+  'reader.lookupSaveVocab': '存为生词笔记',
+  'reader.lookupSaved': '已将「{word}」存入生词笔记（可直接导出 Anki）',
+  'reader.lookupNotFound': '未在英文词典中找到「{word}」',
+  'stats.exportReportPoster': '生成听读报告海报',
+  'stats.reportPosterReady': '已下载 1080×1350 听读报告海报 PNG',
+  'pwa.sharedReceived': '已接收系统分享内容，可直接一键导入听书',
+  'pwa.fileOpening': '正在导入文件：{name}',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

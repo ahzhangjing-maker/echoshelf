@@ -26,6 +26,7 @@ const EditBookModal = lazy(() =>
 );
 
 type ShelfFilter = 'all' | 'readable' | 'listening' | 'favorite' | 'local' | 'public';
+type ReadingStatusFilter = 'all' | 'reading' | 'unread' | 'finished';
 export type ShelfSortKey = 'recent' | 'added' | 'title' | 'progress' | 'duration';
 type ShelfDensity = 'large' | 'standard' | 'compact';
 
@@ -113,6 +114,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
   const shelfSectionRef = useRef<HTMLElement | null>(null);
   const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<ReadingStatusFilter>('all');
   const [sortBy, setSortBy] = useState<ShelfSortKey>('recent');
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [showNewCollection, setShowNewCollection] = useState(false);
@@ -155,6 +157,11 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     const q = deferredQuery.trim().toLowerCase();
     const matched = shelfBooks.filter((b) => {
       if (selectedCollection && !(b.collections ?? []).includes(selectedCollection)) return false;
+      if (statusFilter === 'unread' && b.progress.percent > 0) return false;
+      if (statusFilter === 'reading' && (b.progress.percent <= 0 || b.progress.percent >= 100)) {
+        return false;
+      }
+      if (statusFilter === 'finished' && b.progress.percent < 100) return false;
       if (filter === 'readable' && !hasReadableText(b)) return false;
       if (filter === 'listening' && b.progress.percent === 0 && !b.lastPlayedAt) return false;
       if (filter === 'favorite' && !b.isFavorite) return false;
@@ -171,7 +178,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       );
     });
     return sortBooksList(matched, sortBy);
-  }, [shelfBooks, filter, deferredQuery, selectedCollection, sortBy]);
+  }, [shelfBooks, filter, statusFilter, deferredQuery, selectedCollection, sortBy]);
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -196,12 +203,18 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const handleCloseEditBook = useCallback(() => setEditingBook(null), []);
 
 
-  const { readableCount, collectionCountMap } = useMemo(() => {
+  const { readableCount, readingCount, unreadCount, finishedCount, collectionCountMap } = useMemo(() => {
     let readable = 0;
+    let reading = 0;
+    let unread = 0;
+    let finished = 0;
     const counts = new Map<string, number>();
     for (let i = 0; i < shelfBooks.length; i++) {
       const book = shelfBooks[i];
       if (hasReadableText(book)) readable++;
+      if (book.progress.percent >= 100) finished++;
+      else if (book.progress.percent > 0) reading++;
+      else unread++;
       const cols = book.collections;
       if (cols) {
         for (let j = 0; j < cols.length; j++) {
@@ -210,7 +223,13 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         }
       }
     }
-    return { readableCount: readable, collectionCountMap: counts };
+    return {
+      readableCount: readable,
+      readingCount: reading,
+      unreadCount: unread,
+      finishedCount: finished,
+      collectionCountMap: counts,
+    };
   }, [shelfBooks]);
 
   const readingActiveBook =
@@ -413,6 +432,45 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 }
               >
                 {chip.label}
+              </button>
+            ))}
+
+            <span
+              aria-hidden="true"
+              className="h-4 w-px mx-0.5 shrink-0"
+              style={{ backgroundColor: 'var(--border-subtle)' }}
+            />
+            {(
+              [
+                { id: 'all', label: t('shelf.statusAll') },
+                { id: 'reading', label: `${t('shelf.statusReading')} (${readingCount})` },
+                { id: 'unread', label: `${t('shelf.statusUnread')} (${unreadCount})` },
+                { id: 'finished', label: `${t('shelf.statusFinished')} (${finishedCount})` },
+              ] as const
+            ).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                aria-pressed={statusFilter === st.id}
+                onClick={() => setStatusFilter(st.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
+                  statusFilter === st.id ? '' : 'hover:bg-[var(--bg-elevated)]'
+                }`}
+                style={
+                  statusFilter === st.id
+                    ? {
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'var(--accent)',
+                        color: 'var(--accent-text)',
+                      }
+                    : {
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }
+                }
+              >
+                {st.label}
               </button>
             ))}
           </div>

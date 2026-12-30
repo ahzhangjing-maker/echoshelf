@@ -125,3 +125,76 @@ test('recovers from corrupted localStorage without a blank screen', async ({ pag
   await expect(page.locator('input[aria-label="搜索书架书籍"]')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
+
+test('opens an imported book in the reader modal and closes it with Escape', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '导入书源' }).click();
+  await page.getByRole('button', { name: '本地文件', exact: true }).click();
+
+  await page.getByPlaceholder('自定义书名（可选，留空自动识别）').fill('E2E 阅读器测试');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'reader-check.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      '第一章 晨雾\n\n清晨的阳光透过窗帘洒在书桌上，文字安静地等待被听见。\n\n第二章 回声\n\n每一本书都值得拥有自己的声音。',
+      'utf-8'
+    ),
+  });
+
+  await expect(page.getByText('E2E 阅读器测试').first()).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'E2E 阅读器测试', exact: true }).click();
+
+  const dialog = page.locator('[role="dialog"]');
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await expect(dialog.getByText('清晨的阳光透过窗帘洒在书桌上，文字安静地等待被听见。')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden({ timeout: 5_000 });
+});
+
+test('switches appearance theme in Settings and persists across reload', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '设置' }).click();
+
+  const themeSelect = page.locator('select[aria-label="外观主题"]');
+  await expect(themeSelect).toBeVisible();
+
+  await themeSelect.selectOption('sepia');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'sepia');
+
+  await themeSelect.selectOption('vinyl');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'vinyl');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'vinyl');
+});
+
+test('lazy-loads English i18n dictionary on demand when switching locale', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '设置' }).click();
+
+  const localeSelect = page.locator('select[aria-label="界面语言"]');
+  await expect(localeSelect).toBeVisible();
+  await localeSelect.selectOption('en');
+
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('button', { name: 'Reading' }).first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('isolates Escape key on search input and opens/closes command palette', async ({ page }) => {
+  await page.goto('/');
+  const searchInput = page.locator('input[aria-label="搜索书架书籍"]');
+  await expect(searchInput).toBeVisible();
+
+  await searchInput.fill('测试关键词');
+  await expect(searchInput).toHaveValue('测试关键词');
+  await searchInput.press('Escape');
+  await expect(searchInput).toHaveValue('');
+  await expect(page.locator('nav[aria-label="核心功能"]')).toBeVisible();
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const paletteDialog = page.locator('[role="dialog"]');
+  await expect(paletteDialog).toBeVisible({ timeout: 5_000 });
+  await page.keyboard.press('Escape');
+  await expect(paletteDialog).toBeHidden({ timeout: 5_000 });
+});

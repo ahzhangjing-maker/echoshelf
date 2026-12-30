@@ -1,19 +1,11 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
-  CloudRain,
-  Headphones,
-  Highlighter,
-  List,
   Loader2,
-  Maximize2,
   Minimize2,
-  Search,
   Sparkles,
-  Type,
 } from 'lucide-react';
 import {
   ambientEngine,
@@ -30,12 +22,11 @@ import { loadBookChapterText, loadBookChapterTexts } from '../studio/audiobookBu
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
-import { AmbientSoundPopover } from './reader/AmbientSoundPopover';
 import { ReaderBottomBar } from './reader/ReaderBottomBar';
 import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
 import { ReaderParagraphRow } from './reader/ReaderParagraphRow';
 import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
-import { ReaderSettingsPopover } from './reader/ReaderSettingsPopover';
+import { ReaderTopBar } from './reader/ReaderTopBar';
 import { convertChineseScript } from '../reader/chineseScript';
 import {
   clampReaderFontSize,
@@ -1080,226 +1071,56 @@ export const BookReaderModal: React.FC = () => {
 
       {/* Top Reader Toolbar */}
       {!chromeHidden && (
-        <header
-          className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 border-b shrink-0 relative z-20 backdrop-blur-md"
-          style={{
-            backgroundColor: `color-mix(in srgb, ${tokens.surface} 94%, transparent)`,
-            borderColor: tokens.border,
+        <ReaderTopBar
+          displayBookTitle={displayBookTitle}
+          displayChapterTitle={displayChapterTitle}
+          chapterIndex={chapterIndex}
+          chapterCount={book.chapters.length}
+          highlightsCount={highlights.length}
+          showDrawer={showDrawer}
+          drawerTab={drawerTab}
+          showAmbient={showAmbient}
+          ambientPreset={ambientPrefs.preset}
+          ambientVolume={ambientPrefs.volume}
+          showSettings={showSettings}
+          prefs={prefs}
+          effectiveTheme={effectiveTheme}
+          tokens={tokens}
+          onCloseReader={closeBookReader}
+          onToggleDrawerTab={(tab) => {
+            setDrawerTab(tab);
+            setShowDrawer((prev) => (drawerTab === tab ? !prev : true));
+            setShowSettings(false);
+            setShowAmbient(false);
           }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={closeBookReader}
-              aria-label={t('reader.closeAria')}
-              title={`${t('player.back')} (Esc)`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity shrink-0"
-              style={{
-                backgroundColor: tokens.bg,
-                color: tokens.text,
-                border: `1px solid ${tokens.border}`,
-              }}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('player.back')}</span>
-            </button>
-            <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold truncate leading-tight">{displayBookTitle}</div>
-              <div className="text-[11px] truncate mt-0.5" style={{ color: tokens.muted }}>
-                {t('reader.chapterCounter', {
-                  current: chapterIndex + 1,
-                  total: book.chapters.length,
-                })}
-                {' · '}
-                {displayChapterTitle}
-              </div>
-            </div>
-          </div>
-
-          {/* Grouped Low-Noise Toolbar: Navigation | Reading Experience | Listen */}
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Group 1: Content Navigation (TOC, Highlights, Search) */}
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerTab('toc');
-                setShowDrawer((prev) => (drawerTab === 'toc' ? !prev : true));
-                setShowSettings(false);
-                setShowAmbient(false);
-              }}
-              aria-label={t('reader.tocTitle')}
-              aria-pressed={showDrawer && drawerTab === 'toc'}
-              title={`${t('reader.tocTitle')} (T)`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
-              style={
-                showDrawer && drawerTab === 'toc'
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { color: tokens.text }
-              }
-            >
-              <List className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('reader.tocTitle')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerTab('highlights');
-                setShowDrawer((prev) => (drawerTab === 'highlights' ? !prev : true));
-                setShowSettings(false);
-                setShowAmbient(false);
-              }}
-              aria-label={t('reader.tabHighlights')}
-              aria-pressed={showDrawer && drawerTab === 'highlights'}
-              title={`${t('reader.tabHighlights')} (H)`}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
-              style={
-                showDrawer && drawerTab === 'highlights'
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { color: tokens.text }
-              }
-            >
-              <Highlighter className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('reader.tabHighlights')}</span>
-              {highlights.length > 0 && (
-                <span className="text-[10px] font-mono opacity-80">({highlights.length})</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerTab('search');
-                setShowDrawer((prev) => (drawerTab === 'search' ? !prev : true));
-                setShowSettings(false);
-                setShowAmbient(false);
-              }}
-              aria-label={t('reader.tabSearch')}
-              aria-pressed={showDrawer && drawerTab === 'search'}
-              title={`${t('reader.tabSearch')} (/)`}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
-              style={
-                showDrawer && drawerTab === 'search'
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { color: tokens.text }
-              }
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">{t('reader.tabSearch')}</span>
-            </button>
-
-            <span
-              aria-hidden="true"
-              className="hidden sm:inline-block w-px h-4 mx-1"
-              style={{ backgroundColor: tokens.border }}
-            />
-
-            {/* Group 2: Reading Environment (Ambient, Typography, Zen) */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowAmbient((prev) => !prev);
-                setShowSettings(false);
-                setShowDrawer(false);
-              }}
-              aria-label={t('reader.ambientTitle')}
-              aria-pressed={showAmbient || ambientPrefs.preset !== 'off'}
-              title={t('reader.ambientTitle')}
-              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors hover:opacity-85"
-              style={
-                showAmbient || ambientPrefs.preset !== 'off'
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { color: tokens.text }
-              }
-            >
-              <CloudRain className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowSettings((prev) => !prev);
-                setShowAmbient(false);
-                setShowDrawer(false);
-              }}
-              aria-label={t('reader.settingsTitle')}
-              aria-pressed={showSettings}
-              title={`${t('reader.settingsTitle')} (A)`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
-              style={
-                showSettings
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { color: tokens.text }
-              }
-            >
-              <Type className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('reader.settingsTitle')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setChromeHidden(true);
-                setShowSettings(false);
-                setShowAmbient(false);
-                setShowDrawer(false);
-              }}
-              aria-label={t('reader.distractionFree')}
-              title={`${t('reader.distractionFree')} (F)`}
-              className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs cursor-pointer transition-colors hover:opacity-85"
-              style={{ color: tokens.text }}
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-
-            <span
-              aria-hidden="true"
-              className="hidden md:inline-block w-px h-4 mx-1"
-              style={{ backgroundColor: tokens.border }}
-            />
-
-            {/* Group 3: Primary Mode Switch to Audiobook Player */}
-            <button
-              type="button"
-              onClick={() => {
-                playBook(book.id, { chapterIndex, autoPlay: false, expandPlayer: false });
-                closeBookReader();
-                openImmersivePlayer();
-              }}
-              title={t('reader.switchToPlayer')}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors hover:opacity-90"
-              style={{
-                backgroundColor: tokens.accentSoft,
-                color: 'var(--accent-text)',
-              }}
-            >
-              <Headphones className="w-3.5 h-3.5" />
-              <span>{t('reader.switchToPlayer')}</span>
-            </button>
-          </div>
-
-          {showSettings && (
-            <ReaderSettingsPopover
-              prefs={{ ...prefs, theme: effectiveTheme }}
-              tokens={tokens}
-              onUpdatePrefs={updatePrefs}
-              onClose={handleCloseSettings}
-              t={t}
-            />
-          )}
-
-          {showAmbient && (
-            <AmbientSoundPopover
-              preset={ambientPrefs.preset}
-              volume={ambientPrefs.volume}
-              tokens={tokens}
-              onSelectPreset={handleSelectAmbient}
-              onChangeVolume={handleChangeAmbientVolume}
-              onClose={handleCloseAmbient}
-              t={t}
-            />
-          )}
-        </header>
+          onToggleAmbient={() => {
+            setShowAmbient((prev) => !prev);
+            setShowSettings(false);
+            setShowDrawer(false);
+          }}
+          onCloseAmbient={handleCloseAmbient}
+          onSelectAmbient={handleSelectAmbient}
+          onChangeAmbientVolume={handleChangeAmbientVolume}
+          onToggleSettings={() => {
+            setShowSettings((prev) => !prev);
+            setShowAmbient(false);
+            setShowDrawer(false);
+          }}
+          onCloseSettings={handleCloseSettings}
+          onUpdatePrefs={updatePrefs}
+          onEnterZen={() => {
+            setChromeHidden(true);
+            setShowSettings(false);
+            setShowAmbient(false);
+            setShowDrawer(false);
+          }}
+          onSwitchToPlayer={() => {
+            playBook(book.id, { chapterIndex, autoPlay: false, expandPlayer: false });
+            closeBookReader();
+            openImmersivePlayer();
+          }}
+          t={t}
+        />
       )}
 
       {/* Main Content + 3-Tab Slide-Over Drawer + Paged Edge Tap Zones */}

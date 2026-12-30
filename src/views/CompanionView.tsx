@@ -95,6 +95,7 @@ export const CompanionView: React.FC = () => {
   const [qaQuotes, setQaQuotes] = useState<GroundedQuote[]>([]);
   const [qaAiAnswer, setQaAiAnswer] = useState<string | null>(null);
   const [selectedCharacterName, setSelectedCharacterName] = useState<string | null>(null);
+  const [mindMapFilter, setMindMapFilter] = useState('');
 
   const book = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? books[0] ?? null,
@@ -118,6 +119,17 @@ export const CompanionView: React.FC = () => {
     return buildBookMindMapTree(book, textsByIdx);
   }, [book, chapterRecords]);
 
+  const filteredMindMapBranches = useMemo(() => {
+    if (!mindMapTree) return [];
+    const q = mindMapFilter.trim().toLowerCase();
+    if (!q) return mindMapTree.branches;
+    return mindMapTree.branches.filter(
+      (b) =>
+        b.title.toLowerCase().includes(q) ||
+        b.keyPoints.some((pt) => pt.toLowerCase().includes(q))
+    );
+  }, [mindMapTree, mindMapFilter]);
+
   useEffect(() => {
     // Switching books cancels any in-flight LLM request so stale answers cannot leak across books.
     llmRequestGenRef.current += 1;
@@ -132,6 +144,7 @@ export const CompanionView: React.FC = () => {
     setQaQuotes([]);
     setQaAiAnswer(null);
     setSelectedCharacterName(null);
+    setMindMapFilter('');
   }, [book?.id]);
 
   useEffect(() => {
@@ -809,37 +822,82 @@ export const CompanionView: React.FC = () => {
                       <h3 className="font-semibold text-base">
                         {translate(resolvedLocale, 'companion.mindMapTitle')}
                       </h3>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[11px] font-medium font-tabular"
+                        style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                      >
+                        {filteredMindMapBranches.length}/{mindMapTree.branches.length}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const md = exportMindMapToMarkdown(mindMapTree);
-                        void exportTextFile(
-                          `${sanitizeFilename(book.title)}-mindmap.md`,
-                          md,
-                          'text/markdown;charset=utf-8'
-                        ).then((result) => {
-                          if (result !== 'cancelled') {
-                            showToast(
-                              translate(resolvedLocale, 'companion.mindMapExported'),
-                              'success'
-                            );
-                          }
-                        });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--accent-text)',
-                      }}
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{translate(resolvedLocale, 'companion.mindMapExport')}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {mindMapTree.branches.length > 4 && (
+                        <input
+                          type="search"
+                          value={mindMapFilter}
+                          onChange={(e) => setMindMapFilter(e.target.value)}
+                          placeholder={translate(resolvedLocale, 'companion.mindMapFilterPlaceholder')}
+                          aria-label={translate(resolvedLocale, 'companion.mindMapFilterPlaceholder')}
+                          className="px-2.5 py-1 rounded-xl border text-xs outline-none w-40 sm:w-48"
+                          style={{
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const md = exportMindMapToMarkdown(mindMapTree);
+                          void copyTextToClipboard(md).then((ok) => {
+                            if (ok) {
+                              showToast(
+                                translate(resolvedLocale, 'companion.mindMapCopied'),
+                                'success'
+                              );
+                            }
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>{translate(resolvedLocale, 'companion.mindMapCopy')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const md = exportMindMapToMarkdown(mindMapTree);
+                          void exportTextFile(
+                            `${sanitizeFilename(book.title)}-mindmap.md`,
+                            md,
+                            'text/markdown;charset=utf-8'
+                          ).then((result) => {
+                            if (result !== 'cancelled') {
+                              showToast(
+                                translate(resolvedLocale, 'companion.mindMapExported'),
+                                'success'
+                              );
+                            }
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--accent-text)',
+                        }}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{translate(resolvedLocale, 'companion.mindMapExport')}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
-                    {mindMapTree.branches.map((branch) => (
+                    {filteredMindMapBranches.map((branch) => (
                       <div
                         key={branch.chapterIndex}
                         className="rounded-2xl border p-3.5 space-y-1.5"

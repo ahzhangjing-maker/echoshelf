@@ -28,6 +28,7 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
+import { AudioSpectrumBar } from './AudioSpectrumBar';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -596,6 +597,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <div className="flex-1 leading-relaxed">{playerError}</div>
             </div>
           )}
+
+          {/* Live Acoustic Spectrum Visualizer */}
+          <div className="mb-2 flex justify-center">
+            <AudioSpectrumBar isPlaying={isPlaying} className="h-7 w-56 sm:w-64" />
+          </div>
 
           {/* Scrubber / Sentence Progress Bar */}
           <div className="w-full max-w-md mb-2.5 xl:mb-4">

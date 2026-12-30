@@ -63,7 +63,7 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['H'], labelKey: 'shortcuts.readerHighlights' },
       { keys: ['A'], labelKey: 'shortcuts.readerSettings' },
       { keys: ['F'], labelKey: 'shortcuts.readerZen' },
-      { keys: ['/'], labelKey: 'shortcuts.readerSearch' },
+      { keys: ['/', 'Ctrl / ⌘ + F'], labelKey: 'shortcuts.readerSearch' },
       { keys: ['[ / -', '] / +', '0'], labelKey: 'shortcuts.readerFontSize' },
       { keys: ['Shift', 'P'], labelKey: 'shortcuts.readerViewMode' },
     ],

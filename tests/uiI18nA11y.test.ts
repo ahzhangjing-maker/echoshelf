@@ -106,4 +106,49 @@ describe('P2-10 accessibility structure', () => {
     expect(onb).toContain('previewVoice');
     expect(onb).toContain('setActiveTab(\'companion\')');
   });
+
+  it('every translate()/t() call passes all required {placeholder} params defined in ZH_DICT and EN_DICT', () => {
+    const requiredParams = new Map<string, string[]>();
+    for (const [key, zhVal] of Object.entries(ZH_DICT)) {
+      const enVal = EN_DICT[key as keyof typeof EN_DICT] ?? '';
+      const phs = Array.from(
+        new Set([
+          ...(zhVal.match(/\{([a-zA-Z0-9_]+)\}/g) ?? []).map((x) => x.slice(1, -1)),
+          ...(enVal.match(/\{([a-zA-Z0-9_]+)\}/g) ?? []).map((x) => x.slice(1, -1)),
+        ])
+      );
+      if (phs.length > 0) requiredParams.set(key, phs);
+    }
+
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(full));
+        else if (/\.(ts|tsx)$/.test(full) && !full.includes(`${path.sep}i18n${path.sep}`)) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+
+    const issues: string[] = [];
+    const callRe = /(?:translate\([^,]+,\s*|\bt\()\s*'([^']+)'(?:\s*,\s*\{([^}]*)\})?/g;
+    for (const file of walkTs(path.join(root, 'src'))) {
+      const text = fs.readFileSync(file, 'utf8');
+      for (const m of text.matchAll(callRe)) {
+        const key = m[1];
+        const req = requiredParams.get(key);
+        if (!req) continue;
+        const argsStr = m[2] ?? '';
+        for (const p of req) {
+          if (!new RegExp(`\\b${p}\\b`).test(argsStr)) {
+            const rel = path.relative(root, file);
+            issues.push(`${rel}: key "${key}" missing param {${p}}`);
+          }
+        }
+      }
+    }
+    expect(issues).toEqual([]);
+  });
 });

@@ -154,7 +154,7 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
           onClick={() => onToggleDrawerTab('search')}
           aria-label={t('reader.tabSearch')}
           aria-pressed={showDrawer && drawerTab === 'search'}
-          title={`${t('reader.tabSearch')} (/)`}
+          title={`${t('reader.tabSearch')} (/ · ⌘/Ctrl+F)`}
           className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors hover:opacity-85"
           style={
             showDrawer && drawerTab === 'search'

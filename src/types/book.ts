@@ -280,6 +280,8 @@ export interface PlayerSettings {
   closeToTray: boolean;
   /** Web Audio DSP: vocal clarity EQ + loudness compression */
   voiceBoost: boolean;
+  /** Optional multi-mode vocal DSP profile (off / clear / night / commute) */
+  voiceProfile?: 'off' | 'clear' | 'night' | 'commute';
   /** Web Audio DSP: smoothly speed through long silent pauses */
   trimSilence: boolean;
   /** Smoothly ramp volume down during final N seconds of timed sleep timer (0 = instant stop) */

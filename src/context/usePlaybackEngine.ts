@@ -261,6 +261,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     }
     audioProcessorRef.current.applyConfig({
       voiceBoost: settings.voiceBoost,
+      voiceProfile: settings.voiceProfile,
       trimSilence: settings.trimSilence,
       baseRate: effectivePlaybackRate,
       volumeScale: base,
@@ -270,6 +271,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     effectivePlaybackRate,
     settings.volume,
     settings.voiceBoost,
+    settings.voiceProfile,
     settings.trimSilence,
     settings.sleepFadeOutSec,
   ]);
@@ -440,6 +442,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
       }
       audioProcessorRef.current.applyConfig({
         voiceBoost: settingsRef.current.voiceBoost,
+        voiceProfile: settingsRef.current.voiceProfile,
         trimSilence: settingsRef.current.trimSilence,
         baseRate: effectivePlaybackRateRef.current,
         volumeScale: settingsRef.current.volume,
@@ -474,6 +477,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
             sleepFadeActiveRef.current = true;
             audioProcessorRef.current.applyConfig({
               voiceBoost: settingsRef.current.voiceBoost,
+        voiceProfile: settingsRef.current.voiceProfile,
               trimSilence: settingsRef.current.trimSilence,
               baseRate: effectivePlaybackRateRef.current,
               volumeScale: base,
@@ -517,6 +521,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
         sleepFadeActiveRef.current = shouldFade;
         audioProcessorRef.current.applyConfig({
           voiceBoost: settingsRef.current.voiceBoost,
+        voiceProfile: settingsRef.current.voiceProfile,
           trimSilence: settingsRef.current.trimSilence,
           baseRate: effectivePlaybackRateRef.current,
           volumeScale: base,

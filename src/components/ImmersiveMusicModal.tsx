@@ -9,6 +9,7 @@ import {
   Heart,
   ListMusic,
   Loader2,
+  Moon,
   Music,
   Pause,
   Play,
@@ -614,6 +615,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     setVolume,
     toggleMute,
     cycleRepeatMode,
+    sleepAfterCurrentTrack = false,
+    toggleSleepAfterTrack,
   } = useMusicPlayer();
 
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
@@ -788,6 +791,22 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
+          {toggleSleepAfterTrack && (
+            <button
+              type="button"
+              onClick={toggleSleepAfterTrack}
+              aria-pressed={sleepAfterCurrentTrack}
+              aria-label={t('music.sleepAfterTrack')}
+              title={t('music.sleepAfterTrack')}
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+              style={{
+                color: sleepAfterCurrentTrack ? 'var(--accent-text)' : 'var(--text-secondary)',
+                backgroundColor: sleepAfterCurrentTrack ? 'var(--accent-soft)' : undefined,
+              }}
+            >
+              <Moon className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setEqModalOpen(true)}

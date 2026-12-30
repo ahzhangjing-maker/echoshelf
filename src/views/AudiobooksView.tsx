@@ -16,6 +16,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Sparkles,
   Search,
   Server,
   Wrench,
@@ -50,6 +51,7 @@ import {
   isRemoteAudioChapter,
 } from '../utils/audioPlaybackHelpers';
 import { formatTime } from '../utils/format';
+import { pickRandomBook } from '../utils/randomBookPicker';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 const LIBRIVOX_HEALTH_URL = RSS_PUBLIC_PRESETS.find((p) => p.id === 'librivox-latest')?.url ?? '';
@@ -1453,6 +1455,27 @@ export const AudiobooksView: React.FC = () => {
               </button>
             );
           })}
+          {allNativeAudiobooks.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                const picked = pickRandomBook(allNativeAudiobooks, activeBook?.id);
+                if (picked) {
+                  playBook(picked.id, { autoPlay: true, expandPlayer: false });
+                  showToast(t('shelf.luckyPicked', { title: picked.title }), 'info');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer shrink-0 transition-colors hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{t('shelf.luckyPick')}</span>
+            </button>
+          )}
           {customCollectionNames.map((col) => {
             const active = selectedFilter === col;
             const count = filterCounts.byCollection[col] ?? 0;

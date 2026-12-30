@@ -36,6 +36,7 @@ import {
   parseM3uPlaylist,
 } from '../music/musicSources';
 import { moveMusicSourceOrder } from '../music/musicStore';
+import { countDuplicateMusicTracks } from '../music/trackDeduplicator';
 import {
   importExternalPlaylistFromInput,
   mergeIncrementalPlaylistTracks,
@@ -117,9 +118,11 @@ export const MusicView: React.FC = () => {
     crossfadeEnabled = true,
     toggleCrossfade,
     eqPreset = 'flat',
+    deduplicateTracks,
     restoredTimeSec = 0,
   } = useMusicPlayer();
   const [eqModalOpen, setEqModalOpen] = useState(false);
+  const duplicateTrackCount = useMemo(() => countDuplicateMusicTracks(tracks), [tracks]);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
@@ -1700,6 +1703,20 @@ export const MusicView: React.FC = () => {
                 <Sliders className="w-3 h-3" />
                 <span>{t('music.eqButton')}</span>
               </button>
+              {duplicateTrackCount > 0 && deduplicateTracks && (
+                <button
+                  type="button"
+                  onClick={() => deduplicateTracks()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  <span>{t('music.dedupBtn', { count: duplicateTrackCount })}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

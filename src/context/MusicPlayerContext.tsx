@@ -22,6 +22,7 @@ import {
   type MusicEqPreset,
   normalizeEqBands,
 } from '../music/musicEq';
+import { deduplicateMusicTracks } from '../music/trackDeduplicator';
 import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetcher';
 import {
   addTrackIdToPlaylist,
@@ -137,6 +138,9 @@ export interface MusicPlayerContextValue {
   closeDesktopLyrics: () => Promise<void>;
   cycleSleepTimer: () => void;
   setSleepMinutes: (minutes: number | null) => void;
+  sleepAfterCurrentTrack: boolean;
+  toggleSleepAfterTrack: () => void;
+  deduplicateTracks: () => number;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
   enqueueNext: (track: MusicTrack) => void;
   removeFromQueue: (trackId: string) => void;
@@ -266,6 +270,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   audioQualityRef.current = audioQuality;
   const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [sleepAfterCurrentTrack, setSleepAfterCurrentTrack] = useState(false);
+  const sleepAfterCurrentTrackRef = useRef(false);
+  sleepAfterCurrentTrackRef.current = sleepAfterCurrentTrack;
   const sleepRemainingSecRef = useRef<number | null>(null);
   sleepRemainingSecRef.current = sleepRemainingSec;
   const [immersiveOpen, setImmersiveOpen] = useState(false);
@@ -922,6 +929,39 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const next = SLEEP_PRESET_MINUTES.find((m) => m > curMin);
     setSleepMinutes(next ?? null);
   }, [setSleepMinutes]);
+
+  const toggleSleepAfterTrack = useCallback(() => {
+    setSleepAfterCurrentTrack((prev) => {
+      const next = !prev;
+      showToast(
+        next ? t('music.sleepAfterTrackOn') : t('music.sleepAfterTrackOff'),
+        'info'
+      );
+      return next;
+    });
+  }, [showToast, t]);
+
+  const deduplicateTracks = useCallback((): number => {
+    const { dedupedTracks, removedCount, idRemap } = deduplicateMusicTracks(
+      tracksRef.current,
+      favoriteIds
+    );
+    if (removedCount === 0) return 0;
+    setTracks(dedupedTracks);
+    setFavoriteIds((prev) => {
+      const remapped = prev.map((id) => idRemap[id] ?? id);
+      return Array.from(new Set(remapped));
+    });
+    setPlaylists((prev) =>
+      prev.map((pl) => ({
+        ...pl,
+        trackIds: Array.from(new Set(pl.trackIds.map((id) => idRemap[id] ?? id))),
+        updatedAt: Date.now(),
+      }))
+    );
+    showToast(t('music.dedupDone', { count: removedCount }), 'success');
+    return removedCount;
+  }, [favoriteIds, showToast, t]);
 
   const sleepTimerActive = sleepRemainingSec !== null;
 
@@ -1667,6 +1707,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
+      sleepAfterCurrentTrack,
+      toggleSleepAfterTrack,
+      deduplicateTracks,
       playTrack,
       enqueueNext,
       removeFromQueue,
@@ -1742,6 +1785,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
+      sleepAfterCurrentTrack,
+      toggleSleepAfterTrack,
+      deduplicateTracks,
       playTrack,
       enqueueNext,
       removeFromQueue,
@@ -1808,6 +1854,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             }
           }}
           onEnded={() => {
+            if (sleepAfterCurrentTrackRef.current) {
+              setSleepAfterCurrentTrack(false);
+              setIsPlaying(false);
+              showToast(t('music.sleepAfterTrackDone'), 'info');
+              return;
+            }
             if (repeatMode === 'one' && audioRef.current) {
               audioRef.current.currentTime = 0;
               void audioRef.current.play().catch(() => {

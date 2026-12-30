@@ -58,21 +58,45 @@ interface PlayerWorkspaceProps {
 const PlayerAudioScrubber: React.FC<{
   onSeek: (sec: number) => void;
   ariaLabel: string;
-}> = ({ onSeek, ariaLabel }) => {
+  pins?: ReadonlyArray<{ id: string; positionSec: number; label: string }>;
+}> = ({ onSeek, ariaLabel, pins }) => {
   const { currentTime, duration } = usePlaybackProgress();
   const maxDur = Math.max(1, duration);
   return (
     <>
-      <input
-        type="range"
-        min={0}
-        max={maxDur}
-        step={0.5}
-        value={Math.min(currentTime, maxDur)}
-        onChange={(e) => onSeek(Number(e.target.value))}
-        className="echo-slider w-full"
-        aria-label={ariaLabel}
-      />
+      <div className="relative flex items-center">
+        <input
+          type="range"
+          min={0}
+          max={maxDur}
+          step={0.5}
+          value={Math.min(currentTime, maxDur)}
+          onChange={(e) => onSeek(Number(e.target.value))}
+          className="echo-slider w-full"
+          aria-label={ariaLabel}
+        />
+        {pins && duration > 0 && pins.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-4">
+            {pins.map((pin) => {
+              const pct = Math.min(99, Math.max(1, (pin.positionSec / maxDur) * 100));
+              return (
+                <button
+                  key={pin.id}
+                  type="button"
+                  onClick={() => onSeek(pin.positionSec)}
+                  title={pin.label}
+                  aria-label={pin.label}
+                  className="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-white shadow-sm cursor-pointer transition-transform hover:scale-150"
+                  style={{
+                    left: `${pct}%`,
+                    backgroundColor: 'var(--brand-coral)',
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
       <div
         className="flex justify-between text-xs mt-1.5 font-mono"
         style={{ color: 'var(--text-muted)' }}
@@ -579,6 +603,17 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <PlayerAudioScrubber
                 onSeek={seekAudio}
                 ariaLabel={t('player.audioProgressAria')}
+                pins={bookNotes
+                  .filter((n) => n.chapterIndex === activeChapterIndex && n.positionSec >= 0)
+                  .slice(0, 24)
+                  .map((n) => ({
+                    id: n.id,
+                    positionSec: n.positionSec,
+                    label: t('player.bookmarkPinTitle', {
+                      time: formatTime(n.positionSec),
+                      text: (n.excerpt || n.note || '').slice(0, 40),
+                    }),
+                  }))}
               />
             ) : (
               <>

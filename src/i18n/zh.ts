@@ -983,6 +983,20 @@ export const ZH_DICT = {
   'reader.bionicReading': '仿生快读',
   'reader.assistLabel': '精读辅助',
   'pal.openPastedUrl': '抓取此网页链接并速听',
+  'player.bookmarkPinTitle': '跳转至笔记 {time}：{text}',
+  'studio.exportSrt': '导出 SRT 字幕',
+  'studio.exportVtt': '导出 VTT 字幕',
+  'studio.exportedSubtitles': '已导出 {format} 同步字幕（{cues} 条时间轴）',
+  'pron.exportJson': '导出 JSON',
+  'pron.importJson': '导入 JSON',
+  'pron.exportedJson': '已导出 {count} 条发音规则（JSON）',
+  'pron.importedJson': '已导入 {added} 条发音规则（跳过 {skipped} 条重复/无效）',
+  'pron.importInvalid': '无法解析发音规则 JSON 文件',
+  'reader.autoScrollOff': '滚屏',
+  'reader.autoScrollSlow': '慢滚',
+  'reader.autoScrollMed': '中滚',
+  'reader.autoScrollFast': '快滚',
+  'reader.autoScrollTitle': '切换免手动自动滚屏速度（慢 / 中 / 快 / 关）',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

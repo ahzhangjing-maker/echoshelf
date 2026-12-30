@@ -16,9 +16,12 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { CompanionHeader } from './companion/CompanionHeader';
 import { CompanionTabs, type CompanionTab } from './companion/CompanionTabs';
-import { loadBookChapterText, sanitizeFilename } from '../studio/audiobookBuilder';
+import {
+  loadBookChapterText,
+  loadBookChapterTexts,
+  sanitizeFilename,
+} from '../studio/audiobookBuilder';
 import { buildBookMindMapTree, exportMindMapToMarkdown } from '../ai/bookMindMap';
-import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import {
   analyzeCharactersOffline,
   type ChapterTextRecord,
@@ -189,21 +192,14 @@ export const CompanionView: React.FC = () => {
     setIsLoadingBookText(true);
     void (async () => {
       const slice = curBook.chapters.slice(0, COMPANION_CHAPTER_LOAD_LIMIT);
-      const storedKeys: string[] = [];
-      for (const ch of slice) {
-        if (!ch.textContent && ch.hasStoredText) {
-          storedKeys.push(chapterTextKey(curBook.id, ch.id));
-        }
-      }
-      const storedMap =
-        storedKeys.length > 0
-          ? await getChapterTexts(storedKeys).catch(() => new Map<string, string>())
-          : new Map<string, string>();
+      const texts = await loadBookChapterTexts(curBook.id, slice).catch(() =>
+        slice.map((ch) => ch.textContent ?? '')
+      );
       if (cancelled) return;
       const records: ChapterTextRecord[] = [];
       for (let i = 0; i < slice.length; i++) {
         const ch = slice[i];
-        const txt = ch.textContent ?? (ch.hasStoredText ? (storedMap.get(chapterTextKey(curBook.id, ch.id)) ?? '') : '');
+        const txt = texts[i] ?? '';
         if (txt.trim()) {
           records.push({ chapterIndex: i, chapterTitle: ch.title, text: txt });
         }

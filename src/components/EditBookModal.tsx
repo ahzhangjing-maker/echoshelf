@@ -22,10 +22,9 @@ import { ChapterEditorModal } from './ChapterEditorModal';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
 import { generateCoverWithAi } from '../ai/customAiApi';
-import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import { loadBookHighlights } from '../reader/readerPrefs';
 import { buildSingleBookBundle } from '../storage/singleBookBundle';
-import { sanitizeFilename } from '../studio/audiobookBuilder';
+import { loadBookChapterTexts, sanitizeFilename } from '../studio/audiobookBuilder';
 import { exportTextFile } from '../utils/exportHelper';
 
 interface EditBookModalProps {
@@ -81,23 +80,14 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const handleExportSingleBundle = async () => {
     setIsExportingBundle(true);
     try {
-      const storedKeys: string[] = [];
-      for (const ch of book.chapters) {
-        if (!ch.textContent && ch.hasStoredText) {
-          storedKeys.push(chapterTextKey(book.id, ch.id));
-        }
-      }
-      const storedMap =
-        storedKeys.length > 0
-          ? await getChapterTexts(storedKeys).catch(() => new Map<string, string>())
-          : new Map<string, string>();
+      const texts = await loadBookChapterTexts(book.id, book.chapters).catch(() =>
+        book.chapters.map((ch) => ch.textContent ?? '')
+      );
       const chapterTexts: Record<string, string> = {};
-      for (const ch of book.chapters) {
-        const text =
-          ch.textContent ??
-          (ch.hasStoredText ? (storedMap.get(chapterTextKey(book.id, ch.id)) ?? '') : '');
+      for (let i = 0; i < book.chapters.length; i++) {
+        const text = texts[i] ?? '';
         if (text.trim()) {
-          chapterTexts[ch.id] = text;
+          chapterTexts[book.chapters[i].id] = text;
         }
       }
       const payload = buildSingleBookBundle({

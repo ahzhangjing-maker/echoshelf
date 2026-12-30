@@ -1977,6 +1977,16 @@ export const MusicView: React.FC = () => {
         }}
         onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
         onShufflePlay={handleShufflePlayTracks}
+        onExportPlaylistM3u={(name, list) => {
+          if (list.length === 0) return;
+          const safeName = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'playlist';
+          exportTextFile(
+            exportTracksToM3u(list),
+            `echoshelf-${safeName}.m3u`,
+            'audio/x-mpegurl;charset=utf-8'
+          );
+          notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
+        }}
         onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
         onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
         onDownloadPlaylist={handleDownloadPlaylist}

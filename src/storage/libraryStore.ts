@@ -41,7 +41,13 @@ import {
   saveMusicTracks,
 } from '../music/musicStore';
 import { loadSavedPlaylists, savePlaylists } from '../music/playlistStore';
-import { loadSavedFavoriteIds, saveFavoriteIds } from '../context/musicPlayerStorage';
+import {
+  loadSavedFavoriteIds,
+  loadSavedPrefs,
+  saveFavoriteIds,
+  savePrefs,
+} from '../context/musicPlayerStorage';
+import { isMusicEqPreset, type MusicEqPreset, normalizeEqBands } from '../music/musicEq';
 import {
   applySettingsSecrets,
   emptySecretMap,
@@ -197,6 +203,8 @@ export interface MusicBackupSlice {
   playlists: MusicPlaylist[];
   tracks: MusicTrack[];
   favoriteIds: string[];
+  eqPreset?: MusicEqPreset;
+  eqCustomBands?: number[];
 }
 
 export interface EchoShelfBackupPayload {
@@ -237,7 +245,15 @@ export function exportMusicBackupSlice(opts?: { includeSecrets?: boolean }): Mus
   const playlists = loadSavedPlaylists();
   const tracks = loadSavedMusicTracks().filter((tr) => !tr.streamUrl?.startsWith('blob:'));
   const favoriteIds = loadSavedFavoriteIds();
-  return { sources, playlists, tracks, favoriteIds };
+  const musicPrefs = loadSavedPrefs();
+  return {
+    sources,
+    playlists,
+    tracks,
+    favoriteIds,
+    eqPreset: musicPrefs.eqPreset,
+    eqCustomBands: musicPrefs.eqCustomBands,
+  };
 }
 
 export function mergeMusicBackupSlices(
@@ -303,6 +319,11 @@ export function mergeMusicBackupSlices(
     playlists: mergedPlaylists,
     tracks: Array.from(trackMap.values()),
     favoriteIds,
+    eqPreset:
+      local.eqPreset && local.eqPreset !== 'flat'
+        ? local.eqPreset
+        : remote.eqPreset ?? local.eqPreset,
+    eqCustomBands: local.eqCustomBands ?? remote.eqCustomBands,
   };
 }
 
@@ -326,6 +347,8 @@ export function restoreMusicBackupSlice(
           playlists: incoming.playlists,
           tracks: incoming.tracks,
           favoriteIds: incoming.favoriteIds,
+          eqPreset: incoming.eqPreset,
+          eqCustomBands: incoming.eqCustomBands,
         }
       : mergeMusicBackupSlices(current, incoming);
 
@@ -333,6 +356,16 @@ export function restoreMusicBackupSlice(
   savePlaylists(next.playlists);
   saveMusicTracks(next.tracks);
   saveFavoriteIds(next.favoriteIds);
+  if (isMusicEqPreset(next.eqPreset) || Array.isArray(next.eqCustomBands)) {
+    const curPrefs = loadSavedPrefs();
+    savePrefs({
+      ...curPrefs,
+      eqPreset: isMusicEqPreset(next.eqPreset) ? next.eqPreset : curPrefs.eqPreset,
+      eqCustomBands: Array.isArray(next.eqCustomBands)
+        ? normalizeEqBands(next.eqCustomBands)
+        : curPrefs.eqCustomBands,
+    });
+  }
   try {
     window.dispatchEvent(new CustomEvent(MUSIC_SYNC_RESTORED_EVENT));
   } catch {

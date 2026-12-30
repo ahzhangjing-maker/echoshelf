@@ -615,6 +615,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     setVolume,
     toggleMute,
     cycleRepeatMode,
+    setSleepMinutes,
     sleepAfterCurrentTrack = false,
     toggleSleepAfterTrack,
   } = useMusicPlayer();
@@ -622,6 +623,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [eqModalOpen, setEqModalOpen] = useState(false);
+  const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: stageView === 'cover',
@@ -790,22 +792,67 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          {toggleSleepAfterTrack && (
-            <button
-              type="button"
-              onClick={toggleSleepAfterTrack}
-              aria-pressed={sleepAfterCurrentTrack}
-              aria-label={t('music.sleepAfterTrack')}
-              title={t('music.sleepAfterTrack')}
-              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+        <div className="relative flex items-center gap-0.5 shrink-0">
+          <MusicImmersiveSleepTrigger
+            sleepAfterCurrentTrack={sleepAfterCurrentTrack}
+            menuOpen={sleepMenuOpen}
+            onToggleMenu={() => setSleepMenuOpen((v) => !v)}
+            label={t('music.sleepMenuTitle')}
+          />
+          {sleepMenuOpen && (
+            <div
+              role="menu"
+              aria-label={t('music.sleepMenuTitle')}
+              className="absolute right-0 top-full mt-1.5 w-44 rounded-2xl border p-1.5 shadow-xl z-40 space-y-0.5"
               style={{
-                color: sleepAfterCurrentTrack ? 'var(--accent-text)' : 'var(--text-secondary)',
-                backgroundColor: sleepAfterCurrentTrack ? 'var(--accent-soft)' : undefined,
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
               }}
             >
-              <Moon className="w-4 h-4" />
-            </button>
+              {toggleSleepAfterTrack && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSleepAfterTrack();
+                    setSleepMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    color: sleepAfterCurrentTrack ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: sleepAfterCurrentTrack ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span>{t('music.sleepAfterTrack')}</span>
+                  {sleepAfterCurrentTrack && <Check className="w-3.5 h-3.5" />}
+                </button>
+              )}
+              {[15, 30, 60].map((min) => (
+                <button
+                  key={min}
+                  type="button"
+                  onClick={() => {
+                    setSleepMinutes(min);
+                    setSleepMenuOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {t('music.sleepMinOption', { min })}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setSleepMinutes(null);
+                  if (sleepAfterCurrentTrack) toggleSleepAfterTrack?.();
+                  setSleepMenuOpen(false);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('player.toggleOff')}
+              </button>
+            </div>
           )}
           <button
             type="button"
@@ -1196,6 +1243,37 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     </div>
   );
 });
+
+const MusicImmersiveSleepTrigger: React.FC<{
+  sleepAfterCurrentTrack: boolean;
+  menuOpen: boolean;
+  onToggleMenu: () => void;
+  label: string;
+}> = ({ sleepAfterCurrentTrack, menuOpen, onToggleMenu, label }) => {
+  const { sleepRemainingSec } = useMusicProgress();
+  const isActive = sleepAfterCurrentTrack || sleepRemainingSec !== null;
+  return (
+    <button
+      type="button"
+      onClick={onToggleMenu}
+      aria-expanded={menuOpen}
+      aria-label={label}
+      title={label}
+      className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+      style={{
+        color: isActive ? 'var(--accent-text)' : 'var(--text-secondary)',
+        backgroundColor: isActive ? 'var(--accent-soft)' : undefined,
+      }}
+    >
+      <Moon className="w-4 h-4" />
+      {sleepRemainingSec !== null && (
+        <span className="text-[10px] font-tabular font-semibold">
+          {formatTime(sleepRemainingSec)}
+        </span>
+      )}
+    </button>
+  );
+};
 
 const MusicDriveModeBridge: React.FC<{
   title: string;

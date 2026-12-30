@@ -1106,4 +1106,9 @@ export const EN_DICT: Record<I18nKey, string> = {
   'music.probeResolveSearchOnly': 'Search Only',
   'music.probeResolveFail': 'Resolve Failed',
   'music.sourceLiveProbeDone': 'Live probe for "{name}": {status}',
+  'music.onlineFilterAll': 'All ({count})',
+  'music.onlineDedupMerged': '{count} duplicates merged',
+  'music.onlineDedupToggle': 'Deduplicate',
+  'music.onlineAltSourcesBadge': '+{count} alt',
+  'music.onlineFilterAria': 'Filter search results by platform or source',
 };

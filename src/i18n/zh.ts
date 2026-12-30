@@ -1101,6 +1101,11 @@ export const ZH_DICT = {
   'music.probeResolveSearchOnly': '仅搜索通过',
   'music.probeResolveFail': '解析失败',
   'music.sourceLiveProbeDone': '「{name}」实测结果：{status}',
+  'music.onlineFilterAll': '全部 ({count})',
+  'music.onlineDedupMerged': '已智能去重 {count} 条',
+  'music.onlineDedupToggle': '智能去重',
+  'music.onlineAltSourcesBadge': '+{count} 备选源',
+  'music.onlineFilterAria': '按平台或音源筛选搜索结果',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

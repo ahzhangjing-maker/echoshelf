@@ -1104,6 +1104,7 @@ export const MusicView: React.FC = () => {
           onlineSearching={onlineSearching}
           onlineResults={onlineResults}
           onlineSearchErrors={onlineSearchErrors}
+          sourcePriorityOrder={sources.map((s) => s.id)}
           audioQuality={audioQuality}
           currentTrackId={currentTrackId}
           isPlaying={isPlaying}

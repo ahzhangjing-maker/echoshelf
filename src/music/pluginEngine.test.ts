@@ -8,6 +8,8 @@ import {
   clearPluginRuntimeCache,
   comparePluginVersions,
   cycleMusicQuality,
+  deduplicateSearchTracks,
+  filterOnlineSearchTracks,
   findFallbackTrackStream,
   formatPluginSandboxError,
   getQualityFallbackChain,
@@ -683,5 +685,52 @@ module.exports = {
     const probeFail = await probeMusicSourceLive(brokenSrc);
     expect(probeFail.urlReachable).toBe(true);
     expect(probeFail.resolveStatus).toBe('fail');
+  });
+
+  it('deduplicates multi-source search results by normalized title+artist and supports platform/source filtering', () => {
+    const tracks = [
+      {
+        id: 'a1',
+        title: '晴天',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'src-low',
+        sourceName: 'LowPrioritySrc',
+        platform: 'wy',
+      },
+      {
+        id: 'b1',
+        title: '晴天 (Live)',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'src-high',
+        sourceName: 'HighPrioritySrc',
+        platform: 'tx',
+      },
+      {
+        id: 'b2',
+        title: '稻香',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'src-high',
+        sourceName: 'HighPrioritySrc',
+        platform: 'kw',
+      },
+    ];
+
+    const groups = deduplicateSearchTracks(tracks, ['src-high', 'src-low']);
+    expect(groups).toHaveLength(2);
+    // Higher-priority source becomes primary for the merged "晴天" group
+    expect(groups[0].primary.id).toBe('b1');
+    expect(groups[0].alternatives.map((a) => a.id)).toEqual(['a1']);
+    expect(groups[0].platforms).toEqual(['wy', 'tx']);
+    expect(groups[1].primary.id).toBe('b2');
+
+    // Platform & source filters operate cleanly on the raw results
+    expect(filterOnlineSearchTracks(tracks, { platform: 'WY' }).map((t) => t.id)).toEqual(['a1']);
+    expect(filterOnlineSearchTracks(tracks, { sourceId: 'src-high' }).map((t) => t.id)).toEqual([
+      'b1',
+      'b2',
+    ]);
   });
 });

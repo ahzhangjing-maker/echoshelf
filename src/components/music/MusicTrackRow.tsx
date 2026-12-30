@@ -14,6 +14,7 @@ export interface MusicTrackRowProps {
   playNextLabel: string;
   favAriaLabel: string;
   resolvingLabel: string;
+  altSourcesBadge?: string;
   moveUpLabel?: string;
   moveDownLabel?: string;
   removeFromPlaylistLabel?: string;
@@ -36,6 +37,7 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
     playNextLabel,
     favAriaLabel,
     resolvingLabel,
+    altSourcesBadge,
     moveUpLabel,
     moveDownLabel,
     removeFromPlaylistLabel,
@@ -101,12 +103,34 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         className="flex items-center gap-1 sm:gap-1.5 shrink-0 text-xs"
         style={{ color: 'var(--text-muted)' }}
       >
+        {track.platform && (
+          <span
+            className="hidden sm:inline px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            {track.platform}
+          </span>
+        )}
         <span
-          className="hidden sm:inline px-2 py-0.5 rounded-full"
+          className="hidden sm:inline px-2 py-0.5 rounded-full max-w-[9rem] truncate"
           style={{ backgroundColor: 'var(--bg-app)' }}
         >
           {track.sourceName}
         </span>
+        {altSourcesBadge && (
+          <span
+            className="hidden md:inline px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {altSourcesBadge}
+          </span>
+        )}
         <span className="font-tabular">
           {track.durationSec ? formatTime(track.durationSec) : '--:--'}
         </span>

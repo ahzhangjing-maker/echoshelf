@@ -1343,6 +1343,92 @@ export async function probeMusicSourceLive(
   }
 }
 
+// ─── Multi-Source Aggregated Search Deduplication & Filtering ────────────────
+
+export interface DeduplicatedTrackGroup {
+  key: string;
+  primary: MusicTrack;
+  alternatives: MusicTrack[];
+  sourceNames: string[];
+  platforms: string[];
+}
+
+export function formatMusicPlatformLabel(platform?: string): string {
+  const code = (platform || '').trim().toLowerCase();
+  if (!code) return '';
+  return code.toUpperCase();
+}
+
+/**
+ * Groups and deduplicates aggregated search tracks across multiple music sources
+ * using normalized `title + artist`. Higher-priority sources (earlier in
+ * `preferredSourceOrder`) win as the primary displayed track while alternatives
+ * are retained for badge display and fallback awareness.
+ */
+export function deduplicateSearchTracks(
+  tracks: MusicTrack[],
+  preferredSourceOrder: string[] = []
+): DeduplicatedTrackGroup[] {
+  const rankMap = new Map<string, number>();
+  preferredSourceOrder.forEach((id, idx) => {
+    rankMap.set(id, idx);
+  });
+  const getPriorityRank = (sourceId: string) => rankMap.get(sourceId) ?? Number.MAX_SAFE_INTEGER;
+
+  const groups: DeduplicatedTrackGroup[] = [];
+  const byKey = new Map<string, DeduplicatedTrackGroup>();
+
+  for (const track of tracks) {
+    const titleKey = normalizeTrackMatchKey(track.title);
+    const artistKey = normalizeTrackMatchKey(track.artist);
+    const key = titleKey ? `${titleKey}::${artistKey}` : track.id;
+    const existing = byKey.get(key);
+
+    if (!existing) {
+      const group: DeduplicatedTrackGroup = {
+        key,
+        primary: track,
+        alternatives: [],
+        sourceNames: track.sourceName ? [track.sourceName] : [],
+        platforms: track.platform ? [track.platform.toLowerCase()] : [],
+      };
+      byKey.set(key, group);
+      groups.push(group);
+      continue;
+    }
+
+    if (getPriorityRank(track.sourceId) < getPriorityRank(existing.primary.sourceId)) {
+      existing.alternatives.push(existing.primary);
+      existing.primary = track;
+    } else {
+      existing.alternatives.push(track);
+    }
+
+    if (track.sourceName && !existing.sourceNames.includes(track.sourceName)) {
+      existing.sourceNames.push(track.sourceName);
+    }
+    const plat = track.platform?.toLowerCase();
+    if (plat && !existing.platforms.includes(plat)) {
+      existing.platforms.push(plat);
+    }
+  }
+
+  return groups;
+}
+
+export function filterOnlineSearchTracks(
+  tracks: MusicTrack[],
+  filter: { sourceId?: string; platform?: string }
+): MusicTrack[] {
+  return tracks.filter((tr) => {
+    if (filter.sourceId && tr.sourceId !== filter.sourceId) return false;
+    if (filter.platform && (tr.platform || '').toLowerCase() !== filter.platform.toLowerCase()) {
+      return false;
+    }
+    return true;
+  });
+}
+
 function extractLrcFromResolved(res: unknown, fieldPath?: string): string | undefined {
   if (typeof res === 'string') return res.trim() || undefined;
   if (!res || typeof res !== 'object') return undefined;

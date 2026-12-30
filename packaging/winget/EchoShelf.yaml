@@ -37,6 +37,6 @@ UpgradeBehavior: install
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.18.0/EchoShelf_2.18.0_x64-setup.exe
-    InstallerSha256: 2BADD58475094727F353DC0BBBCDA0AF70252DF941069062AC6A54D2D7056241
+    InstallerSha256: AB9FA454471A2C1F2026BBFBDBECF717ACC570D0E75146A3D6B790CBB4931C45
 ManifestType: singleton
 ManifestVersion: 1.6.0

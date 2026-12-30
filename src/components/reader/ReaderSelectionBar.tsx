@@ -1,6 +1,7 @@
 import type React from 'react';
-import { Copy, Quote, Sparkles } from 'lucide-react';
+import { BookA, Copy, Quote, Sparkles } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
+import { extractLookupWord } from '../../reader/dictionaryLookup';
 import type { ReaderThemeTokens } from '../../reader/readerPrefs';
 
 export interface TextSelectionState {
@@ -13,6 +14,7 @@ interface ReaderSelectionBarProps {
   selection: TextSelectionState | null;
   tokens: ReaderThemeTokens;
   onAskAi: (text: string) => void;
+  onDefineWord?: (word: string) => void;
   onQuoteCard: (text: string) => void;
   onCopy: (text: string) => void;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
@@ -22,11 +24,13 @@ export const ReaderSelectionBar: React.FC<ReaderSelectionBarProps> = ({
   selection,
   tokens,
   onAskAi,
+  onDefineWord,
   onQuoteCard,
   onCopy,
   t,
 }) => {
   if (!selection) return null;
+  const lookupWord = onDefineWord ? extractLookupWord(selection.text) : null;
 
   return (
     <div
@@ -51,6 +55,17 @@ export const ReaderSelectionBar: React.FC<ReaderSelectionBarProps> = ({
         <Sparkles className="w-3 h-3" />
         <span>{t('reader.selAskAi')}</span>
       </button>
+      {lookupWord && onDefineWord && (
+        <button
+          type="button"
+          onClick={() => onDefineWord(lookupWord)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium cursor-pointer hover:opacity-80 transition-opacity"
+          style={{ color: tokens.text }}
+        >
+          <BookA className="w-3 h-3 text-[var(--accent-text)]" />
+          <span>{t('reader.lookupWord')}</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onQuoteCard(selection.text)}

@@ -1,11 +1,15 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Loader2,
   Minimize2,
+  RotateCcw,
   Sparkles,
+  Volume2,
+  X,
 } from 'lucide-react';
 import {
   ambientEngine,
@@ -35,6 +39,10 @@ import {
   saveParagraphTranslation,
   translateReaderParagraph,
 } from '../reader/paragraphTranslate';
+import {
+  type DictionaryEntryResult,
+  lookupEnglishWord,
+} from '../reader/dictionaryLookup';
 import {
   clampReaderFontSize,
   computeCharsPerPage,
@@ -129,6 +137,17 @@ export const BookReaderModal: React.FC = () => {
   const [hudMessage, setHudMessage] = useState<string | null>(null);
   const [paraTranslations, setParaTranslations] = useState<Record<number, string>>({});
   const [translatingParaIdx, setTranslatingParaIdx] = useState<number | null>(null);
+  const [jumpBackOrigin, setJumpBackOrigin] = useState<{
+    chapterIndex: number;
+    scrollRatio: number;
+    pageIndex: number;
+  } | null>(null);
+  const [dictState, setDictState] = useState<{
+    word: string;
+    loading: boolean;
+    entry: DictionaryEntryResult | null;
+    error: string | null;
+  } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
@@ -506,10 +525,20 @@ export const BookReaderModal: React.FC = () => {
   }, [book, searchQuery]);
 
   const goToChapter = useCallback(
-    (nextIdx: number, opts?: { jumpPara?: number; startAtEnd?: boolean }) => {
+    (
+      nextIdx: number,
+      opts?: { jumpPara?: number; startAtEnd?: boolean; skipJumpBackRecord?: boolean }
+    ) => {
       const curBook = bookRef.current;
       if (!curBook) return;
       const clamped = Math.max(0, Math.min(curBook.chapters.length - 1, nextIdx));
+      if (!opts?.skipJumpBackRecord && clamped !== chapterIndex) {
+        setJumpBackOrigin({
+          chapterIndex,
+          scrollRatio: ratioRef.current,
+          pageIndex,
+        });
+      }
       pendingScrollRatioRef.current = opts?.startAtEnd ? 1 : 0;
       pendingJumpParaRef.current = opts?.jumpPara ?? null;
       pendingEndPageRef.current = Boolean(opts?.startAtEnd);
@@ -1040,6 +1069,63 @@ export const BookReaderModal: React.FC = () => {
     [book, chapterIndex]
   );
 
+  const handleDefineWord = useCallback(
+    async (word: string) => {
+      setTextSelection(null);
+      setDictState({ word, loading: true, entry: null, error: null });
+      try {
+        const entry = await lookupEnglishWord(word);
+        if (!entry) {
+          setDictState({
+            word,
+            loading: false,
+            entry: null,
+            error: t('reader.lookupNotFound', { word }),
+          });
+          return;
+        }
+        setDictState({ word, loading: false, entry, error: null });
+      } catch (err) {
+        setDictState({
+          word,
+          loading: false,
+          entry: null,
+          error: err instanceof Error ? err.message : t('reader.lookupNotFound', { word }),
+        });
+      }
+    },
+    [t]
+  );
+
+  const handleSaveDictVocab = useCallback(
+    (entry: DictionaryEntryResult) => {
+      const curBook = bookRef.current;
+      if (!curBook) return;
+      if (activeBook?.id !== curBook.id) {
+        playBook(curBook.id, { chapterIndex, autoPlay: false, expandPlayer: false });
+      }
+      const defsText = entry.definitions
+        .slice(0, 2)
+        .map((d) => `${d.partOfSpeech ? `(${d.partOfSpeech}) ` : ''}${d.definition}`)
+        .join('\n');
+      const headword = `${entry.word}${entry.phonetic ? ` ${entry.phonetic}` : ''}`;
+      addNote(defsText, 'vocabulary', headword);
+      showToast(t('reader.lookupSaved', { word: entry.word }), 'success');
+    },
+    [activeBook?.id, addNote, chapterIndex, playBook, showToast, t]
+  );
+
+  const handleJumpBack = useCallback(() => {
+    if (!jumpBackOrigin) return;
+    const target = jumpBackOrigin;
+    setJumpBackOrigin(null);
+    pendingScrollRatioRef.current = target.scrollRatio;
+    goToChapter(target.chapterIndex, { skipJumpBackRecord: true });
+    if (prefs.viewMode === 'paged') {
+      window.setTimeout(() => setPageIndex(target.pageIndex), 120);
+    }
+  }, [goToChapter, jumpBackOrigin, prefs.viewMode]);
+
   if (!book || !chapter) return null;
 
   const effectiveTheme: ReaderTheme = (() => {
@@ -1515,10 +1601,133 @@ export const BookReaderModal: React.FC = () => {
         selection={textSelection}
         tokens={tokens}
         onAskAi={handleAskAiSelection}
+        onDefineWord={(w) => void handleDefineWord(w)}
         onQuoteCard={handleQuoteCardSelection}
         onCopy={handleCopySelection}
         t={t}
       />
+
+      {/* Jump-Back Origin Pill (after cross-chapter jump) */}
+      {jumpBackOrigin && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border shadow-lg backdrop-blur-md px-3 py-1.5 text-xs font-sans"
+          style={{
+            backgroundColor: tokens.surface,
+            borderColor: tokens.border,
+            color: tokens.text,
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleJumpBack}
+            className="inline-flex items-center gap-1.5 font-medium cursor-pointer hover:opacity-85"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{t('reader.jumpBack', { chapter: jumpBackOrigin.chapterIndex + 1 })}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setJumpBackOrigin(null)}
+            className="p-0.5 rounded-full opacity-60 hover:opacity-100 cursor-pointer ml-1"
+            aria-label={t('shelf.cancel')}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
+      {/* Inline English Dictionary Lookup Popover */}
+      {dictState && (
+        <div
+          role="dialog"
+          aria-label={dictState.word}
+          className="fixed bottom-20 right-4 sm:right-8 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl p-4 space-y-2.5 text-xs font-sans"
+          style={{
+            backgroundColor: tokens.surface,
+            borderColor: tokens.border,
+            color: tokens.text,
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-sm truncate">{dictState.entry?.word ?? dictState.word}</span>
+              {dictState.entry?.phonetic && (
+                <span className="font-mono text-[11px]" style={{ color: tokens.muted }}>
+                  {dictState.entry.phonetic}
+                </span>
+              )}
+              {dictState.entry?.audioUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dictState.entry?.audioUrl) {
+                      void new Audio(dictState.entry.audioUrl).play().catch(() => {});
+                    }
+                  }}
+                  className="p-1 rounded-full hover:opacity-80 cursor-pointer"
+                  style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent-text)' }}
+                  aria-label="Play pronunciation"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setDictState(null)}
+              className="p-1 rounded-lg opacity-60 hover:opacity-100 cursor-pointer"
+              aria-label={t('shelf.cancel')}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {dictState.loading ? (
+            <div className="flex items-center gap-2 py-2" style={{ color: tokens.muted }}>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>{t('reader.lookupLoading')}</span>
+            </div>
+          ) : dictState.error ? (
+            <p style={{ color: tokens.muted }}>{dictState.error}</p>
+          ) : dictState.entry ? (
+            <>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {dictState.entry.definitions.map((def, i) => (
+                  <div key={`${def.partOfSpeech}-${i}`} className="leading-relaxed">
+                    {def.partOfSpeech && (
+                      <span
+                        className="italic mr-1.5 font-medium"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        {def.partOfSpeech}
+                      </span>
+                    )}
+                    <span>{def.definition}</span>
+                    {def.example && (
+                      <div className="text-[11px] mt-0.5 italic" style={{ color: tokens.muted }}>
+                        “{def.example}”
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="pt-2 border-t flex justify-end" style={{ borderColor: tokens.border }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dictState.entry) handleSaveDictVocab(dictState.entry);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-white font-medium cursor-pointer hover:opacity-90"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  <span>{t('reader.lookupSaveVocab')}</span>
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
 
       {ambientPrefs.preset !== 'off' && (
         <ReaderAmbientSleepWatcher onExpire={handleAmbientSleepExpire} />

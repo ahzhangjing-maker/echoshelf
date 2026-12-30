@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { BookCover } from '../components/BookCover';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { AUDIO_EXTENSIONS, importLocalAudioFiles } from '../parsers/localImport';
@@ -86,14 +87,7 @@ export const AudiobooksView: React.FC = () => {
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
   const [isProbingSources, setIsProbingSources] = useState(false);
 
-  useEffect(() => {
-    if (!showImportPanel) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowImportPanel(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showImportPanel]);
+  useModalEscape(showImportPanel, () => setShowImportPanel(false));
 
   useEffect(() => {
     if (!showImportPanel || sourceTab !== 'librivox' || lvLoadedOnce) return;
@@ -603,6 +597,7 @@ export const AudiobooksView: React.FC = () => {
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Escape' && absSearch) {
+                            e.stopPropagation();
                             setAbsSearch('');
                             if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, '');
                           }
@@ -700,7 +695,10 @@ export const AudiobooksView: React.FC = () => {
                     value={lvQuery}
                     onChange={(e) => setLvQuery(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Escape' && lvQuery) setLvQuery('');
+                      if (e.key === 'Escape' && lvQuery) {
+                        e.stopPropagation();
+                        setLvQuery('');
+                      }
                     }}
                     placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
                     aria-label="搜索 LibriVox 免费真人朗读公版有声书"
@@ -830,7 +828,10 @@ export const AudiobooksView: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && query) setQuery('');
+              if (e.key === 'Escape' && query) {
+                e.stopPropagation();
+                setQuery('');
+              }
             }}
             placeholder="搜索有声书..."
             aria-label="搜索有声书"

@@ -663,6 +663,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="text-xs font-medium">{item.label}</span>
                       <button
                         type="button"
+                        aria-pressed={isRecording}
                         onClick={() => setRecordingKey(isRecording ? null : item.key)}
                         className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold cursor-pointer"
                         style={

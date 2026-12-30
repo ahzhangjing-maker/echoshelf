@@ -74,6 +74,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
     onKeyDown={(e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     }}

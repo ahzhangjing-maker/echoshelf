@@ -70,11 +70,12 @@ const syncers = [
         ),
   },
   {
-    file: '.github/workflows/release.yml',
-    sync: (s) =>
-      s
-        .replace(/\(e\.g\. v\d+\.\d+\.\d+\)'/, `(e.g. ${tag})'`)
-        .replace(/(\n\s+default:\s*')v\d+\.\d+\.\d+(')/, `$1${tag}$2`),
+    file: 'packaging/homebrew/echoshelf.rb',
+    sync: (s) => s.replace(/^(\s*version\s+")[^"]+(")/m, `$1${version}$2`),
+  },
+  {
+    file: 'SECURITY.md',
+    sync: (s) => s.replace(/`\d+\.\d+\.x`/g, `\`${major}.${minor}.x\``),
   },
   {
     file: 'package-lock.json',

@@ -17,7 +17,8 @@
     "node": ">=24.0.0"
   },
   "overrides": {
-    "glob": "^15.0.17"
+    "glob": "^15.0.17",
+    "tar": "^8.2.3"
   },
   "keywords": [
     "audiobook",
@@ -48,6 +49,7 @@
     "cap:sync:ios": "npm run build && npx cap sync ios",
     "check:release": "node scripts/sync-release-manifests.mjs",
     "sync:release": "node scripts/sync-release-manifests.mjs --write",
+    "preflight:release": "node scripts/preflight-release.mjs",
     "sync:life-guide": "node scripts/sync-how-to-live-better.mjs"
   },
   "dependencies": {

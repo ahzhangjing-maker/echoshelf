@@ -7,9 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach installers to (e.g. v3.1.0)'
-        required: true
-        default: 'v3.1.0'
+        description: 'Release tag to build (leave blank to use package.json version)'
+        required: false
       target:
         description: 'Target platforms to build'
         type: choice
@@ -27,6 +26,10 @@ permissions:
   id-token: write
   attestations: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   prepare-release:
     runs-on: ubuntu-latest
@@ -42,6 +45,9 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then
+              TAG="v$(node -p 'require("./package.json").version')"
+            fi
           else
             TAG="${GITHUB_REF_NAME}"
           fi
@@ -498,6 +504,42 @@ jobs:
           if [ "${#INSTALLERS[@]}" -eq 0 ]; then
             echo "::error::No release installers downloaded for $TAG; refusing to publish incomplete metadata."
             exit 1
+          fi
+
+          # On a full release, require the complete expected asset set before
+          # generating SHA256SUMS.txt / latest.json. Partial workflow_dispatch
+          # runs (target != all) are still allowed to publish a subset.
+          FULL_RELEASE=true
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.target }}" != "all" ]; then
+            FULL_RELEASE=false
+          fi
+          if [ "$FULL_RELEASE" = "true" ]; then
+            VERSION="${TAG#v}"
+            EXPECTED=(
+              "EchoShelf_${VERSION}_x64-setup.exe"
+              "EchoShelf_${VERSION}_x64-setup.exe.sig"
+              "EchoShelf_${VERSION}_x64_en-US.msi"
+              "EchoShelf_${VERSION}_x64_en-US.msi.sig"
+              "EchoShelf_${VERSION}_universal.dmg"
+              "EchoShelf.app.tar.gz"
+              "EchoShelf.app.tar.gz.sig"
+              "EchoShelf_${VERSION}_amd64.AppImage"
+              "EchoShelf_${VERSION}_amd64.AppImage.sig"
+              "EchoShelf_${VERSION}_amd64.deb"
+              "EchoShelf-v${VERSION}-android.apk"
+              "EchoShelf-v${VERSION}-ios-unsigned.ipa"
+              "EchoShelf-v${VERSION}-offline-web.zip"
+            )
+            MISSING=()
+            for f in "${EXPECTED[@]}"; do
+              if [[ " ${INSTALLERS[*]} " != *" $f "* ]]; then
+                MISSING+=("$f")
+              fi
+            done
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              echo "::error::Incomplete release $TAG, missing ${#MISSING[@]} asset(s): ${MISSING[*]}"
+              exit 1
+            fi
           fi
 
           # 1. Generate Tauri v2 latest.json updater manifest from signed artifacts

@@ -34,6 +34,18 @@ for (const [file, re] of patterns) {
   else if (m[1] !== expected) errors.push(`${file}: ${m[1]} != package.json ${expected}`);
 }
 
+const changelog = read('CHANGELOG.md');
+const escaped = expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const heading = changelog.match(new RegExp(`^## \\[${escaped}\\]`, 'm'));
+if (!heading) {
+  errors.push(`CHANGELOG.md: missing entry "## [${expected}]" required by release notes`);
+} else {
+  const rest = changelog.slice(heading.index + heading[0].length);
+  const nextHeading = rest.search(/^## \[/m);
+  const body = (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+  if (!body) errors.push(`CHANGELOG.md: entry [${expected}] is empty`);
+}
+
 const [major, minor] = expected.split('.');
 const security = read('SECURITY.md');
 if (!security.includes(`\`${major}.${minor}.x\``)) {

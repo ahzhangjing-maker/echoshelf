@@ -1028,4 +1028,35 @@ export const EN_DICT: Record<I18nKey, string> = {
   'music.copiedErrorInfo': 'Copied error details',
   'toast.regionLabel': 'Notifications',
   'toast.dismiss': 'Dismiss notification',
+  'audiobooks.tabZhPublicDomain': 'Chinese Classics',
+  'audiobooks.zhPublicDomainIntro':
+    'Offline, zero-latency built-in Chinese public-domain classics (Public Domain / CC0) with instant built-in TTS listening.',
+  'audiobooks.zhSearchPlaceholder':
+    'Search Chinese classics by title, author, or tag (e.g. Tao Te Ching, Analects, Art of War)...',
+  'audiobooks.zhClearSearch': 'Clear Chinese classics search',
+  'audiobooks.zhLoading': 'Loading Chinese public-domain classics...',
+  'audiobooks.zhEmptyTitle': 'No matching Chinese classics found',
+  'audiobooks.zhEmptyDesc':
+    'Try searching by classic title, author, or dynasty, or reset to browse all curated Chinese classics.',
+  'audiobooks.zhOfflineTtsBadge': 'Offline · Built-in TTS',
+  'audiobooks.zhAddedToast': 'Added "{title}" for offline built-in TTS listening',
+  'audiobooks.zhLoadFailed': 'Failed to load Chinese public-domain catalog',
+  'audiobooks.zhImportFailed': 'Failed to add Chinese classic for listening',
+  'audiobooks.browseZhClassics': 'Browse Chinese Classics',
+  'audiobooks.librivoxNetworkFallback':
+    'Unable to reach archive.org (network or timeout issue); showing local curated classics instead',
+  'audiobooks.librivoxNetworkFallbackWithReason':
+    'Unable to reach archive.org (network or timeout issue); showing local curated classics instead ({reason})',
+  'audiobooks.librivoxEmptyTitle': 'No matching LibriVox audiobooks found',
+  'audiobooks.librivoxEmptyHint':
+    'LibriVox mainly indexes English and Pinyin titles. Try keywords such as Chinese, Lun Yu, Dao De Jing, Three Classic Chinese Texts, or an Archive identifier.',
+  'audiobooks.librivoxResetToFeatured': 'Clear search & show featured',
+  'audiobooks.librivoxSearchPlaceholder':
+    'Search LibriVox audiobooks (English/Pinyin or Archive ID, e.g. Chinese, Dao De Jing, three_chinese_classics_0907_librivox)...',
+  'audiobooks.librivoxSearchFailed': 'Failed to search LibriVox audiobooks',
+  'audiobooks.librivoxLoadFailed': 'Failed to load LibriVox public catalog',
+  'audiobooks.addToListening': 'Add to Listen',
+  'audiobooks.addedListenNow': 'Added',
+  'audiobooks.step1Hint':
+    'Pick a source below (Chinese Classics or Local work offline; LibriVox streams online)',
 };

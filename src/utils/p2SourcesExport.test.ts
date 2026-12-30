@@ -117,7 +117,7 @@ describe('P2-05 external source boundaries', () => {
     const [calledUrl, init] = mocks.nativeFetch.mock.calls[0];
     expect(String(calledUrl)).toContain('archive.org/advancedsearch.php');
     expect(decodeURIComponent(String(calledUrl))).toContain('C\\+\\+');
-    expect(init).toMatchObject({ method: 'GET', timeoutMs: 8000 });
+    expect(init).toMatchObject({ method: 'GET', timeoutMs: 5000 });
     expect(hits.some((h) => h.externalId === 'test_item')).toBe(true);
   });
 });

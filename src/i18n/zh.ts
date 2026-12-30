@@ -1026,6 +1026,35 @@ export const ZH_DICT = {
   'music.copiedErrorInfo': '已复制报错信息',
   'toast.regionLabel': '系统通知',
   'toast.dismiss': '关闭通知',
+  'audiobooks.tabZhPublicDomain': '中文公版书库',
+  'audiobooks.zhPublicDomainIntro':
+    '免联网、零延迟内置中文公版古籍（Public Domain / CC0），一键加入听书并走内置免费 TTS 朗读。',
+  'audiobooks.zhSearchPlaceholder':
+    '搜索中文公版古籍书名、作者或标签（如 道德经、论语、孙子兵法、聊斋、红楼梦）...',
+  'audiobooks.zhClearSearch': '清空中文公版书库搜索',
+  'audiobooks.zhLoading': '正在加载中文公版书库...',
+  'audiobooks.zhEmptyTitle': '未找到匹配的中文公版古籍',
+  'audiobooks.zhEmptyDesc':
+    '可尝试搜索「道德经」「论语」「孙子兵法」「聊斋」「红楼梦」「苏轼」等关键词。',
+  'audiobooks.zhOfflineTtsBadge': '免联网 · 内置 TTS',
+  'audiobooks.zhAddedToast': '已加入听书「{title}」（免联网 · 内置 TTS 朗读）',
+  'audiobooks.zhLoadFailed': '加载中文公版书库失败',
+  'audiobooks.zhImportFailed': '加入中文公版听书失败',
+  'audiobooks.browseZhClassics': '浏览中文公版书库',
+  'audiobooks.librivoxNetworkFallback': '无法连接 archive.org（可能受网络环境影响），已展示本地精选',
+  'audiobooks.librivoxNetworkFallbackWithReason':
+    '无法连接 archive.org（可能受网络环境影响），已展示本地精选（{reason}）',
+  'audiobooks.librivoxEmptyTitle': '未搜索到匹配的 LibriVox 有声书',
+  'audiobooks.librivoxEmptyHint':
+    'LibriVox 目录以英文与拼音检索为主，建议改用英文/拼音关键词（如 Chinese、Lun Yu、Dao De Jing、Three Classic Chinese Texts），或直接输入 Archive ID。',
+  'audiobooks.librivoxResetToFeatured': '清空搜索，回到精选列表',
+  'audiobooks.librivoxSearchPlaceholder':
+    '搜索 LibriVox 公版有声书（英文/拼音或 Archive ID，如 Chinese, Dao De Jing, three_chinese_classics_0907_librivox）...',
+  'audiobooks.librivoxSearchFailed': '搜索 LibriVox 有声书失败',
+  'audiobooks.librivoxLoadFailed': '加载 LibriVox 公开有声书库失败',
+  'audiobooks.addToListening': '加入听书',
+  'audiobooks.addedListenNow': '已加入',
+  'audiobooks.step1Hint': '选下面一种来源（免联网选中文公版书库或本地，联网选 LibriVox）',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

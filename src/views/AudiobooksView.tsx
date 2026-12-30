@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Check,
   ClipboardPaste,
   Download,
@@ -28,13 +29,22 @@ import {
   importAudiobookshelfItemToBook,
   testAudiobookshelfConnection,
 } from '../sources/audiobookshelfProvider';
+import { LibriVoxSearchError } from '../sources/librivoxProvider';
 import { sourceRegistry } from '../sources/registry';
 import type { CatalogBookItem } from '../sources/types';
 import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
+import type { Book } from '../types/book';
 import { formatTime } from '../utils/format';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 const LIBRIVOX_HEALTH_URL = RSS_PUBLIC_PRESETS.find((p) => p.id === 'librivox-latest')?.url ?? '';
+
+const LIBRIVOX_SUGGESTION_KEYWORDS = [
+  'Chinese',
+  'Lun Yu',
+  'Dao De Jing',
+  'Three Classic Chinese Texts',
+] as const;
 
 const AUDIOBOOK_SOURCE_KINDS = new Set([
   'local-audio',
@@ -43,7 +53,11 @@ const AUDIOBOOK_SOURCE_KINDS = new Set([
   'studio-synthesized',
 ]);
 
-type AudioSourceTab = 'abs' | 'librivox' | 'local';
+function isAudiobookShelfItem(book: Book): boolean {
+  return AUDIOBOOK_SOURCE_KINDS.has(book.sourceKind) || Boolean(book.sourceId?.startsWith('zh-pd-'));
+}
+
+type AudioSourceTab = 'abs' | 'librivox' | 'zh-public-domain' | 'local';
 
 export const AudiobooksView: React.FC = () => {
   const {
@@ -55,6 +69,7 @@ export const AudiobooksView: React.FC = () => {
     playBook,
     setActiveTab,
     showToast,
+    t,
   } = useEchoShelf();
 
   const [query, setQuery] = useState('');
@@ -81,16 +96,26 @@ export const AudiobooksView: React.FC = () => {
   const [lvItems, setLvItems] = useState<CatalogBookItem[]>([]);
   const [lvLoading, setLvLoading] = useState(false);
   const [lvImportingId, setLvImportingId] = useState<string | null>(null);
-  const [lvLoadedOnce, setLvLoadedOnce] = useState(false);
+  const lvLoadedOnceRef = useRef(false);
+  const lvSearchSeqRef = useRef(0);
+
+  // Built-in Chinese public-domain classics state (offline, zero-latency TTS listening)
+  const [zhQuery, setZhQuery] = useState('');
+  const [zhItems, setZhItems] = useState<CatalogBookItem[]>([]);
+  const [zhLoading, setZhLoading] = useState(false);
+  const [zhImportingId, setZhImportingId] = useState<string | null>(null);
+  const zhLoadedOnceRef = useRef(false);
 
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
   const [isProbingSources, setIsProbingSources] = useState(false);
+  const tRef = useRef(t);
+  tRef.current = t;
 
   useModalEscape(showImportPanel, () => setShowImportPanel(false));
 
   useEffect(() => {
-    if (!showImportPanel || sourceTab !== 'librivox' || lvLoadedOnce) return;
+    if (!showImportPanel || sourceTab !== 'librivox' || lvLoadedOnceRef.current) return;
     const provider = sourceRegistry.get('librivox');
     if (!provider) return;
     let cancelled = false;
@@ -98,26 +123,51 @@ export const AudiobooksView: React.FC = () => {
     provider
       .getFeatured()
       .then((items) => {
-        if (!cancelled) {
-          setLvItems(items);
-          setLvLoadedOnce(true);
-        }
+        if (cancelled) return;
+        lvLoadedOnceRef.current = true;
+        setLvItems(items);
+        setLvLoading(false);
       })
       .catch((err) => {
-        if (!cancelled) {
-          setSourceError(err instanceof Error ? err.message : '加载 LibriVox 公开有声书库失败');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLvLoading(false);
+        if (cancelled) return;
+        setSourceError(
+          err instanceof Error ? err.message : tRef.current('audiobooks.librivoxLoadFailed')
+        );
+        setLvLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [showImportPanel, sourceTab, lvLoadedOnce]);
+  }, [showImportPanel, sourceTab]);
+
+  useEffect(() => {
+    if (!showImportPanel || sourceTab !== 'zh-public-domain' || zhLoadedOnceRef.current) return;
+    const provider = sourceRegistry.get('zh-public-domain');
+    if (!provider) return;
+    let cancelled = false;
+    setZhLoading(true);
+    provider
+      .getFeatured()
+      .then((items) => {
+        if (cancelled) return;
+        zhLoadedOnceRef.current = true;
+        setZhItems(items);
+        setZhLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSourceError(
+          err instanceof Error ? err.message : tRef.current('audiobooks.zhLoadFailed')
+        );
+        setZhLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showImportPanel, sourceTab]);
 
   const allNativeAudiobooksCount = useMemo(
-    () => books.filter((b) => AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind)).length,
+    () => books.filter(isAudiobookShelfItem).length,
     [books]
   );
 
@@ -126,7 +176,7 @@ export const AudiobooksView: React.FC = () => {
     return books
       .filter(
         (b) =>
-          AUDIOBOOK_SOURCE_KINDS.has(b.sourceKind) &&
+          isAudiobookShelfItem(b) &&
           (!q ||
             b.title.toLowerCase().includes(q) ||
             b.author.toLowerCase().includes(q) ||
@@ -142,6 +192,14 @@ export const AudiobooksView: React.FC = () => {
       if (b.sourceId) ids.add(b.sourceId);
     }
     return ids;
+  }, [books]);
+
+  const importedSourceUrls = useMemo(() => {
+    const urls = new Set<string>();
+    for (const b of books) {
+      if (b.sourceUrl) urls.add(b.sourceUrl);
+    }
+    return urls;
   }, [books]);
 
   const handleLocalAudioPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -255,22 +313,80 @@ export const AudiobooksView: React.FC = () => {
     }
   };
 
-  const handleSearchLibriVox = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runLibriVoxSearch = async (rawQuery: string) => {
     const provider = sourceRegistry.get('librivox');
     if (!provider) return;
+    const seq = ++lvSearchSeqRef.current;
+    const trimmed = rawQuery.trim();
     setLvLoading(true);
     setSourceError(null);
     try {
-      const items = lvQuery.trim()
-        ? await provider.search(lvQuery.trim())
-        : await provider.getFeatured();
+      const items = trimmed ? await provider.search(trimmed) : await provider.getFeatured();
+      if (seq !== lvSearchSeqRef.current) return;
       setLvItems(items);
-      setLvLoadedOnce(true);
+      lvLoadedOnceRef.current = true;
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : '搜索 LibriVox 有声书失败');
+      if (seq !== lvSearchSeqRef.current) return;
+      if (err instanceof LibriVoxSearchError) {
+        setLvItems(err.fallbackItems);
+        lvLoadedOnceRef.current = true;
+        setSourceError(err.message);
+      } else {
+        setSourceError(err instanceof Error ? err.message : t('audiobooks.librivoxSearchFailed'));
+      }
     } finally {
-      setLvLoading(false);
+      if (seq === lvSearchSeqRef.current) {
+        setLvLoading(false);
+      }
+    }
+  };
+
+  const handleSearchLibriVox = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runLibriVoxSearch(lvQuery);
+  };
+
+  const handleResetLibriVox = async () => {
+    setLvQuery('');
+    await runLibriVoxSearch('');
+  };
+
+  const runZhPublicDomainSearch = async (rawQuery: string) => {
+    const provider = sourceRegistry.get('zh-public-domain');
+    if (!provider) return;
+    setZhLoading(true);
+    setSourceError(null);
+    try {
+      const trimmed = rawQuery.trim();
+      const items = trimmed ? await provider.search(trimmed) : await provider.getFeatured();
+      setZhItems(items);
+      zhLoadedOnceRef.current = true;
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.zhLoadFailed'));
+    } finally {
+      setZhLoading(false);
+    }
+  };
+
+  const handleImportZhPublicDomain = async (item: CatalogBookItem) => {
+    const existing = books.find((b) => b.sourceId === item.id || b.id === `zhpd_${item.id}`);
+    if (existing) {
+      playBook(existing.id, { autoPlay: true, expandPlayer: false });
+      return;
+    }
+    const provider = sourceRegistry.get('zh-public-domain');
+    if (!provider) return;
+    setZhImportingId(item.id);
+    setSourceError(null);
+    try {
+      const resolved = await provider.resolveBook(item);
+      addBook(resolved, false);
+      showToast(t('audiobooks.zhAddedToast', { title: resolved.title }), 'success');
+      playBook(resolved.id, { autoPlay: true, expandPlayer: false });
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.zhImportFailed'));
+    } finally {
+      setZhImportingId(null);
     }
   };
 
@@ -406,7 +522,7 @@ export const AudiobooksView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
               <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
-              <span>选下面一种来源（没搭服务器选 LibriVox 或本地）</span>
+              <span>{t('audiobooks.step1Hint')}</span>
             </span>
             <span aria-hidden="true">→</span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -420,12 +536,13 @@ export const AudiobooksView: React.FC = () => {
             </span>
           </div>
 
-          {/* 3 Audiobook-only Source Tabs */}
+          {/* 4 Audiobook-only Source Tabs */}
           <div className="flex flex-wrap gap-1.5">
             {(
               [
                 { id: 'abs', label: 'Audiobookshelf 私有书库', icon: Server },
                 { id: 'librivox', label: 'LibriVox 公开有声书', icon: Globe },
+                { id: 'zh-public-domain', label: t('audiobooks.tabZhPublicDomain'), icon: BookOpen },
                 { id: 'local', label: '本地有声书 / AI 合成', icon: FolderOpen },
               ] as const
             ).map((item) => {
@@ -477,14 +594,17 @@ export const AudiobooksView: React.FC = () => {
 
           {sourceError && (
             <div
-              className="rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-2"
+              role="alert"
+              className="w-full max-w-full overflow-hidden rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-2"
               style={{
                 backgroundColor: 'rgba(220, 76, 76, 0.08)',
                 borderColor: 'rgba(220, 76, 76, 0.3)',
                 color: 'var(--danger)',
               }}
             >
-              <span className="flex-1 min-w-0">{sourceError}</span>
+              <span className="flex-1 min-w-0 max-h-32 overflow-y-auto pr-1 leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {sourceError}
+              </span>
               <button
                 type="button"
                 aria-label="关闭错误提示"
@@ -706,11 +826,11 @@ export const AudiobooksView: React.FC = () => {
                     onKeyDown={(e) => {
                       if (e.key === 'Escape' && lvQuery) {
                         e.stopPropagation();
-                        setLvQuery('');
+                        void handleResetLibriVox();
                       }
                     }}
-                    placeholder="搜索 LibriVox 免费真人朗读公版有声书（如 Sherlock Holmes, Jane Austen）..."
-                    aria-label="搜索 LibriVox 免费真人朗读公版有声书"
+                    placeholder={t('audiobooks.librivoxSearchPlaceholder')}
+                    aria-label={t('audiobooks.librivoxSearchPlaceholder')}
                     className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
                     style={{ color: 'var(--text-primary)' }}
                   />
@@ -718,7 +838,7 @@ export const AudiobooksView: React.FC = () => {
                     <button
                       type="button"
                       aria-label="清空 LibriVox 搜索"
-                      onClick={() => setLvQuery('')}
+                      onClick={() => void handleResetLibriVox()}
                       className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                       style={{ color: 'var(--text-muted)' }}
                     >
@@ -742,10 +862,63 @@ export const AudiobooksView: React.FC = () => {
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>正在加载 LibriVox 有声书目录...</span>
                 </div>
+              ) : lvItems.length === 0 ? (
+                <div
+                  className="rounded-xl border border-dashed p-5 text-center space-y-3"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {t('audiobooks.librivoxEmptyTitle')}
+                  </div>
+                  <p className="text-xs max-w-lg mx-auto leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                    {t('audiobooks.librivoxEmptyHint')}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {LIBRIVOX_SUGGESTION_KEYWORDS.map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => {
+                          setLvQuery(kw);
+                          void runLibriVoxSearch(kw);
+                        }}
+                        className="px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:border-[var(--accent)] transition-colors"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {kw}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => void handleResetLibriVox()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border hover:bg-[var(--bg-elevated)] transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>{t('audiobooks.librivoxResetToFeatured')}</span>
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
                   {lvItems.map((item) => {
-                    const added = importedSourceIds.has(item.id);
+                    const added =
+                      importedSourceIds.has(item.id) ||
+                      importedSourceIds.has(item.externalId) ||
+                      Boolean(item.sourceUrl && importedSourceUrls.has(item.sourceUrl));
                     return (
                       <div
                         key={item.id}
@@ -780,7 +953,7 @@ export const AudiobooksView: React.FC = () => {
                           ) : (
                             <Plus className="w-3 h-3" />
                           )}
-                          <span>{added ? '已加入' : '加入听书'}</span>
+                          <span>{added ? t('audiobooks.addedListenNow') : t('audiobooks.addToListening')}</span>
                         </button>
                       </div>
                     );
@@ -790,7 +963,169 @@ export const AudiobooksView: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 3: Local Audio & AI Studio */}
+          {/* TAB 3: Built-in Chinese Public-Domain Classics (Offline Built-in TTS) */}
+          {sourceTab === 'zh-public-domain' && (
+            <div className="space-y-3">
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {t('audiobooks.zhPublicDomainIntro')}
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runZhPublicDomainSearch(zhQuery);
+                }}
+                className="flex gap-2"
+              >
+                <div
+                  className="flex-1 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border focus-within:border-[var(--accent)]"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    value={zhQuery}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setZhQuery(next);
+                      void runZhPublicDomainSearch(next);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && zhQuery) {
+                        e.stopPropagation();
+                        setZhQuery('');
+                        void runZhPublicDomainSearch('');
+                      }
+                    }}
+                    placeholder={t('audiobooks.zhSearchPlaceholder')}
+                    aria-label={t('audiobooks.zhSearchPlaceholder')}
+                    className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  {zhQuery && (
+                    <button
+                      type="button"
+                      aria-label={t('audiobooks.zhClearSearch')}
+                      onClick={() => {
+                        setZhQuery('');
+                        void runZhPublicDomainSearch('');
+                      }}
+                      className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              {zhLoading ? (
+                <div className="py-6 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{t('audiobooks.zhLoading')}</span>
+                </div>
+              ) : zhItems.length === 0 ? (
+                <div
+                  className="rounded-xl border border-dashed p-5 text-center space-y-2.5"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {t('audiobooks.zhEmptyTitle')}
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {t('audiobooks.zhEmptyDesc')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZhQuery('');
+                      void runZhPublicDomainSearch('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border hover:bg-[var(--bg-elevated)] transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>{t('audiobooks.librivoxResetToFeatured')}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                  {zhItems.map((item) => {
+                    const added =
+                      importedSourceIds.has(item.id) ||
+                      books.some((b) => b.id === `zhpd_${item.id}`);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl border flex items-start justify-between gap-2.5"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-xs font-semibold truncate">{item.title}</div>
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                            {item.author}
+                            {item.durationLabel ? ` · ${item.durationLabel}` : ''}
+                          </div>
+                          <p
+                            className="text-[11px] line-clamp-2 leading-relaxed"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {item.description}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
+                            <span
+                              className="px-1.5 py-0.5 rounded-md font-medium"
+                              style={{
+                                backgroundColor: 'var(--accent-soft)',
+                                color: 'var(--accent-text)',
+                              }}
+                            >
+                              {t('audiobooks.zhOfflineTtsBadge')}
+                            </span>
+                            <span style={{ color: 'var(--text-muted)' }}>{item.license}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={zhImportingId === item.id}
+                          onClick={() => void handleImportZhPublicDomain(item)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                          style={
+                            added
+                              ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                              : { backgroundColor: 'var(--accent)', color: '#fff' }
+                          }
+                        >
+                          {zhImportingId === item.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : added ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Plus className="w-3 h-3" />
+                          )}
+                          <span>{added ? t('audiobooks.addedListenNow') : t('audiobooks.addToListening')}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: Local Audio & AI Studio */}
           {sourceTab === 'local' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
@@ -903,10 +1238,21 @@ export const AudiobooksView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setSourceTab('librivox');
+                      setSourceTab('zh-public-domain');
                       setShowImportPanel(true);
                     }}
                     className="echo-btn-primary !h-8 !text-xs"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{t('audiobooks.browseZhClassics')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceTab('librivox');
+                      setShowImportPanel(true);
+                    }}
+                    className="echo-btn-secondary !h-8 !text-xs"
                   >
                     <Globe className="w-3.5 h-3.5" />
                     <span>浏览免费有声书</span>

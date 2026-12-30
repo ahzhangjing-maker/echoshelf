@@ -5,6 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type I18nKey } from '../src/i18n';
+import { LibriVoxSearchError } from '../src/sources/librivoxProvider';
+import { sourceRegistry } from '../src/sources/registry';
 import { DEFAULT_SETTINGS } from '../src/storage/libraryStore';
 import type { Book, UserSettings } from '../src/types/book';
 
@@ -160,12 +162,115 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     expect(container.textContent).toContain('专属听书源中心');
     expect(container.textContent).toContain('Audiobookshelf 私有书库');
     expect(container.textContent).toContain('LibriVox 公开有声书');
+    expect(container.textContent).toContain('中文公版书库');
     expect(mockSetActiveTab).not.toHaveBeenCalledWith('import');
 
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(container.textContent).not.toContain('专属听书源中心');
+  });
+
+  it('AudiobooksView supports Chinese public-domain classics tab and LibriVox empty-state & fallback error UI', async () => {
+    await act(async () => {
+      root.render(<AudiobooksView />);
+    });
+
+    const importBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('导入听书源')
+    );
+    await act(async () => {
+      importBtn?.click();
+    });
+
+    // Switch to built-in Chinese public-domain classics tab
+    const zhTab = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('中文公版书库')
+    );
+    expect(zhTab).toBeDefined();
+    await act(async () => {
+      zhTab?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('道德经');
+    expect(container.textContent).toContain('红楼梦');
+
+    const addButtons = Array.from(container.querySelectorAll('button')).filter(
+      (b) => b.textContent?.trim() === '加入听书'
+    );
+    expect(addButtons.length).toBeGreaterThanOrEqual(11);
+    await act(async () => {
+      addButtons[0].click();
+      await Promise.resolve();
+    });
+    expect(mockAddBook).toHaveBeenCalledTimes(1);
+    expect(mockPlayBook).toHaveBeenCalledTimes(1);
+
+    // Switch to LibriVox tab and verify empty state + reset + network fallback error banner
+    const lvProvider = sourceRegistry.get('librivox')!;
+    const searchSpy = vi.spyOn(lvProvider, 'search');
+
+    const lvTab = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('LibriVox 公开有声书')
+    );
+    await act(async () => {
+      lvTab?.click();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('三字经·百家姓·千字文');
+
+    // Empty search result renders suggestions + reset button
+    searchSpy.mockResolvedValueOnce([]);
+    const lvInput = container.querySelector(
+      'input[aria-label*="LibriVox"]'
+    ) as HTMLInputElement;
+    expect(lvInput).not.toBeNull();
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      nativeSetter?.call(lvInput, 'no-match-xyz');
+      lvInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const searchForm = lvInput.closest('form')!;
+    await act(async () => {
+      searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('未搜索到匹配的 LibriVox 有声书');
+    expect(container.textContent).toContain('Dao De Jing');
+    expect(container.textContent).toContain('清空搜索，回到精选列表');
+
+    // Reset button brings back featured classics
+    const resetBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('清空搜索，回到精选列表')
+    );
+    await act(async () => {
+      resetBtn?.click();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('三字经·百家姓·千字文');
+
+    // Network error surfaces readable fallback banner + fallback items
+    const featured = await lvProvider.getFeatured();
+    searchSpy.mockRejectedValueOnce(
+      new LibriVoxSearchError(
+        '无法连接 archive.org（可能受网络环境影响），已展示本地精选（请求超时）',
+        featured,
+        '请求超时'
+      )
+    );
+    await act(async () => {
+      nativeSetter?.call(lvInput, 'three_chinese_classics_0907_librivox');
+      lvInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('无法连接 archive.org');
+    expect(container.textContent).toContain('三字经·百家姓·千字文');
+
+    searchSpy.mockRestore();
   });
 
   it('PodcastsView lists only RSS podcasts and requires 2-click confirmation to unsubscribe', async () => {

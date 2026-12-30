@@ -1,7 +1,39 @@
+import { translate } from '../i18n';
+import { getRuntimeLocale } from '../i18n/bilingual';
 import type { Book, BookChapter } from '../types/book';
 import type { BookSourceProvider, CatalogBookItem } from './types';
 import { generateId, naturalCompare, pickCoverPalette } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
+
+export const LIBRIVOX_SEARCH_TIMEOUT_MS = 5000;
+const ARCHIVE_IDENTIFIER_RE = /^[a-zA-Z0-9_-]+$/;
+
+/**
+ * Detect Internet Archive item identifiers such as `three_chinese_classics_0907_librivox`
+ * or `art_of_war_librivox` (ASCII alphanumeric/underscore/hyphen containing `_` or ending
+ * with `_librivox`) so we can query `/metadata/<id>` directly before falling back to search.
+ */
+export function isArchiveIdentifier(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || !ARCHIVE_IDENTIFIER_RE.test(trimmed)) return false;
+  return trimmed.includes('_') || /_librivox$/i.test(trimmed);
+}
+
+/**
+ * Structured error raised when archive.org search fails or times out, carrying local
+ * curated fallback items so the UI can show both a clear diagnostic and usable entries.
+ */
+export class LibriVoxSearchError extends Error {
+  readonly fallbackItems: CatalogBookItem[];
+  readonly reason?: string;
+
+  constructor(message: string, fallbackItems: CatalogBookItem[], reason?: string) {
+    super(message);
+    this.name = 'LibriVoxSearchError';
+    this.fallbackItems = fallbackItems;
+    this.reason = reason;
+  }
+}
 
 /**
  * Escape user input for an Apache Lucene query (archive.org advancedsearch).
@@ -24,6 +56,38 @@ export function escapeLuceneQuery(raw: string): string {
  * Serves both as instant featured recommendations and offline fallback when network is unavailable.
  */
 const CURATED_LIBRIVOX_CLASSICS: CatalogBookItem[] = [
+  {
+    id: 'ia:three_chinese_classics_0907_librivox',
+    providerId: 'librivox',
+    title: '三字经·百家姓·千字文 (Three Classic Chinese Texts · 中文朗读)',
+    author: '王应麟 / 周兴嗣等 (LibriVox 中文志愿朗读)',
+    description:
+      '中国传统蒙学三大经典《三字经》《百家姓》《千字文》中文公版真人朗读，由 LibriVox 志愿者公益录制，语音清朗，适合国学启蒙与经典诵读。',
+    language: 'zh-CN',
+    tags: ['中文朗读', '国学经典', 'Chinese', 'Three Classic Chinese Texts', 'Public Domain', 'LibriVox'],
+    coverUrl: 'https://archive.org/services/img/three_chinese_classics_0907_librivox',
+    coverPalette: ['#9B3B2E', '#571E16', '#F8DFD9'],
+    durationLabel: '约 32 分钟',
+    externalId: 'three_chinese_classics_0907_librivox',
+    sourceUrl: 'https://archive.org/details/three_chinese_classics_0907_librivox',
+    license: 'Public Domain (CC0)',
+  },
+  {
+    id: 'ia:chinese_verse_1909_librivox',
+    providerId: 'librivox',
+    title: '中国古诗选 (Gems of Chinese Verse · 古典诗词公版朗读)',
+    author: '李白 / 杜甫 / 王维等 (tr. W. J. B. Fletcher)',
+    description:
+      '收录唐代名家古典诗词经典英译公版有声合集，由 LibriVox 志愿者公益录制，感受东西方语境下的中国古诗意境。',
+    language: 'en-US',
+    tags: ['中国古诗', '唐诗', 'Chinese', 'Public Domain', 'LibriVox'],
+    coverUrl: 'https://archive.org/services/img/chinese_verse_1909_librivox',
+    coverPalette: ['#3F5E4D', '#1E3328', '#D9ECE2'],
+    durationLabel: '约 2 小时 15 分',
+    externalId: 'chinese_verse_1909_librivox',
+    sourceUrl: 'https://archive.org/details/chinese_verse_1909_librivox',
+    license: 'Public Domain (CC0)',
+  },
   {
     id: 'ia:art_of_war_librivox',
     providerId: 'librivox',
@@ -153,6 +217,70 @@ function stripTags(input: string): string {
   return input.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+interface ArchiveMetadataPayload {
+  metadata?: {
+    identifier?: string;
+    title?: string;
+    creator?: string | string[];
+    description?: string | string[];
+    language?: string | string[];
+    runtime?: string;
+  };
+  files?: ArchiveFileEntry[];
+}
+
+function docToCatalogItem(providerId: string, doc: ArchiveSearchDoc): CatalogBookItem {
+  const title = doc.title || doc.identifier;
+  const creator = Array.isArray(doc.creator)
+    ? doc.creator.join(', ')
+    : doc.creator || 'LibriVox Volunteer';
+  const rawDesc = Array.isArray(doc.description)
+    ? doc.description.join(' ')
+    : doc.description || 'LibriVox 免费公版有声书';
+  const lang = Array.isArray(doc.language)
+    ? doc.language[0] || 'en-US'
+    : doc.language || 'en-US';
+
+  return {
+    id: `ia:${doc.identifier}`,
+    providerId,
+    title,
+    author: creator,
+    description: stripTags(rawDesc).slice(0, 220),
+    language: lang,
+    tags: ['LibriVox', 'Public Domain'],
+    coverUrl: `https://archive.org/services/img/${doc.identifier}`,
+    coverPalette: pickCoverPalette(title),
+    durationLabel: doc.runtime || undefined,
+    externalId: doc.identifier,
+    sourceUrl: `https://archive.org/details/${doc.identifier}`,
+    license: 'Public Domain (CC0)',
+  };
+}
+
+function mergeCuratedAndRemote(
+  localHits: CatalogBookItem[],
+  remoteItems: CatalogBookItem[]
+): CatalogBookItem[] {
+  const seen = new Set(localHits.map((i) => i.externalId));
+  const merged = [...localHits];
+  for (const item of remoteItems) {
+    if (!seen.has(item.externalId)) {
+      seen.add(item.externalId);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function formatNetworkFailureReason(err: unknown): string {
+  if (err instanceof Error) {
+    if (err.name === 'TimeoutError') return '请求超时';
+    return err.message.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  return String(err ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 export class LibriVoxArchiveProvider implements BookSourceProvider {
   readonly id = 'librivox';
   readonly name = 'LibriVox 公版有声书库';
@@ -166,76 +294,87 @@ export class LibriVoxArchiveProvider implements BookSourceProvider {
     return CURATED_LIBRIVOX_CLASSICS;
   }
 
+  private async fetchExactIdentifier(identifier: string): Promise<CatalogBookItem | null> {
+    const metaUrl = `https://archive.org/metadata/${encodeURIComponent(identifier)}`;
+    const res = await nativeFetch(metaUrl, {
+      method: 'GET',
+      timeoutMs: LIBRIVOX_SEARCH_TIMEOUT_MS,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as ArchiveMetadataPayload;
+    const meta = data.metadata;
+    if (!meta || (!meta.identifier && !meta.title)) return null;
+    return docToCatalogItem(this.id, {
+      identifier: meta.identifier || identifier,
+      title: meta.title,
+      creator: meta.creator,
+      description: meta.description,
+      language: meta.language,
+      runtime: meta.runtime,
+    });
+  }
+
   async search(query: string): Promise<CatalogBookItem[]> {
     const trimmed = query.trim();
     if (!trimmed) return this.getFeatured();
 
-    // Local quick match against curated list first as fallback
+    const lowerQ = trimmed.toLowerCase();
+    // Local quick match against curated list (including exact/partial Archive identifier)
     const localHits = CURATED_LIBRIVOX_CLASSICS.filter(
       (item) =>
-        item.title.toLowerCase().includes(trimmed.toLowerCase()) ||
-        item.author.toLowerCase().includes(trimmed.toLowerCase()) ||
-        item.tags.some((t) => t.toLowerCase().includes(trimmed.toLowerCase()))
+        item.externalId.toLowerCase().includes(lowerQ) ||
+        item.title.toLowerCase().includes(lowerQ) ||
+        item.author.toLowerCase().includes(lowerQ) ||
+        item.description.toLowerCase().includes(lowerQ) ||
+        item.tags.some((t) => t.toLowerCase().includes(lowerQ))
     );
+
+    const fallbackItems = localHits.length > 0 ? localHits : CURATED_LIBRIVOX_CLASSICS;
+    let lastError: unknown = null;
+
+    if (isArchiveIdentifier(trimmed)) {
+      try {
+        const exactItem = await this.fetchExactIdentifier(trimmed);
+        if (exactItem) {
+          return mergeCuratedAndRemote(localHits, [exactItem]);
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
 
     try {
       const luceneQ = escapeLuceneQuery(trimmed);
-      const query = encodeURIComponent(`collection:librivoxaudio AND (${luceneQ})`);
+      const searchQ = encodeURIComponent(`collection:librivoxaudio AND (${luceneQ})`);
       const fields = ['identifier', 'title', 'creator', 'description', 'language', 'runtime']
         .map((f) => `fl%5B%5D=${encodeURIComponent(f)}`)
         .join('&');
       const url =
         `https://archive.org/advancedsearch.php` +
-        `?q=${query}&${fields}` +
+        `?q=${searchQ}&${fields}` +
         `&sort%5B%5D=${encodeURIComponent('downloads desc')}&rows=16&page=1&output=json`;
 
-      const res = await nativeFetch(url, { method: 'GET', timeoutMs: 8000 });
+      const res = await nativeFetch(url, { method: 'GET', timeoutMs: LIBRIVOX_SEARCH_TIMEOUT_MS });
 
-      if (!res.ok) return localHits;
+      if (!res.ok) {
+        const reason = `HTTP ${res.status}`;
+        const msg = translate(getRuntimeLocale(), 'audiobooks.librivoxNetworkFallbackWithReason', {
+          reason,
+        });
+        throw new LibriVoxSearchError(msg, fallbackItems, reason);
+      }
+
       const json = (await res.json()) as { response?: { docs?: ArchiveSearchDoc[] } };
       const docs = json.response?.docs ?? [];
-
-      const remoteItems: CatalogBookItem[] = docs.map((doc) => {
-        const title = doc.title || doc.identifier;
-        const creator = Array.isArray(doc.creator)
-          ? doc.creator.join(', ')
-          : doc.creator || 'LibriVox Volunteer';
-        const rawDesc = Array.isArray(doc.description)
-          ? doc.description.join(' ')
-          : doc.description || 'LibriVox 免费公版有声书';
-        const lang = Array.isArray(doc.language)
-          ? doc.language[0] || 'en-US'
-          : doc.language || 'en-US';
-
-        return {
-          id: `ia:${doc.identifier}`,
-          providerId: this.id,
-          title,
-          author: creator,
-          description: stripTags(rawDesc).slice(0, 220),
-          language: lang,
-          tags: ['LibriVox', 'Public Domain'],
-          coverUrl: `https://archive.org/services/img/${doc.identifier}`,
-          coverPalette: pickCoverPalette(title),
-          durationLabel: doc.runtime || undefined,
-          externalId: doc.identifier,
-          sourceUrl: `https://archive.org/details/${doc.identifier}`,
-          license: 'Public Domain (CC0)',
-        };
-      });
-
-      // Deduplicate by externalId
-      const seen = new Set(localHits.map((i) => i.externalId));
-      const merged = [...localHits];
-      for (const item of remoteItems) {
-        if (!seen.has(item.externalId)) {
-          seen.add(item.externalId);
-          merged.push(item);
-        }
-      }
-      return merged;
-    } catch {
-      return localHits;
+      const remoteItems = docs.map((doc) => docToCatalogItem(this.id, doc));
+      return mergeCuratedAndRemote(localHits, remoteItems);
+    } catch (err) {
+      if (err instanceof LibriVoxSearchError) throw err;
+      const reason = formatNetworkFailureReason(err ?? lastError);
+      const msg = reason
+        ? translate(getRuntimeLocale(), 'audiobooks.librivoxNetworkFallbackWithReason', { reason })
+        : translate(getRuntimeLocale(), 'audiobooks.librivoxNetworkFallback');
+      throw new LibriVoxSearchError(msg, fallbackItems, reason || undefined);
     }
   }
 

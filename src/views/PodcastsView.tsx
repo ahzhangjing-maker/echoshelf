@@ -4,6 +4,7 @@ import {
   Activity,
   AlertCircle,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
@@ -11,6 +12,7 @@ import {
   Download,
   Globe,
   Heart,
+  ListPlus,
   Loader2,
   Play,
   Plus,
@@ -50,6 +52,8 @@ export const PodcastsView: React.FC = () => {
     removeBook,
     toggleFavorite,
     playBook,
+    playNextInQueue,
+    syncReadingProgress,
     showToast,
   } = useEchoShelf();
 
@@ -978,45 +982,77 @@ export const PodcastsView: React.FC = () => {
                             : `共 ${show.chapters.length} 集`}
                           {completedSet.size > 0 ? ` · 已听 ${completedSet.size} 集` : ''}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEpisodeDescByShow((prev) => ({
-                              ...prev,
-                              [show.id]: !prev[show.id],
-                            }))
-                          }
-                          aria-pressed={isReversed}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-                          style={{
-                            borderColor: 'var(--border-subtle)',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          <span>{isReversed ? '倒序' : '正序'}</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {show.chapters.length > 0 && completedSet.size < show.chapters.length && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                syncReadingProgress(
+                                  show.id,
+                                  show.chapters.length - 1,
+                                  1,
+                                  0
+                                );
+                                showToast(
+                                  translate(resolvedLocale, 'podcasts.markedAllPlayed', {
+                                    title: show.title,
+                                    count: show.chapters.length,
+                                  }),
+                                  'success'
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              <CheckCheck className="w-3 h-3" />
+                              <span>{translate(resolvedLocale, 'podcasts.markAllPlayed')}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEpisodeDescByShow((prev) => ({
+                                ...prev,
+                                [show.id]: !prev[show.id],
+                              }))
+                            }
+                            aria-pressed={isReversed}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            <span>{isReversed ? '倒序' : '正序'}</span>
+                          </button>
+                        </div>
                       </div>
                       <div className="divide-y max-h-80 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
                         {visibleEps.map(({ ch, idx }) => {
                           const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
                           const isCompleted = completedSet.has(idx);
                           return (
-                            <button
+                            <div
                               key={ch.id}
-                              type="button"
-                              onClick={() =>
-                                playBook(show.id, {
-                                  chapterIndex: idx,
-                                  autoPlay: true,
-                                  expandPlayer: false,
-                                })
-                              }
-                              className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                              className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
                               style={
                                 isActiveEp ? { backgroundColor: 'var(--accent-soft)' } : undefined
                               }
                             >
-                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  playBook(show.id, {
+                                    chapterIndex: idx,
+                                    autoPlay: true,
+                                    expandPlayer: false,
+                                  })
+                                }
+                                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                              >
                                 <span
                                   className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
                                   style={{
@@ -1058,14 +1094,34 @@ export const PodcastsView: React.FC = () => {
                                     </div>
                                   )}
                                 </div>
+                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    playNextInQueue(show.id, idx);
+                                    showToast(
+                                      translate(resolvedLocale, 'podcasts.queuedNext', {
+                                        title: ch.title,
+                                      }),
+                                      'success'
+                                    );
+                                  }}
+                                  title={translate(resolvedLocale, 'podcasts.playNext')}
+                                  aria-label={translate(resolvedLocale, 'podcasts.playNext')}
+                                  className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  <ListPlus className="w-3.5 h-3.5" />
+                                </button>
+                                <span
+                                  className="text-xs font-tabular"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
+                                </span>
                               </div>
-                              <span
-                                className="text-xs font-tabular shrink-0"
-                                style={{ color: 'var(--text-muted)' }}
-                              >
-                                {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
-                              </span>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>

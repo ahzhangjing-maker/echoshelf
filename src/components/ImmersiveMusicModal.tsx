@@ -30,6 +30,7 @@ import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { DriveModeModal } from './DriveModeModal';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { MusicEqModal } from './music/MusicEqModal';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 
@@ -619,7 +620,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [eqModalOpen, setEqModalOpen] = useState(false);
   const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: stageView === 'cover',
+    onDismiss: onClose,
+  });
 
   // Reset sub-view whenever modal re-opens so previous lyrics/queue sheet never leaks across sessions
   useEffect(() => {
@@ -708,17 +712,6 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   if (!open || !currentTrack) return null;
 
   const fav = isFavorite(currentTrack.id);
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (stageView !== 'cover') return;
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-  };
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || stageView !== 'cover') return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = endY - touchStartYRef.current;
-    touchStartYRef.current = null;
-    if (deltaY > 64) onClose();
-  };
 
   const qualityLabel =
     audioQuality === 'lossless'
@@ -733,12 +726,12 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       aria-modal="true"
       data-music-immersive="true"
       aria-label={t('music.immersiveTitle')}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      {...swipeDismiss.handlers}
       className="fixed inset-0 z-50 h-[100dvh] flex flex-col backdrop-blur-2xl animate-player-sheet-up overflow-hidden pb-safe"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-app) 94%, transparent)',
         color: 'var(--text-primary)',
+        ...swipeDismiss.dragStyle,
       }}
     >
       {/* Full-bleed Ambient Cover Glow Backdrop */}

@@ -32,6 +32,7 @@ import {
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { DriveModeModal } from './DriveModeModal';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -261,7 +262,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
   const [showPodcastSkipSheet, setShowPodcastSkipSheet] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: stageView === 'cover' && variant === 'modal',
+    onDismiss: onBack,
+  });
   const [chapterQuery, setChapterQuery] = useState('');
   const [chapterDesc, setChapterDesc] = useState(false);
 
@@ -631,19 +635,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       openPanelWithTab(preferredTab);
     }
   };
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (stageView !== 'cover' || variant !== 'modal') return;
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-  };
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || stageView !== 'cover' || variant !== 'modal') return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = endY - touchStartYRef.current;
-    touchStartYRef.current = null;
-    if (deltaY > 64) {
-      onBack();
-    }
-  };
   const handleQuickTimestampNote = () => {
     const excerpt = currentPreviewLine || activeChapter.title;
     addNote(activeChapter.title, isPodcast ? 'podcast' : 'bookmark', excerpt);
@@ -654,8 +645,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
   return (
     <div
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      {...swipeDismiss.handlers}
       className={
         variant === 'modal'
           ? 'fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden pb-safe'
@@ -666,6 +656,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         color: 'var(--text-primary)',
         borderColor: variant === 'page' ? 'var(--border-subtle)' : undefined,
         boxShadow: variant === 'page' ? 'var(--shadow-card)' : undefined,
+        ...(variant === 'modal' ? swipeDismiss.dragStyle : {}),
       }}
     >
       {/* Full-bleed Ambient Cover-Palette Lighting Layer */}

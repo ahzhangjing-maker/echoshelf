@@ -69,6 +69,9 @@ export const EN_DICT: Record<I18nKey, string> = {
   'install.short': 'Apps',
   'update.available': 'Update',
   'update.short': 'Update',
+  'update.newVersionToast': 'New version v{version} available — open Settings → Software Update',
+  'update.newVersionBadge': 'New v{version}',
+  'update.newVersionShort': 'New version v{version}',
   'skip.content': 'Skip to main content',
   'loading.module': 'Loading workbench module...',
 
@@ -1217,4 +1220,28 @@ export const EN_DICT: Record<I18nKey, string> = {
     'Auto speed ramp stepped up to {rate}x (resets on stop or book switch)',
   'player.bookmarkPinSentenceTitle': 'Jump to note at line {sentence}: {text}',
   'player.bookmarkPinNoExcerpt': 'Click to jump to this bookmark',
+  'music.lxPrimaryHint':
+    'Recommended: pick a local LX .js music source file or paste a .js / plugins.json URL to auto-detect platforms and capabilities.',
+  'music.lxPickLocalJs': 'Import Local .js Source',
+  'music.lxStep1': 'Pick .js file or paste URL',
+  'music.lxStep2': 'Auto-detect KW/KG/TX/WY/MG',
+  'music.lxStep3': 'Search songs & stream instantly',
+  'music.lxPublicSearchBanner':
+    'Public catalog search enabled — tracks automatically resolve audio streams via "{name}"',
+  'music.lxResolveOnlyReadyToast':
+    'Imported LX source "{name}" (platforms: {platforms}) paired with public search — ready to search and play',
+  'music.bundleImportPartial': 'Bundle imported: {ok} succeeded, {skipped} skipped ({summary})',
+  'music.bundleImportSkippedHeader': 'Skipped {count} invalid or unsupported source(s):',
+  'music.errCorsBlocked':
+    'Network request was blocked by CORS or the host is unreachable (original error: {detail}). iOS, Desktop, and Docker deployments bypass CORS automatically; on static Web, import a local .js file or use a CORS-enabled URL.',
+  'music.errNetworkTimeout':
+    'Request timed out: the source server responded too slowly or is unreachable on this network. Please retry or switch networks.',
+  'music.errHtmlWebpage':
+    'Fetched HTML webpage instead of a raw script or JSON (for GitHub links, use the raw.githubusercontent.com URL).',
+  'music.errObfuscatedScript':
+    'This script appears heavily obfuscated or relies on unsupported host internals. Please use a standard unobfuscated LX / MusicFree .js source.',
+  'music.errNoPlatform':
+    'This LX source declared no usable music platforms (such as KW / KG / TX / WY / MG). Check the script or try another source.',
+  'music.dropHintWithJs':
+    'Drop local audio files, .lrc lyrics, or LX / MusicFree .js music source scripts to import',
 };

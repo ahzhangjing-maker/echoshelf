@@ -39,10 +39,14 @@ import {
 import {
   checkMusicSourceUpdate,
   clearPluginRuntimeCache,
+  diagnoseMusicSourceError,
   importSingleUrlSource,
   isDynamicSearchableSource,
+  isResolveOnlyDynamicSource,
   probeMusicSourceLive,
   searchDynamicSource,
+  searchPublicMusicCatalog,
+  type SkippedPluginEntry,
 } from '../music/pluginEngine';
 import {
   buildMusicRanking,
@@ -122,6 +126,7 @@ export const MusicView: React.FC = () => {
   const [subsonicPass, setSubsonicPass] = useState('');
   const [inlinePayload, setInlinePayload] = useState('');
   const [addSourceError, setAddSourceError] = useState<string | null>(null);
+  const [bundleSkippedItems, setBundleSkippedItems] = useState<SkippedPluginEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [refreshingSourceId, setRefreshingSourceId] = useState<string | null>(null);
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
@@ -182,16 +187,18 @@ export const MusicView: React.FC = () => {
     [sources]
   );
 
-  const hasResolveOnlyDynamicSource = useMemo(
-    () =>
-      sources.some(
-        (src) =>
-          (src.type === 'plugin-js' || src.type === 'api-manifest') &&
-          Boolean(src.capabilities?.resolveStream) &&
-          !src.capabilities?.search
-      ),
+  const resolveOnlyDynamicSources = useMemo(
+    () => sources.filter((src) => isResolveOnlyDynamicSource(src)),
     [sources]
   );
+
+  const hasResolveOnlyDynamicSource = resolveOnlyDynamicSources.length > 0;
+
+  const activePublicSearchResolver = useMemo(() => {
+    if (searchableDynamicSources.length > 0 || resolveOnlyDynamicSources.length === 0) return null;
+    const selected = resolveOnlyDynamicSources.find((s) => s.id === selectedSourceId);
+    return selected ?? resolveOnlyDynamicSources[0];
+  }, [searchableDynamicSources.length, resolveOnlyDynamicSources, selectedSourceId]);
 
   const chartDepsRef = useRef({ tracks, favoriteIds, recentTrackIds, sources });
   chartDepsRef.current = { tracks, favoriteIds, recentTrackIds, sources };
@@ -348,31 +355,42 @@ export const MusicView: React.FC = () => {
   const handleOnlineSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = onlineQuery.trim();
-    if (!q || searchableDynamicSources.length === 0) return;
-
-    const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
-    const targets = selectedDyn ? [selectedDyn] : searchableDynamicSources;
+    if (!q) return;
+    if (searchableDynamicSources.length === 0 && !activePublicSearchResolver) return;
 
     setOnlineSearching(true);
     setOnlineSearchErrors([]);
     try {
-      const settled = await Promise.allSettled(
-        targets.map((src) => searchDynamicSource(src, q, 1, 25))
-      );
-      const merged: MusicTrack[] = [];
-      const failed: Array<{ name: string; error: string }> = [];
-      settled.forEach((item, idx) => {
-        if (item.status === 'fulfilled') {
-          merged.push(...item.value);
-        } else {
-          const msg = item.reason instanceof Error ? item.reason.message : String(item.reason);
-          failed.push({ name: targets[idx].name, error: msg });
+      if (searchableDynamicSources.length > 0) {
+        const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
+        const targets = selectedDyn ? [selectedDyn] : searchableDynamicSources;
+        const settled = await Promise.allSettled(
+          targets.map((src) => searchDynamicSource(src, q, 1, 25))
+        );
+        const merged: MusicTrack[] = [];
+        const failed: Array<{ name: string; error: string }> = [];
+        settled.forEach((item, idx) => {
+          if (item.status === 'fulfilled') {
+            merged.push(...item.value);
+          } else {
+            failed.push({ name: targets[idx].name, error: diagnoseMusicSourceError(item.reason) });
+          }
+        });
+        setOnlineResults(merged);
+        setOnlineSearchErrors(failed);
+        if (merged.length === 0 && failed.length > 0) {
+          notify(failed[0].error, 'error');
         }
-      });
-      setOnlineResults(merged);
-      setOnlineSearchErrors(failed);
-      if (merged.length === 0 && failed.length > 0) {
-        notify(failed[0].error, 'error');
+      } else if (activePublicSearchResolver) {
+        try {
+          const found = await searchPublicMusicCatalog(q, activePublicSearchResolver, 25);
+          setOnlineResults(found);
+        } catch (err) {
+          const msg = diagnoseMusicSourceError(err);
+          setOnlineResults([]);
+          setOnlineSearchErrors([{ name: activePublicSearchResolver.name, error: msg }]);
+          notify(msg, 'error');
+        }
       }
     } finally {
       setOnlineSearching(false);
@@ -405,7 +423,7 @@ export const MusicView: React.FC = () => {
       return;
     }
 
-    if (searchableDynamicSources.length === 0) {
+    if (searchableDynamicSources.length === 0 && !activePublicSearchResolver) {
       setSourceTab('single-url');
       setShowAddPanel(true);
       notify(
@@ -423,33 +441,47 @@ export const MusicView: React.FC = () => {
 
     setBusyChartEntryId(entry.id);
     try {
+      const applyMatched = (matched: MusicTrack, list: MusicTrack[]) => {
+        setChartEntries((prev) =>
+          prev.map((item) =>
+            item.id === entry.id
+              ? { ...item, actionType: 'music-track', musicTrack: matched }
+              : item
+          )
+        );
+        if (action === 'play') {
+          playTrack(matched, list);
+          notify(t('music.chartsPlaying', { title: matched.title }), 'success');
+        } else if (action === 'enqueue') {
+          enqueueNext(matched);
+          notify(t('music.chartsQueuedNext', { title: matched.title }), 'success');
+        } else {
+          ensureTrackStored(matched);
+          toggleFavorite(matched.id);
+          notify(t('music.chartsFavorited', { title: matched.title }), 'success');
+        }
+      };
+
       for (const src of orderedSources) {
         try {
           const found = await searchDynamicSource(src, query, 1, 5);
           if (found.length > 0) {
-            const matched = found[0];
-            setChartEntries((prev) =>
-              prev.map((item) =>
-                item.id === entry.id
-                  ? { ...item, actionType: 'music-track', musicTrack: matched }
-                  : item
-              )
-            );
-            if (action === 'play') {
-              playTrack(matched, found);
-              notify(t('music.chartsPlaying', { title: matched.title }), 'success');
-            } else if (action === 'enqueue') {
-              enqueueNext(matched);
-              notify(t('music.chartsQueuedNext', { title: matched.title }), 'success');
-            } else {
-              ensureTrackStored(matched);
-              toggleFavorite(matched.id);
-              notify(t('music.chartsFavorited', { title: matched.title }), 'success');
-            }
+            applyMatched(found[0], found);
             return;
           }
         } catch {
           // Try next searchable source
+        }
+      }
+      if (orderedSources.length === 0 && activePublicSearchResolver) {
+        try {
+          const found = await searchPublicMusicCatalog(query, activePublicSearchResolver, 5);
+          if (found.length > 0) {
+            applyMatched(found[0], found);
+            return;
+          }
+        } catch {
+          // Fall through to not-found toast
         }
       }
       notify(t('music.chartsNotFound', { title: entry.title }), 'info');
@@ -500,15 +532,103 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const applyImportedSingleUrlResult = (
+    imported: Awaited<ReturnType<typeof importSingleUrlSource>>
+  ) => {
+    setSources((prev) => [...imported.sources, ...prev]);
+    if (imported.tracks.length > 0) {
+      setTracks((prev) => [...imported.tracks, ...prev]);
+    }
+    if (imported.sources[0]) {
+      setSelectedSourceId(imported.sources[0].id);
+    }
+    setBundleSkippedItems(imported.skipped ?? []);
+    setSourceName('');
+    setSourceUrl('');
+    setInlinePayload('');
+    setShowAddPanel(false);
+
+    const hasSearchableImported = imported.sources.some((s) => isDynamicSearchableSource(s));
+    const hasResolveOnlyImported = imported.sources.some((s) => isResolveOnlyDynamicSource(s));
+    const allResolveOnlyImported =
+      imported.tracks.length === 0 &&
+      imported.sources.length > 0 &&
+      !hasSearchableImported &&
+      hasResolveOnlyImported;
+
+    if (hasSearchableImported || hasResolveOnlyImported) {
+      window.setTimeout(() => onlineSearchInputRef.current?.focus(), 120);
+    }
+
+    if (imported.skipped && imported.skipped.length > 0) {
+      const summary = imported.skipped
+        .slice(0, 2)
+        .map((item) => item.name)
+        .join('、');
+      notify(
+        t('music.bundleImportPartial', {
+          ok: imported.sources.length,
+          skipped: imported.skipped.length,
+          summary,
+        }),
+        'warning'
+      );
+    } else if (allResolveOnlyImported) {
+      const first = imported.sources[0];
+      const platText =
+        first.supportedPlatforms && first.supportedPlatforms.length > 0
+          ? first.supportedPlatforms.map((p) => p.toUpperCase()).join('/')
+          : 'LX';
+      notify(
+        imported.sources.length > 1
+          ? t('music.pluginsResolveOnlyAddedMulti', { count: imported.sources.length })
+          : t('music.lxResolveOnlyReadyToast', { name: first.name, platforms: platText }),
+        'success'
+      );
+    } else if (imported.sources.length > 1) {
+      notify(t('music.pluginsAddedMulti', { count: imported.sources.length }), 'success');
+    } else if (imported.tracks.length > 0) {
+      notify(
+        t('music.sourceAdded', {
+          name: imported.sources[0].name,
+          count: imported.tracks.length,
+        }),
+        'success'
+      );
+    } else {
+      notify(t('music.pluginAdded', { name: imported.sources[0].name }), 'success');
+    }
+  };
+
+  const importLocalPluginFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setAddSourceError(null);
+    setBusy(true);
+    try {
+      for (const file of files) {
+        const text = await file.text();
+        const fallbackName = file.name.replace(/\.(js|json)$/i, '');
+        const imported = await importSingleUrlSource({
+          rawContent: text,
+          name: sourceName.trim() || fallbackName,
+        });
+        applyImportedSingleUrlResult(imported);
+      }
+    } catch (err) {
+      const message = diagnoseMusicSourceError(err);
+      setAddSourceError(message);
+      setShowAddPanel(true);
+      notify(message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePluginFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
-      setInlinePayload(text);
-      if (!sourceName.trim()) {
-        setSourceName(file.name.replace(/\.(js|json)$/i, ''));
-      }
+      await importLocalPluginFiles([file]);
     } finally {
       e.target.value = '';
     }
@@ -528,51 +648,7 @@ export const MusicView: React.FC = () => {
           rawContent: sourceUrl.trim() ? undefined : inlinePayload.trim(),
           name: sourceName.trim() || undefined,
         });
-        setSources((prev) => [...imported.sources, ...prev]);
-        if (imported.tracks.length > 0) {
-          setTracks((prev) => [...imported.tracks, ...prev]);
-        }
-        if (imported.sources[0]) {
-          setSelectedSourceId(imported.sources[0].id);
-        }
-        setSourceName('');
-        setSourceUrl('');
-        setInlinePayload('');
-        setShowAddPanel(false);
-        const hasSearchableImported = imported.sources.some((s) => isDynamicSearchableSource(s));
-        const allResolveOnlyImported =
-          imported.tracks.length === 0 &&
-          imported.sources.length > 0 &&
-          !hasSearchableImported &&
-          imported.sources.every(
-            (s) =>
-              (s.type === 'plugin-js' || s.type === 'api-manifest') &&
-              Boolean(s.capabilities?.resolveStream) &&
-              !s.capabilities?.search
-          );
-        if (hasSearchableImported) {
-          window.setTimeout(() => onlineSearchInputRef.current?.focus(), 120);
-        }
-        if (allResolveOnlyImported) {
-          notify(
-            imported.sources.length > 1
-              ? t('music.pluginsResolveOnlyAddedMulti', { count: imported.sources.length })
-              : t('music.pluginResolveOnlyAdded', { name: imported.sources[0].name }),
-            'info'
-          );
-        } else if (imported.sources.length > 1) {
-          notify(t('music.pluginsAddedMulti', { count: imported.sources.length }), 'success');
-        } else if (imported.tracks.length > 0) {
-          notify(
-            t('music.sourceAdded', {
-              name: imported.sources[0].name,
-              count: imported.tracks.length,
-            }),
-            'success'
-          );
-        } else {
-          notify(t('music.pluginAdded', { name: imported.sources[0].name }), 'success');
-        }
+        applyImportedSingleUrlResult(imported);
         return;
       }
 
@@ -680,7 +756,7 @@ export const MusicView: React.FC = () => {
       setShowAddPanel(false);
       notify(t('music.sourceAdded', { name: finalName, count: loadedTracks.length }), 'success');
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('music.sourceFailed');
+      const message = diagnoseMusicSourceError(err) || t('music.sourceFailed');
       setAddSourceError(message);
       notify(message, 'error');
     } finally {
@@ -1165,7 +1241,15 @@ export const MusicView: React.FC = () => {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingOver(false);
-    void importLocalFiles(Array.from(e.dataTransfer.files));
+    const dropped = Array.from(e.dataTransfer.files);
+    const pluginFiles = dropped.filter((f) => /\.(js|json)$/i.test(f.name));
+    const mediaFiles = dropped.filter((f) => !/\.(js|json)$/i.test(f.name));
+    if (pluginFiles.length > 0) {
+      void importLocalPluginFiles(pluginFiles);
+    }
+    if (mediaFiles.length > 0) {
+      void importLocalFiles(mediaFiles);
+    }
   };
 
   const getSourceBadge = (src: MusicSourceConfig): string | null => {
@@ -1194,7 +1278,7 @@ export const MusicView: React.FC = () => {
           }}
         >
           <Upload className="w-10 h-10" style={{ color: 'var(--brand-coral)' }} />
-          <div className="text-base font-semibold">{t('music.dropHint')}</div>
+          <div className="text-base font-semibold">{t('music.dropHintWithJs')}</div>
         </div>
       )}
 
@@ -1281,13 +1365,55 @@ export const MusicView: React.FC = () => {
         />
       )}
 
-      {/* Online Search Bar for Single-URL Dynamic Sources */}
-      {searchableDynamicSources.length > 0 && (
+      {/* Subscription Bundle Partial Skipped Details */}
+      {bundleSkippedItems.length > 0 && (
+        <section
+          role="status"
+          className="rounded-2xl border px-4 py-3 space-y-2 text-xs min-w-0 max-w-full overflow-hidden"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--brand-coral) 7%, var(--bg-surface))',
+            borderColor: 'color-mix(in srgb, var(--brand-coral) 32%, transparent)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {t('music.bundleImportSkippedHeader', { count: bundleSkippedItems.length })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setBundleSkippedItems([])}
+              aria-label={t('toast.dismiss')}
+              className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <ul className="space-y-1 max-h-32 overflow-y-auto pr-1">
+            {bundleSkippedItems.map((item, i) => (
+              <li
+                key={`${item.name}:${i}`}
+                className="leading-relaxed break-words [overflow-wrap:anywhere]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {item.name}
+                </span>
+                <span>：{item.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Online Search Bar for Single-URL Dynamic Sources (including LX resolve-only + public search) */}
+      {(searchableDynamicSources.length > 0 || activePublicSearchResolver !== null) && (
         <MusicOnlineSearchBar
           onlineQuery={onlineQuery}
           onlineSearching={onlineSearching}
           onlineResults={onlineResults}
           onlineSearchErrors={onlineSearchErrors}
+          publicSearchResolverName={activePublicSearchResolver?.name}
           sourcePriorityOrder={sources.map((s) => s.id)}
           audioQuality={audioQuality}
           currentTrackId={currentTrackId}

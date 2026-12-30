@@ -4,10 +4,13 @@ import {
   ArrowUpRight,
   BarChart3,
   BookOpen,
+  CheckCircle2,
   ChevronRight,
   Cloud,
   Compass,
+  Copy,
   Download,
+  ExternalLink,
   HardDriveDownload,
   Headphones,
   Info,
@@ -25,11 +28,20 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
-import { exportTextFile } from '../utils/exportHelper';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { getTodayDateKey } from '../utils/format';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { quitDesktopApp } from '../utils/desktopBridge';
-import { APP_VERSION, type AvailableUpdateInfo } from '../utils/updater';
+import {
+  ALTSTORE_SOURCE_URL,
+  APP_VERSION,
+  checkForAppUpdate,
+  detectClientChannel,
+  isUpdateVersionIgnored,
+  RELEASES_LATEST_URL,
+  setIgnoredUpdateVersion,
+  type AvailableUpdateInfo,
+} from '../utils/updater';
 import { SUPPORTED_LOCALES } from '../i18n';
 import { SourceManagementCenter } from '../components/SourceManagementCenter';
 import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
@@ -55,6 +67,7 @@ export interface SettingsViewProps {
   onOpenUpdate: () => void;
   onOpenInstall?: () => void;
   onReplayOnboarding: () => void;
+  onUpdateInfoChange?: (info: AvailableUpdateInfo | null) => void;
 }
 
 type SettingsSectionId =
@@ -125,7 +138,7 @@ function formatKeyLabel(codeOrKey: string): string {
 }
 
 const selectClass =
-  'w-full max-w-sm px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium outline-none cursor-pointer transition-colors focus:border-[var(--accent)]';
+  'block w-full min-w-0 max-w-full sm:max-w-sm px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium outline-none cursor-pointer transition-colors focus:border-[var(--accent)]';
 
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -134,6 +147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenUpdate,
   onOpenInstall,
   onReplayOnboarding,
+  onUpdateInfoChange,
 }) => {
   const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload } =
     useEchoShelf();
@@ -144,10 +158,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isExportingBackup, setIsExportingBackup] = useState(false);
   const [includeSecretsInBundle, setIncludeSecretsInBundle] = useState(false);
   const [bookSourcesRevision, setBookSourcesRevision] = useState(0);
+  const [localUpdateInfo, setLocalUpdateInfo] = useState<AvailableUpdateInfo | null>(
+    updateInfo ?? null
+  );
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const configBundleInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    setLocalUpdateInfo(updateInfo ?? null);
+  }, [updateInfo]);
 
   const isDesktop = isTauriDesktop();
+  const clientChannel = detectClientChannel();
+  const isIosClient = clientChannel === 'capacitor-ios';
+  const currentUpdateInfo = localUpdateInfo ?? updateInfo ?? null;
+  const updateAvailable = Boolean(currentUpdateInfo?.hasUpdate && !currentUpdateInfo?.ignored);
+  const updateLatestVersion = currentUpdateInfo?.latestVersion || null;
+  const updateDownloadUrl =
+    currentUpdateInfo?.directDownloadUrl || currentUpdateInfo?.releaseUrl || RELEASES_LATEST_URL;
+
+  const applyUpdateInfo = (next: AvailableUpdateInfo | null) => {
+    setLocalUpdateInfo(next);
+    onUpdateInfoChange?.(next);
+  };
+
+  const handleCheckUpdate = async (force = false) => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    try {
+      const res = await checkForAppUpdate({ force });
+      const next: AvailableUpdateInfo = {
+        ...res,
+        ignored: res.hasUpdate && isUpdateVersionIgnored(res.latestVersion),
+      };
+      applyUpdateInfo(next);
+      if (!next.hasUpdate) {
+        showToast(`当前已是最新版本 v${APP_VERSION}`, 'success');
+      } else if (next.ignored) {
+        showToast(`已忽略新版 v${next.latestVersion} 的更新提醒`, 'info');
+      } else {
+        showToast(`发现新版本 v${next.latestVersion}`, 'info');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '检查更新失败，请检查网络连接', 'error');
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleIgnoreUpdate = () => {
+    if (!updateLatestVersion) return;
+    setIgnoredUpdateVersion(updateLatestVersion);
+    applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: true } : null);
+    showToast(`已忽略新版 v${updateLatestVersion} 的更新提醒`, 'info');
+  };
+
+  const handleRestoreUpdate = () => {
+    setIgnoredUpdateVersion(null);
+    applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: false } : null);
+    showToast('已恢复新版本更新提醒', 'info');
+  };
+
+  const handleCopyAltStoreSource = async () => {
+    const ok = await copyTextToClipboard(ALTSTORE_SOURCE_URL);
+    showToast(
+      ok ? '已复制 AltStore / SideStore 源地址' : '复制失败，请手动复制源地址',
+      ok ? 'success' : 'error'
+    );
+  };
 
   const updateAiConfig = (partial: Partial<typeof settings.aiConfig>) => {
     updateSettings({
@@ -311,7 +389,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <h3 className="text-base font-bold">{title}</h3>
       </div>
       {subtitle && (
-        <p className="text-xs mt-1 pl-3" style={{ color: 'var(--text-muted)' }}>
+        <p
+          className="text-xs mt-1 pl-3 min-w-0 max-w-full break-words leading-relaxed"
+          style={{ color: 'var(--text-muted)' }}
+        >
           {subtitle}
         </p>
       )}
@@ -319,9 +400,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
 
   return (
-    <div className="echo-page max-w-5xl">
+    <div className="echo-page max-w-5xl w-full min-w-0 max-w-full">
       <div
-        className="rounded-2xl border overflow-hidden flex flex-col md:flex-row min-h-[560px]"
+        className="w-full min-w-0 max-w-full rounded-2xl border overflow-hidden flex flex-col md:flex-row min-h-[560px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -331,7 +412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Left Navigation Column (LX Music Style) */}
         <aside
           aria-label="设置导航"
-          className="w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar"
+          className="w-full min-w-0 max-w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar overscroll-x-contain"
           style={{
             backgroundColor: 'var(--bg-app)',
             borderColor: 'var(--border-subtle)',
@@ -368,11 +449,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                   <span>{item.label}</span>
                 </span>
-                {item.id === 'update' && updateInfo?.hasUpdate && (
+                {item.id === 'update' && updateAvailable && (
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: 'var(--accent)' }}
-                    title={`发现新版本 v${updateInfo.latestVersion}`}
+                    title={`发现新版本 v${updateLatestVersion}`}
                   />
                 )}
               </button>
@@ -381,18 +462,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </aside>
 
         {/* Right Detail Panel */}
-        <div className="flex-1 p-5 sm:p-6 overflow-y-auto">
+        <div className="flex-1 min-w-0 w-full max-w-full p-5 sm:p-6 overflow-y-auto overflow-x-clip">
           {/* 1. 基本设置：外观主题、主题色、多国语言 */}
           {activeSection === 'basic' && (
-            <div className="space-y-5">
+            <div className="space-y-5 min-w-0 max-w-full">
               {renderSectionTitle(
                 '基本设置',
                 '自定义外观主题、品牌强调色与多国界面语言（支持 12 种语言）。'
               )}
 
-              <div className="space-y-4">
-                <div className="space-y-2.5">
-                  <label className="block space-y-1.5">
+              <div className="space-y-4 min-w-0 max-w-full">
+                <div className="space-y-2.5 min-w-0 max-w-full">
+                  <label className="block min-w-0 max-w-full space-y-1.5">
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       外观主题
                     </span>
@@ -414,7 +495,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ))}
                     </select>
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0 max-w-full">
                     {THEME_OPTIONS.map((opt) => {
                       const active = settings.theme === opt.id;
                       return (
@@ -423,7 +504,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           type="button"
                           onClick={() => updateSettings({ theme: opt.id })}
                           aria-pressed={active}
-                          className="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
+                          className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -438,15 +519,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               borderColor: 'var(--border-strong)',
                             }}
                           />
-                          <span className="truncate">{opt.shortLabel}</span>
+                          <span className="min-w-0 truncate">{opt.shortLabel}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
-                  <label className="block space-y-1.5">
+                <div className="space-y-2.5 min-w-0 max-w-full">
+                  <label className="block min-w-0 max-w-full space-y-1.5">
                     <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       主题强调色
                     </span>
@@ -475,7 +556,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ))}
                     </select>
                   </label>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full min-w-0 max-w-full">
                     {ACCENT_PRESETS.filter((p) => p.swatch).map((preset) => {
                       const active = !settings.customAccentHex && settings.accentPreset === preset.id;
                       return (
@@ -489,7 +570,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             })
                           }
                           aria-pressed={active}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
+                          className="inline-flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -501,13 +582,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
                             style={{ backgroundColor: preset.swatch }}
                           />
-                          <span>{preset.label}</span>
+                          <span className="min-w-0 break-words text-left">{preset.label}</span>
                         </button>
                       );
                     })}
                   </div>
                   {settings.customAccentHex && (
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex items-center gap-2 pt-1 min-w-0 max-w-full">
                       <input
                         type="color"
                         value={settings.customAccentHex}
@@ -522,7 +603,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
 
-                <label className="block space-y-1.5">
+                <label className="block min-w-0 max-w-full space-y-1.5">
                   <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                     界面语言（12 国语言）
                   </span>
@@ -550,7 +631,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {isDesktop && (
                   <div className="pt-2 space-y-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+                    <label className="flex items-start gap-2.5 text-xs cursor-pointer min-w-0 max-w-full">
                       <input
                         type="checkbox"
                         checked={settings.closeToTray}
@@ -919,44 +1000,208 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* 6. 软件更新 */}
           {activeSection === 'update' && (
-            <div className="space-y-5">
-              {renderSectionTitle('软件更新', '查看当前版本并检查 GitHub Releases 最新稳定版。')}
+            <div className="space-y-5 min-w-0 max-w-full">
+              {renderSectionTitle(
+                '软件更新',
+                '查看当前版本并检查 GitHub Releases 最新稳定版；iOS 侧载版不支持后台静默自更新，需下载新版 IPA 覆盖安装。'
+              )}
 
               <div
-                className="rounded-xl border p-4 space-y-3 max-w-lg"
+                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
                     <div className="text-sm font-bold">EchoShelf · 回声</div>
                     <div className="text-xs mt-0.5 font-tabular" style={{ color: 'var(--text-muted)' }}>
                       当前版本：v{APP_VERSION}
                     </div>
                   </div>
-                  {updateInfo?.hasUpdate && (
+                  {updateAvailable && (
                     <span
-                      className="text-xs px-2.5 py-1 rounded-full font-semibold"
+                      className="text-xs px-2.5 py-1 rounded-full font-semibold shrink-0"
                       style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                     >
-                      发现新版 v{updateInfo.latestVersion}
+                      发现新版 v{updateLatestVersion}
+                    </span>
+                  )}
+                  {currentUpdateInfo?.ignored && (
+                    <span
+                      className="text-[11px] px-2 py-1 rounded-full font-medium shrink-0"
+                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+                    >
+                      已忽略 v{currentUpdateInfo.latestVersion}
                     </span>
                   )}
                 </div>
 
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                {isCheckingUpdate && (
+                  <div
+                    className="flex items-center gap-1.5 text-xs"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>正在检查 GitHub Releases 最新版本...</span>
+                  </div>
+                )}
+
+                {!isCheckingUpdate && currentUpdateInfo && (
+                  <div
+                    className="text-xs leading-relaxed break-words"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {updateAvailable
+                      ? `发现新版本 v${updateLatestVersion}（当前 v${APP_VERSION}），可通过下方入口下载并覆盖安装。`
+                      : currentUpdateInfo.ignored
+                        ? `已忽略新版 v${currentUpdateInfo.latestVersion} 的更新提醒，可在下方恢复。`
+                        : `当前已是最新版本（v${currentUpdateInfo.latestVersion}）。`}
+                  </div>
+                )}
+
+                {updateAvailable && (
+                  <div
+                    className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
+                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="text-xs font-semibold">更新入口</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onOpenUpdate}
+                        className="echo-btn-primary !h-9 !text-xs"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>查看更新详情</span>
+                      </button>
+                      <a
+                        href={updateDownloadUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="echo-btn-secondary !h-9 !text-xs"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
+                      </a>
+                      {isIosClient && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyAltStoreSource()}
+                            className="echo-btn-secondary !h-9 !text-xs"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>复制 AltStore 源</span>
+                          </button>
+                          <a
+                            href={ALTSTORE_SOURCE_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="echo-btn-secondary !h-9 !text-xs"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>打开 AltStore 源</span>
+                          </a>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleIgnoreUpdate}
+                        className="text-[11px] underline cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        忽略此版本（不再提醒 v{updateLatestVersion}）
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {currentUpdateInfo?.ignored && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      已忽略新版 v{currentUpdateInfo.latestVersion} 的提醒。
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRestoreUpdate}
+                      className="underline cursor-pointer"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      恢复提醒
+                    </button>
+                  </div>
+                )}
+
+                {isIosClient && (
+                  <div
+                    className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
+                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="text-xs font-semibold">iOS 侧载版更新说明</div>
+                    <p
+                      className="text-[11px] leading-relaxed break-words"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      iOS 侧载 .ipa 无法后台静默自更新。请下载新版 IPA 后使用 AltStore / SideStore 或
+                      iloader 覆盖安装（保留本地数据）。
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={updateDownloadUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="echo-btn-secondary !h-9 !text-xs"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>下载最新 IPA</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAltStoreSource()}
+                        className="echo-btn-secondary !h-9 !text-xs"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>复制 AltStore 源地址</span>
+                      </button>
+                      <a
+                        href={ALTSTORE_SOURCE_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="echo-btn-secondary !h-9 !text-xs"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>打开 AltStore 源</span>
+                      </a>
+                    </div>
+                    <div
+                      className="text-[11px] font-mono break-all"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {ALTSTORE_SOURCE_URL}
+                    </div>
+                  </div>
+                )}
+
+                <label className="flex items-start gap-2 text-xs cursor-pointer min-w-0 max-w-full">
                   <input
                     type="checkbox"
                     checked={settings.autoCheckUpdate ?? true}
                     onChange={(e) => updateSettings({ autoCheckUpdate: e.target.checked })}
-                    className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                    className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
                   />
                   <span>启动时自动检查新版本更新</span>
                 </label>
 
                 <div className="pt-1 flex flex-wrap gap-2">
-                  <button type="button" onClick={onOpenUpdate} className="echo-btn-primary !h-9 !text-xs">
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>立即检查更新</span>
+                  <button
+                    type="button"
+                    disabled={isCheckingUpdate}
+                    onClick={() => void handleCheckUpdate(true)}
+                    className="echo-btn-primary !h-9 !text-xs disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{isCheckingUpdate ? '检查中...' : '立即检查更新'}</span>
                   </button>
                   {onOpenInstall && (
                     <button
@@ -975,14 +1220,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* 7. 关于 EchoShelf */}
           {activeSection === 'about' && (
-            <div className="space-y-5">
+            <div className="space-y-5 min-w-0 max-w-full">
               {renderSectionTitle('关于 EchoShelf', '开源跨平台数字阅读、有声书、播客与音乐工作空间。')}
 
               <div
-                className="rounded-xl border p-4 space-y-3 max-w-lg"
+                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
-                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                <div
+                  className="text-xs leading-relaxed break-words"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   EchoShelf · 回声（v{APP_VERSION}）将电子书阅读、有声书聆听、播客订阅与音乐播放整合在统一轻盈的本地优先体验中。
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -1011,6 +1259,121 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>版本详情与开源协议</span>
                   </button>
                 </div>
+              </div>
+
+              <div
+                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold min-w-0">
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                    <span>检查更新</span>
+                  </div>
+                  <span
+                    className="text-[11px] font-tabular shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    当前 v{APP_VERSION}
+                  </span>
+                </div>
+
+                {updateAvailable ? (
+                  <div className="space-y-2 min-w-0 max-w-full">
+                    <div
+                      className="flex items-center gap-1.5 text-xs font-semibold"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>发现新版本 v{updateLatestVersion}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onOpenUpdate}
+                        className="echo-btn-primary !h-9 !text-xs"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <span>查看更新详情</span>
+                      </button>
+                      <a
+                        href={updateDownloadUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="echo-btn-secondary !h-9 !text-xs"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
+                      </a>
+                      {isIosClient && (
+                        <a
+                          href={ALTSTORE_SOURCE_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="echo-btn-secondary !h-9 !text-xs"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>AltStore / SideStore 源</span>
+                        </a>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleIgnoreUpdate}
+                        className="text-[11px] underline cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        忽略此版本
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2 min-w-0 max-w-full">
+                    <p
+                      className="text-[11px] leading-relaxed break-words"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {isCheckingUpdate
+                        ? '正在检查 GitHub Releases 最新版本...'
+                        : currentUpdateInfo?.ignored
+                          ? `已忽略新版 v${currentUpdateInfo.latestVersion} 的提醒。`
+                          : currentUpdateInfo
+                            ? `当前已是最新版本（v${currentUpdateInfo.latestVersion}）。`
+                            : '点击下方按钮检查新版 IPA / 客户端更新。'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isCheckingUpdate}
+                        onClick={() => void handleCheckUpdate(true)}
+                        className="echo-btn-secondary !h-9 !text-xs disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                        <span>{isCheckingUpdate ? '检查中...' : '检查更新'}</span>
+                      </button>
+                      {currentUpdateInfo?.ignored && (
+                        <button
+                          type="button"
+                          onClick={handleRestoreUpdate}
+                          className="text-[11px] underline cursor-pointer"
+                          style={{ color: 'var(--accent-text)' }}
+                        >
+                          恢复提醒
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {isIosClient && (
+                  <div
+                    className="text-[11px] font-mono break-all pt-1 border-t"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                  >
+                    AltStore / SideStore 源：{ALTSTORE_SOURCE_URL}
+                  </div>
+                )}
               </div>
             </div>
           )}

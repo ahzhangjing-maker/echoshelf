@@ -34,6 +34,7 @@ import {
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
+  diagnoseMusicSourceError,
   findFallbackTrackStream,
   MAX_AUTO_FALLBACK_SOURCES,
   resolveDynamicTrackStream,
@@ -875,8 +876,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const isDynamicSource = Boolean(
         source && (source.type === 'plugin-js' || source.type === 'api-manifest')
       );
-      const needsResolve = Boolean(isDynamicSource && (track.lazyResolve || !track.streamUrl));
-      const needsSearchMatch = !isDynamicSource && !track.streamUrl;
+      const isSearchOnlyDynamic = Boolean(
+        isDynamicSource && !source?.capabilities?.resolveStream && !track.streamUrl
+      );
+      const needsResolve = Boolean(
+        isDynamicSource &&
+          source?.capabilities?.resolveStream &&
+          (track.lazyResolve || !track.streamUrl)
+      );
+      const needsSearchMatch = (!isDynamicSource && !track.streamUrl) || isSearchOnlyDynamic;
 
       const startAudioPlayback = (streamUrl: string) => {
         if (playRequestIdRef.current !== reqId) return;
@@ -963,7 +971,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
               if (!switched && playRequestIdRef.current === reqId) {
                 showToast(
                   t('music.resolveStreamError', {
-                    msg: err instanceof Error ? err.message : t('music.playError'),
+                    msg: diagnoseMusicSourceError(err),
                   }),
                   'error'
                 );

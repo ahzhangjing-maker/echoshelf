@@ -239,6 +239,21 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   {badge}
                 </span>
               )}
+              {isDynamic &&
+                src.supportedPlatforms &&
+                src.supportedPlatforms.length > 0 &&
+                src.supportedPlatforms.slice(0, 6).map((plat) => (
+                  <span
+                    key={`plat:${plat}`}
+                    className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-semibold uppercase"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    {plat.toUpperCase()}
+                  </span>
+                ))}
               {capabilityLabels.map((capLabel) => (
                 <span
                   key={capLabel}

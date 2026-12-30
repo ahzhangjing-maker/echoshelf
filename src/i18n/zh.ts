@@ -67,6 +67,9 @@ export const ZH_DICT = {
   'install.short': '下载',
   'update.available': '有新版',
   'update.short': '更新',
+  'update.newVersionToast': '发现新版本 v{version}，可在「设置 → 软件更新」查看',
+  'update.newVersionBadge': '新版 v{version}',
+  'update.newVersionShort': '发现新版 v{version}',
   'skip.content': '跳至主要内容',
   'loading.module': '正在载入工作台模块...',
 
@@ -1207,6 +1210,28 @@ export const ZH_DICT = {
   'player.autoRampSteppedToast': '已自动渐进提速至 {rate}x（暂停或切书后恢复本书倍速）',
   'player.bookmarkPinSentenceTitle': '跳转至第 {sentence} 句笔记：{text}',
   'player.bookmarkPinNoExcerpt': '点击跳转至该书签位置',
+  'music.lxPrimaryHint':
+    '推荐：直接导入本地洛雪 .js 音源文件，或粘贴单个 .js / plugins.json 链接，自动识别平台与能力。',
+  'music.lxPickLocalJs': '导入本地 .js 音源',
+  'music.lxStep1': '选本地 .js 文件或贴链接',
+  'music.lxStep2': '自动识别 KW/KG/TX/WY/MG',
+  'music.lxStep3': '直接搜中文歌并解析播放',
+  'music.lxPublicSearchBanner': '已启用公共曲目搜索，播放时自动交由「{name}」解析音源直链',
+  'music.lxResolveOnlyReadyToast':
+    '已导入洛雪音源「{name}」（平台：{platforms}），已自动配合公共搜索，现在可直接搜歌播放',
+  'music.bundleImportPartial': '订阅包导入完成：成功 {ok} 条，跳过 {skipped} 条（{summary}）',
+  'music.bundleImportSkippedHeader': '以下 {count} 个音源已跳过：',
+  'music.errCorsBlocked':
+    '网络请求被跨域（CORS）拦截或目标不可达（原错误：{detail}）。iOS / 桌面端 / Docker 部署版会自动绕过跨域；若在纯浏览器网页版，请改用本地 .js 文件导入或支持 CORS 的链接。',
+  'music.errNetworkTimeout':
+    '网络请求超时：音源服务器响应过慢或当前网络无法直连，请稍后重试或切换网络。',
+  'music.errHtmlWebpage':
+    '获取到的内容是网页 HTML 而非音源脚本或 JSON（若为 GitHub 页面链接，请改为 raw.githubusercontent.com 原始文件地址）。',
+  'music.errObfuscatedScript':
+    '该脚本可能经过强混淆或依赖宿主私有环境，当前安全沙箱暂不支持；请更换未混淆的标准洛雪 / MusicFree .js 音源。',
+  'music.errNoPlatform':
+    '该洛雪音源未声明任何可用音乐平台（如 KW / KG / TX / WY / MG），请检查脚本是否完整或更换音源。',
+  'music.dropHintWithJs': '松开即可导入本地音乐、.lrc 歌词，或洛雪 / MusicFree .js 音源脚本',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

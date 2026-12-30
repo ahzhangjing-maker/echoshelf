@@ -3,6 +3,7 @@ import { translate } from '../i18n/index';
 import {
   BookOpen,
   Compass,
+  Download,
   ExternalLink,
   RefreshCw,
   Scale,
@@ -11,7 +12,13 @@ import {
 } from 'lucide-react';
 import { GithubMark } from './GithubMark';
 import { BrandLogo } from './BrandLogo';
-import { APP_VERSION, GITHUB_REPO } from '../utils/updater';
+import {
+  ALTSTORE_SOURCE_URL,
+  APP_VERSION,
+  GITHUB_REPO,
+  RELEASES_LATEST_URL,
+  type AvailableUpdateInfo,
+} from '../utils/updater';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
 
@@ -20,6 +27,8 @@ interface AboutModalProps {
   onClose: () => void;
   onCheckUpdate: () => void;
   onReplayOnboarding: () => void;
+  updateInfo?: AvailableUpdateInfo | null;
+  onOpenUpdate?: () => void;
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({
@@ -27,10 +36,15 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   onClose,
   onCheckUpdate,
   onReplayOnboarding,
+  updateInfo,
+  onOpenUpdate,
 }) => {
   const { resolvedLocale } = useEchoShelf();
   useModalEscape(open, onClose);
   if (!open) return null;
+
+  const hasUpdate = Boolean(updateInfo?.hasUpdate && !updateInfo.ignored);
+  const downloadUrl = updateInfo?.directDownloadUrl || updateInfo?.releaseUrl || RELEASES_LATEST_URL;
 
   return (
     <div
@@ -80,6 +94,58 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             <span>MIT License</span>
           </span>
         </div>
+
+        {/* Available update notice (side-loaded iOS builds update via a new IPA) */}
+        {hasUpdate && updateInfo && (
+          <div
+            className="rounded-2xl border p-3 space-y-2 min-w-0 max-w-full"
+            style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+                发现新版本 v{updateInfo.latestVersion}
+              </span>
+              <span className="text-[10px] font-mono" style={{ color: 'var(--text-secondary)' }}>
+                v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenUpdate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenUpdate();
+                  }}
+                  className="echo-btn-primary !h-8 !text-xs"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>查看更新</span>
+                </button>
+              )}
+              <a
+                href={downloadUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="echo-btn-secondary !h-8 !text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>下载新版安装包</span>
+              </a>
+              {updateInfo.channel === 'capacitor-ios' && (
+                <a
+                  href={ALTSTORE_SOURCE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="echo-btn-secondary !h-8 !text-xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>AltStore 源</span>
+                </a>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Core Principles */}
         <div className="space-y-2">

@@ -4,6 +4,7 @@ import { useModalEscape } from '../hooks/useModalEscape';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
@@ -11,12 +12,15 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { copyTextToClipboard } from '../utils/exportHelper';
 import {
+  ALTSTORE_SOURCE_URL,
   APP_VERSION,
   checkForAppUpdate,
   detectClientChannel,
   installAppUpdate,
   RELEASES_LATEST_URL,
+  setIgnoredUpdateVersion,
   type AvailableUpdateInfo,
   type UpdateProgress,
 } from '../utils/updater';
@@ -56,7 +60,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     setIsChecking(true);
     setError(null);
     try {
-      const res = await checkForAppUpdate();
+      const res = await checkForAppUpdate({ force: true });
       setInfo(res);
       onUpdateChecked(res);
     } catch (err) {
@@ -64,6 +68,27 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     } finally {
       setIsChecking(false);
     }
+  };
+
+  const handleIgnoreVersion = () => {
+    if (!info?.latestVersion) return;
+    setIgnoredUpdateVersion(info.latestVersion);
+    const next: AvailableUpdateInfo = { ...info, ignored: true };
+    setInfo(next);
+    onUpdateChecked(next);
+  };
+
+  const handleRestoreVersion = () => {
+    setIgnoredUpdateVersion(null);
+    if (!info) return;
+    const next: AvailableUpdateInfo = { ...info, ignored: false };
+    setInfo(next);
+    onUpdateChecked(next);
+  };
+
+  const handleCopyAltStoreSource = async () => {
+    const ok = await copyTextToClipboard(ALTSTORE_SOURCE_URL);
+    setError(ok ? null : `复制失败，请手动复制 AltStore 源地址：${ALTSTORE_SOURCE_URL}`);
   };
 
   useEffect(() => {
@@ -106,6 +131,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     }
   };
 
+  const isIosClient = channel === 'capacitor-ios';
+  const hasVisibleUpdate = Boolean(info?.hasUpdate && !info?.ignored);
+
   const primaryBtnText =
     channel === 'tauri-desktop' && info?.canAutoInstall
       ? '立即下载并重启更新'
@@ -113,7 +141,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         ? '软件内下载并安装新版'
         : channel === 'web-pwa' && info?.pwaReady
           ? '立即刷新升级到最新版'
-          : '前往下载新版安装包';
+          : isIosClient
+            ? '下载新版 IPA（AltStore / SideStore 覆盖安装）'
+            : '前往下载新版安装包';
 
   return (
     <div
@@ -199,7 +229,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         )}
 
         {/* Result: New version available */}
-        {!isChecking && info && info.hasUpdate && (
+        {!isChecking && info && hasVisibleUpdate && (
           <div className="space-y-3.5">
             <div
               className="rounded-2xl border p-4 space-y-2"
@@ -208,7 +238,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 borderColor: 'var(--accent)',
               }}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-sm text-[var(--accent-text)]">
                   发现新版本 v{info.latestVersion}
                 </span>
@@ -218,7 +248,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               </div>
               {info.notes && (
                 <div
-                  className="text-xs leading-relaxed max-h-40 overflow-y-auto whitespace-pre-wrap pt-1"
+                  className="text-xs leading-relaxed max-h-40 overflow-y-auto whitespace-pre-wrap pt-1 break-words"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {info.notes.slice(0, 800)}
@@ -275,6 +305,107 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               )}
               <span>{isInstalling ? '更新进行中，请稍候...' : primaryBtnText}</span>
             </button>
+
+            {isIosClient && (
+              <div
+                className="rounded-2xl border p-3.5 space-y-2.5 text-xs min-w-0 max-w-full"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  iOS 侧载版更新说明
+                </div>
+                <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+                  iOS 侧载 .ipa 不支持静默自更新。请下载新版 IPA 后使用 AltStore / SideStore 或 iloader
+                  覆盖安装；也可将下方源地址添加到 AltStore / SideStore 中直接更新。
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={info.directDownloadUrl || RELEASES_LATEST_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="echo-btn-secondary !h-8 !text-xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>下载最新 IPA</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyAltStoreSource()}
+                    className="echo-btn-secondary !h-8 !text-xs"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>复制 AltStore 源地址</span>
+                  </button>
+                  <a
+                    href={ALTSTORE_SOURCE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="echo-btn-secondary !h-8 !text-xs"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>打开 AltStore 源</span>
+                  </a>
+                </div>
+                <div className="text-[10px] font-mono break-all" style={{ color: 'var(--text-muted)' }}>
+                  {ALTSTORE_SOURCE_URL}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleIgnoreVersion}
+                className="text-[11px] underline cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                忽略此版本（不再提醒 v{info.latestVersion}）
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Result: Ignored version */}
+        {!isChecking && info && info.hasUpdate && info.ignored && (
+          <div
+            className="rounded-2xl border p-4 space-y-3 text-xs min-w-0 max-w-full"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+              已忽略新版本 v{info.latestVersion} 的提醒
+            </div>
+            <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
+              你仍可手动下载新版安装包，或恢复该版本的更新提醒。
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={info.directDownloadUrl || info.releaseUrl || RELEASES_LATEST_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="echo-btn-secondary !h-9 !text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
+              </a>
+              {isIosClient && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyAltStoreSource()}
+                  className="echo-btn-secondary !h-9 !text-xs"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>复制 AltStore 源地址</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRestoreVersion}
+                className="text-[11px] underline cursor-pointer"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                恢复更新提醒
+              </button>
+            </div>
           </div>
         )}
 

@@ -21,6 +21,7 @@ export interface MusicOnlineSearchBarProps {
   onlineSearching: boolean;
   onlineResults: MusicTrack[] | null;
   onlineSearchErrors: Array<{ name: string; error: string }>;
+  publicSearchResolverName?: string;
   sourcePriorityOrder?: string[];
   audioQuality: MusicQuality;
   currentTrackId: string | null;
@@ -46,6 +47,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   onlineSearching,
   onlineResults,
   onlineSearchErrors,
+  publicSearchResolverName,
   sourcePriorityOrder = [],
   audioQuality,
   currentTrackId,
@@ -139,6 +141,20 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
         borderColor: 'var(--border-subtle)',
       }}
     >
+      {publicSearchResolverName && (
+        <div
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-medium"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            color: 'var(--accent-text)',
+          }}
+        >
+          <Globe className="w-3.5 h-3.5 shrink-0" />
+          <span className="min-w-0 break-words">
+            {t('music.lxPublicSearchBanner', { name: publicSearchResolverName })}
+          </span>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <form onSubmit={onOnlineSearch} className="flex items-center gap-2 flex-1 min-w-0">
           <div

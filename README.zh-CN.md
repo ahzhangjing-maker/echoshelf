@@ -27,6 +27,14 @@ Every book and song deserves a voice.
 
 ---
 
+## 动态演示（18 秒核心体验）
+
+<p align="center">
+  <img src="./assets/marketing/demo.gif" alt="EchoShelf · 回声 动态演示：五大板块书架、沉浸式阅读器、AI 音色工坊与纸墨/护眼/夜读主题切换" width="100%" />
+</p>
+
+---
+
 ## 核心能力一览
 
 <p align="center">

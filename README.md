@@ -28,6 +28,14 @@ Open-source AI Audiobook & Music Workspace.
 
 ---
 
+## Live Preview (18s Walkthrough)
+
+<p align="center">
+  <img src="./assets/marketing/demo.gif" alt="EchoShelf walkthrough: 5-pillar bookshelf, immersive book reader, AI Voice Workshop, and Paper/Forest/Night theme switching" width="100%" />
+</p>
+
+---
+
 ## Core Capabilities
 
 <p align="center">

@@ -1019,6 +1019,7 @@ export const ZH_DICT = {
   'podcasts.markEpUnplayed': '取消已听标记',
   'podcasts.allEpisodesPlayedHint': '该播客所有单集均已听完',
   'podcasts.showAllEpisodes': '显示全部单集',
+  'music.streamLoadError': '当前音轨加载或解码失败，请检查网络或切换音源',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

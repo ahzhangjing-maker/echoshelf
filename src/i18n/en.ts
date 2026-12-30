@@ -1021,4 +1021,5 @@ export const EN_DICT: Record<I18nKey, string> = {
   'podcasts.markEpUnplayed': 'Mark episode unplayed',
   'podcasts.allEpisodesPlayedHint': 'All episodes in this show are played',
   'podcasts.showAllEpisodes': 'Show all episodes',
+  'music.streamLoadError': 'Failed to load or decode audio stream. Check network or switch source.',
 };

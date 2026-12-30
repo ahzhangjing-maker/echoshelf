@@ -252,6 +252,7 @@ export const DramaView: React.FC = () => {
   const [isRenderingAudio, setIsRenderingAudio] = useState(false);
   const [renderProgress, setRenderProgress] = useState<{ done: number; total: number } | null>(null);
   const renderAbortRef = useRef<AbortController | null>(null);
+  const loadGenRef = useRef(0);
 
   const book = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? books[0] ?? null,
@@ -276,13 +277,19 @@ export const DramaView: React.FC = () => {
 
   // Load & parse chapter text into Radio Drama script
   const loadAndParseChapter = async () => {
+    const gen = ++loadGenRef.current;
     if (!book) return;
     const ch = book.chapters[chapterIdx];
-    if (!ch) return;
+    if (!ch) {
+      setLines([]);
+      setRoles([]);
+      return;
+    }
     stopDramaPlayback();
     setIsLoadingText(true);
     try {
       const text = await loadBookChapterText(book.id, ch);
+      if (loadGenRef.current !== gen) return;
       if (!text.trim()) {
         setLines([]);
         setRoles([]);
@@ -292,7 +299,9 @@ export const DramaView: React.FC = () => {
       setLines(parsed.lines);
       setRoles(parsed.roles);
     } finally {
-      setIsLoadingText(false);
+      if (loadGenRef.current === gen) {
+        setIsLoadingText(false);
+      }
     }
   };
 

@@ -1268,8 +1268,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
               playNext();
             }
           }}
-          onError={() => {
+          onError={(e) => {
             setIsPlaying(false);
+            if (currentTrackIdRef.current && e.currentTarget.getAttribute('src')) {
+              showToast(t('music.streamLoadError'), 'warning');
+            }
           }}
         />
         {children}

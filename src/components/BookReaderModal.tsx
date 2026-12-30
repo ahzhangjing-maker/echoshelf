@@ -282,10 +282,14 @@ export const BookReaderModal: React.FC = () => {
     setShowAmbient(false);
     setTextSelection(null);
     setChromeHidden(false);
+    setAutoScrollLevel(0);
+    setJumpBackOrigin(null);
+    setTranslatingParaIdx(null);
     setTocQuery('');
     setSearchQuery('');
     setSearchHits([]);
     setSearchRan(false);
+    setSearching(false);
     searchRunIdRef.current += 1;
   }, [book?.id]);
 

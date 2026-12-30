@@ -4,7 +4,8 @@ import type { AmbientPresetId } from './ambientAudio';
 import { synthesizeAudioWithRetry } from '../tts/manager';
 import { applyPronunciationRules } from '../tts/pronunciation';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import { resolveCoverImageBytes, stripId3v2Header, writeId3v2Tag } from '../studio/id3Writer';
+import { resolveCoverImageBytes, writeId3v2Tag } from '../studio/id3Writer';
+import { prepareMp3Stream } from '../studio/mp3Utils';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
 
 function encodeAudioBufferToWav(buffer: AudioBuffer): Blob {
@@ -174,7 +175,7 @@ export async function renderAndExportDramaAudio(params: {
     const parts: Uint8Array[] = [];
     for (const b of mp3Blobs) {
       const bytes = new Uint8Array(await b.arrayBuffer());
-      parts.push(stripId3v2Header(bytes));
+      parts.push(prepareMp3Stream(bytes));
     }
     const totalLen = parts.reduce((s, p) => s + p.length, 0);
     const merged = new Uint8Array(totalLen);

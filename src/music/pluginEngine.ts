@@ -1634,6 +1634,53 @@ export async function probeMusicSourceLive(
   }
 }
 
+/**
+ * Sorts music sources based on live probe outcomes:
+ * fastest `ok` sources first (ascending latency), then `search-only`, then unprobed,
+ * and `fail` sources pushed to the bottom.
+ */
+export function sortSourcesByProbeResults(
+  sources: MusicSourceConfig[],
+  probeMap: Record<string, MusicSourceProbeStatus>
+): MusicSourceConfig[] {
+  const rankOf = (src: MusicSourceConfig): [number, number] => {
+    const p = probeMap[src.id];
+    if (!p || !p.resolveStatus || p.resolveStatus === 'idle' || p.resolveStatus === 'probing') {
+      return [2, 0];
+    }
+    const latency = p.resolveLatencyMs ?? p.urlLatencyMs ?? 99_999;
+    if (p.resolveStatus === 'ok') return [0, latency];
+    if (p.resolveStatus === 'search-only') return [1, latency];
+    return [3, latency];
+  };
+
+  return sources
+    .map((src, idx) => ({ src, idx, rank: rankOf(src) }))
+    .sort((a, b) => {
+      if (a.rank[0] !== b.rank[0]) return a.rank[0] - b.rank[0];
+      if (a.rank[1] !== b.rank[1]) return a.rank[1] - b.rank[1];
+      return a.idx - b.idx;
+    })
+    .map((item) => item.src);
+}
+
+/** Concurrently probes all dynamic music sources and reports per-source progress. */
+export async function probeAllMusicSourcesConcurrent(
+  sources: MusicSourceConfig[],
+  onProgress?: (sourceId: string, status: MusicSourceProbeStatus) => void
+): Promise<Record<string, MusicSourceProbeStatus>> {
+  const dynamic = sources.filter((s) => s.type === 'plugin-js' || s.type === 'api-manifest');
+  const results: Record<string, MusicSourceProbeStatus> = {};
+  await Promise.allSettled(
+    dynamic.map(async (src) => {
+      const status = await probeMusicSourceLive(src);
+      results[src.id] = status;
+      onProgress?.(src.id, status);
+    })
+  );
+  return results;
+}
+
 // ─── Multi-Source Aggregated Search Deduplication & Filtering ────────────────
 
 export interface DeduplicatedTrackGroup {

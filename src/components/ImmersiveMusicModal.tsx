@@ -125,6 +125,9 @@ interface ImmersiveLyricsPanelProps {
     autoMatching: string;
     copyLyrics: string;
     lyricsFontSize: string;
+    bilingualOn: string;
+    bilingualOff: string;
+    bilingualToggle: string;
   };
 }
 
@@ -165,6 +168,11 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
     const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
     const lrcInputRef = useRef<HTMLInputElement | null>(null);
     const [lyricsScale, setLyricsScale] = useState<LyricsScale>(loadLyricsScale);
+    const [showTranslation, setShowTranslation] = useState(true);
+    const hasTranslations = useMemo(
+      () => lrcLines.some((l) => Boolean(l.translation)),
+      [lrcLines]
+    );
 
     const cycleLyricsScale = () => {
       setLyricsScale((prev) => {
@@ -215,6 +223,31 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                 >
                   {lyricsScale === 'sm' ? 'A-' : lyricsScale === 'lg' ? 'A+' : 'A'}
                 </button>
+                {hasTranslations && (
+                  <button
+                    type="button"
+                    aria-pressed={showTranslation}
+                    onClick={() => setShowTranslation((v) => !v)}
+                    title={labels.bilingualToggle}
+                    aria-label={labels.bilingualToggle}
+                    className="px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition-colors"
+                    style={
+                      showTranslation
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent-text)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    {showTranslation ? labels.bilingualOn : labels.bilingualOff}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -316,7 +349,15 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                     borderLeft: active ? '3px solid var(--accent)' : '3px solid transparent',
                   }}
                 >
-                  {line.text}
+                  <div>{line.text}</div>
+                  {showTranslation && line.translation && (
+                    <div
+                      className="text-xs sm:text-sm font-normal mt-0.5 opacity-80"
+                      style={{ color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                    >
+                      {line.translation}
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -453,6 +494,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       autoMatching: t('lyrics.autoMatching'),
       copyLyrics: t('music.copyLyrics'),
       lyricsFontSize: t('music.lyricsFontSize'),
+      bilingualOn: t('music.lyricsBilingualOn'),
+      bilingualOff: t('music.lyricsBilingualOff'),
+      bilingualToggle: t('music.lyricsBilingualToggle'),
     }),
     [t]
   );

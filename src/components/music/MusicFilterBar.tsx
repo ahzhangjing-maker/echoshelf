@@ -44,6 +44,7 @@ export interface MusicFilterBarProps {
   refreshingSourceId: string | null;
   remoteSourceCount: number;
   isProbingSources: boolean;
+  isBatchProbing?: boolean;
   filteredTracks: MusicTrack[];
   hasRemoteTracks: boolean;
   searchQuery: string;
@@ -61,6 +62,7 @@ export interface MusicFilterBarProps {
   onRefreshSource: (src: MusicSourceConfig) => void;
   onRequestRemoveSource: (src: MusicSourceConfig) => void;
   onCheckAllSources: () => void;
+  onProbeAllAndSort?: () => void;
   onPlayFirstFiltered: () => void;
   onExportPlaylist: (format: 'm3u' | 'json') => void;
   onSearchQueryChange: (val: string) => void;
@@ -83,6 +85,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   refreshingSourceId,
   remoteSourceCount,
   isProbingSources,
+  isBatchProbing = false,
   filteredTracks,
   hasRemoteTracks,
   searchQuery,
@@ -100,6 +103,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   onRefreshSource,
   onRequestRemoveSource,
   onCheckAllSources,
+  onProbeAllAndSort,
   onPlayFirstFiltered,
   onExportPlaylist,
   onSearchQueryChange,
@@ -198,9 +202,11 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: isConfirming
                 ? 'var(--brand-coral)'
-                : active
-                  ? 'var(--accent)'
-                  : 'var(--border-subtle)',
+                : probe?.resolveStatus === 'fail'
+                  ? 'var(--danger)'
+                  : active
+                    ? 'var(--accent)'
+                    : 'var(--border-subtle)',
               color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
             }}
           >
@@ -352,9 +358,9 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 }
               >
                 {probe.resolveStatus === 'ok'
-                  ? t('music.probeResolveOk')
+                  ? `${t('music.probeResolveOk')}${typeof probe.resolveLatencyMs === 'number' ? ` ${probe.resolveLatencyMs}ms` : ''}`
                   : probe.resolveStatus === 'search-only'
-                    ? t('music.probeResolveSearchOnly')
+                    ? `${t('music.probeResolveSearchOnly')}${typeof probe.resolveLatencyMs === 'number' ? ` ${probe.resolveLatencyMs}ms` : ''}`
                     : t('music.probeResolveFail')}
               </span>
             )}
@@ -483,6 +489,29 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
         </button>
       )}
+      {onProbeAllAndSort &&
+        sources.some((s) => s.type === 'plugin-js' || s.type === 'api-manifest') && (
+          <button
+            type="button"
+            onClick={onProbeAllAndSort}
+            disabled={isBatchProbing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, transparent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            {isBatchProbing ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <FlaskConical className="w-3 h-3" />
+            )}
+            <span>
+              {isBatchProbing ? t('music.probeAllAndSortRunning') : t('music.probeAllAndSortBtn')}
+            </span>
+          </button>
+        )}
     </div>
 
     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">

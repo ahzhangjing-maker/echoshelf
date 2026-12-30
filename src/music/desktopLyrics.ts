@@ -195,7 +195,7 @@ export function resolveLyricsDisplayFromLines(
     const hasInitialTrans = isSameTimestamp(lines[0], lines[1]);
     return {
       currentLine: lines[0]?.text ?? fallbackTitle,
-      translationLine: hasInitialTrans ? (lines[1]?.text ?? '') : '',
+      translationLine: lines[0]?.translation ?? (hasInitialTrans ? (lines[1]?.text ?? '') : ''),
       nextLine: (hasInitialTrans ? lines[2]?.text : lines[1]?.text) ?? '',
       activeIndex: -1,
       hasLyrics: true,
@@ -217,7 +217,7 @@ export function resolveLyricsDisplayFromLines(
 
   return {
     currentLine: lines[idx]?.text ?? fallbackTitle,
-    translationLine: hasTrans ? (lines[idx + 1]?.text ?? '') : '',
+    translationLine: lines[idx]?.translation ?? (hasTrans ? (lines[idx + 1]?.text ?? '') : ''),
     nextLine: lines[nextIdx]?.text ?? '',
     activeIndex: idx,
     hasLyrics: true,

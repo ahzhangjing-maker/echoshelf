@@ -44,6 +44,8 @@ export interface MusicSourceManifest {
 export interface LrcLine {
   timeSec: number;
   text: string;
+  /** Optional translated lyric line sharing the same timestamp */
+  translation?: string;
 }
 
 export interface MusicTrack {

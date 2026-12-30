@@ -43,13 +43,21 @@ import {
   importSingleUrlSource,
   isDynamicSearchableSource,
   isResolveOnlyDynamicSource,
+  probeAllMusicSourcesConcurrent,
   probeMusicSourceLive,
   promoteSourcePlatform,
   searchDynamicSource,
   searchPublicMusicCatalog,
   type SkippedPluginEntry,
+  sortSourcesByProbeResults,
   toggleSourcePlatform,
 } from '../music/pluginEngine';
+import {
+  addMusicSearchHistory,
+  clearMusicSearchHistory,
+  loadMusicSearchHistory,
+  removeMusicSearchHistory,
+} from '../music/searchHistory';
 import {
   buildMusicRanking,
   loadMusicRanking,
@@ -136,7 +144,9 @@ export const MusicView: React.FC = () => {
   const [sourceUpdateMap, setSourceUpdateMap] = useState<Record<string, MusicSourceUpdateInfo>>({});
   const [checkingUpdateSourceId, setCheckingUpdateSourceId] = useState<string | null>(null);
   const [probingLiveSourceId, setProbingLiveSourceId] = useState<string | null>(null);
+  const [isBatchProbing, setIsBatchProbing] = useState(false);
   const [isProbingSources, setIsProbingSources] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => loadMusicSearchHistory());
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
@@ -348,18 +358,51 @@ export const MusicView: React.FC = () => {
 
   const handlePlayOnlineTrack = useCallback(
     (tr: MusicTrack) => {
+      if (
+        tr.sourceId === 'public-catalog' &&
+        searchableDynamicSources.length === 0 &&
+        resolveOnlyDynamicSources.length === 0
+      ) {
+        setSourceTab('single-url');
+        setShowAddPanel(true);
+        notify(t('music.chartsNoSourceHint'), 'info');
+        return;
+      }
       playTrack(tr, onlineResults ?? [tr]);
     },
-    [playTrack, onlineResults]
+    [
+      notify,
+      onlineResults,
+      playTrack,
+      resolveOnlyDynamicSources.length,
+      searchableDynamicSources.length,
+      t,
+    ]
   );
 
+  const handlePlayOnlineTrackList = useCallback(
+    (list: MusicTrack[]) => {
+      if (list.length === 0) return;
+      if (
+        list[0].sourceId === 'public-catalog' &&
+        searchableDynamicSources.length === 0 &&
+        resolveOnlyDynamicSources.length === 0
+      ) {
+        setSourceTab('single-url');
+        setShowAddPanel(true);
+        notify(t('music.chartsNoSourceHint'), 'info');
+        return;
+      }
+      playTrack(list[0], list);
+    },
+    [notify, playTrack, resolveOnlyDynamicSources.length, searchableDynamicSources.length, t]
+  );
 
-  const handleOnlineSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = onlineQuery.trim();
+  const runOnlineSearch = async (rawQuery: string) => {
+    const q = rawQuery.trim();
     if (!q) return;
-    if (searchableDynamicSources.length === 0 && !activePublicSearchResolver) return;
 
+    setSearchHistory((prev) => addMusicSearchHistory(q, prev));
     setOnlineSearching(true);
     setOnlineSearchErrors([]);
     try {
@@ -383,20 +426,32 @@ export const MusicView: React.FC = () => {
         if (merged.length === 0 && failed.length > 0) {
           notify(failed[0].error, 'error');
         }
-      } else if (activePublicSearchResolver) {
+      } else {
+        const resolverTarget: MusicSourceConfig = activePublicSearchResolver ?? {
+          id: 'public-catalog',
+          name: 'Public Catalog',
+          type: 'api-manifest',
+          addedAt: 0,
+          trackCount: 0,
+        };
         try {
-          const found = await searchPublicMusicCatalog(q, activePublicSearchResolver, 25);
+          const found = await searchPublicMusicCatalog(q, resolverTarget, 25);
           setOnlineResults(found);
         } catch (err) {
           const msg = diagnoseMusicSourceError(err);
           setOnlineResults([]);
-          setOnlineSearchErrors([{ name: activePublicSearchResolver.name, error: msg }]);
+          setOnlineSearchErrors([{ name: resolverTarget.name, error: msg }]);
           notify(msg, 'error');
         }
       }
     } finally {
       setOnlineSearching(false);
     }
+  };
+
+  const handleOnlineSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runOnlineSearch(onlineQuery);
   };
 
   const handleChartEntryAction = async (
@@ -426,6 +481,26 @@ export const MusicView: React.FC = () => {
     }
 
     if (searchableDynamicSources.length === 0 && !activePublicSearchResolver) {
+      if (action === 'favorite' || action === 'enqueue') {
+        const metaTrack: MusicTrack = {
+          id: `chart_${entry.id}`,
+          title: entry.title,
+          artist: entry.subtitle || 'Unknown Artist',
+          streamUrl: '',
+          sourceId: 'public-catalog',
+          sourceName: 'Public Catalog',
+          lazyResolve: true,
+        };
+        ensureTrackStored(metaTrack);
+        if (action === 'favorite') {
+          toggleFavorite(metaTrack.id);
+          notify(t('music.chartsFavorited', { title: metaTrack.title }), 'success');
+        } else {
+          enqueueNext(metaTrack);
+          notify(t('music.chartsQueuedNext', { title: metaTrack.title }), 'success');
+        }
+        return;
+      }
       setSourceTab('single-url');
       setShowAddPanel(true);
       notify(
@@ -1026,6 +1101,38 @@ export const MusicView: React.FC = () => {
     );
   };
 
+  const handleProbeAllAndSort = async () => {
+    if (isBatchProbing) return;
+    const dynamicSources = sources.filter((s) => s.type === 'plugin-js' || s.type === 'api-manifest');
+    if (dynamicSources.length === 0) return;
+    setIsBatchProbing(true);
+    setSourceProbeMap((prev) => {
+      const next = { ...prev };
+      for (const s of dynamicSources) {
+        next[s.id] = { ...prev[s.id], resolveStatus: 'probing' };
+      }
+      return next;
+    });
+    try {
+      const results = await probeAllMusicSourcesConcurrent(sources, (srcId, status) => {
+        setSourceProbeMap((prev) => ({ ...prev, [srcId]: status }));
+      });
+      setSources((prev) => sortSourcesByProbeResults(prev, results));
+      let okCount = 0;
+      let failCount = 0;
+      for (const st of Object.values(results)) {
+        if (st.resolveStatus === 'ok' || st.resolveStatus === 'search-only') okCount += 1;
+        else failCount += 1;
+      }
+      notify(
+        t('music.probeAllAndSortDone', { ok: okCount, fail: failCount }),
+        okCount > 0 ? 'success' : 'warning'
+      );
+    } finally {
+      setIsBatchProbing(false);
+    }
+  };
+
   const handleProbeSourceLive = async (src: MusicSourceConfig) => {
     setProbingLiveSourceId(src.id);
     setSourceProbeMap((prev) => ({
@@ -1441,41 +1548,60 @@ export const MusicView: React.FC = () => {
         </section>
       )}
 
-      {/* Online Search Bar for Single-URL Dynamic Sources (including LX resolve-only + public search) */}
-      {(searchableDynamicSources.length > 0 || activePublicSearchResolver !== null) && (
-        <MusicOnlineSearchBar
-          onlineQuery={onlineQuery}
-          onlineSearching={onlineSearching}
-          onlineResults={onlineResults}
-          onlineSearchErrors={onlineSearchErrors}
-          publicSearchResolverName={activePublicSearchResolver?.name}
-          sourcePriorityOrder={sources.map((s) => s.id)}
-          audioQuality={audioQuality}
-          currentTrackId={currentTrackId}
-          isPlaying={isPlaying}
-          resolvingTrackId={resolvingTrackId}
-          favoriteIdSet={favoriteIdSet}
-          inputRef={onlineSearchInputRef}
-          t={t}
-          onOnlineQueryChange={setOnlineQuery}
-          onOnlineSearch={(e) => void handleOnlineSearch(e)}
-          onClearAll={() => {
-            setOnlineQuery('');
-            setOnlineResults(null);
-            setOnlineSearchErrors([]);
-          }}
-          onClearResults={() => {
-            setOnlineResults(null);
-            setOnlineSearchErrors([]);
-          }}
-          onAudioQualityChange={setAudioQuality}
-          onPlayOnlineTrack={handlePlayOnlineTrack}
-          onEnqueueNext={enqueueNext}
-          onToggleFavorite={toggleFavorite}
-          onDownloadTrack={handleDownloadTrack}
-          downloadingTrackIdSet={downloadingTrackIdSet}
-        />
-      )}
+      {/* Online Search Bar (always available for decoupled browsing/favoriting; resolves via LX/MusicFree on play) */}
+      <MusicOnlineSearchBar
+        onlineQuery={onlineQuery}
+        onlineSearching={onlineSearching}
+        onlineResults={onlineResults}
+        onlineSearchErrors={onlineSearchErrors}
+        publicSearchResolverName={activePublicSearchResolver?.name}
+        browseOnlyMode={
+          searchableDynamicSources.length === 0 && activePublicSearchResolver === null
+        }
+        searchHistory={searchHistory}
+        playlists={playlists}
+        allLibraryTracks={tracks}
+        sourcePriorityOrder={sources.map((s) => s.id)}
+        audioQuality={audioQuality}
+        currentTrackId={currentTrackId}
+        isPlaying={isPlaying}
+        resolvingTrackId={resolvingTrackId}
+        favoriteIdSet={favoriteIdSet}
+        inputRef={onlineSearchInputRef}
+        t={t}
+        onOnlineQueryChange={setOnlineQuery}
+        onOnlineSearch={(e) => void handleOnlineSearch(e)}
+        onQuickSearch={(kw) => {
+          setOnlineQuery(kw);
+          void runOnlineSearch(kw);
+        }}
+        onRemoveSearchHistory={(kw) =>
+          setSearchHistory((prev) => removeMusicSearchHistory(kw, prev))
+        }
+        onClearSearchHistory={() => setSearchHistory(clearMusicSearchHistory())}
+        onClearAll={() => {
+          setOnlineQuery('');
+          setOnlineResults(null);
+          setOnlineSearchErrors([]);
+        }}
+        onClearResults={() => {
+          setOnlineResults(null);
+          setOnlineSearchErrors([]);
+        }}
+        onAudioQualityChange={setAudioQuality}
+        onPlayOnlineTrack={handlePlayOnlineTrack}
+        onPlayTrackList={handlePlayOnlineTrackList}
+        onEnqueueNext={enqueueNext}
+        onToggleFavorite={(trackId) => {
+          const hit = (onlineResults ?? []).find((item) => item.id === trackId);
+          if (hit) {
+            setTracks((prev) => (prev.some((x) => x.id === hit.id) ? prev : [hit, ...prev]));
+          }
+          toggleFavorite(trackId);
+        }}
+        onDownloadTrack={handleDownloadTrack}
+        downloadingTrackIdSet={downloadingTrackIdSet}
+      />
 
       {/* Lightweight Download & Offline Cache Queue */}
       <MusicDownloadQueuePanel
@@ -1615,6 +1741,7 @@ export const MusicView: React.FC = () => {
         refreshingSourceId={refreshingSourceId}
         remoteSourceCount={remoteSourceUrls.length}
         isProbingSources={isProbingSources}
+        isBatchProbing={isBatchProbing}
         filteredTracks={filteredTracks}
         hasRemoteTracks={hasRemoteTracks}
         searchQuery={searchQuery}
@@ -1635,6 +1762,7 @@ export const MusicView: React.FC = () => {
         onRefreshSource={(src) => void handleRefreshSource(src)}
         onRequestRemoveSource={handleRequestRemoveSource}
         onCheckAllSources={() => void handleCheckAllMusicSources()}
+        onProbeAllAndSort={() => void handleProbeAllAndSort()}
         onPlayFirstFiltered={() => handlePlayTrack(filteredTracks[0])}
         onExportPlaylist={handleExportPlaylist}
         onSearchQueryChange={setSearchQuery}

@@ -1238,6 +1238,28 @@ export const ZH_DICT = {
   'music.platformPromoteTooltip': '将 {platform} 置顶为优先平台',
   'music.platformPromotedToast': '已将 {platform} 设为「{source}」首选平台',
   'music.hotReResolveSuccess': '音频直链已过期，已自动续链并从原进度续播',
+  'music.chartTabHot': '热歌榜',
+  'music.chartTabRising': '飙升榜',
+  'music.chartTabNew': '新歌榜',
+  'music.searchHistoryLabel': '最近搜索',
+  'music.searchHistoryClear': '清空历史',
+  'music.searchHotLabel': '大家都在搜',
+  'music.searchTabSongs': '单曲',
+  'music.searchTabArtists': '歌手',
+  'music.searchTabAlbums': '专辑',
+  'music.searchTabPlaylists': '歌单',
+  'music.searchPlayAll': '播放全部',
+  'music.searchTrackCount': '{count} 首',
+  'music.searchBackToList': '返回列表',
+  'music.searchNoMatchingGroup': '当前分类下暂无匹配结果',
+  'music.searchPublicCatalogOnlyBanner':
+    '当前处于无音源浏览模式：可直接搜歌、收藏或加入歌单；播放时请导入 1 个洛雪 .js 音源解析链接。',
+  'music.probeAllAndSortBtn': '一键体检排序',
+  'music.probeAllAndSortRunning': '体检测速中...',
+  'music.probeAllAndSortDone': '体检完成：{ok} 个可用，{fail} 个失败，已按速度自动置顶最快源',
+  'music.lyricsBilingualOn': '双语',
+  'music.lyricsBilingualOff': '原文',
+  'music.lyricsBilingualToggle': '切换原文 / 双语歌词显示',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

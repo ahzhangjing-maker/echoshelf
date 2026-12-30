@@ -22,6 +22,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Target,
+  Trash2,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -35,7 +36,13 @@ import {
   getV1MigrationSnapshot,
   rollbackStorageToV1,
 } from '../storage/migrations';
-import { getMediaDbSummary, type MediaDbSummary } from '../storage/mediaDb';
+import {
+  clearBookCachedAudio,
+  getCachedAudioBreakdown,
+  getMediaDbSummary,
+  type BookCacheUsage,
+  type MediaDbSummary,
+} from '../storage/mediaDb';
 import {
   downloadBackupFromWebDav,
   testWebDavConnection,
@@ -353,10 +360,53 @@ export const StatsView: React.FC = () => {
   // Optional WebDAV sync state
   const [isSyncingDav, setIsSyncingDav] = useState(false);
   const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
+  const [cacheBreakdown, setCacheBreakdown] = useState<BookCacheUsage[]>([]);
+  const [clearingBookId, setClearingBookId] = useState<string | null>(null);
+
+  const bookTitleById = useMemo(
+    () => new Map(books.map((b) => [b.id, b.title])),
+    [books]
+  );
+
+  const formatCacheBytes = (bytes: number): string =>
+    bytes >= 1024 * 1024
+      ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
   useEffect(() => {
-    void getMediaDbSummary().then(setMediaSummary);
+    let cancelled = false;
+    void Promise.all([getMediaDbSummary(), getCachedAudioBreakdown()]).then(
+      ([summary, breakdown]) => {
+        if (cancelled) return;
+        setMediaSummary(summary);
+        setCacheBreakdown(breakdown);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [books.length]);
+
+  const handleClearBookCache = async (item: BookCacheUsage, displayTitle: string) => {
+    setClearingBookId(item.bookId);
+    try {
+      const res = await clearBookCachedAudio(item.bookId);
+      const [summary, breakdown] = await Promise.all([
+        getMediaDbSummary(),
+        getCachedAudioBreakdown(),
+      ]);
+      setMediaSummary(summary);
+      setCacheBreakdown(breakdown);
+      showToast(
+        `已清理《${displayTitle}》离线缓存（${res.deletedCount} 个章节，释放 ${formatCacheBytes(res.freedBytes)}）`,
+        'success'
+      );
+    } catch {
+      showToast('清理离线缓存失败，请稍后重试', 'error');
+    } finally {
+      setClearingBookId(null);
+    }
+  };
 
   const updateWebdav = (partial: Partial<typeof settings.webdavConfig>) => {
     updateSettings({
@@ -895,6 +945,56 @@ export const StatsView: React.FC = () => {
             <div className="font-bold text-sm mt-0.5">{v1Snapshot ? '已留存可回滚' : '全新 v2 库'}</div>
           </div>
         </div>
+
+        {/* Per-book regenerable offline audio cache breakdown (strictly `cache:*` keys only) */}
+        {cacheBreakdown.length > 0 && (
+          <div
+            className="pt-3 border-t space-y-2"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium">按书籍离线音频缓存占用（{cacheBreakdown.length} 本）</span>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                仅清理可重新生成的离线缓存音频，绝不删除本地导入原声
+              </span>
+            </div>
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+              {cacheBreakdown.map((item) => {
+                const matchedTitle = bookTitleById.get(item.bookId);
+                const displayTitle = matchedTitle ?? '已删除书籍的孤立缓存';
+                const isClearing = clearingBookId === item.bookId;
+                return (
+                  <div
+                    key={item.bookId}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs"
+                    style={{ backgroundColor: 'var(--bg-app)' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{displayTitle}</div>
+                      <div className="text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
+                        {item.keyCount} 个缓存章节 · {formatCacheBytes(item.bytes)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isClearing}
+                      onClick={() => void handleClearBookCache(item, displayTitle)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer disabled:opacity-60"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
+                    >
+                      {isClearing ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3 h-3" />
+                      )}
+                      <span>清理缓存</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {v1Snapshot && (
           <div

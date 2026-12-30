@@ -329,3 +329,108 @@ export function audioBlobKey(bookId: string, chapterId: string): string {
 export function cachedAudioKey(bookId: string, chapterId: string): string {
   return `cache:${bookId}:${chapterId}`;
 }
+
+export interface BookCacheUsage {
+  bookId: string;
+  keyCount: number;
+  bytes: number;
+  keys: string[];
+}
+
+/**
+ * Group IndexedDB audio entries by bookId, strictly targeting regenerable `cache:` keys.
+ * Local user-imported audio (`aud:*`) is NEVER included.
+ */
+export function groupCachedAudioEntries(
+  entries: ReadonlyArray<{ key: string; size: number }>
+): BookCacheUsage[] {
+  const byBook = new Map<string, BookCacheUsage>();
+  for (const entry of entries) {
+    if (!entry.key.startsWith('cache:')) continue;
+    const rest = entry.key.slice('cache:'.length);
+    const sepIdx = rest.indexOf(':');
+    if (sepIdx <= 0 || sepIdx >= rest.length - 1) continue;
+    const bookId = rest.slice(0, sepIdx);
+    const safeBytes = Number.isFinite(entry.size) && entry.size > 0 ? entry.size : 0;
+    const existing = byBook.get(bookId);
+    if (existing) {
+      existing.keyCount += 1;
+      existing.bytes += safeBytes;
+      existing.keys.push(entry.key);
+    } else {
+      byBook.set(bookId, {
+        bookId,
+        keyCount: 1,
+        bytes: safeBytes,
+        keys: [entry.key],
+      });
+    }
+  }
+  return Array.from(byBook.values()).sort(
+    (a, b) => b.bytes - a.bytes || b.keyCount - a.keyCount || a.bookId.localeCompare(b.bookId)
+  );
+}
+
+/**
+ * Inspect per-book offline cached audio usage in IndexedDB (`cache:*` only).
+ */
+export async function getCachedAudioBreakdown(): Promise<BookCacheUsage[]> {
+  return withDb(
+    (db) =>
+      new Promise<BookCacheUsage[]>((resolve, reject) => {
+        let tx: IDBTransaction;
+        try {
+          tx = db.transaction(STORE_BLOBS, 'readonly');
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        const collected: Array<{ key: string; size: number }> = [];
+        let settled = false;
+        const fail = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        };
+        tx.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve(groupCachedAudioEntries(collected));
+        };
+        tx.onerror = () => fail(tx.error ?? new Error('IndexedDB cursor transaction failed'));
+        tx.onabort = () => fail(tx.error ?? new Error('IndexedDB cursor transaction aborted'));
+
+        const req = tx.objectStore(STORE_BLOBS).openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) return;
+          const key = String(cursor.key);
+          if (key.startsWith('cache:')) {
+            const val = cursor.value as Blob | undefined;
+            collected.push({ key, size: typeof val?.size === 'number' ? val.size : 0 });
+          }
+          cursor.continue();
+        };
+        req.onerror = () => fail(req.error ?? new Error('IndexedDB cursor failed'));
+      })
+  ).catch(() => []);
+}
+
+/**
+ * Safely clear regenerable offline audio cache (`cache:<bookId>:*`) for a single book.
+ * Never touches user-imported local audio (`aud:*`).
+ */
+export async function clearBookCachedAudio(
+  bookId: string
+): Promise<{ deletedCount: number; freedBytes: number }> {
+  if (!bookId) return { deletedCount: 0, freedBytes: 0 };
+  const breakdown = await getCachedAudioBreakdown();
+  const target = breakdown.find((item) => item.bookId === bookId);
+  if (!target || target.keys.length === 0) {
+    return { deletedCount: 0, freedBytes: 0 };
+  }
+  const prefix = `cache:${bookId}:`;
+  const safeKeys = target.keys.filter((k) => k.startsWith(prefix));
+  const deletedCount = await deleteAudioBlobs(safeKeys);
+  return { deletedCount, freedBytes: target.bytes };
+}

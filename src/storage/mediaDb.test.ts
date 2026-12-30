@@ -1,14 +1,19 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  audioBlobKey,
+  cachedAudioKey,
   chapterTextKey,
+  clearBookCachedAudio,
   deleteAudioBlob,
   deleteAudioBlobs,
   deleteChapterText,
   deleteChapterTexts,
   getAudioBlob,
+  getCachedAudioBreakdown,
   getChapterText,
   getChapterTexts,
+  groupCachedAudioEntries,
   listAudioBlobKeys,
   listChapterTextKeys,
   saveAudioBlob,
@@ -217,5 +222,69 @@ describe('IDB orphan cleanup (P1-04)', () => {
 
     expect(await getAudioBlob(ownOnly)).toBeNull();
     expect(await getAudioBlob(shared)).not.toBeNull();
+  });
+});
+
+describe('per-book offline audio cache breakdown & safe cleanup', () => {
+  it('groups only cache: keys, sorts descending by bytes, and ignores aud: and malformed keys', () => {
+    const result = groupCachedAudioEntries([
+      { key: 'aud:bookA:ch1', size: 999999 },
+      { key: 'cache:bookA:ch1', size: 1200 },
+      { key: 'cache:bookA:ch2', size: 800 },
+      { key: 'cache:bookB:ch1', size: 5000 },
+      { key: 'cache:malformed', size: 500 },
+      { key: 'cache::emptyBook', size: 500 },
+      { key: 'cache:emptyChap:', size: 500 },
+    ]);
+
+    expect(result).toHaveLength(2);
+    expect(result[0]).toEqual({
+      bookId: 'bookB',
+      keyCount: 1,
+      bytes: 5000,
+      keys: ['cache:bookB:ch1'],
+    });
+    expect(result[1]).toEqual({
+      bookId: 'bookA',
+      keyCount: 2,
+      bytes: 2000,
+      keys: ['cache:bookA:ch1', 'cache:bookA:ch2'],
+    });
+  });
+
+  it('clears only cache:<bookId>:* while preserving local aud:<bookId>:* and other books', async () => {
+    const bookA = 'cache-test-book-a';
+    const bookB = 'cache-test-book-b';
+    const localAudioA = audioBlobKey(bookA, 'ch1');
+    const cacheA1 = cachedAudioKey(bookA, 'ch1');
+    const cacheA2 = cachedAudioKey(bookA, 'ch2');
+    const cacheB1 = cachedAudioKey(bookB, 'ch1');
+
+    await saveAudioBlobs([
+      [localAudioA, new Blob(['local-original-audio-must-stay'])],
+      [cacheA1, new Blob(['aaaa'])],
+      [cacheA2, new Blob(['bbbbbb'])],
+      [cacheB1, new Blob(['cccccccccccc'])],
+    ]);
+
+    const before = await getCachedAudioBreakdown();
+    const entryA = before.find((item) => item.bookId === bookA);
+    const entryB = before.find((item) => item.bookId === bookB);
+    expect(entryA?.keyCount).toBe(2);
+    expect(entryA?.bytes).toBe(10);
+    expect(entryB?.keyCount).toBe(1);
+    expect(entryB?.bytes).toBe(12);
+
+    const cleared = await clearBookCachedAudio(bookA);
+    expect(cleared).toEqual({ deletedCount: 2, freedBytes: 10 });
+
+    // Local original audio and other book's cache remain intact
+    expect(await getAudioBlob(localAudioA)).not.toBeNull();
+    expect(await getAudioBlob(cacheA1)).toBeNull();
+    expect(await getAudioBlob(cacheA2)).toBeNull();
+    expect(await getAudioBlob(cacheB1)).not.toBeNull();
+
+    // Cleanup test fixtures
+    await deleteAudioBlobs([localAudioA, cacheB1]);
   });
 });

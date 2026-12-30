@@ -36,7 +36,6 @@ import {
 } from './playbackStatsHelpers';
 import { generateId, getTodayDateKey } from '../utils/format';
 import { syncKeychainSecrets } from '../utils/secretStorage';
-import { SEED_PUBLIC_DOMAIN_BOOKS } from '../data/seedBooks';
 import {
   buildLifeGuideBook,
   fetchLifeGuidePayload,
@@ -696,16 +695,18 @@ export function useLibraryStore(toast: ToastCenter) {
   );
 
   const restoreSeedBooks = useCallback(() => {
-    setBooks((prev) => {
-      const existingIds = new Set(prev.map((b) => b.id));
-      const toAdd = SEED_PUBLIC_DOMAIN_BOOKS.filter((b) => !existingIds.has(b.id)).map((b) => ({
-        ...b,
-        copyrightStatus: 'public-domain' as const,
-      }));
-      if (toAdd.length === 0) return prev;
-      return [...toAdd, ...prev];
+    void import('../data/seedBooks').then(({ SEED_PUBLIC_DOMAIN_BOOKS }) => {
+      setBooks((prev) => {
+        const existingIds = new Set(prev.map((b) => b.id));
+        const toAdd = SEED_PUBLIC_DOMAIN_BOOKS.filter((b) => !existingIds.has(b.id)).map((b) => ({
+          ...b,
+          copyrightStatus: 'public-domain' as const,
+        }));
+        if (toAdd.length === 0) return prev;
+        return [...toAdd, ...prev];
+      });
+      showToast(bi('已恢复内置公版经典示范书', 'Built-in public-domain demo books restored'), 'success');
     });
-    showToast(bi('已恢复内置公版经典示范书', 'Built-in public-domain demo books restored'), 'success');
   }, [showToast]);
 
   const toggleFavorite = useCallback((bookId: string) => {

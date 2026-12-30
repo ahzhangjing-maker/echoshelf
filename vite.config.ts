@@ -227,6 +227,9 @@ export default defineConfig(({ mode }) => {
             if (id.includes('node_modules/pdfjs-dist')) {
               return 'pdf-engine';
             }
+            if (id.includes('/src/i18n/')) {
+              return 'i18n';
+            }
           },
         },
       },

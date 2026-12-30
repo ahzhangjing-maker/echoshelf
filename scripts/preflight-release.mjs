@@ -58,4 +58,8 @@ if (failures.length > 0) {
   console.error(`\n[preflight] FAILED (${failures.length}): ${failures.join(', ')}`);
   process.exit(1);
 }
+console.log(
+  '\n[preflight] Reminder: repo-level Homebrew/WinGet manifests are synced; ' +
+    'upstream homebrew/cask and microsoft/winget-pkgs PRs still need manual submission.'
+);
 console.log(`\n[preflight] ALL PASS — ready to tag ${tag}`);

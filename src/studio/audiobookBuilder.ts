@@ -14,6 +14,7 @@ import {
 import { synthesizeAudioWithRetry } from '../tts/manager';
 import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
 import { prepareMp3Stream } from './mp3Utils';
+import { exportBinaryFile } from '../utils/exportHelper';
 
 const UNSAFE_FILENAME_RE = /[\\/:*?"<>|]+/g;
 const WHITESPACE_RUN_RE = /\s+/g;
@@ -304,17 +305,6 @@ async function resolveChapterAudioBytes(chapter: BookChapter): Promise<Uint8Arra
   return null;
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
 /**
  * Generate standard FFmpeg FFMETADATA1 chapter markers for lossless M4B packaging.
  */
@@ -428,7 +418,7 @@ export async function exportMergedBookMp3(
   });
 
   const outBlob = new Blob([tagged.buffer as ArrayBuffer], { type: 'audio/mpeg' });
-  triggerBlobDownload(outBlob, `${sanitizeFilename(book.title)}.mp3`);
+  await exportBinaryFile(`${sanitizeFilename(book.title)}.mp3`, outBlob);
   return { exportedChapters, sizeBytes: outBlob.size };
 }
 
@@ -530,6 +520,6 @@ export async function exportM4bChapterPackage(
   );
 
   const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-  triggerBlobDownload(zipBlob, `${sanitizeFilename(book.title)}-m4b-bundle.zip`);
+  await exportBinaryFile(`${sanitizeFilename(book.title)}-m4b-bundle.zip`, zipBlob);
   return { exportedChapters: exportedMeta.length, sizeBytes: zipBlob.size };
 }

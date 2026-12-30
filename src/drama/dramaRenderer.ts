@@ -7,6 +7,7 @@ import { isTauriDesktop } from '../utils/nativeFetch';
 import { resolveCoverImageBytes, writeId3v2Tag } from '../studio/id3Writer';
 import { prepareMp3Stream } from '../studio/mp3Utils';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
+import { exportBinaryFile } from '../utils/exportHelper';
 
 function encodeAudioBufferToWav(buffer: AudioBuffer): Blob {
   const numChannels = Math.min(2, buffer.numberOfChannels);
@@ -194,7 +195,7 @@ export async function renderAndExportDramaAudio(params: {
       coverMime: cover?.mime,
     });
     const outBlob = new Blob([tagged.buffer as ArrayBuffer], { type: 'audio/mpeg' });
-    triggerDownload(outBlob, `${baseName}.mp3`);
+    await exportBinaryFile(`${baseName}.mp3`, outBlob);
     return { filename: `${baseName}.mp3`, sizeBytes: outBlob.size, format: 'mp3' };
   }
 
@@ -260,17 +261,6 @@ export async function renderAndExportDramaAudio(params: {
   const rendered = await offline.startRendering();
   throwIfAborted();
   const wavBlob = encodeAudioBufferToWav(rendered);
-  triggerDownload(wavBlob, `${baseName}.wav`);
+  await exportBinaryFile(`${baseName}.wav`, wavBlob);
   return { filename: `${baseName}.wav`, sizeBytes: wavBlob.size, format: 'wav' };
-}
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

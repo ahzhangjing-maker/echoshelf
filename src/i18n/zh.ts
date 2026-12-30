@@ -1260,6 +1260,21 @@ export const ZH_DICT = {
   'music.lyricsBilingualOn': '双语',
   'music.lyricsBilingualOff': '原文',
   'music.lyricsBilingualToggle': '切换原文 / 双语歌词显示',
+  'playlist.syncNewBtn': '同步新增歌曲',
+  'playlist.syncingBtn': '同步中...',
+  'playlist.syncDoneToast': '歌单「{name}」同步完成：新增 {added} 首',
+  'playlist.syncUpToDateToast': '歌单「{name}」已是最新，暂无新增歌曲',
+  'playlist.repairBtn': '整单匹配可用源',
+  'playlist.repairingBtn': '匹配中...',
+  'playlist.repairDoneToast': '整单换源完成：成功 {ok} 首，失败 {fail} 首',
+  'playlist.repairNothingToast': '当前歌单曲目均已就绪，无需修复',
+  'playlist.downloadAllBtn': '一键下载整张歌单',
+  'playlist.downloadAllStarted': '已将歌单中 {count} 首歌曲加入下载队列',
+  'music.downloadQueueSummary': '剩余 {remaining} 项 · 已完成 {done}/{total}',
+  'music.resumeLastSession': '续听上次播放：{title}（{time}）',
+  'music.shortcutsHintBar': '快捷键：Space 播放/暂停 · Shift+←/→ 切歌 · L 桌面歌词',
+  'music.shortcutsEnabled': '快捷键已开启',
+  'music.shortcutsDisabled': '快捷键已关闭',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

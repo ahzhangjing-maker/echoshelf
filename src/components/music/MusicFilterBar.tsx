@@ -239,6 +239,14 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   v{src.version.replace(/^v/i, '')}
                 </span>
               )}
+              {src.author && (
+                <span
+                  className="text-[10px] truncate max-w-[7rem]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  @{src.author}
+                </span>
+              )}
               {badge && (
                 <span
                   className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"

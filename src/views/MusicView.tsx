@@ -2,8 +2,10 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FolderOpen,
+  Keyboard,
   ListMusic,
   Music,
+  Play,
   Plus,
   Upload,
   X,
@@ -34,12 +36,15 @@ import {
 import { moveMusicSourceOrder } from '../music/musicStore';
 import {
   importExternalPlaylistFromInput,
+  mergeIncrementalPlaylistTracks,
+  PLAYLIST_IMPORT_SOURCE_ID,
   resolvePlaylistTracks,
 } from '../music/playlistStore';
 import {
   checkMusicSourceUpdate,
   clearPluginRuntimeCache,
   diagnoseMusicSourceError,
+  findFallbackTrackStream,
   importSingleUrlSource,
   isDynamicSearchableSource,
   isResolveOnlyDynamicSource,
@@ -64,12 +69,13 @@ import {
   type RankingEntry,
 } from '../sources/rankingsData';
 import type {
+  MusicPlaylist,
   MusicSourceConfig,
   MusicSourceProbeStatus,
   MusicSourceUpdateInfo,
   MusicTrack,
 } from '../types/music';
-import { generateId } from '../utils/format';
+import { formatTime, generateId } from '../utils/format';
 import { exportTextFile } from '../utils/exportHelper';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
@@ -88,6 +94,7 @@ export const MusicView: React.FC = () => {
     toggleFavorite,
     createPlaylist,
     importPlaylist,
+    appendTracksToPlaylist,
     renamePlaylist,
     deletePlaylist,
     removeTrackFromPlaylist,
@@ -99,9 +106,13 @@ export const MusicView: React.FC = () => {
     setAudioQuality,
     isPlaying,
     playTrack,
+    togglePlayPause,
     enqueueNext,
     attachLrcToCurrent,
     stopIfSource,
+    musicShortcutsEnabled = true,
+    toggleMusicShortcuts,
+    restoredTimeSec = 0,
   } = useMusicPlayer();
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
@@ -113,6 +124,8 @@ export const MusicView: React.FC = () => {
   const [renamePlaylistDraft, setRenamePlaylistDraft] = useState('');
   const [importingPlaylist, setImportingPlaylist] = useState(false);
   const [importPlaylistError, setImportPlaylistError] = useState<string | null>(null);
+  const [syncingPlaylistId, setSyncingPlaylistId] = useState<string | null>(null);
+  const [repairingPlaylistId, setRepairingPlaylistId] = useState<string | null>(null);
 
   // Lightweight local download / offline cache queue
   const [downloadTasks, setDownloadTasks] = useState<MusicDownloadTask[]>([]);
@@ -987,7 +1000,12 @@ export const MusicView: React.FC = () => {
         url: payload.url,
         rawContent: payload.rawContent,
       });
-      const created = importPlaylist(parsed.name, parsed.tracks, parsed.metadataOnlyCount);
+      const created = importPlaylist(
+        parsed.name,
+        parsed.tracks,
+        parsed.metadataOnlyCount,
+        parsed.sourceUrl
+      );
       if (created) {
         setSelectedSourceId(`playlist:${created.id}`);
         setSelectedAlbum(null);
@@ -1003,6 +1021,107 @@ export const MusicView: React.FC = () => {
       setImportingPlaylist(false);
     }
   };
+
+  const handleSyncPlaylist = async (playlist: MusicPlaylist) => {
+    if (!playlist.sourceUrl) return;
+    setSyncingPlaylistId(playlist.id);
+    try {
+      const parsed = await importExternalPlaylistFromInput({
+        name: playlist.name,
+        url: playlist.sourceUrl,
+      });
+      const { addedTracks, nextTrackIds } = mergeIncrementalPlaylistTracks(
+        tracks,
+        playlist.trackIds,
+        parsed.tracks
+      );
+      appendTracksToPlaylist?.(playlist.id, addedTracks, nextTrackIds, Date.now());
+      if (addedTracks.length > 0) {
+        notify(
+          t('playlist.syncDoneToast', { name: playlist.name, added: addedTracks.length }),
+          'success'
+        );
+      } else {
+        notify(t('playlist.syncUpToDateToast', { name: playlist.name }), 'info');
+      }
+    } catch (err) {
+      const msg = diagnoseMusicSourceError(err);
+      notify(t('playlist.importFailed', { msg }), 'error');
+    } finally {
+      setSyncingPlaylistId(null);
+    }
+  };
+
+  const handleRepairPlaylist = async (playlist: MusicPlaylist, playlistTracks: MusicTrack[]) => {
+    const validSourceIds = new Set(sources.map((s) => s.id));
+    const candidates = playlistTracks.filter(
+      (tr) =>
+        !tr.streamUrl ||
+        tr.sourceId === PLAYLIST_IMPORT_SOURCE_ID ||
+        tr.sourceId === 'public-catalog' ||
+        (!tr.streamUrl.startsWith('blob:') && !validSourceIds.has(tr.sourceId))
+    );
+    if (candidates.length === 0) {
+      notify(t('playlist.repairNothingToast'), 'info');
+      return;
+    }
+    setRepairingPlaylistId(playlist.id);
+    let ok = 0;
+    let fail = 0;
+    const patchedMap = new Map<string, MusicTrack>();
+    try {
+      for (const tr of candidates) {
+        try {
+          const outcome = await findFallbackTrackStream({
+            track: tr,
+            sources,
+            quality: audioQuality,
+            failedSourceIds: new Set<string>(),
+            maxAttempts: 3,
+          });
+          const hit = outcome.hit;
+          if (hit?.streamUrl) {
+            ok += 1;
+            patchedMap.set(tr.id, {
+              ...tr,
+              streamUrl: hit.streamUrl,
+              sourceId: hit.source.id,
+              sourceName: hit.source.name,
+              platform: hit.matchedTrack.platform ?? tr.platform,
+              rawTrack: hit.matchedTrack.rawTrack ?? tr.rawTrack,
+              coverUrl: tr.coverUrl || hit.matchedTrack.coverUrl,
+              lazyResolve: true,
+            });
+          } else {
+            fail += 1;
+          }
+        } catch {
+          fail += 1;
+        }
+      }
+      if (patchedMap.size > 0) {
+        setTracks((prev) => prev.map((tr) => patchedMap.get(tr.id) ?? tr));
+      }
+      notify(t('playlist.repairDoneToast', { ok, fail }), ok > 0 ? 'success' : 'info');
+    } finally {
+      setRepairingPlaylistId(null);
+    }
+  };
+
+  const handleDownloadPlaylist = useCallback(
+    (playlistTracks: MusicTrack[]) => {
+      const downloadable = playlistTracks.filter((tr) => !tr.streamUrl.startsWith('blob:'));
+      if (downloadable.length === 0) return;
+      for (const tr of downloadable.slice(0, 30)) {
+        handleDownloadTrack(tr);
+      }
+      notify(
+        t('playlist.downloadAllStarted', { count: Math.min(downloadable.length, 30) }),
+        'success'
+      );
+    },
+    [handleDownloadTrack, notify, t]
+  );
 
   const handleMoveSource = useCallback(
     (sourceId: string, direction: 'up' | 'down') => {
@@ -1472,6 +1591,62 @@ export const MusicView: React.FC = () => {
         </div>
       </header>
 
+      {/* One-click Resume Last Session + Desktop Shortcuts Toggle */}
+      {(currentTrack && !isPlaying && restoredTimeSec > 0) || toggleMusicShortcuts ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {currentTrack && !isPlaying && restoredTimeSec > 0 ? (
+            <button
+              type="button"
+              onClick={() => togglePlayPause?.()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors min-w-0 max-w-full"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              <span className="truncate">
+                {t('music.resumeLastSession', {
+                  title: currentTrack.title,
+                  time: formatTime(restoredTimeSec),
+                })}
+              </span>
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {toggleMusicShortcuts && (
+            <div className="hidden sm:inline-flex items-center gap-2 ml-auto">
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {t('music.shortcutsHintBar')}
+              </span>
+              <button
+                type="button"
+                aria-pressed={musicShortcutsEnabled}
+                onClick={toggleMusicShortcuts}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  backgroundColor: musicShortcutsEnabled ? 'var(--bg-surface)' : 'var(--bg-app)',
+                  borderColor: musicShortcutsEnabled
+                    ? 'var(--border-subtle)'
+                    : 'color-mix(in srgb, var(--text-muted) 25%, transparent)',
+                  color: musicShortcutsEnabled ? 'var(--text-secondary)' : 'var(--text-muted)',
+                }}
+              >
+                <Keyboard className="w-3 h-3" />
+                <span>
+                  {musicShortcutsEnabled
+                    ? t('music.shortcutsEnabled')
+                    : t('music.shortcutsDisabled')}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
+
       {/* Add Music Source Panel */}
       {showAddPanel && (
         <MusicAddSourcePanel
@@ -1662,6 +1837,8 @@ export const MusicView: React.FC = () => {
         confirmingDeletePlaylistId={confirmingDeletePlaylistId}
         importingPlaylist={importingPlaylist}
         importPlaylistError={importPlaylistError}
+        syncingPlaylistId={syncingPlaylistId}
+        repairingPlaylistId={repairingPlaylistId}
         t={t}
         onToggleNewPlaylistForm={() => setShowNewPlaylistForm((v) => !v)}
         onNewPlaylistNameChange={setNewPlaylistName}
@@ -1722,6 +1899,9 @@ export const MusicView: React.FC = () => {
           }, 3500);
         }}
         onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
+        onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
+        onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
+        onDownloadPlaylist={handleDownloadPlaylist}
       />
 
       {/* Sources Strip + Recently Played + Favorites Filter + Search */}

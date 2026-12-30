@@ -102,8 +102,15 @@ export interface MusicPlayerContextValue {
   importPlaylist: (
     name: string,
     importedTracks: MusicTrack[],
-    metadataOnlyCount?: number
+    metadataOnlyCount?: number,
+    sourceUrl?: string
   ) => MusicPlaylist | null;
+  appendTracksToPlaylist: (
+    playlistId: string,
+    addedTracks: MusicTrack[],
+    nextTrackIds: string[],
+    syncedAt?: number
+  ) => void;
   renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, track: MusicTrack) => void;
@@ -147,6 +154,9 @@ export interface MusicPlayerContextValue {
   toggleMute: () => void;
   cycleRepeatMode: () => void;
   stopIfSource: (sourceId: string) => void;
+  musicShortcutsEnabled: boolean;
+  toggleMusicShortcuts: () => void;
+  restoredTimeSec: number;
 }
 
 const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
@@ -245,6 +255,24 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false);
   const desktopLyricsOpenRef = useRef(desktopLyricsOpen);
   desktopLyricsOpenRef.current = desktopLyricsOpen;
+  const [musicShortcutsEnabled, setMusicShortcutsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('echoshelf_music_shortcuts_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggleMusicShortcuts = useCallback(() => {
+    setMusicShortcutsEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('echoshelf_music_shortcuts_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const toggleDesktopLyrics = useCallback(async () => {
     const next = !desktopLyricsOpenRef.current;
@@ -496,7 +524,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     (
       name: string,
       importedTracks: MusicTrack[],
-      metadataOnlyCount = 0
+      metadataOnlyCount = 0,
+      sourceUrl?: string
     ): MusicPlaylist | null => {
       if (importedTracks.length === 0) return null;
       const existingIds = new Set(tracksRef.current.map((tr) => tr.id));
@@ -509,7 +538,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { next, created } = createPlaylistWithTracks(
         playlistsRef.current,
         name,
-        importedTracks.map((tr) => tr.id)
+        importedTracks.map((tr) => tr.id),
+        undefined,
+        undefined,
+        sourceUrl
       );
       if (!created) return null;
       playlistsRef.current = next;
@@ -535,6 +567,40 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return created;
     },
     [showToast, t]
+  );
+
+  const appendTracksToPlaylist = useCallback(
+    (
+      playlistId: string,
+      addedTracks: MusicTrack[],
+      nextTrackIds: string[],
+      syncedAt = Date.now()
+    ) => {
+      if (addedTracks.length > 0) {
+        const existingIds = new Set(tracksRef.current.map((tr) => tr.id));
+        const fresh = addedTracks.filter((tr) => !existingIds.has(tr.id));
+        if (fresh.length > 0) {
+          const nextTracks = [...fresh, ...tracksRef.current];
+          tracksRef.current = nextTracks;
+          setTracks(nextTracks);
+        }
+      }
+      setPlaylists((prev) => {
+        const next = prev.map((pl) =>
+          pl.id === playlistId
+            ? {
+                ...pl,
+                trackIds: nextTrackIds,
+                lastSyncedAt: syncedAt,
+                updatedAt: syncedAt,
+              }
+            : pl
+        );
+        playlistsRef.current = next;
+        return next;
+      });
+    },
+    []
   );
 
   const renamePlaylist = useCallback(
@@ -1262,9 +1328,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   // Keyboard shortcuts when viewing the Music workspace
-  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute
+  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Desktop Lyrics
   useEffect(() => {
-    if (activeTab !== 'music') return;
+    if (activeTab !== 'music' || !musicShortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (
@@ -1297,28 +1363,33 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         toggleMute();
+      } else if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        void toggleDesktopLyrics();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
+  }, [
+    activeTab,
+    musicShortcutsEnabled,
+    playNext,
+    playPrev,
+    seekTo,
+    toggleDesktopLyrics,
+    toggleMute,
+    togglePlayPause,
+  ]);
 
-  // Wire OS / Bluetooth / car MediaSession controls when music is active
+  // Wire OS / Bluetooth / car / iOS Lock Screen MediaSession controls when a music track is loaded
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !currentTrack) {
       return;
     }
-    const ms = navigator.mediaSession;
-    if (!isPlaying) {
-      if (!isBookPlaying) {
-        try {
-          ms.playbackState = 'paused';
-        } catch {
-          // ignore
-        }
-      }
+    if (isBookPlaying && !isPlaying) {
       return;
     }
+    const ms = navigator.mediaSession;
     try {
       if (typeof MediaMetadata !== 'undefined') {
         ms.metadata = new MediaMetadata({
@@ -1330,7 +1401,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             : [{ src: `${import.meta.env.BASE_URL}icons/icon-512.png`, sizes: '512x512', type: 'image/png' }],
         });
       }
-      ms.playbackState = 'playing';
+      ms.playbackState = isPlaying ? 'playing' : 'paused';
       ms.setActionHandler('play', () => togglePlayPause());
       ms.setActionHandler('pause', () => pauseMusic());
       ms.setActionHandler('seekbackward', () => seekTo(Math.max(0, currentTimeRef.current - 15)));
@@ -1384,22 +1455,23 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const mediaSessionSecond = Math.floor(currentTime);
 
-  // Keep OS lock-screen scrub bar synced at ~1Hz while music plays
+  // Keep OS lock-screen scrub bar synced at ~1Hz when a music track is active
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    if (!currentTrack || !isPlaying || !Number.isFinite(duration) || duration <= 0) return;
+    if (!currentTrack || (isBookPlaying && !isPlaying) || !Number.isFinite(duration) || duration <= 0)
+      return;
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState !== 'function') return;
     try {
       ms.setPositionState({
         duration,
-        playbackRate: 1,
+        playbackRate: isPlaying ? 1 : 0,
         position: Math.max(0, Math.min(mediaSessionSecond, duration)),
       });
     } catch {
       // ignore invalid position state
     }
-  }, [mediaSessionSecond, currentTrack?.id, duration, isPlaying]);
+  }, [mediaSessionSecond, currentTrack?.id, duration, isBookPlaying, isPlaying]);
 
   const value: MusicPlayerContextValue = useMemo(
     () => ({
@@ -1416,6 +1488,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playlists,
       createPlaylist,
       importPlaylist,
+      appendTracksToPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
@@ -1459,6 +1532,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleMute,
       cycleRepeatMode,
       stopIfSource,
+      musicShortcutsEnabled,
+      toggleMusicShortcuts,
+      restoredTimeSec: initialSession.lastTimeSec,
     }),
     [
       sources,
@@ -1472,6 +1548,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playlists,
       createPlaylist,
       importPlaylist,
+      appendTracksToPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
@@ -1515,6 +1592,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleMute,
       cycleRepeatMode,
       stopIfSource,
+      musicShortcutsEnabled,
+      toggleMusicShortcuts,
+      initialSession.lastTimeSec,
     ]
   );
 

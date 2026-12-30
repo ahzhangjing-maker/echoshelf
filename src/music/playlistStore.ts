@@ -178,6 +178,7 @@ export interface ParsedExternalPlaylist {
   name: string;
   tracks: MusicTrack[];
   metadataOnlyCount: number;
+  sourceUrl?: string;
 }
 
 export const PLAYLIST_IMPORT_SOURCE_ID = 'playlist-import';
@@ -192,6 +193,21 @@ function pickFirstString(obj: Record<string, unknown>, keys: string[]): string {
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
   return '';
+}
+
+function parseDurationIntervalSec(raw: unknown): number | undefined {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw > 36000 ? Math.round(raw / 1000) : raw;
+  }
+  if (typeof raw !== 'string') return undefined;
+  const parts = raw
+    .trim()
+    .split(':')
+    .map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return undefined;
 }
 
 function normalizeJsonArtist(obj: Record<string, unknown>): string {
@@ -310,10 +326,11 @@ export function parseExternalPlaylistContent(
       name: defaultName,
       tracks: parsed.slice(0, MAX_TRACKS_PER_PLAYLIST),
       metadataOnlyCount: 0,
+      sourceUrl: opts?.sourceUrl,
     };
   }
 
-  // 2) JSON playlist (supports EchoShelf JSON, LX/MusicFree exports, or array of tracks)
+  // 2) JSON playlist (supports EchoShelf JSON, LX Music exports, MusicFree exports, or array of tracks)
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     let parsedJson: unknown;
     try {
@@ -340,15 +357,54 @@ export function parseExternalPlaylistContent(
         playlistName = pickFirstString(nestedPlaylist, ['name', 'title']);
       }
 
+      // LX Music single playlist export: { type: 'playList' | 'lx_list', data: { name, list: [...] } }
+      const nestedData =
+        obj.data && !Array.isArray(obj.data) && typeof obj.data === 'object'
+          ? (obj.data as Record<string, unknown>)
+          : null;
+      if (nestedData && !playlistName) {
+        playlistName = pickFirstString(nestedData, ['name', 'title']);
+      }
+
+      // LX Music allData backup export: { type: 'allData', defaultList: { list }, userList: [{ name, list }] }
+      let lxBackupList: unknown[] | null = null;
+      if (Array.isArray(obj.userList)) {
+        for (const entry of obj.userList) {
+          if (entry && typeof entry === 'object') {
+            const rec = entry as Record<string, unknown>;
+            if (Array.isArray(rec.list) && rec.list.length > 0) {
+              lxBackupList = rec.list;
+              if (!playlistName) {
+                playlistName = pickFirstString(rec, ['name', 'title']);
+              }
+              break;
+            }
+          }
+        }
+      }
+      if (!lxBackupList && obj.defaultList && typeof obj.defaultList === 'object') {
+        const defRec = obj.defaultList as Record<string, unknown>;
+        if (Array.isArray(defRec.list) && defRec.list.length > 0) {
+          lxBackupList = defRec.list;
+          if (!playlistName) {
+            playlistName = pickFirstString(defRec, ['name']) || 'LX Default List';
+          }
+        }
+      }
+
       const candidateArrays = [
         obj.tracks,
         obj.list,
         obj.songs,
         obj.musicList,
         obj.data,
+        nestedData?.list,
+        nestedData?.tracks,
+        nestedData?.songs,
         nestedPlaylist?.tracks,
         nestedPlaylist?.list,
         nestedPlaylist?.songs,
+        lxBackupList,
       ];
       for (const candidate of candidateArrays) {
         if (Array.isArray(candidate)) {
@@ -379,20 +435,18 @@ export function parseExternalPlaylistContent(
           ? sanitizeUrlFromFeed(rawUrl, opts.sourceUrl)
           : sanitizeRemoteHttpUrl(rawUrl, { allowLocal: true })
         : null;
-      const coverRaw = pickFirstString(rec, ['coverUrl', 'cover', 'artwork', 'picUrl']);
+      const coverRaw = pickFirstString(rec, ['coverUrl', 'cover', 'artwork', 'picUrl', 'img']);
       const safeCover = coverRaw
         ? opts?.sourceUrl
           ? sanitizeUrlFromFeed(coverRaw, opts.sourceUrl) ?? undefined
           : sanitizeRemoteHttpUrl(coverRaw, { allowLocal: true }) ?? undefined
         : undefined;
       const durationSec =
-        typeof rec.durationSec === 'number' && Number.isFinite(rec.durationSec)
-          ? rec.durationSec
-          : typeof rec.duration === 'number' && Number.isFinite(rec.duration)
-            ? rec.duration > 36000
-              ? Math.round(rec.duration / 1000)
-              : rec.duration
-            : undefined;
+        parseDurationIntervalSec(rec.durationSec) ??
+        parseDurationIntervalSec(rec.duration) ??
+        parseDurationIntervalSec(rec.interval);
+      const platform = pickFirstString(rec, ['platform', 'source']) || undefined;
+      const hasLxMeta = Boolean(platform || rec.songmid || rec.hash || rec.interval);
 
       if (!safeUrl) metadataOnlyCount += 1;
 
@@ -406,6 +460,8 @@ export function parseExternalPlaylistContent(
         coverUrl: safeCover,
         sourceId: PLAYLIST_IMPORT_SOURCE_ID,
         sourceName: finalName,
+        platform: platform?.toLowerCase(),
+        rawTrack: hasLxMeta ? rec : undefined,
         lazyResolve: !safeUrl,
       });
       if (tracks.length >= MAX_TRACKS_PER_PLAYLIST) break;
@@ -419,6 +475,7 @@ export function parseExternalPlaylistContent(
       name: finalName,
       tracks,
       metadataOnlyCount,
+      sourceUrl: opts?.sourceUrl,
     };
   }
 
@@ -427,7 +484,10 @@ export function parseExternalPlaylistContent(
   if (textResult.tracks.length === 0) {
     throw new Error('No tracks recognized in playlist text.');
   }
-  return textResult;
+  return {
+    ...textResult,
+    sourceUrl: opts?.sourceUrl,
+  };
 }
 
 export async function importExternalPlaylistFromInput(input: {
@@ -470,17 +530,61 @@ export function createPlaylistWithTracks(
   name: string,
   trackIds: string[],
   description?: string,
-  idGenerator: () => string = () => generateId('mpl')
+  idGenerator: () => string = () => generateId('mpl'),
+  sourceUrl?: string
 ): { next: MusicPlaylist[]; created: MusicPlaylist | null } {
   const { next, created } = createPlaylistItem(playlists, name, description, idGenerator);
   if (!created) return { next, created: null };
   const uniqueIds = Array.from(new Set(trackIds.filter(Boolean))).slice(0, MAX_TRACKS_PER_PLAYLIST);
   const populated: MusicPlaylist = {
     ...created,
+    sourceUrl: sourceUrl?.trim() || undefined,
+    lastSyncedAt: sourceUrl?.trim() ? created.createdAt : undefined,
     trackIds: uniqueIds,
   };
   return {
     next: [populated, ...next.slice(1)],
     created: populated,
   };
+}
+
+function normalizeTrackSyncKey(title: string, artist: string): string {
+  return `${title.trim().toLowerCase().replace(/\s+/g, ' ')}::${artist.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+}
+
+/**
+ * Incrementally merges incoming remote tracks into an existing playlist without altering
+ * existing track ordering or favorites. Only genuinely new tracks are appended.
+ */
+export function mergeIncrementalPlaylistTracks(
+  existingTracks: MusicTrack[],
+  existingTrackIds: string[],
+  incomingTracks: MusicTrack[]
+): { addedTracks: MusicTrack[]; nextTrackIds: string[] } {
+  const existingById = new Map<string, MusicTrack>();
+  for (const tr of existingTracks) existingById.set(tr.id, tr);
+
+  const seenIds = new Set(existingTrackIds);
+  const seenKeys = new Set<string>();
+  for (const id of existingTrackIds) {
+    const tr = existingById.get(id);
+    if (tr) {
+      seenKeys.add(normalizeTrackSyncKey(tr.title, tr.artist));
+    }
+  }
+
+  const addedTracks: MusicTrack[] = [];
+  const nextTrackIds = [...existingTrackIds];
+
+  for (const candidate of incomingTracks) {
+    if (nextTrackIds.length >= MAX_TRACKS_PER_PLAYLIST) break;
+    const key = normalizeTrackSyncKey(candidate.title, candidate.artist);
+    if (seenIds.has(candidate.id) || seenKeys.has(key)) continue;
+    seenIds.add(candidate.id);
+    seenKeys.add(key);
+    addedTracks.push(candidate);
+    nextTrackIds.push(candidate.id);
+  }
+
+  return { addedTracks, nextTrackIds };
 }

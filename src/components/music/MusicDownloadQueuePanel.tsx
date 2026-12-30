@@ -36,6 +36,11 @@ export const MusicDownloadQueuePanel: React.FC<MusicDownloadQueuePanelProps> = (
   if (tasks.length === 0) return null;
 
   const hasFinished = tasks.some((item) => item.status === 'done' || item.status === 'cancelled');
+  const remainingCount = tasks.filter(
+    (item) =>
+      item.status === 'queued' || item.status === 'resolving' || item.status === 'downloading'
+  ).length;
+  const doneCount = tasks.filter((item) => item.status === 'done').length;
 
   return (
     <section
@@ -47,11 +52,15 @@ export const MusicDownloadQueuePanel: React.FC<MusicDownloadQueuePanelProps> = (
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <Download className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
           <h3 className="text-sm font-semibold truncate">{t('music.downloadQueueTitle')}</h3>
           <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-            ({tasks.length})
+            {t('music.downloadQueueSummary', {
+              remaining: remainingCount,
+              done: doneCount,
+              total: tasks.length,
+            })}
           </span>
         </div>
 

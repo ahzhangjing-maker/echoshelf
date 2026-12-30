@@ -7,6 +7,7 @@ import {
   createPlaylistWithTracks,
   deletePlaylistItem,
   importExternalPlaylistFromInput,
+  mergeIncrementalPlaylistTracks,
   moveTrackIdInPlaylist,
   parseExternalPlaylistContent,
   parsePlaylistTextList,
@@ -143,5 +144,77 @@ describe('playlistStore', () => {
     await expect(
       importExternalPlaylistFromInput({ rawContent: '<!DOCTYPE html><html></html>' })
     ).rejects.toThrow(/HTML/);
+  });
+
+  it('migrates LX Music exported playlist JSON (playList and allData) preserving order and metadata', () => {
+    const lxSingle = parseExternalPlaylistContent(
+      JSON.stringify({
+        type: 'playList',
+        data: {
+          name: '洛雪华语收藏',
+          list: [
+            {
+              name: '夜曲',
+              singer: '周杰伦',
+              albumName: '十一月的萧邦',
+              interval: '03:46',
+              source: 'tx',
+              songmid: '001abc',
+            },
+            {
+              name: '十年',
+              singer: '陈奕迅',
+              interval: '03:25',
+              source: 'wy',
+              id: 65766,
+            },
+          ],
+        },
+      })
+    );
+    expect(lxSingle.name).toBe('洛雪华语收藏');
+    expect(lxSingle.tracks).toHaveLength(2);
+    expect(lxSingle.tracks[0]).toMatchObject({
+      title: '夜曲',
+      artist: '周杰伦',
+      album: '十一月的萧邦',
+      durationSec: 226,
+      platform: 'tx',
+      lazyResolve: true,
+    });
+    expect(lxSingle.tracks[0].rawTrack).toMatchObject({ songmid: '001abc', source: 'tx' });
+    expect(lxSingle.tracks[1]).toMatchObject({
+      title: '十年',
+      artist: '陈奕迅',
+      durationSec: 205,
+      platform: 'wy',
+    });
+
+    const lxBackup = parseExternalPlaylistContent(
+      JSON.stringify({
+        type: 'allData',
+        userList: [
+          {
+            name: '通勤必备',
+            list: [{ name: '晴天', singer: '周杰伦', interval: '04:29', source: 'kw' }],
+          },
+        ],
+      })
+    );
+    expect(lxBackup.name).toBe('通勤必备');
+    expect(lxBackup.tracks).toHaveLength(1);
+    expect(lxBackup.tracks[0].durationSec).toBe(269);
+    expect(lxBackup.tracks[0].platform).toBe('kw');
+  });
+
+  it('incrementally merges new remote playlist tracks without altering existing order', () => {
+    const existing = [makeTrack('t1', '晴天'), makeTrack('t2', '稻香')];
+    const incoming: MusicTrack[] = [
+      { ...makeTrack('new_dup', '晴天'), artist: 'Artist' },
+      { ...makeTrack('t3', '夜曲'), artist: '周杰伦' },
+    ];
+    const merged = mergeIncrementalPlaylistTracks(existing, ['t2', 't1'], incoming);
+    expect(merged.addedTracks.map((t) => t.id)).toEqual(['t3']);
+    expect(merged.nextTrackIds).toEqual(['t2', 't1', 't3']);
   });
 });

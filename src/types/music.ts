@@ -126,6 +126,10 @@ export interface MusicPlaylist {
   id: string;
   name: string;
   description?: string;
+  /** Original remote playlist URL for one-click incremental sync */
+  sourceUrl?: string;
+  /** Timestamp of the last successful incremental sync */
+  lastSyncedAt?: number;
   trackIds: string[];
   createdAt: number;
   updatedAt: number;

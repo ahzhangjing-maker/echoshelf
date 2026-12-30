@@ -119,8 +119,28 @@ export const BookReaderModal: React.FC = () => {
   const [highlights, setHighlights] = useState<ReaderHighlight[]>([]);
   const [quotePayload, setQuotePayload] = useState<QuoteCardPayload | null>(null);
   const [textSelection, setTextSelection] = useState<TextSelectionState | null>(null);
+  const [hudMessage, setHudMessage] = useState<string | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
+  const flashHud = useCallback((msg: string) => {
+    setHudMessage(msg);
+    if (hudTimerRef.current !== null) {
+      globalThis.clearTimeout(hudTimerRef.current);
+    }
+    hudTimerRef.current = globalThis.setTimeout(() => {
+      setHudMessage(null);
+      hudTimerRef.current = null;
+    }, 1200) as unknown as number;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hudTimerRef.current !== null) {
+        globalThis.clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const paragraphRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -637,16 +657,21 @@ export const BookReaderModal: React.FC = () => {
       if (e.key === '0') {
         e.preventDefault();
         updatePrefs({ fontSize: 18 });
+        flashHud('18px');
         return;
       }
-      if (e.key === '[') {
+      if (e.key === '[' || e.key === '-') {
         e.preventDefault();
-        updatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize - 1) });
+        const nextSize = clampReaderFontSize(prefs.fontSize - 1);
+        updatePrefs({ fontSize: nextSize });
+        flashHud(`${nextSize}px`);
         return;
       }
-      if (e.key === ']') {
+      if (e.key === ']' || e.key === '=' || e.key === '+') {
         e.preventDefault();
-        updatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize + 1) });
+        const nextSize = clampReaderFontSize(prefs.fontSize + 1);
+        updatePrefs({ fontSize: nextSize });
+        flashHud(`${nextSize}px`);
         return;
       }
       if (prefs.viewMode === 'paged') {
@@ -662,9 +687,11 @@ export const BookReaderModal: React.FC = () => {
       if (e.key === 'ArrowLeft' && chapterIndex > 0) {
         e.preventDefault();
         goToChapter(chapterIndex - 1);
+        flashHud(`${chapterIndex} / ${book.chapters.length}`);
       } else if (e.key === 'ArrowRight' && chapterIndex < book.chapters.length - 1) {
         e.preventDefault();
         goToChapter(chapterIndex + 1);
+        flashHud(`${chapterIndex + 2} / ${book.chapters.length}`);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -676,6 +703,7 @@ export const BookReaderModal: React.FC = () => {
     closeBookReader,
     drawerTab,
     editingNoteParaIdx,
+    flashHud,
     goNextPage,
     goPrevPage,
     goToChapter,
@@ -1051,6 +1079,22 @@ export const BookReaderModal: React.FC = () => {
           }}
         />
       </div>
+
+      {/* Subtle Reader HUD Feedback Pill (Font Size / Chapter Jump) */}
+      {hudMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full text-xs font-semibold font-tabular shadow-lg backdrop-blur-md"
+          style={{
+            backgroundColor: tokens.surface,
+            color: tokens.text,
+            border: `1px solid ${tokens.border}`,
+          }}
+        >
+          {hudMessage}
+        </div>
+      )}
 
       {/* Floating Exit-Zen Button when Toolbars are Hidden */}
       {chromeHidden && (

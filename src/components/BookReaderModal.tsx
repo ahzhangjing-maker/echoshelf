@@ -137,6 +137,7 @@ export const BookReaderModal: React.FC = () => {
   const [hudMessage, setHudMessage] = useState<string | null>(null);
   const [paraTranslations, setParaTranslations] = useState<Record<number, string>>({});
   const [translatingParaIdx, setTranslatingParaIdx] = useState<number | null>(null);
+  const [autoScrollLevel, setAutoScrollLevel] = useState<0 | 1 | 2 | 3>(0);
   const [jumpBackOrigin, setJumpBackOrigin] = useState<{
     chapterIndex: number;
     scrollRatio: number;
@@ -1126,6 +1127,44 @@ export const BookReaderModal: React.FC = () => {
     }
   }, [goToChapter, jumpBackOrigin, prefs.viewMode]);
 
+  useEffect(() => {
+    if (autoScrollLevel === 0 || prefs.viewMode !== 'scroll') return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const pxPerSec = autoScrollLevel === 1 ? 22 : autoScrollLevel === 2 ? 44 : 76;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let carry = 0;
+
+    const pauseAutoScroll = () => setAutoScrollLevel(0);
+    el.addEventListener('wheel', pauseAutoScroll, { passive: true });
+    el.addEventListener('touchstart', pauseAutoScroll, { passive: true });
+
+    const step = (now: number) => {
+      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+      lastTs = now;
+      carry += pxPerSec * dt;
+      if (carry >= 1) {
+        const delta = Math.floor(carry);
+        carry -= delta;
+        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+        if (el.scrollTop >= maxScroll - 1) {
+          setAutoScrollLevel(0);
+          return;
+        }
+        el.scrollTop = Math.min(maxScroll, el.scrollTop + delta);
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener('wheel', pauseAutoScroll);
+      el.removeEventListener('touchstart', pauseAutoScroll);
+    };
+  }, [autoScrollLevel, prefs.viewMode, chapterIndex]);
+
   if (!book || !chapter) return null;
 
   const effectiveTheme: ReaderTheme = (() => {
@@ -1561,6 +1600,10 @@ export const BookReaderModal: React.FC = () => {
             }
           }}
           onToggleAutoFollow={() => setAutoFollow((prev) => !prev)}
+          autoScrollLevel={autoScrollLevel}
+          onCycleAutoScroll={() =>
+            setAutoScrollLevel((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3)
+          }
           onCycleSpeed={() => {
             const speeds = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
             const cur = settings.ttsRate || 1.0;

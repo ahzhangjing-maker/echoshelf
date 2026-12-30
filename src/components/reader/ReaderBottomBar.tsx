@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Gauge, LocateFixed, Moon, Pause, Play } from 'lucide-react';
+import { ChevronsDown, Gauge, LocateFixed, Moon, Pause, Play } from 'lucide-react';
 import { usePlaybackProgress } from '../../context/PlaybackProgressContext';
 import type { I18nKey } from '../../i18n';
 import type { ReaderThemeTokens } from '../../reader/readerPrefs';
@@ -26,6 +26,8 @@ export interface ReaderBottomBarProps {
   tokens: ReaderThemeTokens;
   onScrub: (val: number) => void;
   onToggleAutoFollow: () => void;
+  autoScrollLevel?: 0 | 1 | 2 | 3;
+  onCycleAutoScroll?: () => void;
   onCycleSpeed: () => void;
   onCycleSleepTimer: () => void;
   onToggleListen: () => void;
@@ -47,6 +49,8 @@ export const ReaderBottomBar: React.FC<ReaderBottomBarProps> = ({
   tokens,
   onScrub,
   onToggleAutoFollow,
+  autoScrollLevel = 0,
+  onCycleAutoScroll,
   onCycleSpeed,
   onCycleSleepTimer,
   onToggleListen,
@@ -112,6 +116,41 @@ export const ReaderBottomBar: React.FC<ReaderBottomBarProps> = ({
           >
             <LocateFixed className="w-3 h-3" />
             <span>{autoFollow ? t('reader.autoFollowOn') : t('reader.autoFollowOff')}</span>
+          </button>
+        )}
+
+        {viewMode === 'scroll' && onCycleAutoScroll && (
+          <button
+            type="button"
+            onClick={onCycleAutoScroll}
+            title={t('reader.autoScrollTitle')}
+            aria-label={t('reader.autoScrollTitle')}
+            aria-pressed={autoScrollLevel > 0}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium cursor-pointer border transition-colors"
+            style={
+              autoScrollLevel > 0
+                ? {
+                    backgroundColor: tokens.accentSoft,
+                    borderColor: 'var(--accent)',
+                    color: 'var(--accent-text)',
+                  }
+                : {
+                    backgroundColor: tokens.bg,
+                    borderColor: tokens.border,
+                    color: tokens.muted,
+                  }
+            }
+          >
+            <ChevronsDown className={`w-3 h-3 ${autoScrollLevel > 0 ? 'animate-bounce' : ''}`} />
+            <span>
+              {autoScrollLevel === 1
+                ? t('reader.autoScrollSlow')
+                : autoScrollLevel === 2
+                  ? t('reader.autoScrollMed')
+                  : autoScrollLevel === 3
+                    ? t('reader.autoScrollFast')
+                    : t('reader.autoScrollOff')}
+            </span>
           </button>
         )}
 

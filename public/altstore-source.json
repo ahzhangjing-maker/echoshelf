@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "3.1.0",
+          "date": "2026-12-30T14:15:21Z",
+          "localizedDescription": "v3.1.0: Music Phases 1-5 with quality auto-downgrade, source priority, deduplicated search, playlist import, desktop lyrics & hot charts; audiobook continue-listening hero and safe .zip import; podcast directory search, latest inbox, clickable shownotes timestamps and AI transcription; E-Ink reader theme, reading ruler, mind map and portable bundles.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.1.0/EchoShelf-v3.1.0-ios-unsigned.ipa",
+          "size": 2920756,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "3.0.0",
           "date": "2026-12-30T07:42:10Z",
           "localizedDescription": "Milestone v3.0.0 release (69 commits): AI bilingual paragraph translation, instant English dictionary lookup + vocab save, Focus Dimming, Bionic Reading, 3-speed auto-scroll, Jump Back pill, AI Radio Drama Director Mode, Obsidian/Anki/SRT/VTT/Report Poster export, Podcast OPML 2.0, per-book offline cache cleanup, clickable bookmark timeline pins, trim-silence time-saved tracker, bedtime shake-to-extend, and OS-level PWA integration.",
@@ -100,6 +108,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v3.1.0 Released — Music Phases 1-5, Podcast AI Transcription & E-Ink Reader",
+      "identifier": "echoshelf-v310-launch",
+      "caption": "Music quality fallback, source priority, playlist import, desktop lyrics & charts; audiobook continue-listening hero; podcast directory search, shownotes timestamps & AI transcription; E-Ink theme, reading ruler, mind map & portable bundles.",
+      "date": "2026-12-30T14:15:21Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v3.0.0 Milestone Release — AI Bilingual Reader, Director Mode & PKM Export",
       "identifier": "echoshelf-v300-launch",

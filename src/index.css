@@ -562,6 +562,7 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   .animate-toast-in,
   .animate-player-sheet-up,
   .animate-view-fade,
+  .echo-cover-scale,
   .book-card-hover {
     animation: none !important;
     transition: none !important;

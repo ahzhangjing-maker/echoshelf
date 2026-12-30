@@ -36,6 +36,7 @@ interface TranscriptSentenceRowProps {
   idx: number;
   sentence: string;
   isCurrent: boolean;
+  distanceFromCurrent: number;
   inTtsLoop: boolean;
   focusMode: boolean;
   fontSizeClass: string;
@@ -52,6 +53,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
     idx,
     sentence,
     isCurrent,
+    distanceFromCurrent,
     inTtsLoop,
     focusMode,
     fontSizeClass,
@@ -65,9 +67,20 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
     <div
       ref={isCurrent ? activeSentenceRef : null}
       onClick={() => onJumpSentence(idx)}
-      className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-all duration-200 cursor-pointer font-serif-editorial ${fontSizeClass} ${focusMode && !isCurrent ? 'opacity-35 hover:opacity-85' : 'opacity-100'}`}
-      style={
-        isCurrent
+      className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-[opacity,background-color,color] duration-300 cursor-pointer font-serif-editorial ${fontSizeClass} hover:!opacity-100 ${
+        isCurrent ? 'font-semibold' : ''
+      }`}
+      style={{
+        opacity: isCurrent
+          ? 1
+          : focusMode
+            ? 0.34
+            : distanceFromCurrent === 1
+              ? 0.78
+              : distanceFromCurrent === 2
+                ? 0.62
+                : 0.48,
+        ...(isCurrent
           ? {
               backgroundColor: 'var(--accent-soft)',
               color: 'var(--text-primary)',
@@ -79,8 +92,8 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
                 color: 'var(--text-primary)',
                 boxShadow: 'inset 2px 0 0 var(--accent)',
               }
-            : { color: 'var(--text-secondary)' }
-      }
+            : { color: 'var(--text-secondary)' }),
+      }}
     >
       <span>{sentence}</span>
       <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 absolute right-2 top-2 flex items-center gap-1 transition-opacity">
@@ -252,6 +265,7 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
               idx={idx}
               sentence={sentence}
               isCurrent={isCurrent}
+              distanceFromCurrent={Math.abs(idx - currentSentenceIndex)}
               inTtsLoop={inTtsLoop}
               focusMode={focusMode}
               fontSizeClass={fontSizeClass}

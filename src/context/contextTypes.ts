@@ -108,6 +108,8 @@ export interface EchoShelfContextValue {
     chapterRatio: number,
     deltaReadSec?: number
   ) => void;
+  toggleChapterCompleted: (bookId: string, chapterIndex: number) => void;
+  markAllChaptersCompleted: (bookId: string) => void;
   addNote: (noteText: string, tag?: string, customExcerpt?: string) => BookmarkNote | null;
   updateNote: (noteId: string, updates: { note?: string; tag?: string }) => void;
   deleteNote: (noteId: string) => void;

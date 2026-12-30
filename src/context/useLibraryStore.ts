@@ -362,6 +362,56 @@ export function useLibraryStore(toast: ToastCenter) {
     [recordListeningDelta]
   );
 
+  const toggleChapterCompleted = useCallback((bookId: string, chIndex: number) => {
+    setBooks((prev) => {
+      const idx = prev.findIndex((b) => b.id === bookId);
+      if (idx === -1) return prev;
+      const book = prev[idx];
+      const totalChapters = Math.max(1, book.chapters.length);
+      if (chIndex < 0 || chIndex >= totalChapters) return prev;
+      const completed = new Set(book.progress.completedChapters);
+      if (completed.has(chIndex)) completed.delete(chIndex);
+      else completed.add(chIndex);
+      const now = Date.now();
+      const computedPct = Math.min(100, Math.round((completed.size / totalChapters) * 100));
+      const next = prev.slice();
+      next[idx] = {
+        ...book,
+        lastPlayedAt: now,
+        progress: {
+          ...book.progress,
+          completedChapters: Array.from(completed).sort((a, b) => a - b),
+          percent: computedPct,
+        },
+      };
+      return next;
+    });
+  }, []);
+
+  const markAllChaptersCompleted = useCallback((bookId: string) => {
+    setBooks((prev) => {
+      const idx = prev.findIndex((b) => b.id === bookId);
+      if (idx === -1) return prev;
+      const book = prev[idx];
+      const totalChapters = book.chapters.length;
+      if (totalChapters === 0) return prev;
+      const allCompleted = Array.from({ length: totalChapters }, (_, i) => i);
+      const now = Date.now();
+      const next = prev.slice();
+      next[idx] = {
+        ...book,
+        lastPlayedAt: now,
+        progress: {
+          ...book.progress,
+          chapterIndex: totalChapters - 1,
+          completedChapters: allCompleted,
+          percent: 100,
+        },
+      };
+      return next;
+    });
+  }, []);
+
   const pushHistoryEntry = useCallback(
     (book: Book, chIndex: number, playMode: PlaybackMode) => {
       setHistory((prev) => appendListeningHistory(prev, book, chIndex, playMode));
@@ -775,6 +825,8 @@ export function useLibraryStore(toast: ToastCenter) {
     recordListeningDelta,
     persistProgress,
     syncReadingProgress,
+    toggleChapterCompleted,
+    markAllChaptersCompleted,
     pushHistoryEntry,
     updateSettings,
     createCollection,

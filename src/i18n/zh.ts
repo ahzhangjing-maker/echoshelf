@@ -1014,6 +1014,11 @@ export const ZH_DICT = {
   'music.copyLyrics': '复制歌词',
   'music.copiedLyrics': '已复制纯文本歌词到剪贴板',
   'music.lyricsFontSize': '切换歌词字号',
+  'podcasts.unplayedOnly': '仅看未听',
+  'podcasts.markEpPlayed': '标记此集已听',
+  'podcasts.markEpUnplayed': '取消已听标记',
+  'podcasts.allEpisodesPlayedHint': '该播客所有单集均已听完',
+  'podcasts.showAllEpisodes': '显示全部单集',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

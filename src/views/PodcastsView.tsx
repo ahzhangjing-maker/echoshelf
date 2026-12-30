@@ -53,7 +53,8 @@ export const PodcastsView: React.FC = () => {
     toggleFavorite,
     playBook,
     playNextInQueue,
-    syncReadingProgress,
+    toggleChapterCompleted,
+    markAllChaptersCompleted,
     showToast,
   } = useEchoShelf();
 
@@ -81,6 +82,7 @@ export const PodcastsView: React.FC = () => {
   );
   const [episodeLimitByShow, setEpisodeLimitByShow] = useState<Record<string, number>>({});
   const [episodeDescByShow, setEpisodeDescByShow] = useState<Record<string, boolean>>({});
+  const [unplayedOnlyByShow, setUnplayedOnlyByShow] = useState<Record<string, boolean>>({});
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
@@ -960,11 +962,17 @@ export const PodcastsView: React.FC = () => {
                     q && !showMatchesDirectly
                       ? indexedEps.filter(({ ch }) => ch.title.toLowerCase().includes(q))
                       : indexedEps;
+                  const completedSet = new Set(show.progress.completedChapters ?? []);
+                  const unplayedOnly = Boolean(unplayedOnlyByShow[show.id]);
+                  const filteredByPlayed = unplayedOnly
+                    ? matchedEps.filter(({ idx }) => !completedSet.has(idx))
+                    : matchedEps;
                   const isReversed = Boolean(episodeDescByShow[show.id]);
-                  const orderedEps = isReversed ? [...matchedEps].reverse() : matchedEps;
+                  const orderedEps = isReversed
+                    ? [...filteredByPlayed].reverse()
+                    : filteredByPlayed;
                   const limit = episodeLimitByShow[show.id] ?? 40;
                   const visibleEps = orderedEps.slice(0, limit);
-                  const completedSet = new Set(show.progress.completedChapters ?? []);
 
                   return (
                     <div
@@ -975,7 +983,7 @@ export const PodcastsView: React.FC = () => {
                       }}
                     >
                       <div
-                        className="flex items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
                         style={{
                           borderColor: 'var(--border-subtle)',
                           color: 'var(--text-muted)',
@@ -987,17 +995,38 @@ export const PodcastsView: React.FC = () => {
                             : `共 ${show.chapters.length} 集`}
                           {completedSet.size > 0 ? ` · 已听 ${completedSet.size} 集` : ''}
                         </span>
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                          {completedSet.size > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUnplayedOnlyByShow((prev) => ({
+                                  ...prev,
+                                  [show.id]: !prev[show.id],
+                                }))
+                              }
+                              aria-pressed={unplayedOnly}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                              style={{
+                                borderColor: unplayedOnly
+                                  ? 'var(--accent)'
+                                  : 'var(--border-subtle)',
+                                backgroundColor: unplayedOnly
+                                  ? 'var(--accent-soft)'
+                                  : 'transparent',
+                                color: unplayedOnly
+                                  ? 'var(--accent-text)'
+                                  : 'var(--text-secondary)',
+                              }}
+                            >
+                              <span>{translate(resolvedLocale, 'podcasts.unplayedOnly')}</span>
+                            </button>
+                          )}
                           {show.chapters.length > 0 && completedSet.size < show.chapters.length && (
                             <button
                               type="button"
                               onClick={() => {
-                                syncReadingProgress(
-                                  show.id,
-                                  show.chapters.length - 1,
-                                  1,
-                                  0
-                                );
+                                markAllChaptersCompleted(show.id);
                                 showToast(
                                   translate(resolvedLocale, 'podcasts.markedAllPlayed', {
                                     title: show.title,
@@ -1036,6 +1065,27 @@ export const PodcastsView: React.FC = () => {
                         </div>
                       </div>
                       <div className="divide-y max-h-80 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                        {visibleEps.length === 0 && unplayedOnly && (
+                          <div
+                            className="px-4 py-6 text-center text-xs space-y-2"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <p>{translate(resolvedLocale, 'podcasts.allEpisodesPlayedHint')}</p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUnplayedOnlyByShow((prev) => ({ ...prev, [show.id]: false }))
+                              }
+                              className="px-3 py-1 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--accent-text)',
+                              }}
+                            >
+                              {translate(resolvedLocale, 'podcasts.showAllEpisodes')}
+                            </button>
+                          </div>
+                        )}
                         {visibleEps.map(({ ch, idx }) => {
                           const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
                           const isCompleted = completedSet.has(idx);
@@ -1100,7 +1150,26 @@ export const PodcastsView: React.FC = () => {
                                   )}
                                 </div>
                               </button>
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleChapterCompleted(show.id, idx)}
+                                  title={translate(
+                                    resolvedLocale,
+                                    isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                                  )}
+                                  aria-label={translate(
+                                    resolvedLocale,
+                                    isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                                  )}
+                                  aria-pressed={isCompleted}
+                                  className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                  style={{
+                                    color: isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
+                                  }}
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {

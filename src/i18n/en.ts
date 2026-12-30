@@ -1016,4 +1016,9 @@ export const EN_DICT: Record<I18nKey, string> = {
   'music.copyLyrics': 'Copy Lyrics',
   'music.copiedLyrics': 'Copied plain-text lyrics to clipboard',
   'music.lyricsFontSize': 'Cycle lyrics font size',
+  'podcasts.unplayedOnly': 'Unplayed',
+  'podcasts.markEpPlayed': 'Mark episode played',
+  'podcasts.markEpUnplayed': 'Mark episode unplayed',
+  'podcasts.allEpisodesPlayedHint': 'All episodes in this show are played',
+  'podcasts.showAllEpisodes': 'Show all episodes',
 };

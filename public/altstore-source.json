@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "3.0.0",
+          "date": "2026-12-30T07:42:10Z",
+          "localizedDescription": "Milestone v3.0.0 release (69 commits): AI bilingual paragraph translation, instant English dictionary lookup + vocab save, Focus Dimming, Bionic Reading, 3-speed auto-scroll, Jump Back pill, AI Radio Drama Director Mode, Obsidian/Anki/SRT/VTT/Report Poster export, Podcast OPML 2.0, per-book offline cache cleanup, clickable bookmark timeline pins, trim-silence time-saved tracker, bedtime shake-to-extend, and OS-level PWA integration.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.0.0/EchoShelf-v3.0.0-ios-unsigned.ipa",
+          "size": 2877425,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.18.0",
           "date": "2026-12-30T01:47:20Z",
           "localizedDescription": "Adds HowToLiveBetter upstream revision summary & update toast notifications, splits i18n & lazy-loads seedBooks (reducing EchoShelfContext bundle by 59%), and modularizes five core views (ReaderTopBar, pluginCryptoShims, pluginTrackNormalizer, LocalEbookImportPanel, musicPlayerStorage, SettingsAiApiSection).",
@@ -92,6 +100,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v3.0.0 Milestone Release — AI Bilingual Reader, Director Mode & PKM Export",
+      "identifier": "echoshelf-v300-launch",
+      "caption": "69 commits of polish: AI paragraph translation, English dictionary + Anki/Obsidian export, Focus/Bionic/Auto-Scroll reader, AI Director Mode, OPML 2.0, bookmark timeline pins, shake-to-extend sleep timer, and 1080x1350 listening report posters.",
+      "date": "2026-12-30T07:42:10Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v2.18.0 Released — Faster Boot, Guide Update Toast & 5-Module Refactor",
       "identifier": "echoshelf-v2180-launch",

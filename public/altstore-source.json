@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "2.17.0",
+          "date": "2026-12-30T01:23:00Z",
+          "localizedDescription": "Bundled HowToLiveBetter guide with lazy loading and daily upstream sync, modular ReaderBottomBar & ReaderParagraphRow architecture, accessible aria-pressed toolbar states, aria-labels on icon-only buttons, and Escape/inline clear across search inputs.",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.17.0/EchoShelf-v2.17.0-ios-unsigned.ipa",
+          "size": 2851997,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.16.0",
           "date": "2026-12-29T16:12:00Z",
           "localizedDescription": "Unified SourceManagementCenter in Settings, 3-step beginner source onboarding across Books/Audiobooks/Podcasts/Music, keyboard Escape cancel & one-click filter resets, inline search clear buttons, and dark-mode accessibility contrast polish.",
@@ -76,6 +84,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v2.17.0 Released — Built-in Guide, Reader Refactor & A11y Polish",
+      "identifier": "echoshelf-v2170-launch",
+      "caption": "Lazy-loaded HowToLiveBetter guide with daily sync, modular ReaderBottomBar & ReaderParagraphRow refactor, and full keyboard/aria accessibility polish.",
+      "date": "2026-12-30T01:23:00Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v2.16.0 Released — Unified Source Center & Beginner Guidance",
       "identifier": "echoshelf-v2160-launch",

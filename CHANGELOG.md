@@ -4,6 +4,30 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-30
+
+### Music Phases 1–5, Audiobooks, Podcasts, E-Ink Reader & Editorial UI Polish
+
+- **Music (Phases 1–5 & Charts)**:
+  - **Quality Auto-Downgrade & Source Fallback**: Automatic audio quality downgrade and loop-protected multi-source fallback (`0ba900b`).
+  - **Source Priority, Live Probe & Plugin Updates**: Configurable source priority ordering, live resolve probing, and plugin update checks (`b1d8ec6`).
+  - **Multi-Source Search Deduplication**: Merged cross-source search results with platform/source filter pills (`523ac89`).
+  - **External Playlist Import**: Import playlists from URL, JSON, M3U, or `Title - Artist` text lists with auto-match playback (`3fc0f79`).
+  - **Desktop Lyrics & Download Queue**: Click-through lyrics lock/tray unlock, customization controls, track download queue, and LRC export (`3ca0144`).
+  - **Hot Charts, Spectrum & CSP Fix**: Added Music Hot Charts, source capability badges, live audio spectrum visualizer, 1-click lyrics copy/font scale, album wall hover animations, and `'unsafe-eval'` CSP support for JS plugins (`241c74a`, `7a25f93`, `2a9b8c4`, `8044935`, `10bfa1f`).
+- **Audiobooks**:
+  - **Continue Listening Hero & Safe `.zip` Import**: Hero continue-listening UI, per-book speed & auto-ramp, safe `.zip` audiobook import with zip-bomb/path-traversal guards, offline chapter caching, and scrubber bookmark pins (`55abe1c`).
+  - **LibriVox & Chinese Classics**: Fixed LibriVox search hangs/fallback and expanded Chinese public-domain classics tab (`d6f296d`).
+- **Podcasts**:
+  - **Directory Search & Subscribe**: Apple Podcasts / iTunes search by show name with safe URL normalization and 1-click subscribe (`ff66227`).
+  - **Latest Inbox & Shownotes Timestamps**: Added `Shows / Latest Inbox` view switcher, expandable plain-text Shownotes with clickable `HH:MM:SS` / `MM:SS` timestamp jumps, `Mark All Played` / `Unplayed Only` filters (`0991c41`, `ff66227`).
+  - **AI Transcription & Quick Timestamp Notes**: Added cached/local episode AI transcription (`transcribeAudioWithAi`) with copyable transcript view and render-isolated timestamp note saving (`5b187e7`).
+- **Reader & Knowledge Tools**:
+  - **E-Ink Theme, Reading Ruler & Search Snippets**: Added high-contrast `E-Ink` theme, pointer-tracking horizontal reading ruler, `loadReaderPrefs()` persistence fix for `focusDimming` / `bionicReading` / `customFontId`, cross-chapter `searchBookChapters` snippets, custom local font import (`.ttf`/`.otf`/`.woff2`), and `Cmd/Ctrl+F` search shortcut (`3870d7f`, `db2dd95`, `ff66227`).
+  - **Mind Map & Portable Bundles**: Offline Book Mind Map outline with Markmap/XMind export, single-book `.echoshelf.json` portable bundles, and `Cmd/Ctrl+K` note/bookmark search (`97fc8b3`, `b8af553`, `4991b01`).
+- **Layout, Exports & Stability**:
+  - Eliminated desktop right-edge overflow, added MiniPlayer bottom scrim/clipping, editorial glass/hardcover UI polish, cross-platform `exportTextFile` / `exportBinaryFile` routing, and Playwright E2E regression tests (`241c74a`, `697653d`–`3ac380c`, `42139fd`).
+
 ## [3.0.0] - 2026-12-30
 
 ### Milestone Release: AI Bilingual Reader, Director Mode, PKM Export, OPML 2.0 & OS-Level PWA (69 commits since v2.18.0)

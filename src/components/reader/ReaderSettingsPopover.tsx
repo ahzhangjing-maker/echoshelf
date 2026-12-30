@@ -1,6 +1,13 @@
 import type React from 'react';
-import { Columns2, Minus, Plus, Square, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Columns2, Minus, Plus, Square, Trash2, Upload, X } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
+import {
+  type CustomFontMeta,
+  importCustomFontFile,
+  listCustomFonts,
+  removeCustomFont,
+} from '../../reader/customFontStore';
 import {
   clampReaderFontSize,
   READER_THEME_TOKENS,
@@ -53,6 +60,28 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
   onClose,
   t,
 }) => {
+  const [customFonts, setCustomFonts] = useState<CustomFontMeta[]>(() => listCustomFonts());
+  const [fontErr, setFontErr] = useState<string | null>(null);
+  const fontInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportFont = async (file: File) => {
+    setFontErr(null);
+    try {
+      const meta = await importCustomFontFile(file);
+      setCustomFonts(listCustomFonts());
+      onUpdatePrefs({ customFontId: meta.id });
+    } catch {
+      setFontErr(t('reader.fontInvalid'));
+    }
+  };
+
+  const handleDeleteFont = async (id: string) => {
+    await removeCustomFont(id);
+    setCustomFonts(listCustomFonts());
+    if (prefs.customFontId === id) {
+      onUpdatePrefs({ customFontId: undefined });
+    }
+  };
   return (
     <div
       onKeyDown={(e) => {
@@ -367,6 +396,77 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             {t('reader.bionicReading')}
           </button>
         </div>
+      </div>
+
+      {/* Custom Local Fonts */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium" style={{ color: tokens.muted }}>
+            {t('reader.customFontLabel')}
+          </span>
+          <input
+            ref={fontInputRef}
+            type="file"
+            accept=".ttf,.otf,.woff2,.woff"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void handleImportFont(file);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fontInputRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-medium cursor-pointer hover:opacity-85"
+            style={{ borderColor: tokens.border, color: 'var(--accent-text)' }}
+          >
+            <Upload className="w-3 h-3" />
+            <span>{t('reader.uploadFont')}</span>
+          </button>
+        </div>
+        {fontErr && (
+          <p className="text-[10px]" style={{ color: 'var(--danger)' }}>
+            {fontErr}
+          </p>
+        )}
+        {customFonts.length > 0 && (
+          <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
+            {customFonts.map((font) => {
+              const active = prefs.customFontId === font.id;
+              return (
+                <div
+                  key={font.id}
+                  className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg border text-[11px]"
+                  style={{
+                    backgroundColor: active ? tokens.accentSoft : tokens.bg,
+                    borderColor: active ? 'var(--accent)' : tokens.border,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePrefs({ customFontId: active ? undefined : font.id })
+                    }
+                    className="truncate text-left flex-1 font-medium cursor-pointer"
+                    style={{ color: active ? 'var(--accent-text)' : tokens.text }}
+                  >
+                    {font.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteFont(font.id)}
+                    aria-label={`Remove ${font.name}`}
+                    className="p-0.5 rounded opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                    style={{ color: tokens.muted }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

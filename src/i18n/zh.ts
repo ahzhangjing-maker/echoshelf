@@ -997,6 +997,17 @@ export const ZH_DICT = {
   'reader.autoScrollMed': '中滚',
   'reader.autoScrollFast': '快滚',
   'reader.autoScrollTitle': '切换免手动自动滚屏速度（慢 / 中 / 快 / 关）',
+  'reader.customFontLabel': '自定义本地字体',
+  'reader.uploadFont': '导入字体 (.ttf/.otf/.woff2)',
+  'reader.fontUploaded': '已导入并启用字体「{name}」',
+  'reader.fontRemoved': '已移除自定义字体「{name}」',
+  'reader.fontInvalid': '仅支持 .ttf / .otf / .woff2 / .woff 字体文件（≤ 25 MB）',
+  'companion.mindMapTitle': '全书思维导图大纲',
+  'companion.mindMapExport': '导出 Markmap / XMind (.md)',
+  'companion.mindMapExported': '已导出全书思维导图大纲（可直接导入 XMind / Markmap / Obsidian）',
+  'book.exportSingleBundle': '导出单书迁移包 (.echoshelf.json)',
+  'book.exportedSingleBundle': '已导出《{title}》单书迁移包（含正文、笔记与划线）',
+  'book.importedSingleBundle': '已导入单书迁移包《{title}》（含 {notes} 条笔记 · {highlights} 条划线）',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

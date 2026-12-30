@@ -44,6 +44,10 @@ import {
   lookupEnglishWord,
 } from '../reader/dictionaryLookup';
 import {
+  listCustomFonts,
+  registerCustomFontInDocument,
+} from '../reader/customFontStore';
+import {
   clampReaderFontSize,
   computeCharsPerPage,
   consumePendingReaderJump,
@@ -138,6 +142,26 @@ export const BookReaderModal: React.FC = () => {
   const [paraTranslations, setParaTranslations] = useState<Record<number, string>>({});
   const [translatingParaIdx, setTranslatingParaIdx] = useState<number | null>(null);
   const [autoScrollLevel, setAutoScrollLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [activeCustomFontFamily, setActiveCustomFontFamily] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!prefs.customFontId) {
+      setActiveCustomFontFamily(null);
+      return;
+    }
+    const meta = listCustomFonts().find((f) => f.id === prefs.customFontId);
+    if (!meta) {
+      setActiveCustomFontFamily(null);
+      return;
+    }
+    let cancelled = false;
+    void registerCustomFontInDocument(meta).then((ok) => {
+      if (!cancelled) setActiveCustomFontFamily(ok ? meta.familyName : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefs.customFontId]);
   const [jumpBackOrigin, setJumpBackOrigin] = useState<{
     chapterIndex: number;
     scrollRatio: number;
@@ -1456,6 +1480,15 @@ export const BookReaderModal: React.FC = () => {
             className={`mx-auto w-full ${
               isSpreadMode ? 'max-w-[740px] lg:max-w-5xl' : READER_WIDTH_CLASS[prefs.width]
             } ${prefs.fontFamily === 'serif' ? 'font-serif-editorial' : 'font-sans'}`}
+            style={
+              activeCustomFontFamily
+                ? {
+                    fontFamily: `"${activeCustomFontFamily}", ${
+                      prefs.fontFamily === 'serif' ? 'Georgia, serif' : 'system-ui, sans-serif'
+                    }`,
+                  }
+                : undefined
+            }
           >
             {/* Chapter Title Header (shown always in scroll mode, or on page 1 in paged mode) */}
             {(prefs.viewMode === 'scroll' || pageIndex === 0) && (

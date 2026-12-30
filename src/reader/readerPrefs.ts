@@ -34,6 +34,7 @@ export interface ReaderPrefs {
   scriptMode?: ReaderScriptMode;
   focusDimming?: boolean;
   bionicReading?: boolean;
+  customFontId?: string;
 }
 
 export interface ReaderPosition {

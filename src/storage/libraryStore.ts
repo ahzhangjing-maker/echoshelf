@@ -426,7 +426,9 @@ export async function cleanupOrphanedMedia(books: Book[]): Promise<OrphanCleanup
   const referenced = collectReferencedMediaKeys(books);
   const [audioKeys, textKeys] = await Promise.all([listAudioBlobKeys(), listChapterTextKeys()]);
 
-  const orphanAudio = audioKeys.filter((key) => !referenced.audioKeys.has(key));
+  const orphanAudio = audioKeys.filter(
+    (key) => !key.startsWith('font:') && !referenced.audioKeys.has(key)
+  );
   const orphanText = textKeys.filter((key) => !referenced.textKeys.has(key));
 
   const [removedAudio, removedText] = await Promise.all([

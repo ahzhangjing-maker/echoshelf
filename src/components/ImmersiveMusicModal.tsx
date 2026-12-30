@@ -25,6 +25,7 @@ import { useMusicProgress } from '../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
 import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
+import { AudioSpectrumBar } from './AudioSpectrumBar';
 
 interface ImmersiveMusicModalProps {
   open: boolean;
@@ -551,6 +552,11 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
               {currentTrack.artist}
               {currentTrack.album ? ` · ${currentTrack.album}` : ''}
             </p>
+          </div>
+
+          {/* Live audio spectrum */}
+          <div className="flex justify-center">
+            <AudioSpectrumBar isPlaying={isPlaying} className="h-7 w-56 sm:w-64" />
           </div>
 
           {/* Progress */}

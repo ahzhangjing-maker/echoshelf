@@ -35,7 +35,7 @@ export async function searchBookCovers(
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  const timeout = globalThis.setTimeout(() => controller.abort(), 8000);
   try {
     const res = await nativeFetch(`https://openlibrary.org/search.json?${params.toString()}`, {
       signal: controller.signal,
@@ -54,6 +54,6 @@ export async function searchBookCovers(
   } catch {
     return [];
   } finally {
-    window.clearTimeout(timeout);
+    globalThis.clearTimeout(timeout);
   }
 }

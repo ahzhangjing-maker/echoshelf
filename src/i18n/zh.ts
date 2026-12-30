@@ -1020,6 +1020,12 @@ export const ZH_DICT = {
   'podcasts.allEpisodesPlayedHint': '该播客所有单集均已听完',
   'podcasts.showAllEpisodes': '显示全部单集',
   'music.streamLoadError': '当前音轨加载或解码失败，请检查网络或切换音源',
+  'music.pluginCspBlocked':
+    '当前桌面端或浏览器的内容安全策略（CSP）拦截了第三方 JS 音源脚本执行（缺少 unsafe-eval 权限）。请更新或重新打包最新版桌面端后再重试。（原始错误：{detail}）',
+  'music.copyErrorInfo': '复制报错信息',
+  'music.copiedErrorInfo': '已复制报错信息',
+  'toast.regionLabel': '系统通知',
+  'toast.dismiss': '关闭通知',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

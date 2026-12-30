@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+import { getRuntimeLocale } from '../i18n/bilingual';
 import type {
   MusicPluginFormat,
   MusicQuality,
@@ -47,6 +49,25 @@ export {
 
 const MAX_PLUGIN_CODE_BYTES = 512 * 1024;
 const AUDIO_EXT_URL_RE = /\.(mp3|m4a|flac|wav|ogg|opus|aac|webm|m3u8)(\?|#|$)/i;
+const CSP_EVAL_ERROR_RE =
+  /unsafe-eval|trusted-types-eval|content security policy|refused to evaluate a string as javascript|code generation from strings disallowed/i;
+const MAX_CSP_ERROR_DETAIL_CHARS = 140;
+
+export function formatPluginSandboxError(
+  err: unknown,
+  locale = getRuntimeLocale()
+): Error {
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+  const normalized = rawMessage.replace(/\s+/g, ' ').trim();
+  if (CSP_EVAL_ERROR_RE.test(normalized)) {
+    const detail =
+      normalized.length > MAX_CSP_ERROR_DETAIL_CHARS
+        ? `${normalized.slice(0, MAX_CSP_ERROR_DETAIL_CHARS)}…`
+        : normalized;
+    return new Error(translate(locale, 'music.pluginCspBlocked', { detail }));
+  }
+  return err instanceof Error ? err : new Error(normalized || 'Plugin execution failed.');
+}
 
 // ─── Isolated JS Plugin Sandbox (MusicFree / LX Music / EchoShelf) ────────────
 
@@ -224,46 +245,50 @@ function executeSandboxedPlugin(
   };
 
   // Shadow browser / Tauri / storage globals so third-party scripts cannot access local data or IPC
-  const sandboxFactory = new Function(
-    'module',
-    'exports',
-    'require',
-    'lx',
-    'Buffer',
-    'globalThis',
-    'global',
-    'window',
-    'document',
-    'localStorage',
-    'sessionStorage',
-    'indexedDB',
-    'fetch',
-    'XMLHttpRequest',
-    'WebSocket',
-    '__TAURI__',
-    '__TAURI_INTERNALS__',
-    `"use strict";\n${code}`
-  );
+  try {
+    const sandboxFactory = new Function(
+      'module',
+      'exports',
+      'require',
+      'lx',
+      'Buffer',
+      'globalThis',
+      'global',
+      'window',
+      'document',
+      'localStorage',
+      'sessionStorage',
+      'indexedDB',
+      'fetch',
+      'XMLHttpRequest',
+      'WebSocket',
+      '__TAURI__',
+      '__TAURI_INTERNALS__',
+      `"use strict";\n${code}`
+    );
 
-  sandboxFactory(
-    moduleObj,
-    moduleObj.exports,
-    requireShim,
-    lxShim,
-    bufferShim,
-    sandboxGlobal,
-    sandboxGlobal,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined
-  );
+    sandboxFactory(
+      moduleObj,
+      moduleObj.exports,
+      requireShim,
+      lxShim,
+      bufferShim,
+      sandboxGlobal,
+      sandboxGlobal,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    );
+  } catch (err) {
+    throw formatPluginSandboxError(err);
+  }
 
   const exported =
     moduleObj.exports && typeof moduleObj.exports === 'object'

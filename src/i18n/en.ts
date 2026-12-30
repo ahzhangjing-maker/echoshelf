@@ -1022,4 +1022,10 @@ export const EN_DICT: Record<I18nKey, string> = {
   'podcasts.allEpisodesPlayedHint': 'All episodes in this show are played',
   'podcasts.showAllEpisodes': 'Show all episodes',
   'music.streamLoadError': 'Failed to load or decode audio stream. Check network or switch source.',
+  'music.pluginCspBlocked':
+    'Third-party JS music plugin execution was blocked by Content Security Policy (missing unsafe-eval). Please update or rebuild the latest desktop app and retry. (Original error: {detail})',
+  'music.copyErrorInfo': 'Copy error details',
+  'music.copiedErrorInfo': 'Copied error details',
+  'toast.regionLabel': 'Notifications',
+  'toast.dismiss': 'Dismiss notification',
 };

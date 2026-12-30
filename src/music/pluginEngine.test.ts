@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ensureLocaleLoaded } from '../i18n';
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
+  formatPluginSandboxError,
   importSingleUrlSource,
   inspectJsPlugin,
   mapQualityForPluginFormat,
@@ -432,5 +436,55 @@ send(EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'] } } });`;
     });
 
     await expect(importSingleUrlSource({ url: bundleUrl })).rejects.toThrow(/Broken Source: HTTP 404/);
+  });
+
+  it('converts CSP unsafe-eval errors into a friendly localized diagnostic with a concise original summary', async () => {
+    const rawCspMsg =
+      `Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' ` +
+      `is not an allowed source of script in the following Content Security Policy directive: ` +
+      `"script-src 'self' 'sha256-Yhj3VrLUrrXWAwucMC7SK/qjT1PVulXdb3SThtOnuXU='".`;
+
+    const zhErr = formatPluginSandboxError(new EvalError(rawCspMsg), 'zh');
+    expect(zhErr.message).toContain('内容安全策略（CSP）');
+    expect(zhErr.message).toContain('unsafe-eval');
+    expect(zhErr.message).toContain('Refused to evaluate a string as JavaScript');
+    expect(zhErr.message).toContain('…');
+    expect(zhErr.message.length).toBeLessThan(260);
+
+    await ensureLocaleLoaded('en');
+    const enErr = formatPluginSandboxError(new EvalError(rawCspMsg), 'en');
+    expect(enErr.message).toContain('Content Security Policy');
+    expect(enErr.message).toContain('unsafe-eval');
+    expect(enErr.message).toContain('Original error:');
+
+    const regularErr = new TypeError('Cannot read properties of undefined');
+    expect(formatPluginSandboxError(regularErr, 'zh')).toBe(regularErr);
+
+    expect(() =>
+      inspectJsPlugin(`throw new EvalError("Refused to evaluate a string as JavaScript because 'unsafe-eval' is not allowed");`)
+    ).toThrow(/内容安全策略（CSP）/);
+  });
+
+  it('keeps Tauri and Web CSP script-src aligned with unsafe-eval while preserving core restrictions', () => {
+    const repoRoot = resolve(process.cwd());
+    const tauriConf = JSON.parse(
+      readFileSync(resolve(repoRoot, 'src-tauri/tauri.conf.json'), 'utf8')
+    ) as { app?: { security?: { csp?: string } } };
+    const tauriCsp = tauriConf.app?.security?.csp ?? '';
+    const tauriScriptSrc = tauriCsp.match(/script-src\s+([^;]+)/)?.[1] ?? '';
+
+    expect(tauriScriptSrc).toContain("'self'");
+    expect(tauriScriptSrc).toContain("'unsafe-eval'");
+    expect(tauriCsp).toContain("object-src 'none'");
+    expect(tauriCsp).toContain("base-uri 'self'");
+    expect(tauriCsp).toContain("form-action 'self'");
+
+    const viteConfigText = readFileSync(resolve(repoRoot, 'vite.config.ts'), 'utf8');
+    const webScriptSrc = viteConfigText.match(/"script-src\s+([^"]+)"/)?.[1] ?? '';
+    expect(webScriptSrc).toContain("'self'");
+    expect(webScriptSrc).toContain("'unsafe-eval'");
+    expect(viteConfigText).toContain(`"object-src 'none'"`);
+    expect(viteConfigText).toContain(`"base-uri 'self'"`);
+    expect(viteConfigText).toContain(`"form-action 'self'"`);
   });
 });

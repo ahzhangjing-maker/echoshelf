@@ -815,7 +815,7 @@ export const MusicView: React.FC = () => {
           onCopyError={(msg) => {
             if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
               void navigator.clipboard.writeText(msg).then(() => {
-                notify('已复制报错信息', 'success');
+                notify(t('music.copiedErrorInfo'), 'success');
               });
             }
           }}

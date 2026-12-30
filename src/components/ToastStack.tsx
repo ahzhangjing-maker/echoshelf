@@ -1,6 +1,8 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useToastState } from '../context/ToastContext';
+import { translate } from '../i18n';
+import { getRuntimeLocale } from '../i18n/bilingual';
 import type { ToastLevel } from '../types/book';
 
 const LEVEL_STYLES: Record<
@@ -18,12 +20,14 @@ export const ToastStack: React.FC = React.memo(() => {
 
   if (toasts.length === 0) return null;
 
+  const locale = getRuntimeLocale();
+
   return (
     <div
       role="region"
-      aria-label="系统通知"
+      aria-label={translate(locale, 'toast.regionLabel')}
       aria-live="polite"
-      className="fixed top-toast-safe right-4 z-[80] flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-sm pointer-events-none"
+      className="fixed top-toast-safe right-4 z-[80] flex flex-col items-end gap-2 w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:w-auto sm:max-w-md pointer-events-none"
     >
       {toasts.map((item) => {
         const meta = LEVEL_STYLES[item.level] ?? LEVEL_STYLES.info;
@@ -32,7 +36,7 @@ export const ToastStack: React.FC = React.memo(() => {
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto animate-toast-in flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ring-1 ring-inset ring-white/10 backdrop-blur-md text-xs sm:text-sm"
+            className="pointer-events-auto animate-toast-in w-full max-w-full overflow-hidden flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl border ring-1 ring-inset ring-white/10 backdrop-blur-md text-xs sm:text-sm"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',
               borderColor: 'var(--border-strong)',
@@ -51,11 +55,13 @@ export const ToastStack: React.FC = React.memo(() => {
             >
               <Icon className="w-3.5 h-3.5" />
             </span>
-            <span className="flex-1 leading-snug">{item.message}</span>
+            <span className="flex-1 min-w-0 max-h-36 overflow-y-auto py-0.5 pr-1 leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+              {item.message}
+            </span>
             <button
               type="button"
               onClick={() => dismissToast(item.id)}
-              aria-label="关闭通知"
+              aria-label={translate(locale, 'toast.dismiss')}
               className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors shrink-0 cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
             >

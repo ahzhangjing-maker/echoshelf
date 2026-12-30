@@ -169,7 +169,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
         {onlineSearchErrors.length > 0 && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
+            className="w-full max-w-full overflow-hidden flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-app))',
               borderColor: 'color-mix(in srgb, var(--brand-coral) 35%, transparent)',
@@ -180,9 +180,12 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
               className="w-3.5 h-3.5 shrink-0 mt-0.5"
               style={{ color: 'var(--brand-coral)' }}
             />
-            <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="min-w-0 flex-1 max-h-32 overflow-y-auto pr-1 space-y-1">
               {onlineSearchErrors.map((item) => (
-                <div key={item.name} className="truncate">
+                <div
+                  key={item.name}
+                  className="leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
+                >
                   <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                     {item.name}：
                   </span>

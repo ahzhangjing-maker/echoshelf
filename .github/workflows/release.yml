@@ -187,7 +187,8 @@ jobs:
               src-tauri/target/release/bundle/appimage/*.AppImage
               src-tauri/target/release/bundle/appimage/*.AppImage.sig
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 45
+    # macOS universal builds (Intel runner cross-compiling both arches) can approach 45 min.
+    timeout-minutes: 60
     steps:
       - name: Skip non-macOS when target=macos
         if: github.event_name == 'workflow_dispatch' && inputs.target == 'macos' && matrix.id != 'macos'

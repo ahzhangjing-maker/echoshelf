@@ -27,23 +27,37 @@ describe('createSafeZipReader (Zip Bomb & Path Traversal guard)', () => {
     ).rejects.toThrow(/1MB/);
   });
 
-  it('rejects a single entry whose uncompressed size exceeds 10MB', async () => {
+  // Use small highly-compressible fixtures with custom budgets so the guard's
+  // budget/declared-size paths are exercised without multi-second deflate work.
+  it('rejects a single entry whose uncompressed size exceeds the entry budget', async () => {
     const zip = new JSZip();
-    zip.file('chapter1.xhtml', 'A'.repeat(11 * 1024 * 1024));
+    zip.file('chapter1.xhtml', 'A'.repeat(2 * 1024 * 1024));
     const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    expect(compressed.byteLength).toBeLessThan(100 * 1024);
-    await expect(createSafeZipReader(compressed)).rejects.toThrow(/10MB/);
-  }, 30_000);
+    expect(compressed.byteLength).toBeLessThan(50 * 1024);
+    await expect(
+      createSafeZipReader(compressed, { maxEntryBytes: 1 * 1024 * 1024 })
+    ).rejects.toThrow(/1MB/);
+  });
 
   it('rejects archives with excessive total uncompressed size', async () => {
     const zip = new JSZip();
     for (let i = 0; i < 7; i++) {
-      zip.file(`chapter${i}.xhtml`, 'B'.repeat(9 * 1024 * 1024));
+      zip.file(`chapter${i}.xhtml`, 'B'.repeat(0.5 * 1024 * 1024));
     }
     const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    expect(compressed.byteLength).toBeLessThan(200 * 1024);
-    await expect(createSafeZipReader(compressed)).rejects.toThrow(/60MB/);
-  }, 60_000);
+    expect(compressed.byteLength).toBeLessThan(50 * 1024);
+    await expect(
+      createSafeZipReader(compressed, { maxTotalBytes: 2 * 1024 * 1024 })
+    ).rejects.toThrow(/2MB/);
+  });
+
+  it('accepts entries below the default 10MB/60MB budgets', async () => {
+    const zip = new JSZip();
+    zip.file('chapter1.xhtml', 'C'.repeat(2 * 1024 * 1024));
+    const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    const reader = await createSafeZipReader(compressed);
+    expect((await reader.readText('chapter1.xhtml')).length).toBe(2 * 1024 * 1024);
+  });
 
   it('reads a normal archive and tracks cumulative budget', async () => {
     const zip = new JSZip();

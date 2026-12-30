@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Fail CI when version declarations drift across package.json, Tauri, Cargo,
- * Android, Homebrew, WinGet, SECURITY.md and user-facing docs.
+ * Fail CI when version-specific docs / changelog / release metadata drift.
+ * Numeric version declarations in manifests are checked by sync-release-manifests.mjs
+ * (npm run check:release) to avoid duplicating the same assertions in two scripts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,24 +15,6 @@ const errors = [];
 
 if (!/^\d+\.\d+\.\d+/.test(expected)) {
   errors.push(`package.json has invalid version: ${expected}`);
-}
-
-const patterns = [
-  ['src-tauri/tauri.conf.json', /"version"\s*:\s*"([^"]+)"/],
-  ['src-tauri/Cargo.toml', /^version\s*=\s*"([^"]+)"/m],
-  ['android/app/build.gradle', /versionName\s+"([^"]+)"/],
-  ['packaging/homebrew/echoshelf.rb', /^\s*version\s+"([^"]+)"/m],
-  ['packaging/winget/EchoShelf.yaml', /^PackageVersion:\s*(\S+)/m],
-];
-
-for (const [file, re] of patterns) {
-  if (!fs.existsSync(path.join(root, file))) {
-    errors.push(`Missing version source: ${file}`);
-    continue;
-  }
-  const m = read(file).match(re);
-  if (!m) errors.push(`${file}: version declaration not found`);
-  else if (m[1] !== expected) errors.push(`${file}: ${m[1]} != package.json ${expected}`);
 }
 
 const changelog = read('CHANGELOG.md');

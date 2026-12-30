@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -53,6 +53,7 @@ jobs:
 
       - name: Build and push multi-arch image (amd64 + arm64)
         id: push
+        timeout-minutes: 25
         uses: docker/build-push-action@v6
         with:
           context: .

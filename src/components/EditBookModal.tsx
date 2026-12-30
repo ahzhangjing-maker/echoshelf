@@ -2,6 +2,7 @@ import type React from 'react';
 import { translate } from '../i18n/index';
 import { useRef, useState } from 'react';
 import {
+  Download,
   FolderHeart,
   ImagePlus,
   ListOrdered,
@@ -21,6 +22,11 @@ import { ChapterEditorModal } from './ChapterEditorModal';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
 import { generateCoverWithAi } from '../ai/customAiApi';
+import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
+import { loadBookHighlights } from '../reader/readerPrefs';
+import { buildSingleBookBundle } from '../storage/singleBookBundle';
+import { sanitizeFilename } from '../studio/audiobookBuilder';
+import { exportTextFile } from '../utils/exportHelper';
 
 interface EditBookModalProps {
   book: Book | null;
@@ -41,6 +47,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
     voicePresets,
     collections,
     createCollection,
+    notes,
     resolvedLocale,
     settings,
     showToast,
@@ -66,9 +73,55 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const [isGeneratingAiCover, setIsGeneratingAiCover] = useState(false);
   const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
   const [showChapterEditor, setShowChapterEditor] = useState(false);
+  const [isExportingBundle, setIsExportingBundle] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!book) return null;
+
+  const handleExportSingleBundle = async () => {
+    setIsExportingBundle(true);
+    try {
+      const storedKeys: string[] = [];
+      for (const ch of book.chapters) {
+        if (!ch.textContent && ch.hasStoredText) {
+          storedKeys.push(chapterTextKey(book.id, ch.id));
+        }
+      }
+      const storedMap =
+        storedKeys.length > 0
+          ? await getChapterTexts(storedKeys).catch(() => new Map<string, string>())
+          : new Map<string, string>();
+      const chapterTexts: Record<string, string> = {};
+      for (const ch of book.chapters) {
+        const text =
+          ch.textContent ??
+          (ch.hasStoredText ? (storedMap.get(chapterTextKey(book.id, ch.id)) ?? '') : '');
+        if (text.trim()) {
+          chapterTexts[ch.id] = text;
+        }
+      }
+      const payload = buildSingleBookBundle({
+        book,
+        chapterTexts,
+        notes,
+        highlights: loadBookHighlights(book.id),
+        pronunciationRules: settings.pronunciationRules ?? [],
+      });
+      const result = await exportTextFile(
+        `${sanitizeFilename(book.title)}.echoshelf.json`,
+        JSON.stringify(payload, null, 2),
+        'application/json;charset=utf-8'
+      );
+      if (result !== 'cancelled') {
+        showToast(
+          translate(resolvedLocale, 'book.exportedSingleBundle', { p0: book.title }),
+          'success'
+        );
+      }
+    } finally {
+      setIsExportingBundle(false);
+    }
+  };
 
   const handleCoverUpload = async (file: File) => {
     try {
@@ -568,20 +621,39 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setShowChapterEditor(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--accent-text)',
-            }}
-          >
-            <ListOrdered className="w-4 h-4" />
-            <span>
-              {translate(resolvedLocale, 'editBook.manageChapters', { p0: book.chapters.length })}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowChapterEditor(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              <ListOrdered className="w-4 h-4" />
+              <span>
+                {translate(resolvedLocale, 'editBook.manageChapters', { p0: book.chapters.length })}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={isExportingBundle}
+              onClick={() => void handleExportSingleBundle()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {isExportingBundle ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{translate(resolvedLocale, 'book.exportSingleBundle')}</span>
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"

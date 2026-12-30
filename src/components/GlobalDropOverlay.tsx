@@ -6,6 +6,9 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { BrandLogo } from './BrandLogo';
 import type { Book } from '../types/book';
 import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
+import { parseSingleBookBundle } from '../storage/singleBookBundle';
+import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
+import { upsertParagraphHighlight } from '../reader/readerPrefs';
 
 const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac'];
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
@@ -47,17 +50,20 @@ export const GlobalDropOverlay: React.FC = () => {
 
       const audioFiles: File[] = [];
       const ebookFiles: File[] = [];
+      const bundleFiles: File[] = [];
 
       for (const f of files) {
         const lower = f.name.toLowerCase();
-        if (AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
+        if (lower.endsWith('.echoshelf.json')) {
+          bundleFiles.push(f);
+        } else if (AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
           audioFiles.push(f);
         } else if (EBOOK_EXTS.some((ext) => lower.endsWith(ext))) {
           ebookFiles.push(f);
         }
       }
 
-      if (audioFiles.length === 0 && ebookFiles.length === 0) {
+      if (audioFiles.length === 0 && ebookFiles.length === 0 && bundleFiles.length === 0) {
         showToast(
           translate(resolvedLocale, 'drop.unsupportedFileTypeDropMp3'),
           'warning'
@@ -108,7 +114,39 @@ export const GlobalDropOverlay: React.FC = () => {
           }
         }
 
-        if (importedCount > 0) {
+        for (const bf of bundleFiles) {
+          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: bf.name }));
+          const bundle = parseSingleBookBundle(await bf.text());
+          const textEntries: Array<[string, string]> = [];
+          for (const [chId, text] of Object.entries(bundle.chapterTexts)) {
+            if (text) textEntries.push([chapterTextKey(bundle.book.id, chId), text]);
+          }
+          if (textEntries.length > 0) {
+            await saveChapterTexts(textEntries);
+          }
+          for (const hl of bundle.highlights) {
+            upsertParagraphHighlight({
+              bookId: bundle.book.id,
+              chapterIndex: hl.chapterIndex,
+              paragraphIndex: hl.paragraphIndex,
+              text: hl.text,
+              color: hl.color,
+              note: hl.note,
+            });
+          }
+          addBook(bundle.book, false);
+          importedCount++;
+          showToast(
+            translate(resolvedLocale, 'book.importedSingleBundle', {
+              title: bundle.book.title,
+              notes: bundle.notes.length,
+              highlights: bundle.highlights.length,
+            }),
+            'success'
+          );
+        }
+
+        if (importedCount > 0 && bundleFiles.length === 0) {
           showToast(
             translate(resolvedLocale, 'drop.importedBookSViaDrag', { p0: importedCount }),
             'success'

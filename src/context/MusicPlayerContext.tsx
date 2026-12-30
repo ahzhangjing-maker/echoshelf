@@ -163,7 +163,15 @@ export interface MusicPlayerContextValue {
 const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 
 export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeTab, isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
+  const {
+    activeTab,
+    isPlaying: isBookPlaying,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
+    pause: pauseBook,
+    t,
+    showToast,
+  } = useEchoShelf();
 
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const initialSession = useMemo(() => loadSavedMusicSession(), []);
@@ -251,8 +259,18 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const sleepRemainingSecRef = useRef<number | null>(null);
   sleepRemainingSecRef.current = sleepRemainingSec;
   const [immersiveOpen, setImmersiveOpen] = useState(false);
-  const openImmersive = useCallback(() => setImmersiveOpen(true), []);
+  const openImmersive = useCallback(() => {
+    setIsPlayerExpanded(false);
+    setImmersiveOpen(true);
+  }, [setIsPlayerExpanded]);
   const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
+
+  // Ensure music & book/podcast full-screen overlays never stack on top of each other
+  useEffect(() => {
+    if (isPlayerExpanded) {
+      setImmersiveOpen(false);
+    }
+  }, [isPlayerExpanded]);
   const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false);
   const desktopLyricsOpenRef = useRef(desktopLyricsOpen);
   desktopLyricsOpenRef.current = desktopLyricsOpen;

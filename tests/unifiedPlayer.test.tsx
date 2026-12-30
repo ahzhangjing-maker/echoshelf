@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -287,5 +289,29 @@ describe('Unified Shared MiniPlayer (Audiobooks, Podcasts & Music)', () => {
     const queueDialog = container.querySelector('[role="dialog"][aria-label="播放队列"]');
     expect(queueDialog).not.toBeNull();
     expect(queueDialog?.textContent).toContain('夜曲');
+  });
+
+  it('enforces unified 100dvh full-screen player skeleton, 5-icon toolbars, >=44px targets & compact MiniPlayer', () => {
+    const rootDir = resolve(process.cwd());
+    const bookPlayerSrc = readFileSync(resolve(rootDir, 'src/components/PlayerWorkspace.tsx'), 'utf8');
+    const musicPlayerSrc = readFileSync(
+      resolve(rootDir, 'src/components/ImmersiveMusicModal.tsx'),
+      'utf8'
+    );
+    const miniSrc = readFileSync(resolve(rootDir, 'src/components/MiniPlayer.tsx'), 'utf8');
+
+    for (const src of [bookPlayerSrc, musicPlayerSrc]) {
+      expect(src).toContain('h-[100dvh] flex flex-col');
+      expect(src).toContain('pt-safe');
+      expect(src).toContain('pb-safe');
+      expect(src).toContain('line-clamp-2');
+      expect(src).toContain('grid-cols-5');
+      expect(src).toContain('min-h-[44px]');
+      expect(src).toContain('min-w-[48px] min-h-[48px]');
+      expect(src).toContain('deltaY > 64');
+    }
+
+    expect(miniSrc.match(/h-\[58px\]/g)?.length).toBe(3);
+    expect(miniSrc).toContain('w-11 h-11');
   });
 });

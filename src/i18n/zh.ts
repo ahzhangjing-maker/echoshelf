@@ -1304,6 +1304,26 @@ export const ZH_DICT = {
   'reader.bookVoiceRemembered': '已为本书记住音色：{voice}',
   'import.normalizeTextLabel':
     '导入时自动规范化文本（合并多余空行、清理不可见控制字符、优化中文章节识别）',
+  'player.tapToViewTranscript': '点击查看完整字幕 / 文稿',
+  'player.tapToViewShownotes': '点击查看文稿 / Shownotes',
+  'player.tapToViewLyrics': '点击查看完整滚动歌词',
+  'player.backToCover': '返回封面',
+  'player.swipeDownHint': '下滑收起',
+  'player.toolSpeed': '倍速',
+  'player.toolChapters': '章节',
+  'player.toolTranscript': '文稿',
+  'player.toolShownotes': '文稿',
+  'player.toolSleep': '定时',
+  'player.toolBookmark': '书签',
+  'player.toolSkipIntroOutro': '片头尾',
+  'player.toolTimestampNote': '笔记',
+  'player.toolQuality': '音质',
+  'player.toolRepeat': '循环',
+  'player.toolLyrics': '歌词',
+  'player.toolFavorite': '收藏',
+  'player.toolQueue': '队列',
+  'player.podcastSkipSheetTitle': '本节目跳过片头 / 片尾',
+  'player.bookmarkSaved': '已保存时间戳书签笔记',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

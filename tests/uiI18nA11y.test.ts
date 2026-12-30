@@ -84,7 +84,7 @@ describe('P2-10 accessibility structure', () => {
 
   it('player popovers expose aria-expanded and close on Escape', () => {
     const player = read('src/components/PlayerWorkspace.tsx');
-    for (const id of ['speed', 'sleep', 'voice', 'fx']) {
+    for (const id of ['speed', 'sleep']) {
       expect(player).toContain(`aria-expanded={openPopover === '${id}'}`);
     }
     expect(player).toContain('aria-haspopup="true"');

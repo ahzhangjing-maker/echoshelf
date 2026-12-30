@@ -2,10 +2,12 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  AudioLines,
   Bookmark,
+  BookmarkPlus,
+  ChevronDown,
   FileText,
   Gauge,
+  Headphones,
   ListMusic,
   ListOrdered,
   Loader2,
@@ -14,13 +16,12 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Rss,
+  Scissors,
   Search,
-  SkipBack,
-  SkipForward,
   Sparkles,
   Type,
-  Volume2,
-  VolumeX,
+  X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { resolveEffectiveBookRates } from '../context/bookSpeedHelpers';
@@ -29,7 +30,6 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
-import { AudioSpectrumBar } from './AudioSpectrumBar';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -234,8 +234,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     skipBy,
     jumpToSentence,
     selectChapter,
-    nextChapter,
-    prevChapter,
     switchMode,
     setSleepTimer,
     setLoopPointA,
@@ -257,7 +255,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   const currentSentenceIndex = usePlaybackSentenceIndex();
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
+  const [stageView, setStageView] = useState<'cover' | 'panel'>('cover');
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
+  const [showPodcastSkipSheet, setShowPodcastSkipSheet] = useState(false);
+  const touchStartYRef = useRef<number | null>(null);
   const [chapterQuery, setChapterQuery] = useState('');
   const [chapterDesc, setChapterDesc] = useState(false);
 
@@ -396,6 +397,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     setHasSearchedBook(false);
     setIsSearchingBook(false);
     setOpenPopover('none');
+    setShowPodcastSkipSheet(false);
+    setStageView('cover');
   }, [activeBook?.id]);
 
   useEffect(() => {
@@ -586,11 +589,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     activeChapter.localFilePath || activeChapter.localBlobKey || activeChapter.cachedAudioKey
   );
   const currentCacheTag = `${activeBook.id}:${activeChapterIndex}`;
-  const isFxActive =
-    (mode === 'audio' && (settings.voiceBoost || settings.trimSilence)) ||
-    abLoop.active ||
-    abLoop.a !== null;
-
   const handleSetRate = (rate: number) => {
     if (setBookPlaybackRate) {
       setBookPlaybackRate(
@@ -603,7 +601,6 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       updateSettings({ ttsRate: rate });
     }
   };
-
   const handleResetBookRate = () => {
     if (!setBookPlaybackRate) return;
     setBookPlaybackRate(
@@ -613,12 +610,52 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         : { ttsRate: settings.ttsRate, resetToDefault: true }
     );
   };
+  const isPodcast = activeBook.sourceKind === 'rss';
+  const currentPreviewLine =
+    sentences.length > 0
+      ? sentences[Math.min(currentSentenceIndex, sentences.length - 1)] || ''
+      : activeChapter.textContent?.trim().slice(0, 140) || '';
+  const openPanelWithTab = (tab: SidePanelTab) => {
+    setPanelTab(tab);
+    setOpenPopover('none');
+    setShowPodcastSkipSheet(false);
+    setStageView('panel');
+  };
+  const toggleCoverPanel = (preferredTab: SidePanelTab = 'transcript') => {
+    if (stageView === 'panel' && panelTab === preferredTab) {
+      setStageView('cover');
+    } else {
+      openPanelWithTab(preferredTab);
+    }
+  };
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (stageView !== 'cover' || variant !== 'modal') return;
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || stageView !== 'cover' || variant !== 'modal') return;
+    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+    const deltaY = endY - touchStartYRef.current;
+    touchStartYRef.current = null;
+    if (deltaY > 64) {
+      onBack();
+    }
+  };
+  const handleQuickTimestampNote = () => {
+    const excerpt = currentPreviewLine || activeChapter.title;
+    addNote(activeChapter.title, isPodcast ? 'podcast' : 'bookmark', excerpt);
+    showToast(t('player.bookmarkSaved'), 'success');
+  };
+  const skipBackSec = settings.skipBackSec || 15;
+  const skipForwardSec = settings.skipForwardSec || 30;
 
   return (
     <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       className={
         variant === 'modal'
-          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]'
+          ? 'fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden pb-safe'
           : 'relative flex flex-col h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3rem)] rounded-3xl border overflow-hidden'
       }
       style={{
@@ -633,136 +670,195 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 transition-opacity duration-700"
         style={{
-          opacity: isPlaying ? 0.95 : 0.45,
-          background: `radial-gradient(ellipse 68% 58% at 22% 36%, ${activeBook.coverPalette[0]}29, transparent 72%), radial-gradient(ellipse 52% 48% at 78% 72%, ${activeBook.coverPalette[1]}20, transparent 72%)`,
+          opacity: isPlaying ? 0.92 : 0.45,
+          background: `radial-gradient(ellipse 68% 58% at 24% 32%, ${activeBook.coverPalette[0]}29, transparent 72%), radial-gradient(ellipse 52% 48% at 78% 72%, ${activeBook.coverPalette[1]}20, transparent 72%)`,
         }}
       />
-      {/* Top Bar */}
-      <PlayerTopBar
-        variant={variant}
-        onBack={onBack}
-        t={t}
-        mode={mode}
-        canUseAudio={canUseAudio}
-        canUseTts={canUseTts}
-        switchMode={switchMode}
-        activeBook={activeBook}
-        activeChapter={activeChapter}
-        activeChapterIndex={activeChapterIndex}
-        isCurrentChapterCached={isCurrentChapterCached}
-        cachingChapterKey={cachingChapterKey}
-        currentCacheTag={currentCacheTag}
-        cacheChapterAudio={cacheChapterAudio}
-        toggleFloatingMiniBar={toggleFloatingMiniBar}
-        toggleFavorite={toggleFavorite}
-        setOpenQuickNoteModal={setOpenQuickNoteModal}
-        onOpenReader={canUseTts ? handleOpenReader : undefined}
-      />
 
-      {/* Main Split Workspace */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-        {/* Left: Vinyl Cover & Core Playback Console */}
-        <section
-          className="lg:col-span-5 flex flex-col items-center justify-center px-4 sm:px-5 py-3 xl:py-4 lg:border-r relative overflow-y-auto"
-          style={{ borderColor: 'var(--border-subtle)' }}
+      {/* Unified Compact Top Bar (Modal uses unified swipe-down header; Page keeps full top bar) */}
+      {variant === 'modal' ? (
+        <header
+          className="relative z-10 flex items-center justify-between gap-2 px-3 sm:px-6 pt-safe pb-2 border-b shrink-0"
+          style={{ borderColor: 'color-mix(in srgb, var(--border-subtle) 75%, transparent)' }}
         >
-          {/* Vinyl Disc + Book Cover Art */}
-          <div className="relative flex items-center justify-center mb-2.5 xl:mb-4 scale-90 lg:scale-95 xl:scale-100 origin-center">
-            <div
-              className={`hidden sm:flex items-center justify-center w-44 h-44 rounded-full -mr-32 translate-x-9 transition-transform duration-500 ${
-                isPlaying
-                  ? 'translate-x-12 animate-vinyl-spin'
-                  : 'animate-vinyl-spin animate-vinyl-paused'
-              }`}
-              style={{
-                background:
-                  'radial-gradient(circle at center, #2d2a26 0%, #171513 24%, #25221e 25%, #12110f 48%, #221f1c 50%, #141210 100%)',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.28)',
-              }}
-              aria-hidden="true"
-            >
-              <div
-                className="w-14 h-14 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: activeBook.coverPalette[0] }}
-              >
-                <div className="w-3.5 h-3.5 rounded-full bg-[#F7F3EB]" />
-              </div>
-            </div>
+          <button
+            type="button"
+            onClick={stageView === 'panel' ? () => setStageView('cover') : onBack}
+            aria-label={stageView === 'panel' ? t('player.backToCover') : t('player.collapse')}
+            className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ChevronDown className="w-5 h-5" />
+            {stageView === 'panel' && (
+              <span className="text-xs font-medium">{t('player.backToCover')}</span>
+            )}
+          </button>
 
-            <div
+          <div className="flex flex-col items-center min-w-0 flex-1">
+            <span
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-8 rounded-full blur-3xl transition-opacity duration-700"
-              style={{
-                background: `radial-gradient(circle at 40% 40%, ${activeBook.coverPalette[0]}40, transparent 65%), radial-gradient(circle at 75% 75%, color-mix(in srgb, var(--brand-coral) 18%, transparent), transparent 60%)`,
-                opacity: isPlaying ? 0.9 : 0.4,
-              }}
+              className="w-8 h-1 rounded-full mb-1 opacity-35"
+              style={{ backgroundColor: 'var(--text-muted)' }}
             />
-            <div className="relative z-10">
-              <BookCover
-                title={activeBook.title}
-                author={activeBook.author}
-                coverUrl={activeBook.coverUrl}
-                palette={activeBook.coverPalette}
-                size="lg"
-              />
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
+                style={
+                  isPodcast
+                    ? {
+                        backgroundColor: 'var(--brand-terracotta-soft)',
+                        color: 'var(--brand-terracotta)',
+                      }
+                    : {
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-text)',
+                      }
+                }
+              >
+                {isPodcast ? <Rss className="w-2.5 h-2.5" /> : <Headphones className="w-2.5 h-2.5" />}
+                <span>{isPodcast ? t('mini.channelPodcast') : t('mini.channelAudiobook')}</span>
+              </span>
+              <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                {t('player.swipeDownHint')}
+              </span>
             </div>
           </div>
 
-          {/* Title & Meta */}
-          <div className="text-center max-w-md w-full mb-2.5 xl:mb-4">
-            <h2 className="font-serif-editorial text-lg sm:text-xl xl:text-2xl font-bold leading-tight">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t('player.collapse')}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </header>
+      ) : (
+        <PlayerTopBar
+          variant={variant}
+          onBack={onBack}
+          t={t}
+          mode={mode}
+          canUseAudio={canUseAudio}
+          canUseTts={canUseTts}
+          switchMode={switchMode}
+          activeBook={activeBook}
+          activeChapter={activeChapter}
+          activeChapterIndex={activeChapterIndex}
+          isCurrentChapterCached={isCurrentChapterCached}
+          cachingChapterKey={cachingChapterKey}
+          currentCacheTag={currentCacheTag}
+          cacheChapterAudio={cacheChapterAudio}
+          toggleFloatingMiniBar={toggleFloatingMiniBar}
+          toggleFavorite={toggleFavorite}
+          setOpenQuickNoteModal={setOpenQuickNoteModal}
+          onOpenReader={canUseTts ? handleOpenReader : undefined}
+        />
+      )}
+
+      {/* Unified Single-Screen Stage: Cover View ↔ Full-Screen Transcript / Shownotes / Chapters View */}
+      {stageView === 'cover' ? (
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-3 sm:py-5 max-w-lg w-full mx-auto overflow-hidden">
+          {/* 1. Centered Adaptive Square Cover (Tap to toggle Transcript/Shownotes) */}
+          <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
+            <button
+              type="button"
+              onClick={() => toggleCoverPanel('transcript')}
+              aria-label={isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
+              className="group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden shadow-2xl border cursor-pointer transition-transform active:scale-[0.98]"
+              style={{
+                borderColor: isPlaying
+                  ? isPodcast
+                    ? 'var(--brand-terracotta)'
+                    : 'var(--accent)'
+                  : 'var(--border-subtle)',
+              }}
+            >
+              {activeBook.coverUrl ? (
+                <img
+                  src={activeBook.coverUrl}
+                  alt={activeBook.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <BookCover
+                    title={activeBook.title}
+                    author={activeBook.author}
+                    palette={activeBook.coverPalette}
+                    size="lg"
+                  />
+                </div>
+              )}
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 py-1.5 text-[10px] font-medium text-white bg-black/45 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+              >
+                {isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
+              </span>
+            </button>
+          </div>
+
+          {/* 2. Title + Subtitle / Chapter */}
+          <div className="w-full text-center space-y-1 shrink-0 mt-1">
+            <h2 className="font-serif-editorial text-lg sm:text-xl font-bold leading-snug line-clamp-1">
               {activeBook.title}
             </h2>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {activeBook.author}
-              {activeBook.narrator ? ` · ${activeBook.narrator}` : ''}
+            <p className="text-xs sm:text-sm truncate" style={{ color: 'var(--text-secondary)' }}>
+              {activeChapter.title}
+              {activeBook.author ? ` · ${activeBook.author}` : ''}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2">
-              <span
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium"
-                style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-              >
-                <span>
-                  {t('player.chapterOf', { current: activeChapterIndex + 1, total: activeBook.chapters.length })}
-                </span>
-                <span className="opacity-40">|</span>
-                <span className="truncate max-w-[200px]">{activeChapter.title}</span>
-              </span>
-              {boundPreset && mode === 'tts' && (
+            {boundPreset && mode === 'tts' && (
+              <div className="flex justify-center pt-0.5">
                 <span
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
-                  <Sparkles className="w-3 h-3" />
+                  <Sparkles className="w-2.5 h-2.5" />
                   <span>{t('player.voiceBound', { name: boundPreset.name })}</span>
                 </span>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
-          {/* Error Banner */}
+          {/* 3. Minimal 1–2 Line Subtitle / Shownotes Preview (Tap to expand full text) */}
+          <button
+            type="button"
+            onClick={() => toggleCoverPanel('transcript')}
+            className="w-full my-2 px-3.5 py-2 rounded-xl border text-center cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0 min-h-[44px] flex items-center justify-center"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 75%, transparent)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <span
+              className="text-xs leading-relaxed line-clamp-2"
+              style={{ color: currentPreviewLine ? 'var(--text-primary)' : 'var(--text-muted)' }}
+            >
+              {currentPreviewLine ||
+                (isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript'))}
+            </span>
+          </button>
+
+          {/* Error Banner (compact) */}
           {playerError && (
             <div
               role="alert"
-              className="w-full max-w-md mb-4 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2 border"
+              className="w-full mb-2 px-3 py-1.5 rounded-xl text-xs flex items-center gap-2 border shrink-0"
               style={{
                 backgroundColor: 'rgba(200, 90, 50, 0.1)',
                 borderColor: 'rgba(200, 90, 50, 0.35)',
                 color: 'var(--text-primary)',
               }}
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent-text)]" />
-              <div className="flex-1 leading-relaxed">{playerError}</div>
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+              <div className="flex-1 truncate">{playerError}</div>
             </div>
           )}
 
-          {/* Live Acoustic Spectrum Visualizer */}
-          <div className="mb-2 flex justify-center">
-            <AudioSpectrumBar isPlaying={isPlaying} className="h-7 w-56 sm:w-64" />
-          </div>
-
-          {/* Scrubber / Sentence Progress Bar */}
-          <div className="w-full max-w-md mb-2.5 xl:mb-4">
+          {/* 4. Unified Progress Bar (with Bookmark Pins) */}
+          <div className="w-full shrink-0 my-1.5">
             {mode === 'audio' ? (
               <PlayerAudioScrubber
                 onSeek={seekAudio}
@@ -803,7 +899,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   />
                 </div>
                 <div
-                  className="flex justify-between text-xs mt-1.5"
+                  className="flex justify-between text-xs mt-1 font-tabular"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <span>
@@ -821,30 +917,19 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             )}
           </div>
 
-          {/* Primary Transport Controls */}
-          <div className="flex items-center justify-center gap-2.5 sm:gap-4 xl:gap-5 mb-3 xl:mb-5">
+          {/* 5. Centered Primary Transport Controls (Back 15s / Play-Pause / Forward 30s; >=44x44px hit targets) */}
+          <div className="flex items-center justify-center gap-6 sm:gap-8 my-2 shrink-0">
             <button
               type="button"
-              onClick={prevChapter}
-              title={t('player.prevChapter')}
-              aria-label={t('player.prevChapter')}
-              className="p-2 sm:p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <SkipBack className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => skipBy(-settings.skipBackSec)}
-              title={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
-              aria-label={mode === 'audio' ? t('player.rewindSec', { sec: settings.skipBackSec }) : t('player.prevSentence')}
-              className="flex flex-col items-center justify-center w-11 h-11 xl:w-12 xl:h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              onClick={() => skipBy(-skipBackSec)}
+              title={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
+              aria-label={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
+              className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
-              <RotateCcw className="w-5 h-5" />
-              <span className="text-[9px] font-semibold -mt-0.5">
-                {mode === 'audio' ? `${settings.skipBackSec}s` : t('player.prevSentenceShort')}
+              <RotateCcw className="w-6 h-6" />
+              <span className="text-[10px] font-semibold font-tabular -mt-0.5">
+                {mode === 'audio' ? `${skipBackSec}s` : t('player.prevSentenceShort')}
               </span>
             </button>
 
@@ -852,8 +937,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               type="button"
               disabled={isLoadingChapter}
               onClick={togglePlay}
-              className="flex items-center justify-center w-14 h-14 xl:w-16 xl:h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
+              style={{
+                backgroundColor: isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)',
+              }}
               aria-label={isPlaying ? t('player.pausePlaybackAria') : t('player.startPlaybackAria')}
             >
               {isLoadingChapter ? (
@@ -867,229 +954,262 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
             <button
               type="button"
-              onClick={() => skipBy(settings.skipForwardSec)}
-              title={mode === 'audio' ? t('player.forwardSec', { sec: settings.skipForwardSec }) : t('player.nextSentence')}
-              aria-label={mode === 'audio' ? t('player.forwardSec', { sec: settings.skipForwardSec }) : t('player.nextSentence')}
-              className="flex flex-col items-center justify-center w-12 h-12 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              onClick={() => skipBy(skipForwardSec)}
+              title={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
+              aria-label={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
+              className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
-              <RotateCw className="w-5 h-5" />
-              <span className="text-[9px] font-semibold -mt-0.5">
-                {mode === 'audio' ? `${settings.skipForwardSec}s` : t('player.nextSentenceShort')}
+              <RotateCw className="w-6 h-6" />
+              <span className="text-[10px] font-semibold font-tabular -mt-0.5">
+                {mode === 'audio' ? `${skipForwardSec}s` : t('player.nextSentenceShort')}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={nextChapter}
-              title={t('player.nextChapter')}
-              aria-label={t('player.nextChapter')}
-              className="p-2.5 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <SkipForward className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Secondary Controls */}
-          <div className="w-full max-w-md space-y-2 xl:space-y-3">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                aria-haspopup="true"
-                aria-expanded={openPopover === 'speed'}
-                onClick={() => setOpenPopover(openPopover === 'speed' ? 'none' : 'speed')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
-                style={{
-                  backgroundColor:
-                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
-                      ? 'var(--accent-soft)'
-                      : 'var(--bg-surface)',
-                  borderColor:
-                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
-                      ? 'var(--accent)'
-                      : 'var(--border-subtle)',
-                  color:
-                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
-                      ? 'var(--accent)'
-                      : 'var(--text-primary)',
+          {/* Inline Popover Sheet (Speed / Sleep / Podcast Skip Intro-Outro) */}
+          {openPopover !== 'none' && (
+            <div className="w-full shrink-0 mb-2 max-h-[28dvh] overflow-y-auto">
+              <PlayerControlSheets
+                openPopover={openPopover}
+                mode={mode}
+                rateOptions={rateOptions}
+                activeRate={activeRate}
+                bookSavedRate={bookSavedRate}
+                hasCustomBookRate={hasCustomBookRate}
+                defaultRate={defaultRate}
+                autoRampBonus={autoRampBonus ?? 0}
+                sleepPresets={SLEEP_PRESETS}
+                sleepTimer={sleepTimer}
+                settings={settings}
+                bookBoundVoiceId={activeBook?.boundVoiceId}
+                availableVoices={availableVoices}
+                groupedVoices={groupedVoices}
+                isCurrentAudioCorsSafe={isCurrentAudioCorsSafe}
+                abLoop={abLoop}
+                t={t}
+                onSetRate={handleSetRate}
+                onResetBookRate={handleResetBookRate}
+                onRememberBookVoice={(nextVoice) => {
+                  if (!activeBook) return;
+                  updateBookMeta(activeBook.id, { boundVoiceId: nextVoice || undefined });
+                  if (nextVoice) {
+                    const matched = availableVoices.find((v) => v.voiceURI === nextVoice);
+                    showToast(
+                      t('reader.bookVoiceRemembered', { voice: matched?.name || nextVoice }),
+                      'info'
+                    );
+                  }
                 }}
-              >
-                <Gauge className="w-3.5 h-3.5" />
-                <span className="font-tabular">{t('player.speedValue', { rate: activeRate })}</span>
-              </button>
+                onUpdateSettings={updateSettings}
+                onSetSleepTimer={setSleepTimer}
+                onSetLoopPointA={setLoopPointA}
+                onSetLoopPointB={setLoopPointB}
+                onClearAbLoop={clearAbLoop}
+              />
+            </div>
+          )}
 
-              <button
-                type="button"
-                aria-haspopup="true"
-                aria-expanded={openPopover === 'sleep'}
-                onClick={() => setOpenPopover(openPopover === 'sleep' ? 'none' : 'sleep')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
-                style={{
-                  backgroundColor:
-                    sleepTimer.type !== 'off' || openPopover === 'sleep'
-                      ? 'var(--accent-soft)'
-                      : 'var(--bg-surface)',
-                  borderColor:
-                    sleepTimer.type !== 'off' || openPopover === 'sleep'
-                      ? 'var(--accent)'
-                      : 'var(--border-subtle)',
-                  color:
-                    sleepTimer.type !== 'off' || openPopover === 'sleep'
-                      ? 'var(--accent)'
-                      : 'var(--text-primary)',
-                }}
-              >
-                <Moon className="w-3.5 h-3.5" />
-                <span>
-                  {sleepTimer.type === 'off' ? (
-                    t('player.sleep')
-                  ) : sleepTimer.type === 'end-of-chapter' ? (
-                    t('player.endOfChapter')
-                  ) : (
-                    <PlayerSleepCountdownLabel fallbackLabel={t('player.timerActive')} />
-                  )}
+          {showPodcastSkipSheet && isPodcast && (
+            <div
+              className="w-full shrink-0 mb-2 p-3 rounded-2xl border space-y-2 text-xs"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {t('player.podcastSkipSheetTitle')}
                 </span>
-              </button>
-
-              {mode === 'tts' && (
                 <button
                   type="button"
-                  aria-haspopup="true"
-                  aria-expanded={openPopover === 'voice'}
-                  onClick={() => setOpenPopover(openPopover === 'voice' ? 'none' : 'voice')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor:
-                      openPopover === 'voice' ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                    borderColor:
-                      openPopover === 'voice' ? 'var(--accent)' : 'var(--border-subtle)',
-                    color: openPopover === 'voice' ? 'var(--accent)' : 'var(--text-primary)',
-                  }}
+                  onClick={() => setShowPodcastSkipSheet(false)}
+                  aria-label={t('shelf.cancel')}
+                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{t('player.voice')}</span>
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              )}
+              </div>
+              {(['intro', 'outro'] as const).map((edge) => {
+                const curSec =
+                  edge === 'intro' ? (activeBook.skipIntroSec ?? 0) : (activeBook.skipOutroSec ?? 0);
+                return (
+                  <div key={edge} className="flex flex-wrap items-center gap-1.5">
+                    <span className="w-14 shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                      {edge === 'intro'
+                        ? t('podcasts.skipIntroLabel')
+                        : t('podcasts.skipOutroLabel')}
+                    </span>
+                    {[0, 15, 30, 60].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          const nextIntro =
+                            edge === 'intro' ? sec : (activeBook.skipIntroSec ?? 0);
+                          const nextOutro =
+                            edge === 'outro' ? sec : (activeBook.skipOutroSec ?? 0);
+                          updateBookMeta(activeBook.id, {
+                            skipIntroSec: nextIntro,
+                            skipOutroSec: nextOutro,
+                          });
+                          showToast(
+                            t('podcasts.skipSavedToast', {
+                              title: activeBook.title,
+                              intro: nextIntro,
+                              outro: nextOutro,
+                            }),
+                            'success'
+                          );
+                        }}
+                        className="px-2.5 py-1 rounded-lg border font-tabular cursor-pointer"
+                        style={
+                          curSec === sec
+                            ? {
+                                backgroundColor: 'var(--accent)',
+                                borderColor: 'var(--accent)',
+                                color: '#fff',
+                              }
+                            : {
+                                backgroundColor: 'var(--bg-app)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-secondary)',
+                              }
+                        }
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
+          {/* 6. Unified Bottom Single-Row 5-Icon Toolbar (strictly 5 items, >=44px hit targets) */}
+          <div
+            className="w-full grid grid-cols-5 gap-1 pt-2 border-t shrink-0"
+            style={{ borderColor: 'color-mix(in srgb, var(--border-subtle) 75%, transparent)' }}
+          >
+            {/* Slot 1: Speed */}
+            <button
+              type="button"
+              aria-haspopup="true"
+              aria-expanded={openPopover === 'speed'}
+              onClick={() => {
+                setShowPodcastSkipSheet(false);
+                setOpenPopover((p) => (p === 'speed' ? 'none' : 'speed'));
+              }}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{
+                color: openPopover === 'speed' ? 'var(--accent-text)' : 'var(--text-secondary)',
+              }}
+            >
+              <Gauge className="w-4 h-4" />
+              <span className="font-tabular truncate max-w-full">{activeRate}x</span>
+            </button>
+
+            {/* Slot 2: Chapters (Audiobook) OR Skip Intro/Outro (Podcast) */}
+            {isPodcast ? (
               <button
                 type="button"
-                aria-haspopup="true"
-                aria-expanded={openPopover === 'fx'}
-                onClick={() => setOpenPopover(openPopover === 'fx' ? 'none' : 'fx')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
+                onClick={() => {
+                  setOpenPopover('none');
+                  setShowPodcastSkipSheet((v) => !v);
+                }}
+                className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
                 style={{
-                  backgroundColor:
-                    isFxActive || openPopover === 'fx'
-                      ? 'var(--accent-soft)'
-                      : 'var(--bg-surface)',
-                  borderColor:
-                    isFxActive || openPopover === 'fx'
-                      ? 'var(--accent)'
-                      : 'var(--border-subtle)',
                   color:
-                    isFxActive || openPopover === 'fx' ? 'var(--accent)' : 'var(--text-primary)',
+                    showPodcastSkipSheet ||
+                    (activeBook.skipIntroSec ?? 0) > 0 ||
+                    (activeBook.skipOutroSec ?? 0) > 0
+                      ? 'var(--accent-text)'
+                      : 'var(--text-secondary)',
                 }}
               >
-                <AudioLines className="w-3.5 h-3.5" />
-                <span>
-                  {abLoop.active ? t('player.abActive') : t('player.fx')}
-                </span>
+                <Scissors className="w-4 h-4" />
+                <span className="truncate max-w-full">{t('player.toolSkipIntroOutro')}</span>
               </button>
-            </div>
-
-            <PlayerControlSheets
-              openPopover={openPopover}
-              mode={mode}
-              rateOptions={rateOptions}
-              activeRate={activeRate}
-              bookSavedRate={bookSavedRate}
-              hasCustomBookRate={hasCustomBookRate}
-              defaultRate={defaultRate}
-              autoRampBonus={autoRampBonus ?? 0}
-              sleepPresets={SLEEP_PRESETS}
-              sleepTimer={sleepTimer}
-              settings={settings}
-              bookBoundVoiceId={activeBook?.boundVoiceId}
-              availableVoices={availableVoices}
-              groupedVoices={groupedVoices}
-              isCurrentAudioCorsSafe={isCurrentAudioCorsSafe}
-              abLoop={abLoop}
-              t={t}
-              onSetRate={handleSetRate}
-              onResetBookRate={handleResetBookRate}
-              onRememberBookVoice={(nextVoice) => {
-                if (!activeBook) return;
-                updateBookMeta(activeBook.id, { boundVoiceId: nextVoice || undefined });
-                if (nextVoice) {
-                  const matched = availableVoices.find((v) => v.voiceURI === nextVoice);
-                  showToast(
-                    t('reader.bookVoiceRemembered', { voice: matched?.name || nextVoice }),
-                    'info'
-                  );
-                }
-              }}
-              onUpdateSettings={updateSettings}
-              onSetSleepTimer={setSleepTimer}
-              onSetLoopPointA={setLoopPointA}
-              onSetLoopPointB={setLoopPointB}
-              onClearAbLoop={clearAbLoop}
-            />
-
-            {/* Volume slider */}
-            <div className="flex items-center gap-2.5 px-2 pt-1">
+            ) : (
               <button
                 type="button"
-                onClick={() => updateSettings({ volume: settings.volume > 0 ? 0 : 0.9 })}
-                className="cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={t('player.muteAria')}
+                onClick={() => openPanelWithTab('chapters')}
+                className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                {settings.volume === 0 ? (
-                  <VolumeX className="w-4 h-4" />
-                ) : (
-                  <Volume2 className="w-4 h-4" />
-                )}
+                <ListMusic className="w-4 h-4" />
+                <span className="truncate max-w-full">{t('player.toolChapters')}</span>
               </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.volume}
-                onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
-                className="echo-slider flex-1"
-                aria-label={t('player.volumeAria')}
-              />
-              <span
-                className="text-[11px] font-mono w-8 text-right"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {Math.round(settings.volume * 100)}%
-              </span>
-            </div>
+            )}
 
-            {/* Subtle desktop keyboard shortcut micro-hint */}
-            <p
-              className="hidden lg:block text-center text-[10.5px] pt-1 select-none"
-              style={{ color: 'var(--text-muted)' }}
+            {/* Slot 3: Transcript / Shownotes */}
+            <button
+              type="button"
+              onClick={() => openPanelWithTab('transcript')}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{ color: 'var(--text-secondary)' }}
             >
-              {t('player.shortcutsHint')}
-            </p>
-          </div>
-        </section>
+              <FileText className="w-4 h-4" />
+              <span className="truncate max-w-full">
+                {isPodcast ? t('player.toolShownotes') : t('player.toolTranscript')}
+              </span>
+            </button>
 
-        {/* Right: Synced Transcript, Chapters, Play Queue & Book Notes */}
+            {/* Slot 4: Sleep Timer */}
+            <button
+              type="button"
+              aria-haspopup="true"
+              aria-expanded={openPopover === 'sleep'}
+              onClick={() => {
+                setShowPodcastSkipSheet(false);
+                setOpenPopover((p) => (p === 'sleep' ? 'none' : 'sleep'));
+              }}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{
+                color:
+                  sleepTimer.type !== 'off' || openPopover === 'sleep'
+                    ? 'var(--accent-text)'
+                    : 'var(--text-secondary)',
+              }}
+            >
+              <Moon className="w-4 h-4" />
+              <span className="truncate max-w-full">
+                {sleepTimer.type === 'minutes' ? (
+                  <PlayerSleepCountdownLabel fallbackLabel={t('player.toolSleep')} />
+                ) : (
+                  t('player.toolSleep')
+                )}
+              </span>
+            </button>
+
+            {/* Slot 5: Bookmark (Audiobook) OR Timestamp Note (Podcast) */}
+            <button
+              type="button"
+              onClick={handleQuickTimestampNote}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <BookmarkPlus className="w-4 h-4" />
+              <span className="truncate max-w-full">
+                {isPodcast ? t('player.toolTimestampNote') : t('player.toolBookmark')}
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Full-Screen Scrollable Transcript / Shownotes / Chapters / Notes View */
         <section
-          className="relative z-10 lg:col-span-7 flex flex-col min-h-[380px] lg:min-h-0 overflow-hidden backdrop-blur-md"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--bg-surface) 86%, transparent)' }}
+          className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden backdrop-blur-md"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)' }}
         >
-          {/* Right Panel Tabs */}
+          {/* Sub-Tabs Bar + Back to Cover */}
           <div
-            className="flex flex-wrap items-center justify-between px-3.5 sm:px-5 xl:px-6 py-2 xl:py-2.5 border-b shrink-0 gap-2"
+            className="flex flex-wrap items-center justify-between px-3.5 sm:px-6 py-2 border-b shrink-0 gap-2"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            <div className="flex items-center gap-1 overflow-x-auto" role="tablist">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0" role="tablist">
               {(
                 [
                   { id: 'transcript', label: t('player.tabTranscript'), icon: FileText },
@@ -1108,55 +1228,33 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     role="tab"
                     aria-selected={active}
                     onClick={() => setPanelTab(tab.id)}
-                    className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors whitespace-nowrap hover:bg-[var(--bg-elevated)]"
+                    className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors whitespace-nowrap hover:bg-[var(--bg-elevated)]"
                     style={
                       active
                         ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)', fontWeight: 600 }
                         : { color: 'var(--text-secondary)' }
                     }
                   >
-                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <Icon className="w-3.5 h-3.5" />
                     <span>{tab.label}</span>
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full"
-                        style={{ backgroundColor: 'var(--accent)' }}
-                      />
-                    )}
                   </button>
                 );
               })}
             </div>
 
-            {panelTab === 'transcript' && sentences.length > 0 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateSettings({ autoScrollTranscript: !settings.autoScrollTranscript })
-                  }
-                  className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer"
-                  style={{
-                    borderColor: settings.autoScrollTranscript
-                      ? 'var(--accent)'
-                      : 'var(--border-subtle)',
-                    color: settings.autoScrollTranscript ? 'var(--accent)' : 'var(--text-muted)',
-                  }}
-                >
-                  {settings.autoScrollTranscript ? t('player.autoScrollOn') : t('player.autoScrollOff')}
-                </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {panelTab === 'transcript' && sentences.length > 0 && (
                 <div
                   className="inline-flex items-center rounded-lg border p-0.5"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
-                  <Type className="w-3.5 h-3.5 mx-1.5" style={{ color: 'var(--text-muted)' }} />
+                  <Type className="w-3 h-3 mx-1" style={{ color: 'var(--text-muted)' }} />
                   {(['sm', 'md', 'lg', 'xl'] as TranscriptFontSize[]).map((sz) => (
                     <button
                       key={sz}
                       type="button"
                       onClick={() => updateSettings({ transcriptFontSize: sz })}
-                      className="px-1.5 py-0.5 rounded text-[11px] uppercase cursor-pointer"
+                      className="px-1.5 py-0.5 rounded text-[10px] uppercase cursor-pointer"
                       style={
                         settings.transcriptFontSize === sz
                           ? { backgroundColor: 'var(--accent)', color: '#fff' }
@@ -1167,12 +1265,24 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => setStageView('cover')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <span>{t('player.backToCover')}</span>
+              </button>
+            </div>
           </div>
 
-          {/* Right Panel Scroll Body (Modular Sub-Panes) */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-5">
+          {/* Scrollable Panel Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 py-4">
             {panelTab === 'transcript' && (
               <PlayerTranscriptPane
                 sentences={sentences}
@@ -1208,7 +1318,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 onQueryChange={setChapterQuery}
                 onToggleDesc={handleToggleChapterDesc}
                 onScrollToCurrent={scrollToCurrentChapter}
-                onSelectChapter={handleSelectChapter}
+                onSelectChapter={(idx) => {
+                  handleSelectChapter(idx);
+                  setStageView('cover');
+                }}
                 onCacheChapter={handleCacheChapter}
               />
             )}
@@ -1250,8 +1363,63 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               />
             )}
           </div>
+
+          {/* Compact Docked Transport Bar in Panel Mode */}
+          <div
+            className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-t shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setStageView('cover')}
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold truncate">{activeBook.title}</div>
+                <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  {activeChapter.title}
+                </div>
+              </div>
+            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => skipBy(-skipBackSec)}
+                aria-label={t('player.rewindSec', { sec: skipBackSec })}
+                className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? t('player.pausePlaybackAria') : t('player.startPlaybackAria')}
+                className="flex items-center justify-center w-11 h-11 rounded-full text-white cursor-pointer"
+                style={{ backgroundColor: isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)' }}
+              >
+                {isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => skipBy(skipForwardSec)}
+                aria-label={t('player.forwardSec', { sec: skipForwardSec })}
+                className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </section>
-      </div>
+      )}
       <QuoteCardModal
         payload={quoteCardPayload}
         onClose={handleCloseQuoteCard}

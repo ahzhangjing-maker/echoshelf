@@ -8,7 +8,7 @@ import type { Book } from '../types/book';
 import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
 import { parseSingleBookBundle } from '../storage/singleBookBundle';
 
-const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac'];
+const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
@@ -20,7 +20,8 @@ export const GlobalDropOverlay: React.FC = () => {
   useEffect(() => {
     const hasFiles = (e: DragEvent) =>
       Array.from(e.dataTransfer?.types ?? []).includes('Files');
-    const isTabSelfHandled = () => activeTab === 'import' || activeTab === 'music';
+    const isTabSelfHandled = () =>
+      activeTab === 'import' || activeTab === 'music' || activeTab === 'audiobooks';
 
     const onDragEnter = (e: DragEvent) => {
       if (isTabSelfHandled() || !hasFiles(e)) return;
@@ -47,6 +48,7 @@ export const GlobalDropOverlay: React.FC = () => {
       if (files.length === 0) return;
 
       const audioFiles: File[] = [];
+      const zipAudioFiles: File[] = [];
       const ebookFiles: File[] = [];
       const bundleFiles: File[] = [];
 
@@ -54,6 +56,8 @@ export const GlobalDropOverlay: React.FC = () => {
         const lower = f.name.toLowerCase();
         if (lower.endsWith('.echoshelf.json')) {
           bundleFiles.push(f);
+        } else if (lower.endsWith('.zip')) {
+          zipAudioFiles.push(f);
         } else if (AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
           audioFiles.push(f);
         } else if (EBOOK_EXTS.some((ext) => lower.endsWith(ext))) {
@@ -61,7 +65,12 @@ export const GlobalDropOverlay: React.FC = () => {
         }
       }
 
-      if (audioFiles.length === 0 && ebookFiles.length === 0 && bundleFiles.length === 0) {
+      if (
+        audioFiles.length === 0 &&
+        zipAudioFiles.length === 0 &&
+        ebookFiles.length === 0 &&
+        bundleFiles.length === 0
+      ) {
         showToast(
           translate(resolvedLocale, 'drop.unsupportedFileTypeDropMp3'),
           'warning'
@@ -73,6 +82,7 @@ export const GlobalDropOverlay: React.FC = () => {
         let importedCount = 0;
         const needsLocalImport =
           audioFiles.length > 0 ||
+          zipAudioFiles.length > 0 ||
           ebookFiles.some((f) => {
             const l = f.name.toLowerCase();
             return l.endsWith('.txt') || l.endsWith('.epub');
@@ -92,8 +102,18 @@ export const GlobalDropOverlay: React.FC = () => {
             translate(resolvedLocale, 'drop.importingAudioFileS', { p0: audioFiles.length })
           );
           const book = await localImportMod.importLocalAudioFiles(audioFiles);
-          addBook(book, ebookFiles.length === 0);
+          addBook(book, ebookFiles.length === 0 && zipAudioFiles.length === 0);
           importedCount++;
+        }
+
+        for (let i = 0; i < zipAudioFiles.length; i++) {
+          const zf = zipAudioFiles[i];
+          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: zf.name }));
+          if (localImportMod) {
+            const book = await localImportMod.importLocalAudioZip(zf);
+            addBook(book, i === 0 && audioFiles.length === 0 && ebookFiles.length === 0);
+            importedCount++;
+          }
         }
 
         for (let i = 0; i < ebookFiles.length; i++) {

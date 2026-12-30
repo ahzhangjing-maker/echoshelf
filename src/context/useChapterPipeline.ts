@@ -9,6 +9,7 @@ import { computeChapterSkipBounds } from '../utils/audioPlaybackHelpers';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { convertDesktopFileToSrc } from '../utils/desktopBridge';
 import { splitIntoSentences } from '../utils/format';
+import { applyAutoRampBonus, resolveEffectiveBookRates } from './bookSpeedHelpers';
 import type { LibraryStore } from './useLibraryStore';
 import type { UiShell } from './useUiShell';
 import type { PlaybackEngine } from './usePlaybackEngine';
@@ -76,6 +77,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     setAudioElVersion,
     setIsCurrentAudioCorsSafe,
     canUseTts,
+    autoRampBonusRef,
     resolveTtsParamsForBook,
     stopAllEngines,
     preloadNextAudioChapter,
@@ -334,10 +336,17 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
               setAudioElVersion((v) => v + 1);
             }
 
+            const bookAudioBaseRate = resolveEffectiveBookRates(book, settingsRef.current).playbackRate;
+            const targetAudioRate = applyAutoRampBonus(
+              bookAudioBaseRate,
+              activeBookRef.current?.id === book.id ? autoRampBonusRef.current : 0,
+              'audio'
+            );
+
             audio.src = src;
             loadedMediaKeyRef.current = mediaKey;
-            audio.defaultPlaybackRate = settingsRef.current.playbackRate;
-            audio.playbackRate = settingsRef.current.playbackRate;
+            audio.defaultPlaybackRate = targetAudioRate;
+            audio.playbackRate = targetAudioRate;
             audio.volume = settingsRef.current.volume;
 
             setCurrentTime(targetRel);
@@ -346,8 +355,14 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
             const targetAudioEl = audio;
             targetAudioEl.onloadedmetadata = () => {
               if (token !== loadTokenRef.current) return;
-              targetAudioEl.defaultPlaybackRate = settingsRef.current.playbackRate;
-              targetAudioEl.playbackRate = settingsRef.current.playbackRate;
+              const latestBase = resolveEffectiveBookRates(book, settingsRef.current).playbackRate;
+              const latestRate = applyAutoRampBonus(
+                latestBase,
+                activeBookRef.current?.id === book.id ? autoRampBonusRef.current : 0,
+                'audio'
+              );
+              targetAudioEl.defaultPlaybackRate = latestRate;
+              targetAudioEl.playbackRate = latestRate;
               const rawDur = Number.isFinite(targetAudioEl.duration)
                 ? targetAudioEl.duration
                 : chapter.durationSec ?? 0;
@@ -384,12 +399,18 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
         pushHistoryEntry(book, chIndex, resolvedMode);
         if (resolvedMode === 'audio' && audio && hasAud) {
           try {
-            audio.defaultPlaybackRate = settingsRef.current.playbackRate;
-            audio.playbackRate = settingsRef.current.playbackRate;
+            const playBaseRate = resolveEffectiveBookRates(book, settingsRef.current).playbackRate;
+            const playAudioRate = applyAutoRampBonus(
+              playBaseRate,
+              activeBookRef.current?.id === book.id ? autoRampBonusRef.current : 0,
+              'audio'
+            );
+            audio.defaultPlaybackRate = playAudioRate;
+            audio.playbackRate = playAudioRate;
             audioProcessorRef.current.applyConfig({
               voiceBoost: settingsRef.current.voiceBoost,
               trimSilence: settingsRef.current.trimSilence,
-              baseRate: settingsRef.current.playbackRate,
+              baseRate: playAudioRate,
             });
             await audio.play();
             if (token === loadTokenRef.current) {

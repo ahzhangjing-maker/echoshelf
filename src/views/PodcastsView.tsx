@@ -47,6 +47,8 @@ export const PodcastsView: React.FC = () => {
     activeBook,
     isPlaying,
     resolvedLocale,
+    cachingChapterKey = null,
+    cacheChapterAudio,
     addBook,
     updateBookChapters,
     removeBook,
@@ -1092,6 +1094,11 @@ export const PodcastsView: React.FC = () => {
                         {visibleEps.map(({ ch, idx }) => {
                           const isActiveEp = isCurrentShow && show.progress.chapterIndex === idx;
                           const isCompleted = completedSet.has(idx);
+                          const isRemoteEp = Boolean(
+                            ch.audioUrl && !ch.localBlobKey && !ch.localFilePath
+                          );
+                          const isCachedEp = Boolean(ch.cachedAudioKey);
+                          const isCachingEp = cachingChapterKey === `${show.id}:${idx}`;
                           return (
                             <div
                               key={ch.id}
@@ -1154,6 +1161,55 @@ export const PodcastsView: React.FC = () => {
                                 </div>
                               </button>
                               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                {isRemoteEp && (
+                                  isCachedEp ? (
+                                    <span
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold"
+                                      style={{
+                                        backgroundColor: 'var(--accent-soft)',
+                                        color: 'var(--accent-text)',
+                                      }}
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>
+                                        {translate(resolvedLocale, 'audiobooks.offlineCachedTag')}
+                                      </span>
+                                    </span>
+                                  ) : cacheChapterAudio ? (
+                                    <button
+                                      type="button"
+                                      disabled={isCachingEp}
+                                      onClick={() => void cacheChapterAudio(show.id, idx)}
+                                      title={translate(resolvedLocale, 'audiobooks.offlineCacheBtn')}
+                                      aria-label={translate(
+                                        resolvedLocale,
+                                        isCachingEp
+                                          ? 'audiobooks.offlineCachingBtn'
+                                          : 'audiobooks.offlineCacheBtn'
+                                      )}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
+                                      style={{
+                                        backgroundColor: 'var(--bg-surface)',
+                                        borderColor: 'var(--border-subtle)',
+                                        color: 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      {isCachingEp ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Download className="w-3 h-3" />
+                                      )}
+                                      <span>
+                                        {translate(
+                                          resolvedLocale,
+                                          isCachingEp
+                                            ? 'audiobooks.offlineCachingBtn'
+                                            : 'audiobooks.offlineCacheBtn'
+                                        )}
+                                      </span>
+                                    </button>
+                                  ) : null
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => toggleChapterCompleted(show.id, idx)}

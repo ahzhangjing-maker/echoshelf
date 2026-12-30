@@ -20,6 +20,10 @@ interface PlayerControlSheetsProps {
   mode: 'audio' | 'tts';
   rateOptions: number[];
   activeRate: number;
+  bookSavedRate?: number;
+  hasCustomBookRate?: boolean;
+  defaultRate?: number;
+  autoRampBonus?: number;
   sleepPresets: number[];
   sleepTimer: SleepTimerMode;
   settings: PlayerSettings;
@@ -29,6 +33,7 @@ interface PlayerControlSheetsProps {
   abLoop: AbLoopState;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onSetRate: (rate: number) => void;
+  onResetBookRate?: () => void;
   onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
   onSetSleepTimer: (timer: SleepTimerMode) => void;
   onSetLoopPointA: () => void;
@@ -41,6 +46,10 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
   mode,
   rateOptions,
   activeRate,
+  bookSavedRate,
+  hasCustomBookRate = false,
+  defaultRate,
+  autoRampBonus = 0,
   sleepPresets,
   sleepTimer,
   settings,
@@ -50,6 +59,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
   abLoop,
   t,
   onSetRate,
+  onResetBookRate,
   onUpdateSettings,
   onSetSleepTimer,
   onSetLoopPointA,
@@ -68,8 +78,43 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-            {mode === 'audio' ? t('player.speedPickAudio') : t('player.speedPickTts')}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {mode === 'audio' ? t('player.speedPickAudio') : t('player.speedPickTts')}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {autoRampBonus > 0 && (
+                <span
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-medium font-tabular"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  {t('player.autoRampActiveBadge', { delta: autoRampBonus })}
+                </span>
+              )}
+              <span
+                className="text-[11px] font-tabular"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {hasCustomBookRate
+                  ? t('player.bookSpeedSavedHint', { rate: bookSavedRate ?? activeRate })
+                  : t('player.bookSpeedDefaultHint', {
+                      rate: defaultRate ?? (mode === 'audio' ? settings.playbackRate : settings.ttsRate),
+                    })}
+              </span>
+              {hasCustomBookRate && onResetBookRate && (
+                <button
+                  type="button"
+                  onClick={onResetBookRate}
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  {t('player.bookSpeedResetDefault')}
+                </button>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-5 gap-1.5">
             {rateOptions.map((r) => (
@@ -77,9 +122,9 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                 key={r}
                 type="button"
                 onClick={() => onSetRate(r)}
-                className="py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                className="py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors font-tabular"
                 style={
-                  activeRate === r
+                  Math.abs(activeRate - r) < 0.01
                     ? { backgroundColor: 'var(--accent)', color: '#fff' }
                     : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
                 }
@@ -88,6 +133,40 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Optional Bookava-style progressive auto speed ramp (+0.1x / 10 min, max 2.5x) */}
+          <div
+            className="flex items-center justify-between gap-3 pt-2 border-t text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                {t('player.autoRampTitle')}
+              </div>
+              <div className="text-[11px] leading-snug mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {t('player.autoRampDesc')}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.autoRampSpeed)}
+              aria-label={t('player.autoRampTitle')}
+              onClick={() => onUpdateSettings({ autoRampSpeed: !settings.autoRampSpeed })}
+              className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+              style={{
+                backgroundColor: settings.autoRampSpeed ? 'var(--accent)' : 'var(--border-strong)',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                  settings.autoRampSpeed ? 'translate-x-4.5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+
           {mode === 'audio' && (
             <div
               className="flex items-center justify-between pt-2 border-t text-xs"

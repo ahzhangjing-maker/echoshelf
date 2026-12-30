@@ -292,6 +292,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
     sentences,
     sleepTimer,
     settings,
+    effectivePlaybackRate,
+    effectiveTtsRate,
+    setBookPlaybackRate,
     playQueue,
     resolvedLocale,
     t,
@@ -1029,7 +1032,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
                   color: 'var(--text-secondary)',
                 }}
               >
-                {mode === 'audio' ? `${settings.playbackRate}x` : `${settings.ttsRate}x TTS`}
+                {mode === 'audio'
+                  ? `${effectivePlaybackRate ?? settings.playbackRate}x`
+                  : `${effectiveTtsRate ?? settings.ttsRate}x TTS`}
               </span>
               <BookMiniSleepBadge sleepType={sleepTimer.type} resolvedLocale={resolvedLocale} />
             </div>
@@ -1130,9 +1135,19 @@ export const MiniPlayer: React.FC = React.memo(() => {
             type="button"
             onClick={() => {
               const presets = [0.75, 1.0, 1.25, 1.5, 2.0];
-              const cur = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
+              const cur =
+                mode === 'audio'
+                  ? (effectivePlaybackRate ?? settings.playbackRate)
+                  : (effectiveTtsRate ?? settings.ttsRate);
               const next = presets.find((p) => p > cur + 0.01) ?? presets[0];
-              updateSettings(mode === 'audio' ? { playbackRate: next } : { ttsRate: next });
+              if (activeBook && setBookPlaybackRate) {
+                setBookPlaybackRate(
+                  activeBook.id,
+                  mode === 'audio' ? { playbackRate: next } : { ttsRate: next }
+                );
+              } else {
+                updateSettings(mode === 'audio' ? { playbackRate: next } : { ttsRate: next });
+              }
             }}
             title={t('reader.speedTitle')}
             aria-label={t('reader.speedTitle')}
@@ -1143,7 +1158,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
               color: 'var(--text-secondary)',
             }}
           >
-            {mode === 'audio' ? `${settings.playbackRate}x` : `${settings.ttsRate}x`}
+            {mode === 'audio'
+              ? `${effectivePlaybackRate ?? settings.playbackRate}x`
+              : `${effectiveTtsRate ?? settings.ttsRate}x`}
           </button>
 
           {canSwitchMode && (

@@ -13,6 +13,9 @@ import type { Book, UserSettings } from '../src/types/book';
 const mockAddBook = vi.fn();
 const mockRemoveBook = vi.fn();
 const mockPlayBook = vi.fn();
+const mockTogglePlay = vi.fn();
+const mockCacheChapterAudio = vi.fn(async () => true);
+const mockSetBookPlaybackRate = vi.fn();
 const mockOpenBookReader = vi.fn();
 const mockSetActiveTab = vi.fn();
 const mockShowToast = vi.fn();
@@ -49,11 +52,31 @@ const sampleBooks: Book[] = [
     sourceKind: 'local-audio',
     coverPalette: ['#C45D35', '#3B1D12', '#F3B89A'],
     tags: ['历史'],
+    collections: ['睡前经典'],
+    playbackRate: 1.25,
     chapters: [{ id: 'a1', title: '第 1 集', audioUrl: 'blob:audio-1', durationSec: 600 }],
     totalDurationSec: 600,
     addedAt: 2000,
+    lastPlayedAt: 2500,
     isFavorite: true,
-    progress: { chapterIndex: 0, positionSec: 60, sentenceIndex: 0, percent: 10, mode: 'audio', updatedAt: 2000 },
+    progress: { chapterIndex: 0, positionSec: 60, sentenceIndex: 0, mode: 'audio', completedChapters: [], percent: 10 },
+  },
+  {
+    id: 'book-librivox-1',
+    title: '论语有声公版',
+    author: '孔子',
+    language: 'zh-CN',
+    sourceKind: 'librivox',
+    coverPalette: ['#2E5C4E', '#132821', '#A6D1C2'],
+    tags: ['国学'],
+    chapters: [
+      { id: 'lv1', index: 0, title: '学而第一', audioUrl: 'https://archive.org/download/lv/1.mp3', durationSec: 300, cachedAudioKey: 'cache:book-librivox-1:lv1' },
+      { id: 'lv2', index: 1, title: '为政第二', audioUrl: 'https://archive.org/download/lv/2.mp3', durationSec: 400 },
+    ],
+    totalDurationSec: 700,
+    addedAt: 1500,
+    isFavorite: false,
+    progress: { chapterIndex: 0, positionSec: 0, sentenceIndex: 0, mode: 'audio', completedChapters: [], percent: 0 },
   },
   {
     id: 'book-podcast-1',
@@ -84,10 +107,17 @@ vi.mock('../src/context/EchoShelfContext', () => ({
     activeBook: sampleBooks[0],
     isPlaying: false,
     settings: mockSettings,
+    effectivePlaybackRate: 1.0,
+    effectiveTtsRate: 1.0,
+    autoRampBonus: 0,
+    cachingChapterKey: null,
+    cacheChapterAudio: mockCacheChapterAudio,
+    setBookPlaybackRate: mockSetBookPlaybackRate,
     resolvedLocale: 'zh' as const,
     addBook: mockAddBook,
     removeBook: mockRemoveBook,
     playBook: mockPlayBook,
+    togglePlay: mockTogglePlay,
     enqueueBook: vi.fn(),
     toggleFavorite: vi.fn(),
     restoreSeedBooks: vi.fn(),
@@ -169,6 +199,58 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(container.textContent).not.toContain('专属听书源中心');
+  });
+
+  it('AudiobooksView renders Continue Listening Hero card, listened/remaining durations, collection filters, and remote offline chapter caching', async () => {
+    await act(async () => {
+      root.render(<AudiobooksView />);
+    });
+
+    const text = container.textContent ?? '';
+    // Hero card with per-book speed badge, listened & remaining duration, and Continue CTA
+    expect(text).toContain('继续收听');
+    expect(text).toContain('独立倍速 1.25x');
+    expect(text).toContain('剩余 09:00');
+    expect(text).toContain('已听 01:00');
+    expect(text).toContain('继续播放');
+
+    // Category filter pills including custom collections
+    expect(text).toContain('全部');
+    expect(text).toContain('在听');
+    expect(text).toContain('已完成');
+    expect(text).toContain('收藏');
+    expect(text).toContain('睡前经典');
+
+    // Remote audiobook offline status badge + expandable chapter drawer
+    expect(text).toContain('已离线 1/2 章');
+    const expandBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('离线缓存')
+    );
+    expect(expandBtn).toBeDefined();
+    await act(async () => {
+      expandBtn?.click();
+    });
+    expect(container.textContent).toContain('学而第一');
+    expect(container.textContent).toContain('为政第二');
+    expect(container.textContent).toContain('已离线');
+
+    const cacheChapterBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '缓存'
+    );
+    expect(cacheChapterBtn).toBeDefined();
+    await act(async () => {
+      cacheChapterBtn?.click();
+    });
+    expect(mockCacheChapterAudio).toHaveBeenCalledWith('book-librivox-1', 1);
+
+    // Filter by custom collection narrows list cleanly
+    const colPill = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('睡前经典')
+    );
+    await act(async () => {
+      colPill?.click();
+    });
+    expect(container.textContent).toContain('原声有声书 (1)');
   });
 
   it('AudiobooksView supports Chinese public-domain classics tab and LibriVox empty-state & fallback error UI', async () => {
@@ -363,7 +445,7 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
 
     const text = container.textContent ?? '';
     expect(text).toContain('1 本');
-    expect(text).toContain('1 部');
+    expect(text).toContain('2 部');
     expect(text).toContain('1 档');
     expect(text).toContain('2 个');
     expect(text).toContain('dav.local');

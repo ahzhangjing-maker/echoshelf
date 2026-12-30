@@ -86,8 +86,14 @@ export interface EchoShelfContextValue {
         | 'boundVoicePresetId'
         | 'skipIntroSec'
         | 'skipOutroSec'
+        | 'playbackRate'
+        | 'ttsRate'
       >
     >
+  ) => void;
+  setBookPlaybackRate: (
+    bookId: string,
+    rates: { playbackRate?: number; ttsRate?: number; resetToDefault?: boolean }
   ) => void;
   updateBookChapters: (
     bookId: string,
@@ -153,6 +159,12 @@ export interface EchoShelfContextValue {
   sleepTimer: SleepTimerMode;
   abLoop: AbLoopState;
   isCurrentAudioCorsSafe: boolean;
+  /** Live effective audio playback speed (per-book rate + optional auto-ramp bonus, fallback to global setting) */
+  effectivePlaybackRate: number;
+  /** Live effective TTS reading speed (per-book rate + optional auto-ramp bonus, fallback to global setting) */
+  effectiveTtsRate: number;
+  /** Current temporary progressive auto-ramp delta (+0.1x steps; 0 when inactive) */
+  autoRampBonus: number;
 
   // Storage persistence health (P0-02)
   storageQuotaExceeded: boolean;

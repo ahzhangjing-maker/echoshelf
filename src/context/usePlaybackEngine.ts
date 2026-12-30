@@ -1,12 +1,20 @@
 import { bi } from '../i18n/bilingual';
-import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
-import type { Book, SleepTimerMode } from '../types/book';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Book, PlaybackMode, SleepTimerMode } from '../types/book';
 import type { AbLoopState } from './contextTypes';
 import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
 import { computeSleepFadeVolume } from '../utils/audioPlaybackHelpers';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { attachShakeToExtendListener } from '../player/shakeToExtend';
+import {
+  applyAutoRampBonus,
+  AUTO_RAMP_INTERVAL_SEC,
+  AUTO_RAMP_MAX_RATE,
+  AUTO_RAMP_STEP,
+  computeNextAutoRampStep,
+  resolveEffectiveBookRates,
+} from './bookSpeedHelpers';
 import { accumulateDailyStat } from './playbackStatsHelpers';
 import { getTodayDateKey } from '../utils/format';
 import type { LibraryStore } from './useLibraryStore';
@@ -20,9 +28,21 @@ import type { UiShell } from './useUiShell';
  * Chapter resource loading and audio event wiring live in useChapterPipeline.
  */
 export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
-  const { activeChapter, settings, settingsRef, voicePresetsRef, recordListeningDelta, setDailyStats } =
-    store;
-  const { showToast } = ui;
+  const {
+    activeBook,
+    activeChapter,
+    mode,
+    settings,
+    settingsRef,
+    voicePresetsRef,
+    recordListeningDelta,
+    setDailyStats,
+  } = store;
+  const { showToast, t } = ui;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const modeRef = useRef<PlaybackMode>(mode);
+  modeRef.current = mode;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingChapter, setIsLoadingChapter] = useState(false);
@@ -37,6 +57,34 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
   const [abLoop, setAbLoop] = useState<AbLoopState>({ a: null, b: null, active: false });
   const [isCurrentAudioCorsSafe, setIsCurrentAudioCorsSafe] = useState<boolean>(true);
   const [audioElVersion, setAudioElVersion] = useState<number>(0);
+  const [autoRampBonus, setAutoRampBonus] = useState<number>(0);
+  const autoRampBonusRef = useRef<number>(autoRampBonus);
+  autoRampBonusRef.current = autoRampBonus;
+  const autoRampElapsedSecRef = useRef<number>(0);
+
+  const resetAutoRamp = useCallback(() => {
+    autoRampElapsedSecRef.current = 0;
+    autoRampBonusRef.current = 0;
+    setAutoRampBonus(0);
+  }, []);
+
+  const baseBookRates = useMemo(
+    () => resolveEffectiveBookRates(activeBook, settings),
+    [activeBook?.id, activeBook?.playbackRate, activeBook?.ttsRate, settings.playbackRate, settings.ttsRate]
+  );
+
+  const effectivePlaybackRate = useMemo(
+    () => applyAutoRampBonus(baseBookRates.playbackRate, autoRampBonus, 'audio'),
+    [baseBookRates.playbackRate, autoRampBonus]
+  );
+  const effectiveTtsRate = useMemo(
+    () => applyAutoRampBonus(baseBookRates.ttsRate, autoRampBonus, 'tts'),
+    [baseBookRates.ttsRate, autoRampBonus]
+  );
+  const effectivePlaybackRateRef = useRef<number>(effectivePlaybackRate);
+  effectivePlaybackRateRef.current = effectivePlaybackRate;
+  const effectiveTtsRateRef = useRef<number>(effectiveTtsRate);
+  effectiveTtsRateRef.current = effectiveTtsRate;
 
   const currentTimeRef = useRef<number>(currentTime);
   currentTimeRef.current = currentTime;
@@ -151,12 +199,16 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
 
   const resolveTtsParamsForBook = useCallback((book: Book | null) => {
     const cur = settingsRef.current;
+    const bookRates = resolveEffectiveBookRates(book, cur);
+    const sameActiveBook = Boolean(book && activeBook?.id === book.id);
+    const activeBonus = sameActiveBook ? autoRampBonusRef.current : 0;
     if (book?.boundVoicePresetId) {
       const preset = voicePresetsRef.current.find((p) => p.id === book.boundVoicePresetId);
       if (preset) {
+        const baseRate = bookRates.hasCustomTtsRate ? bookRates.ttsRate : preset.rate;
         return {
           engineId: preset.engineId,
-          rate: preset.rate,
+          rate: applyAutoRampBonus(baseRate, activeBonus, 'tts'),
           pitch: preset.pitch,
           volume: Math.min(cur.volume, preset.volume),
           voiceURI: preset.voiceId || cur.ttsVoiceURI || undefined,
@@ -168,7 +220,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     }
     return {
       engineId: cur.ttsConfig.primaryEngine,
-      rate: cur.ttsRate,
+      rate: applyAutoRampBonus(bookRates.ttsRate, activeBonus, 'tts'),
       pitch: cur.ttsPitch,
       volume: cur.volume,
       voiceURI:
@@ -181,9 +233,9 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
       lang: book?.language || 'zh-CN',
       ttsConfig: cur.ttsConfig,
     };
-  }, []);
+  }, [activeBook?.id]);
 
-  // Sync audio playback parameters & Web Audio DSP when audio settings change.
+  // Sync audio playback parameters & Web Audio DSP when audio settings or active book speed change.
   // Kept separate from the TTS param effect below so toggling DSP options never restarts TTS.
   useEffect(() => {
     const audio = audioRef.current;
@@ -201,19 +253,19 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
       fading = rem > 0 && rem <= (settings.sleepFadeOutSec ?? 15);
     }
     if (audio) {
-      audio.defaultPlaybackRate = settings.playbackRate;
-      audio.playbackRate = settings.playbackRate;
+      audio.defaultPlaybackRate = effectivePlaybackRate;
+      audio.playbackRate = effectivePlaybackRate;
       audio.volume = Math.max(0, Math.min(1, effVolume));
     }
     audioProcessorRef.current.applyConfig({
       voiceBoost: settings.voiceBoost,
       trimSilence: settings.trimSilence,
-      baseRate: settings.playbackRate,
+      baseRate: effectivePlaybackRate,
       volumeScale: base,
       fading,
     });
   }, [
-    settings.playbackRate,
+    effectivePlaybackRate,
     settings.volume,
     settings.voiceBoost,
     settings.trimSilence,
@@ -223,11 +275,53 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
   // Sync TTS params (rate/pitch/voice only). Volume fade is handled via setRuntimeVolume.
   useEffect(() => {
     ttsEngineRef.current.updateParams({
-      rate: settings.ttsRate,
+      rate: effectiveTtsRate,
       pitch: settings.ttsPitch,
       voiceURI: settings.ttsVoiceURI || undefined,
     });
-  }, [settings.ttsRate, settings.ttsPitch, settings.ttsVoiceURI]);
+  }, [effectiveTtsRate, settings.ttsPitch, settings.ttsVoiceURI]);
+
+  // Reset progressive auto-ramp when switching books, changing manual speed, or disabling auto-ramp.
+  useEffect(() => {
+    resetAutoRamp();
+  }, [
+    activeBook?.id,
+    baseBookRates.playbackRate,
+    baseBookRates.ttsRate,
+    settings.autoRampSpeed,
+    resetAutoRamp,
+  ]);
+
+  // Optional Bookava-style progressive speed ramp: +0.1x every 10 min of continuous playback (max 2.5x).
+  useEffect(() => {
+    if (!isPlaying) {
+      const isAutoContinue = Date.now() - autoContinueAtRef.current < 5_000;
+      if (!isAutoContinue && (autoRampBonusRef.current > 0 || autoRampElapsedSecRef.current > 0)) {
+        resetAutoRamp();
+      }
+      return;
+    }
+    if (!settings.autoRampSpeed || !activeBook?.id) return;
+
+    const timer = window.setInterval(() => {
+      autoRampElapsedSecRef.current += 5;
+      if (autoRampElapsedSecRef.current < AUTO_RAMP_INTERVAL_SEC) return;
+      autoRampElapsedSecRef.current -= AUTO_RAMP_INTERVAL_SEC;
+      const curLiveRate =
+        modeRef.current === 'audio'
+          ? effectivePlaybackRateRef.current
+          : effectiveTtsRateRef.current;
+      const stepRes = computeNextAutoRampStep(curLiveRate, AUTO_RAMP_STEP, AUTO_RAMP_MAX_RATE);
+      if (stepRes.stepped) {
+        setAutoRampBonus((prev) => Math.round((prev + stepRes.delta) * 100) / 100);
+        showToast(
+          tRef.current('player.autoRampSteppedToast', { rate: stepRes.nextRate }),
+          'info'
+        );
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, settings.autoRampSpeed, activeBook?.id, resetAutoRamp, showToast]);
 
   const stopAllEngines = useCallback(() => {
     if (retryTimerRef.current) {
@@ -345,7 +439,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
       audioProcessorRef.current.applyConfig({
         voiceBoost: settingsRef.current.voiceBoost,
         trimSilence: settingsRef.current.trimSilence,
-        baseRate: settingsRef.current.playbackRate,
+        baseRate: effectivePlaybackRateRef.current,
         volumeScale: settingsRef.current.volume,
         fading: false,
       });
@@ -378,7 +472,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
         audioProcessorRef.current.applyConfig({
           voiceBoost: settingsRef.current.voiceBoost,
           trimSilence: settingsRef.current.trimSilence,
-          baseRate: settingsRef.current.playbackRate,
+          baseRate: effectivePlaybackRateRef.current,
           volumeScale: base,
           fading: shouldFade,
         });
@@ -468,6 +562,13 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     sleepFadeActiveRef,
     canUseAudio,
     canUseTts,
+    effectivePlaybackRate,
+    effectivePlaybackRateRef,
+    effectiveTtsRate,
+    effectiveTtsRateRef,
+    autoRampBonus,
+    autoRampBonusRef,
+    resetAutoRamp,
     resolveTtsParamsForBook,
     stopAllEngines,
     clearActiveMedia,

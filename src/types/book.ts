@@ -114,6 +114,10 @@ export interface Book {
   skipIntroSec?: number;
   /** Per-book skip outro duration in seconds before auto-advancing */
   skipOutroSec?: number;
+  /** Per-book remembered audio playback speed (falls back to global settings.playbackRate when unset) */
+  playbackRate?: number;
+  /** Per-book remembered TTS reading speed (falls back to global settings.ttsRate when unset) */
+  ttsRate?: number;
   progress: BookProgress;
 }
 
@@ -280,6 +284,8 @@ export interface PlayerSettings {
   sleepFadeOutSec: number;
   /** Automatically rewind N seconds when resuming audio after >5 min pause (0 = disabled) */
   smartRewindSec: number;
+  /** Optional progressive speed ramp: +0.1x every 10 min of continuous playback (up to 2.5x); resets on stop/book switch */
+  autoRampSpeed?: boolean;
   /** Global & per-book TTS pronunciation / polyphone correction lexicon */
   pronunciationRules: PronunciationRule[];
   shortcuts: KeyboardShortcutMap;

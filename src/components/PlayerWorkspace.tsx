@@ -23,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { resolveEffectiveBookRates } from '../context/bookSpeedHelpers';
 import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
@@ -37,6 +38,10 @@ import { PlayerSearchPane, type InBookSearchHit } from './player/PlayerSearchPan
 import { PlayerQueuePane } from './player/PlayerQueuePane';
 import { PlayerNotesPane } from './player/PlayerNotesPane';
 import { PlayerControlSheets } from './player/PlayerControlSheets';
+import {
+  type BookmarkPinMarker,
+  computeBookmarkPinPositions,
+} from '../utils/audioPlaybackHelpers';
 import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
 import { loadBookChapterTexts } from '../studio/audiobookBuilder';
 import type { BookmarkNote, TranscriptFontSize } from '../types/book';
@@ -56,13 +61,106 @@ interface PlayerWorkspaceProps {
   onBack: () => void;
 }
 
+const ScrubberBookmarkPins: React.FC<{
+  pins: ReadonlyArray<BookmarkPinMarker>;
+  onSelectPin: (pin: BookmarkPinMarker) => void;
+  getPinTitle: (pin: BookmarkPinMarker) => string;
+  emptyExcerptLabel: string;
+}> = ({ pins, onSelectPin, getPinTitle, emptyExcerptLabel }) => {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  if (pins.length === 0) return null;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-4">
+      {pins.map((pin) => {
+        const isHovered = hoveredId === pin.id;
+        const previewText = pin.note || pin.excerpt || emptyExcerptLabel;
+        const tooltipAlign =
+          pin.percent < 18
+            ? 'left-0 translate-x-0'
+            : pin.percent > 82
+              ? 'right-0 translate-x-0'
+              : 'left-1/2 -translate-x-1/2';
+        return (
+          <div
+            key={pin.id}
+            className="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+            style={{ left: `${pin.percent}%` }}
+          >
+            <button
+              type="button"
+              onClick={() => onSelectPin(pin)}
+              onMouseEnter={() => setHoveredId(pin.id)}
+              onMouseLeave={() => setHoveredId((prev) => (prev === pin.id ? null : prev))}
+              onFocus={() => setHoveredId(pin.id)}
+              onBlur={() => setHoveredId((prev) => (prev === pin.id ? null : prev))}
+              title={getPinTitle(pin)}
+              aria-label={getPinTitle(pin)}
+              className="w-2.5 h-2.5 rounded-full border border-white shadow-sm cursor-pointer transition-transform hover:scale-150 focus:scale-150 outline-none block"
+              style={{ backgroundColor: 'var(--brand-coral)' }}
+            />
+            {isHovered && (
+              <div
+                role="tooltip"
+                className={`pointer-events-none absolute bottom-full mb-2.5 z-30 w-52 max-w-[70vw] rounded-xl border px-2.5 py-2 text-left shadow-lg ${tooltipAlign}`}
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-1.5 text-[10px] font-medium mb-0.5">
+                  <span className="font-tabular" style={{ color: 'var(--accent-text)' }}>
+                    {pin.timeLabel}
+                  </span>
+                  {pin.tag && (
+                    <span
+                      className="px-1.5 py-0.5 rounded-md truncate max-w-[110px]"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      {pin.tag}
+                    </span>
+                  )}
+                </div>
+                <p
+                  className="text-[11px] leading-snug line-clamp-2 break-words"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {previewText}
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 const PlayerAudioScrubber: React.FC<{
   onSeek: (sec: number) => void;
   ariaLabel: string;
-  pins?: ReadonlyArray<{ id: string; positionSec: number; label: string }>;
-}> = ({ onSeek, ariaLabel, pins }) => {
+  notes: ReadonlyArray<BookmarkNote>;
+  chapterIndex: number;
+  getPinTitle: (pin: BookmarkPinMarker) => string;
+  emptyExcerptLabel: string;
+}> = ({ onSeek, ariaLabel, notes, chapterIndex, getPinTitle, emptyExcerptLabel }) => {
   const { currentTime, duration } = usePlaybackProgress();
   const maxDur = Math.max(1, duration);
+  const pins = useMemo(
+    () =>
+      computeBookmarkPinPositions({
+        notes,
+        chapterIndex,
+        mode: 'audio',
+        totalDurationSec: duration,
+      }),
+    [notes, chapterIndex, duration]
+  );
+
   return (
     <>
       <div className="relative flex items-center">
@@ -76,30 +174,15 @@ const PlayerAudioScrubber: React.FC<{
           className="echo-slider w-full"
           aria-label={ariaLabel}
         />
-        {pins && duration > 0 && pins.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-4">
-            {pins.map((pin) => {
-              const pct = Math.min(99, Math.max(1, (pin.positionSec / maxDur) * 100));
-              return (
-                <button
-                  key={pin.id}
-                  type="button"
-                  onClick={() => onSeek(pin.positionSec)}
-                  title={pin.label}
-                  aria-label={pin.label}
-                  className="pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-white shadow-sm cursor-pointer transition-transform hover:scale-150"
-                  style={{
-                    left: `${pct}%`,
-                    backgroundColor: 'var(--brand-coral)',
-                  }}
-                />
-              );
-            })}
-          </div>
-        )}
+        <ScrubberBookmarkPins
+          pins={pins}
+          onSelectPin={(pin) => onSeek(pin.targetSec)}
+          getPinTitle={getPinTitle}
+          emptyExcerptLabel={emptyExcerptLabel}
+        />
       </div>
       <div
-        className="flex justify-between text-xs mt-1.5 font-mono"
+        className="flex justify-between text-xs mt-1.5 font-mono font-tabular"
         style={{ color: 'var(--text-muted)' }}
       >
         <span>{formatTime(currentTime)}</span>
@@ -131,6 +214,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     sleepTimer,
     abLoop,
     isCurrentAudioCorsSafe,
+    effectivePlaybackRate,
+    effectiveTtsRate,
+    autoRampBonus,
+    setBookPlaybackRate,
     settings,
     notes,
     playQueue,
@@ -465,9 +552,33 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     };
   }, [sentences, showFullTranscript, windowAnchor]);
 
+  const bookRates = useMemo(
+    () => resolveEffectiveBookRates(activeBook, settings),
+    [activeBook, settings]
+  );
+
+  const ttsPins = useMemo(
+    () =>
+      computeBookmarkPinPositions({
+        notes: bookNotes,
+        chapterIndex: activeChapterIndex,
+        mode: 'tts',
+        totalDurationSec: activeChapter?.durationSec ?? 0,
+        totalSentences: sentences.length,
+      }),
+    [bookNotes, activeChapterIndex, activeChapter?.durationSec, sentences.length]
+  );
+
   if (!activeBook || !activeChapter) return null;
 
-  const activeRate = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
+  const activeRate =
+    mode === 'audio'
+      ? (effectivePlaybackRate ?? bookRates.playbackRate)
+      : (effectiveTtsRate ?? bookRates.ttsRate);
+  const bookSavedRate = mode === 'audio' ? bookRates.playbackRate : bookRates.ttsRate;
+  const hasCustomBookRate =
+    mode === 'audio' ? bookRates.hasCustomAudioRate : bookRates.hasCustomTtsRate;
+  const defaultRate = mode === 'audio' ? settings.playbackRate : settings.ttsRate;
   const rateOptions = mode === 'audio' ? AUDIO_RATES : TTS_RATES;
   const isCurrentChapterCached = Boolean(
     activeChapter.localFilePath || activeChapter.localBlobKey || activeChapter.cachedAudioKey
@@ -479,8 +590,26 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     abLoop.a !== null;
 
   const handleSetRate = (rate: number) => {
-    if (mode === 'audio') updateSettings({ playbackRate: rate });
-    else updateSettings({ ttsRate: rate });
+    if (setBookPlaybackRate) {
+      setBookPlaybackRate(
+        activeBook.id,
+        mode === 'audio' ? { playbackRate: rate } : { ttsRate: rate }
+      );
+    } else if (mode === 'audio') {
+      updateSettings({ playbackRate: rate });
+    } else {
+      updateSettings({ ttsRate: rate });
+    }
+  };
+
+  const handleResetBookRate = () => {
+    if (!setBookPlaybackRate) return;
+    setBookPlaybackRate(
+      activeBook.id,
+      mode === 'audio'
+        ? { playbackRate: settings.playbackRate, resetToDefault: true }
+        : { ttsRate: settings.ttsRate, resetToDefault: true }
+    );
   };
 
   return (
@@ -636,30 +765,41 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <PlayerAudioScrubber
                 onSeek={seekAudio}
                 ariaLabel={t('player.audioProgressAria')}
-                pins={bookNotes
-                  .filter((n) => n.chapterIndex === activeChapterIndex && n.positionSec >= 0)
-                  .slice(0, 24)
-                  .map((n) => ({
-                    id: n.id,
-                    positionSec: n.positionSec,
-                    label: t('player.bookmarkPinTitle', {
-                      time: formatTime(n.positionSec),
-                      text: (n.excerpt || n.note || '').slice(0, 40),
-                    }),
-                  }))}
+                notes={bookNotes}
+                chapterIndex={activeChapterIndex}
+                emptyExcerptLabel={t('player.bookmarkPinNoExcerpt')}
+                getPinTitle={(pin) =>
+                  t('player.bookmarkPinTitle', {
+                    time: pin.timeLabel,
+                    text: (pin.note || pin.excerpt || '').slice(0, 40),
+                  })
+                }
               />
             ) : (
               <>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, sentences.length - 1)}
-                  step={1}
-                  value={currentSentenceIndex}
-                  onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
-                  className="echo-slider w-full"
-                  aria-label={t('player.ttsProgressAria')}
-                />
+                <div className="relative flex items-center">
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(0, sentences.length - 1)}
+                    step={1}
+                    value={currentSentenceIndex}
+                    onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
+                    className="echo-slider w-full"
+                    aria-label={t('player.ttsProgressAria')}
+                  />
+                  <ScrubberBookmarkPins
+                    pins={ttsPins}
+                    onSelectPin={(pin) => jumpToSentence(pin.targetSentenceIndex, isPlaying)}
+                    emptyExcerptLabel={t('player.bookmarkPinNoExcerpt')}
+                    getPinTitle={(pin) =>
+                      t('player.bookmarkPinSentenceTitle', {
+                        sentence: pin.targetSentenceIndex + 1,
+                        text: (pin.note || pin.excerpt || '').slice(0, 40),
+                      })
+                    }
+                  />
+                </div>
                 <div
                   className="flex justify-between text-xs mt-1.5"
                   style={{ color: 'var(--text-muted)' }}
@@ -760,14 +900,21 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors"
                 style={{
                   backgroundColor:
-                    openPopover === 'speed' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
+                      ? 'var(--accent-soft)'
+                      : 'var(--bg-surface)',
                   borderColor:
-                    openPopover === 'speed' ? 'var(--accent)' : 'var(--border-subtle)',
-                  color: openPopover === 'speed' ? 'var(--accent)' : 'var(--text-primary)',
+                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                  color:
+                    openPopover === 'speed' || (autoRampBonus ?? 0) > 0
+                      ? 'var(--accent)'
+                      : 'var(--text-primary)',
                 }}
               >
                 <Gauge className="w-3.5 h-3.5" />
-                <span>{t('player.speedValue', { rate: activeRate })}</span>
+                <span className="font-tabular">{t('player.speedValue', { rate: activeRate })}</span>
               </button>
 
               <button
@@ -854,6 +1001,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               mode={mode}
               rateOptions={rateOptions}
               activeRate={activeRate}
+              bookSavedRate={bookSavedRate}
+              hasCustomBookRate={hasCustomBookRate}
+              defaultRate={defaultRate}
+              autoRampBonus={autoRampBonus ?? 0}
               sleepPresets={SLEEP_PRESETS}
               sleepTimer={sleepTimer}
               settings={settings}
@@ -863,6 +1014,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               abLoop={abLoop}
               t={t}
               onSetRate={handleSetRate}
+              onResetBookRate={handleResetBookRate}
               onUpdateSettings={updateSettings}
               onSetSleepTimer={setSleepTimer}
               onSetLoopPointA={setLoopPointA}

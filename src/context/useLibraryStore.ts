@@ -28,7 +28,12 @@ import {
 } from '../storage/libraryStore';
 import { chapterTextKey, getChapterTexts } from '../storage/mediaDb';
 import { flushScheduledPersists, schedulePersist } from '../storage/persistScheduler';
-import { saveBookSpeed } from './bookSpeedHelpers';
+import {
+  clampAudioPlaybackRate,
+  clampTtsRate,
+  clearBookSavedSpeed,
+  saveBookSpeed,
+} from './bookSpeedHelpers';
 import {
   accumulateDailyStat,
   appendListeningHistory,
@@ -93,6 +98,8 @@ export function useLibraryStore(toast: ToastCenter) {
     () => books.find((b) => b.id === activeBookId) ?? null,
     [books, activeBookId]
   );
+  const activeBookRef = useRef<Book | null>(activeBook);
+  activeBookRef.current = activeBook;
 
   const [activeChapterIndex, setActiveChapterIndex] = useState<number>(
     () => initial.activeBook?.progress.chapterIndex ?? 0
@@ -421,16 +428,52 @@ export function useLibraryStore(toast: ToastCenter) {
 
   const updateSettings = useCallback((partial: Partial<PlayerSettings>) => {
     setSettings((prev) => ({ ...prev, ...partial }));
-    if (
-      activeBookIdRef.current &&
-      (partial.playbackRate !== undefined || partial.ttsRate !== undefined)
-    ) {
-      saveBookSpeed(activeBookIdRef.current, {
-        playbackRate: partial.playbackRate,
-        ttsRate: partial.ttsRate,
-      });
-    }
   }, []);
+
+  const setBookPlaybackRate = useCallback(
+    (
+      bookId: string,
+      rates: { playbackRate?: number; ttsRate?: number; resetToDefault?: boolean }
+    ) => {
+      if (!bookId) return;
+      if (rates.resetToDefault) {
+        const clearAudio = rates.playbackRate !== undefined || rates.ttsRate === undefined;
+        const clearTts = rates.ttsRate !== undefined || rates.playbackRate === undefined;
+        clearBookSavedSpeed(bookId, clearAudio && clearTts ? 'both' : clearAudio ? 'audio' : 'tts');
+        setBooks((prev) =>
+          prev.map((book) => {
+            if (book.id !== bookId) return book;
+            const next = { ...book };
+            if (clearAudio) delete next.playbackRate;
+            if (clearTts) delete next.ttsRate;
+            return next;
+          })
+        );
+        return;
+      }
+
+      const nextAudio =
+        rates.playbackRate !== undefined ? clampAudioPlaybackRate(rates.playbackRate) : undefined;
+      const nextTts = rates.ttsRate !== undefined ? clampTtsRate(rates.ttsRate) : undefined;
+      if (nextAudio === undefined && nextTts === undefined) return;
+
+      saveBookSpeed(bookId, {
+        playbackRate: nextAudio,
+        ttsRate: nextTts,
+      });
+      setBooks((prev) =>
+        prev.map((book) => {
+          if (book.id !== bookId) return book;
+          return {
+            ...book,
+            ...(nextAudio !== undefined ? { playbackRate: nextAudio } : {}),
+            ...(nextTts !== undefined ? { ttsRate: nextTts } : {}),
+          };
+        })
+      );
+    },
+    []
+  );
 
   // Custom Collections CRUD
   const createCollection = useCallback(
@@ -539,6 +582,8 @@ export function useLibraryStore(toast: ToastCenter) {
           | 'boundVoicePresetId'
           | 'skipIntroSec'
           | 'skipOutroSec'
+          | 'playbackRate'
+          | 'ttsRate'
         >
       >
     ) => {
@@ -817,6 +862,7 @@ export function useLibraryStore(toast: ToastCenter) {
     activeBookId,
     setActiveBookId,
     activeBook,
+    activeBookRef,
     activeChapterIndex,
     setActiveChapterIndex,
     activeChapter,
@@ -829,6 +875,7 @@ export function useLibraryStore(toast: ToastCenter) {
     markAllChaptersCompleted,
     pushHistoryEntry,
     updateSettings,
+    setBookPlaybackRate,
     createCollection,
     deleteCollection,
     toggleBookCollection,

@@ -3,7 +3,6 @@ import { useCallback } from 'react';
 import type { PlaybackMode, SleepTimerMode } from '../types/book';
 import { computeSmartRewindTarget } from '../utils/audioPlaybackHelpers';
 import { formatTime } from '../utils/format';
-import { getBookSavedSpeed } from './bookSpeedHelpers';
 import type { PlayBookOptions } from './contextTypes';
 import type { LibraryStore } from './useLibraryStore';
 import type { UiShell } from './useUiShell';
@@ -24,6 +23,7 @@ export function usePlaybackControls(
 ) {
   const {
     activeBook,
+    activeBookRef,
     activeChapter,
     activeChapterIndex,
     setActiveBookId,
@@ -32,7 +32,6 @@ export function usePlaybackControls(
     setMode,
     settingsRef,
     booksRef,
-    updateSettings,
     persistProgress,
     pushHistoryEntry,
   } = store;
@@ -54,6 +53,8 @@ export function usePlaybackControls(
     isPlaying,
     canUseAudio,
     canUseTts,
+    effectivePlaybackRateRef,
+    resetAutoRamp,
     setSleepTimerState,
     setAbLoop,
     abLoopRef,
@@ -63,6 +64,7 @@ export function usePlaybackControls(
   const { startTtsFrom, loadChapterResources } = pipeline;
   const pause = useCallback(() => {
     lastPausedAtRef.current = Date.now();
+    resetAutoRamp();
     stopAllEngines();
     if (activeBook) {
       const relPos =
@@ -137,12 +139,12 @@ export function usePlaybackControls(
           showToast(bi(`久停续播：已自动智能回退 ${rewind.rewoundBySec} 秒`, `Welcome back — rewound ${rewind.rewoundBySec}s`), 'info');
         }
         audio.volume = settingsRef.current.volume;
-        audio.defaultPlaybackRate = settingsRef.current.playbackRate;
-        audio.playbackRate = settingsRef.current.playbackRate;
+        audio.defaultPlaybackRate = effectivePlaybackRateRef.current;
+        audio.playbackRate = effectivePlaybackRateRef.current;
         audioProcessorRef.current.applyConfig({
           voiceBoost: settingsRef.current.voiceBoost,
           trimSilence: settingsRef.current.trimSilence,
-          baseRate: settingsRef.current.playbackRate,
+          baseRate: effectivePlaybackRateRef.current,
         });
         await audio.play();
         if (token === loadTokenRef.current) {
@@ -216,27 +218,11 @@ export function usePlaybackControls(
             ? target.progress.sentenceIndex
             : 0;
 
+      if (target.id !== activeBookRef.current?.id) {
+        resetAutoRamp();
+      }
       setActiveBookId(target.id);
       setActiveChapterIndex(chIdx);
-      const savedSpeed = getBookSavedSpeed(target.id);
-      if (savedSpeed) {
-        const patch: { playbackRate?: number; ttsRate?: number } = {};
-        if (
-          savedSpeed.playbackRate !== undefined &&
-          savedSpeed.playbackRate !== settingsRef.current.playbackRate
-        ) {
-          patch.playbackRate = savedSpeed.playbackRate;
-        }
-        if (
-          savedSpeed.ttsRate !== undefined &&
-          savedSpeed.ttsRate !== settingsRef.current.ttsRate
-        ) {
-          patch.ttsRate = savedSpeed.ttsRate;
-        }
-        if (patch.playbackRate !== undefined || patch.ttsRate !== undefined) {
-          updateSettings(patch);
-        }
-      }
       if (opts?.expandPlayer) {
         openImmersivePlayer();
       }
@@ -247,7 +233,7 @@ export function usePlaybackControls(
         autoPlay: opts?.autoPlay ?? true,
       });
     },
-    [loadChapterResources, openImmersivePlayer, settingsRef, updateSettings]
+    [activeBookRef, loadChapterResources, openImmersivePlayer, resetAutoRamp, setActiveBookId, setActiveChapterIndex]
   );
 
   const seekAudio = useCallback(

@@ -135,6 +135,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   trimSilence: false,
   sleepFadeOutSec: 15,
   smartRewindSec: 8,
+  autoRampSpeed: false,
   pronunciationRules: [],
   shortcuts: {
     togglePlay: 'Space',

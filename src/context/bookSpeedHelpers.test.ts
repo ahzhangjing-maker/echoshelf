@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  applyAutoRampBonus,
+  AUTO_RAMP_MAX_RATE,
   clampAudioPlaybackRate,
   clampTtsRate,
+  clearBookSavedSpeed,
+  computeNextAutoRampStep,
   getBookSavedSpeed,
+  resolveEffectiveBookRates,
   saveBookSpeed,
 } from './bookSpeedHelpers';
 
@@ -46,5 +51,72 @@ describe('bookSpeedHelpers', () => {
     // Updating only ttsRate preserves existing playbackRate
     saveBookSpeed('book-zh', { ttsRate: 1.35 });
     expect(getBookSavedSpeed('book-zh')).toEqual({ playbackRate: 1.5, ttsRate: 1.35 });
+
+    // Clearing audio rate only leaves ttsRate intact
+    clearBookSavedSpeed('book-zh', 'audio');
+    expect(getBookSavedSpeed('book-zh')).toEqual({ ttsRate: 1.35 });
+    clearBookSavedSpeed('book-zh', 'both');
+    expect(getBookSavedSpeed('book-zh')).toBeNull();
+  });
+
+  it('resolves per-book speeds prioritizing Book fields, then saved map, then global settings fallback', () => {
+    const globalSettings = { playbackRate: 1.0, ttsRate: 1.1 };
+
+    // Book with explicit Book.playbackRate & Book.ttsRate overrides sidecar map & global settings
+    saveBookSpeed('book-a', { playbackRate: 1.25, ttsRate: 1.2 });
+    expect(
+      resolveEffectiveBookRates(
+        { id: 'book-a', playbackRate: 1.75, ttsRate: 1.4 },
+        globalSettings
+      )
+    ).toEqual({
+      playbackRate: 1.75,
+      ttsRate: 1.4,
+      hasCustomAudioRate: true,
+      hasCustomTtsRate: true,
+    });
+
+    // Book with only Book.playbackRate falls back to global ttsRate when sidecar has none
+    expect(
+      resolveEffectiveBookRates({ id: 'book-b', playbackRate: 1.5 }, globalSettings)
+    ).toEqual({
+      playbackRate: 1.5,
+      ttsRate: 1.1,
+      hasCustomAudioRate: true,
+      hasCustomTtsRate: false,
+    });
+
+    // Book with no custom rate falls back cleanly to global settings
+    expect(resolveEffectiveBookRates({ id: 'book-c' }, globalSettings)).toEqual({
+      playbackRate: 1.0,
+      ttsRate: 1.1,
+      hasCustomAudioRate: false,
+      hasCustomTtsRate: false,
+    });
+
+    // Null book falls back to global settings
+    expect(resolveEffectiveBookRates(null, globalSettings)).toEqual({
+      playbackRate: 1.0,
+      ttsRate: 1.1,
+      hasCustomAudioRate: false,
+      hasCustomTtsRate: false,
+    });
+  });
+
+  it('computes progressive auto-ramp steps (+0.1x up to 2.5x) without overriding higher manual speeds', () => {
+    expect(computeNextAutoRampStep(1.0)).toEqual({ stepped: true, nextRate: 1.1, delta: 0.1 });
+    expect(computeNextAutoRampStep(2.45)).toEqual({
+      stepped: true,
+      nextRate: AUTO_RAMP_MAX_RATE,
+      delta: 0.05,
+    });
+    expect(computeNextAutoRampStep(2.5)).toEqual({ stepped: false, nextRate: 2.5, delta: 0 });
+    expect(computeNextAutoRampStep(2.75)).toEqual({ stepped: false, nextRate: 2.75, delta: 0 });
+
+    expect(applyAutoRampBonus(1.25, 0.2, 'audio')).toBe(1.45);
+    expect(applyAutoRampBonus(2.4, 0.3, 'audio')).toBe(2.5);
+    // Manual speed already above 2.5x is preserved untouched
+    expect(applyAutoRampBonus(3.0, 0.2, 'audio')).toBe(3.0);
+    expect(applyAutoRampBonus(1.2, 0, 'tts')).toBe(1.2);
   });
 });

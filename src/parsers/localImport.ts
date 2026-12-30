@@ -14,9 +14,51 @@ import {
 } from '../utils/format';
 import { compressImageBlobToDataUrl } from '../utils/imageHelper';
 import { parseM4bBuffer } from './m4bParser';
-import { createSafeZipReader } from './zipSafety';
+import { createSafeZipReader, isSafeZipEntryPath, type SafeZipLimits } from './zipSafety';
 
 export const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
+
+/** Safe budget for local .zip audiobook archives (prevents Zip Bomb / browser OOM). */
+export const AUDIOBOOK_ZIP_LIMITS: Required<SafeZipLimits> = {
+  maxEntryBytes: 80 * 1024 * 1024,
+  maxTotalBytes: 300 * 1024 * 1024,
+  maxEntries: 500,
+};
+
+export function isAudiobookZipFile(file: Pick<File, 'name'>): boolean {
+  return file.name.toLowerCase().endsWith('.zip');
+}
+
+function getBaseFilename(path: string): string {
+  const parts = path.split(/[/\\]/);
+  return parts[parts.length - 1] ?? path;
+}
+
+function inferAudioMime(filename: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.m4b') || lower.endsWith('.m4a')) return 'audio/mp4';
+  if (lower.endsWith('.flac')) return 'audio/flac';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.opus')) return 'audio/opus';
+  if (lower.endsWith('.aac')) return 'audio/aac';
+  return 'audio/mpeg';
+}
+
+function inferCoverMime(filename: string): string | null {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return null;
+}
+
+function isZipSystemJunk(entryPath: string): boolean {
+  const base = getBaseFilename(entryPath);
+  if (!base || base.startsWith('._') || base === '.DS_Store') return true;
+  return entryPath.split(/[/\\]/).some((seg) => seg === '__MACOSX');
+}
 
 function stripExtension(filename: string): string {
   return filename.replace(/\.[^.]+$/, '').trim();
@@ -91,13 +133,160 @@ function containsMoovAtom(buf: ArrayBuffer): boolean {
 }
 
 /**
- * Import one or multiple local audio files (MP3/M4B/M4A/WAV/OGG/FLAC) into a single audiobook.
- * Audio blobs are safely persisted in browser IndexedDB for offline resumption.
+ * Safely unpacks a local `.zip` audiobook archive using `createSafeZipReader` (Zip Bomb &
+ * path-traversal guarded). Extracts audio files sorted by `naturalCompare` as chapters and
+ * extracts `cover.jpg` / `cover.png` / `cover.webp` if present.
+ */
+export async function importLocalAudioZip(
+  file: File,
+  meta?: { title?: string; author?: string },
+  limits?: SafeZipLimits
+): Promise<Book> {
+  const effectiveLimits: Required<SafeZipLimits> = {
+    ...AUDIOBOOK_ZIP_LIMITS,
+    ...limits,
+  };
+  const limitMb = Math.round(effectiveLimits.maxTotalBytes / (1024 * 1024));
+  if (file.size > effectiveLimits.maxTotalBytes) {
+    const actualMb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(
+      `有声书压缩包「${file.name}」（${actualMb}MB）超出单次安全导入上限（${limitMb}MB），为避免浏览器卡死已拒绝导入。建议拆分后分批导入。`
+    );
+  }
+
+  const reader = await createSafeZipReader(file, effectiveLimits);
+  const allFiles = Object.values(reader.zip.files).filter(
+    (entry) => !entry.dir && isSafeZipEntryPath(entry.name) && !isZipSystemJunk(entry.name)
+  );
+
+  const audioEntries = allFiles
+    .filter((entry) => {
+      const lower = getBaseFilename(entry.name).toLowerCase();
+      return AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext));
+    })
+    .sort((a, b) => naturalCompare(a.name, b.name));
+
+  if (audioEntries.length === 0) {
+    throw new Error(
+      `压缩包「${file.name}」内未找到支持的音频文件（MP3 / M4A / M4B / FLAC / WAV / OGG / OPUS）。`
+    );
+  }
+
+  const bookId = generateId('audio');
+  const inferredTitle = meta?.title?.trim() || stripExtension(file.name) || 'ZIP 有声书';
+  const inferredAuthor = meta?.author?.trim() || '本地 ZIP 导入';
+
+  // Prefer cover.jpg / cover.jpeg / cover.png / cover.webp at shallowest archive depth
+  const coverCandidates = allFiles
+    .filter((entry) => /^cover\.(jpe?g|png|webp)$/i.test(getBaseFilename(entry.name)))
+    .sort((a, b) => {
+      const depthDiff = a.name.split('/').length - b.name.split('/').length;
+      return depthDiff !== 0 ? depthDiff : naturalCompare(a.name, b.name);
+    });
+
+  let extractedCoverUrl: string | undefined;
+  if (coverCandidates[0]) {
+    const coverEntry = coverCandidates[0];
+    const mime = inferCoverMime(coverEntry.name);
+    if (mime) {
+      try {
+        const coverBytes = await reader.readUint8Array(coverEntry.name);
+        const coverBuf = coverBytes.buffer.slice(
+          coverBytes.byteOffset,
+          coverBytes.byteOffset + coverBytes.byteLength
+        ) as ArrayBuffer;
+        const coverBlob = new Blob([coverBuf], { type: mime });
+        extractedCoverUrl = await compressImageBlobToDataUrl(coverBlob, 360, 0.82);
+      } catch {
+        // Cover art is optional; keep importing audio chapters
+      }
+    }
+  }
+
+  const prepared: Array<{ blob: Blob; title: string; chId: string; key: string }> = [];
+  for (let i = 0; i < audioEntries.length; i++) {
+    const entry = audioEntries[i];
+    const bytes = await reader.readUint8Array(entry.name);
+    const audioBuf = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength
+    ) as ArrayBuffer;
+    const baseName = getBaseFilename(entry.name);
+    const blob = new Blob([audioBuf], { type: inferAudioMime(baseName) });
+    const chId = generateId(`zipch${i}`);
+    const key = audioBlobKey(bookId, chId);
+    prepared.push({
+      blob,
+      title: stripExtension(baseName) || `第 ${i + 1} 章`,
+      chId,
+      key,
+    });
+  }
+
+  await saveAudioBlobs(prepared.map((item) => [item.key, item.blob] as const));
+
+  const durations = new Array<number>(prepared.length).fill(0);
+  const CONCURRENCY = 4;
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < prepared.length) {
+      const idx = cursor++;
+      durations[idx] = await probeAudioDuration(prepared[idx].blob);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, prepared.length) }, () => worker())
+  );
+
+  const chapters: BookChapter[] = prepared.map((item, idx) => ({
+    id: item.chId,
+    index: idx,
+    title: item.title,
+    durationSec: durations[idx],
+    localBlobKey: item.key,
+  }));
+
+  const totalDurationSec = chapters.reduce((acc, c) => acc + (c.durationSec ?? 0), 0);
+
+  return {
+    id: bookId,
+    title: inferredTitle,
+    author: inferredAuthor,
+    narrator: '原声本地音频',
+    description: `从本地 ZIP 压缩包自动提取 ${chapters.length} 个音频章节，已安全缓存至本地 IndexedDB，支持离线断点续播。`,
+    language: /[\u4e00-\u9fff]/.test(inferredTitle) ? 'zh-CN' : 'en-US',
+    tags: ['ZIP 有声书', `${chapters.length} 章`],
+    sourceKind: 'local-audio',
+    copyrightStatus: 'personal-local',
+    coverUrl: extractedCoverUrl,
+    coverPalette: pickCoverPalette(inferredTitle),
+    chapters,
+    totalDurationSec,
+    isFavorite: false,
+    addedAt: Date.now(),
+    progress: {
+      chapterIndex: 0,
+      positionSec: 0,
+      sentenceIndex: 0,
+      mode: 'audio',
+      completedChapters: [],
+      percent: 0,
+    },
+  };
+}
+
+/**
+ * Import one or multiple local audio files (MP3/M4B/M4A/WAV/OGG/FLAC) or a `.zip` audiobook
+ * archive into a single audiobook. Audio blobs are safely persisted in browser IndexedDB for
+ * offline resumption.
  */
 export async function importLocalAudioFiles(
   files: File[],
   meta?: { title?: string; author?: string }
 ): Promise<Book> {
+  if (files.length === 1 && isAudiobookZipFile(files[0])) {
+    return importLocalAudioZip(files[0], meta);
+  }
   const sorted = [...files].sort((a, b) => naturalCompare(a.name, b.name));
   const bookId = generateId('audio');
   let inferredTitle =

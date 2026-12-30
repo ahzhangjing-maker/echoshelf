@@ -33,7 +33,16 @@ export function usePlatformBridge(
   engine: PlaybackEngine,
   controls: PlaybackControls
 ) {
-  const { activeBook, activeChapter, mode, settings, settingsRef, updateSettings } = store;
+  const {
+    activeBook,
+    activeBookRef,
+    activeChapter,
+    mode,
+    settings,
+    settingsRef,
+    updateSettings,
+    setBookPlaybackRate,
+  } = store;
   const {
     activeTab,
     openImmersivePlayer,
@@ -56,6 +65,9 @@ export function usePlatformBridge(
     currentSentenceIndex,
     sentences,
     isPlaying,
+    effectivePlaybackRateRef,
+    effectiveTtsRateRef,
+    resetAutoRamp,
   } = engine;
   const { togglePlay, prevChapter, nextChapter, pause, skipBy, seekAudio, startCurrentPlayback } =
     controls;
@@ -271,7 +283,8 @@ export function usePlatformBridge(
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState !== 'function') return;
     try {
-      const rate = mode === 'audio' ? settingsRef.current.playbackRate : settingsRef.current.ttsRate;
+      const rate =
+        mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
       ms.setPositionState({
         duration,
         playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
@@ -327,15 +340,25 @@ export function usePlatformBridge(
         }
       } else if (matchesShortcut(e, sc.speedUp)) {
         const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
-        const cur = settingsRef.current[key];
+        const cur = mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
         const next = Math.min(mode === 'audio' ? 3 : 2.5, Math.round((cur + 0.25) * 100) / 100);
-        updateSettings({ [key]: next });
+        resetAutoRamp();
+        if (activeBookRef.current) {
+          setBookPlaybackRate(activeBookRef.current.id, { [key]: next });
+        } else {
+          updateSettings({ [key]: next });
+        }
         showToast(bi(`语速/倍速：${next}x`, `Speed: ${next}x`), 'info');
       } else if (matchesShortcut(e, sc.speedDown)) {
         const key = mode === 'audio' ? 'playbackRate' : 'ttsRate';
-        const cur = settingsRef.current[key];
+        const cur = mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
         const next = Math.max(0.5, Math.round((cur - 0.25) * 100) / 100);
-        updateSettings({ [key]: next });
+        resetAutoRamp();
+        if (activeBookRef.current) {
+          setBookPlaybackRate(activeBookRef.current.id, { [key]: next });
+        } else {
+          updateSettings({ [key]: next });
+        }
         showToast(bi(`语速/倍速：${next}x`, `Speed: ${next}x`), 'info');
       } else if (matchesShortcut(e, sc.toggleImmersive)) {
         if (hasActiveBook) {

@@ -129,3 +129,24 @@ export function cleanChapterTextForSpeech(
     },
   };
 }
+
+const INLINE_URL_REGEX = /(?:https?:\/\/|www\.)[^\s\u4e00-\u9fa5)\]}>"'）」，。！？；：、]+/gi;
+const DECORATIVE_DIVIDER_REGEX = /[*=_~—\-·•─━═]{4,}/g;
+const FOOTNOTE_MARKER_REGEX = /\[\d{1,3}\]|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]/g;
+
+/**
+ * Lightweight, index-preserving speech sanitizer for live TTS playback:
+ * removes awkward inline URLs, footnote markers, and decorative dividers from
+ * the spoken utterance while leaving the visible transcript sentence untouched.
+ */
+export function sanitizeSentenceForSpeech(sentence: string): string {
+  if (!sentence) return '';
+  const cleaned = sentence
+    .replace(INLINE_URL_REGEX, '')
+    .replace(FOOTNOTE_MARKER_REGEX, '')
+    .replace(DECORATIVE_DIVIDER_REGEX, ' ')
+    .replace(/\(\s*\)|（\s*）|\[\s*\]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+  return cleaned;
+}

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cleanChapterTextForSpeech, DEFAULT_CLEANING_RULES } from './textCleaner';
+import {
+  cleanChapterTextForSpeech,
+  DEFAULT_CLEANING_RULES,
+  sanitizeSentenceForSpeech,
+} from './textCleaner';
 
 const HTTP_SCHEME = ['https', '://'].join('');
 
@@ -60,5 +64,14 @@ describe('cleanChapterTextForSpeech', () => {
     expect(result.cleanedText).toBe('第一段。\n\n第二段。');
     expect(result.stats.originalChars).toBe(raw.length);
     expect(result.stats.cleanedChars).toBe(result.cleanedText.length);
+  });
+
+  it('sanitizeSentenceForSpeech strips inline URLs, footnotes, and decorative dividers for live TTS', () => {
+    const url = `${HTTP_SCHEME}example.com/docs?id=1`;
+    expect(
+      sanitizeSentenceForSpeech(`详情见（${url}）参考[12]与①说明 ***** 完毕。`)
+    ).toBe('详情见参考与说明 完毕。');
+    expect(sanitizeSentenceForSpeech('==========')).toBe('');
+    expect(sanitizeSentenceForSpeech('普通中文句子不受影响。')).toBe('普通中文句子不受影响。');
   });
 });

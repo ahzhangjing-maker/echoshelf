@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Book, BookChapter, PlaybackMode } from '../types/book';
 import { chapterTextKey, getAudioBlob, getChapterText } from '../storage/mediaDb';
 import { applyPronunciationRules } from '../tts/pronunciation';
+import { sanitizeSentenceForSpeech } from '../studio/textCleaner';
 import { computeChapterSkipBounds } from '../utils/audioPlaybackHelpers';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { convertDesktopFileToSrc } from '../utils/desktopBridge';
@@ -90,7 +91,11 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     ) => {
       const ttsParams = resolveTtsParamsForBook(book);
       const spokenSents = sents.map((s) =>
-        applyPronunciationRules(s, settingsRef.current.pronunciationRules, book.id)
+        applyPronunciationRules(
+          sanitizeSentenceForSpeech(s),
+          settingsRef.current.pronunciationRules,
+          book.id
+        )
       );
 
       // Cancelable A-B loop restart (cleared by stopAllEngines) using the latest book snapshot.

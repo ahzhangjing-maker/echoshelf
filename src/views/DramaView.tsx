@@ -10,11 +10,13 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Sparkles,
   Square,
   Users,
   Volume2,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { autoAssignDramaVoices } from '../drama/autoCastVoices';
 import {
   type DramaRoleCast,
   type DramaScriptLine,
@@ -36,7 +38,8 @@ const DramaRoleCard = React.memo<{
   role: DramaRoleCast;
   voices: UnifiedVoice[];
   onUpdateCast: (roleName: string, partial: Partial<DramaRoleCast>) => void;
-}>(({ role: r, voices, onUpdateCast }) => (
+  onAuditionRole: (roleName: string) => void;
+}>(({ role: r, voices, onUpdateCast, onAuditionRole }) => (
   <div
     className="p-3 rounded-2xl border space-y-2"
     style={{
@@ -55,6 +58,20 @@ const DramaRoleCard = React.memo<{
           {r.lineCount} 句
         </span>
       </div>
+      <button
+        type="button"
+        onClick={() => onAuditionRole(r.role)}
+        title={`试听 ${r.role} 音色`}
+        aria-label={`试听 ${r.role} 音色`}
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] shrink-0 transition-colors"
+        style={{
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        <Volume2 className="w-3 h-3" />
+        <span>试听</span>
+      </button>
     </div>
 
     <select
@@ -784,11 +801,27 @@ export const DramaView: React.FC = () => {
               borderColor: 'var(--border-subtle)',
             }}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-sm sm:text-base flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-[var(--accent-text)]" />
                 <span>角色配音表（识别出 {roles.length} 个声部）</span>
               </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const langPrefix = (book?.language || 'zh').slice(0, 2);
+                  setRoles((prev) => autoAssignDramaVoices(prev, voices, langPrefix));
+                  showToast(`导演模式：已为 ${roles.length} 个声部智能分配专属音色与语速`, 'success');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>一键导演配音</span>
+              </button>
             </div>
 
             <form onSubmit={handleAddCustomRole} className="flex items-center gap-2">
@@ -828,6 +861,16 @@ export const DramaView: React.FC = () => {
                   role={r}
                   voices={voices}
                   onUpdateCast={updateRoleCast}
+                  onAuditionRole={(roleName) => {
+                    const sampleLine = lines.find((l) => l.role === roleName) ?? {
+                      id: `audition-${roleName}`,
+                      index: 0,
+                      role: roleName,
+                      type: 'dialogue' as const,
+                      text: `你好，我是${roleName}，这是我的广播剧角色试听音色。`,
+                    };
+                    void handlePreviewLine(sampleLine);
+                  }}
                 />
               ))}
             </div>

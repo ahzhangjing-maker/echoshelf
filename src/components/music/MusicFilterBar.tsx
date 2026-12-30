@@ -1,10 +1,14 @@
 import type React from 'react';
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpCircle,
   Check,
   Clock,
   Copy,
   Download,
+  FlaskConical,
   Heart,
   Loader2,
   Play,
@@ -14,7 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
-import type { MusicSourceConfig, MusicTrack } from '../../types/music';
+import type {
+  MusicSourceConfig,
+  MusicSourceProbeStatus,
+  MusicSourceUpdateInfo,
+  MusicTrack,
+} from '../../types/music';
 import type { SourceHealthResult } from '../../utils/sourceHealth';
 import { SourceHealthBadge } from '../SourceHealthBadge';
 
@@ -26,6 +35,10 @@ export interface MusicFilterBarProps {
   favoriteCount: number;
   sources: MusicSourceConfig[];
   sourceHealthMap: Record<string, SourceHealthResult>;
+  sourceProbeMap?: Record<string, MusicSourceProbeStatus>;
+  sourceUpdateMap?: Record<string, MusicSourceUpdateInfo>;
+  checkingUpdateSourceId?: string | null;
+  probingLiveSourceId?: string | null;
   confirmingRemoveSourceId: string | null;
   refreshingSourceId: string | null;
   remoteSourceCount: number;
@@ -37,6 +50,10 @@ export interface MusicFilterBarProps {
   getSourceTooltip: (src: MusicSourceConfig) => string;
   onSelectAll: () => void;
   onSelectSource: (sourceId: string) => void;
+  onMoveSource?: (sourceId: string, direction: 'up' | 'down') => void;
+  onCheckSourceUpdate?: (src: MusicSourceConfig) => void;
+  onApplySourceUpdate?: (src: MusicSourceConfig) => void;
+  onProbeSourceLive?: (src: MusicSourceConfig) => void;
   onCopySourceUrl: (src: MusicSourceConfig) => void;
   onRefreshSource: (src: MusicSourceConfig) => void;
   onRequestRemoveSource: (src: MusicSourceConfig) => void;
@@ -55,6 +72,10 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   favoriteCount,
   sources,
   sourceHealthMap,
+  sourceProbeMap = {},
+  sourceUpdateMap = {},
+  checkingUpdateSourceId = null,
+  probingLiveSourceId = null,
   confirmingRemoveSourceId,
   refreshingSourceId,
   remoteSourceCount,
@@ -66,6 +87,10 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   getSourceTooltip,
   onSelectAll,
   onSelectSource,
+  onMoveSource,
+  onCheckSourceUpdate,
+  onApplySourceUpdate,
+  onProbeSourceLive,
   onCopySourceUrl,
   onRefreshSource,
   onRequestRemoveSource,
@@ -144,11 +169,15 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
         <span>{t('music.favorites', { count: favoriteCount })}</span>
       </button>
 
-      {sources.map((src) => {
+      {sources.map((src, srcIndex) => {
         const active = selectedSourceId === src.id;
         const badge = getSourceBadge(src);
         const isDynamic = src.type === 'plugin-js' || src.type === 'api-manifest';
         const isConfirming = confirmingRemoveSourceId === src.id;
+        const probe = sourceProbeMap[src.id];
+        const updateInfo = sourceUpdateMap[src.id];
+        const isCheckingUpdate = checkingUpdateSourceId === src.id;
+        const isLiveProbing = probingLiveSourceId === src.id || probe?.resolveStatus === 'probing';
         const capabilityLabels: string[] = [];
         if (isDynamic) {
           if (src.capabilities?.search) capabilityLabels.push(t('music.capSearch'));
@@ -159,7 +188,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           <div
             key={src.id}
             title={getSourceTooltip(src)}
-            className="inline-flex flex-wrap items-center gap-1 max-w-full rounded-full pl-3 pr-1.5 py-1 text-xs border transition-colors"
+            className="inline-flex flex-wrap items-center gap-1 max-w-full rounded-full pl-2.5 pr-1.5 py-1 text-xs border transition-colors"
             style={{
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: isConfirming
@@ -170,6 +199,17 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
               color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
             }}
           >
+            {sources.length > 1 && (
+              <span
+                className="text-[10px] font-mono font-semibold px-1 rounded"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                #{srcIndex + 1}
+              </span>
+            )}
             <button
               type="button"
               aria-pressed={active}
@@ -180,6 +220,14 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 {src.name}
                 {!isDynamic ? ` (${src.trackCount})` : ''}
               </span>
+              {src.version && (
+                <span
+                  className="text-[10px] font-mono"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  v{src.version.replace(/^v/i, '')}
+                </span>
+              )}
               {badge && (
                 <span
                   className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
@@ -216,8 +264,104 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
               )}
             </button>
             {src.url && sourceHealthMap[src.url.trim()] && (
-              <SourceHealthBadge health={sourceHealthMap[src.url.trim()]} compact />
+              <span title={t('music.probeUrlOk')} className="inline-flex items-center">
+                <SourceHealthBadge health={sourceHealthMap[src.url.trim()]} compact />
+              </span>
             )}
+            {probe && probe.resolveStatus && probe.resolveStatus !== 'idle' && probe.resolveStatus !== 'probing' && (
+              <span
+                title={probe.resolveDetail || undefined}
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                style={
+                  probe.resolveStatus === 'ok'
+                    ? {
+                        backgroundColor: 'color-mix(in srgb, var(--success) 16%, transparent)',
+                        color: 'var(--success)',
+                      }
+                    : probe.resolveStatus === 'search-only'
+                      ? {
+                          backgroundColor: 'color-mix(in srgb, var(--warning) 16%, transparent)',
+                          color: 'var(--warning)',
+                        }
+                      : {
+                          backgroundColor: 'color-mix(in srgb, var(--danger) 16%, transparent)',
+                          color: 'var(--danger)',
+                        }
+                }
+              >
+                {probe.resolveStatus === 'ok'
+                  ? t('music.probeResolveOk')
+                  : probe.resolveStatus === 'search-only'
+                    ? t('music.probeResolveSearchOnly')
+                    : t('music.probeResolveFail')}
+              </span>
+            )}
+            {sources.length > 1 && onMoveSource && (
+              <>
+                <button
+                  type="button"
+                  disabled={srcIndex === 0}
+                  onClick={() => onMoveSource(src.id, 'up')}
+                  title={t('music.sourceMoveUp')}
+                  aria-label={`${t('music.sourceMoveUp')} ${src.name}`}
+                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
+                >
+                  <ArrowUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={srcIndex === sources.length - 1}
+                  onClick={() => onMoveSource(src.id, 'down')}
+                  title={t('music.sourceMoveDown')}
+                  aria-label={`${t('music.sourceMoveDown')} ${src.name}`}
+                  className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
+                >
+                  <ArrowDown className="w-3 h-3" />
+                </button>
+              </>
+            )}
+            {isDynamic && onProbeSourceLive && (
+              <button
+                type="button"
+                disabled={isLiveProbing}
+                onClick={() => onProbeSourceLive(src)}
+                title={t('music.sourceLiveProbe')}
+                aria-label={`${t('music.sourceLiveProbe')} ${src.name}`}
+                className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+              >
+                {isLiveProbing ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <FlaskConical className="w-3 h-3" />
+                )}
+              </button>
+            )}
+            {isDynamic && src.url && updateInfo?.hasUpdate && onApplySourceUpdate ? (
+              <button
+                type="button"
+                onClick={() => onApplySourceUpdate(src)}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--brand-coral)' }}
+              >
+                <ArrowUpCircle className="w-3 h-3" />
+                <span>{t('music.sourceApplyUpdate', { version: updateInfo.latestVersion })}</span>
+              </button>
+            ) : isDynamic && src.url && onCheckSourceUpdate ? (
+              <button
+                type="button"
+                disabled={isCheckingUpdate}
+                onClick={() => onCheckSourceUpdate(src)}
+                title={t('music.sourceCheckUpdate')}
+                aria-label={`${t('music.sourceCheckUpdate')} ${src.name}`}
+                className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
+              >
+                {isCheckingUpdate ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <ArrowUpCircle className="w-3 h-3" />
+                )}
+              </button>
+            ) : null}
             {src.url && (
               <>
                 <button

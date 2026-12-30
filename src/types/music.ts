@@ -96,6 +96,26 @@ export interface MusicSourceConfig {
   trackCount: number;
 }
 
+export interface MusicSourceProbeStatus {
+  /** Whether the script/manifest URL itself is reachable */
+  urlReachable?: boolean;
+  urlLatencyMs?: number;
+  /** End-to-end search & stream resolution probe outcome */
+  resolveStatus?: 'idle' | 'probing' | 'ok' | 'search-only' | 'fail';
+  resolveLatencyMs?: number;
+  resolveDetail?: string;
+  probedAt?: number;
+}
+
+export interface MusicSourceUpdateInfo {
+  sourceId: string;
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  updatedSource?: MusicSourceConfig;
+  checkedAt: number;
+}
+
 export interface MusicPlaylist {
   id: string;
   name: string;

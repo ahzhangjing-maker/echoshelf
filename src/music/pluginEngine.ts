@@ -5,6 +5,8 @@ import type {
   MusicQuality,
   MusicSourceCapabilities,
   MusicSourceConfig,
+  MusicSourceProbeStatus,
+  MusicSourceUpdateInfo,
   MusicTrack,
 } from '../types/music';
 import { generateId } from '../utils/format';
@@ -1137,6 +1139,208 @@ export async function findFallbackTrackStream(params: {
   }
 
   return { hit: null, attemptedSourceIds };
+}
+
+// ─── Plugin Version Comparison, Update Checking & Live Resolution Probe ──────
+
+/**
+ * Compares two version strings (`current` vs `latest`).
+ * Returns `1` when `latest` is newer, `-1` when older, `0` when equal.
+ */
+export function comparePluginVersions(current?: string, latest?: string): number {
+  const clean = (v?: string) => (v || '').trim().replace(/^v/i, '');
+  const a = clean(current);
+  const b = clean(latest);
+  if (a === b) return 0;
+  if (!a && b) return 1;
+  if (a && !b) return -1;
+
+  const pa = a.split(/[.\-+_]/).map((p) => (/^\d+$/.test(p) ? Number(p) : p.toLowerCase()));
+  const pb = b.split(/[.\-+_]/).map((p) => (/^\d+$/.test(p) ? Number(p) : p.toLowerCase()));
+  const maxLen = Math.max(pa.length, pb.length);
+
+  for (let i = 0; i < maxLen; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va === vb) continue;
+    if (typeof va === 'number' && typeof vb === 'number') {
+      return vb > va ? 1 : -1;
+    }
+    return String(vb).localeCompare(String(va)) > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/**
+ * Fetches the remote JS/API music source URL, parses its `@version` metadata,
+ * and compares it with the locally cached version.
+ */
+export async function checkMusicSourceUpdate(
+  source: MusicSourceConfig
+): Promise<MusicSourceUpdateInfo> {
+  if (!source.url) {
+    throw new Error('This music source has no remote URL to check for updates.');
+  }
+  const refreshed = await importSingleUrlSource({
+    url: source.url,
+    name: source.name,
+    idGenerator: () => source.id,
+  });
+  const latestSource =
+    refreshed.sources.find((s) => s.name === source.name) ?? refreshed.sources[0];
+  if (!latestSource) {
+    throw new Error('Remote URL did not return a valid music source.');
+  }
+
+  const currentVersion = (source.version || '').trim();
+  const latestVersion = (latestSource.version || '').trim();
+  const cmp = comparePluginVersions(currentVersion, latestVersion);
+  const codeChanged =
+    !currentVersion &&
+    !latestVersion &&
+    Boolean(
+      (latestSource.pluginCode && latestSource.pluginCode !== source.pluginCode) ||
+        (latestSource.manifest &&
+          JSON.stringify(latestSource.manifest) !== JSON.stringify(source.manifest))
+    );
+  const hasUpdate = cmp > 0 || codeChanged;
+
+  return {
+    sourceId: source.id,
+    currentVersion: currentVersion || '-',
+    latestVersion: latestVersion || (codeChanged ? 'updated' : currentVersion || '-'),
+    hasUpdate,
+    updatedSource: {
+      ...latestSource,
+      id: source.id,
+      addedAt: source.addedAt,
+      lastSyncedAt: Date.now(),
+    },
+    checkedAt: Date.now(),
+  };
+}
+
+/**
+ * Runs a two-stage live probe on a music source distinguishing:
+ * 1) Script/endpoint URL reachability (`urlReachable`), and
+ * 2) End-to-end live search + audio stream resolution (`resolveStatus`).
+ */
+export async function probeMusicSourceLive(
+  source: MusicSourceConfig,
+  sampleQuery = '晴天'
+): Promise<MusicSourceProbeStatus> {
+  let urlReachable: boolean | undefined;
+  let urlLatencyMs: number | undefined;
+
+  if (source.url) {
+    const t0 = Date.now();
+    try {
+      const res = await nativeFetch(source.url, { method: 'GET', timeoutMs: 6000 });
+      urlReachable = res.ok;
+      urlLatencyMs = Date.now() - t0;
+    } catch {
+      urlReachable = false;
+      urlLatencyMs = Date.now() - t0;
+    }
+  }
+
+  if (source.type !== 'plugin-js' && source.type !== 'api-manifest') {
+    return {
+      urlReachable,
+      urlLatencyMs,
+      resolveStatus: urlReachable === false ? 'fail' : 'ok',
+      probedAt: Date.now(),
+    };
+  }
+
+  const r0 = Date.now();
+  try {
+    if (isDynamicSearchableSource(source)) {
+      const tracks = await searchDynamicSource(source, sampleQuery, 1, 3);
+      if (tracks.length === 0) {
+        return {
+          urlReachable,
+          urlLatencyMs,
+          resolveStatus: 'fail',
+          resolveLatencyMs: Date.now() - r0,
+          resolveDetail: 'Search returned 0 results',
+          probedAt: Date.now(),
+        };
+      }
+      if (!source.capabilities?.resolveStream) {
+        return {
+          urlReachable,
+          urlLatencyMs,
+          resolveStatus: 'search-only',
+          resolveLatencyMs: Date.now() - r0,
+          resolveDetail: `Search OK (${tracks.length} hits)`,
+          probedAt: Date.now(),
+        };
+      }
+      const streamUrl = await resolveDynamicTrackStream(source, tracks[0], 'standard', {
+        allowDowngrade: true,
+      });
+      return {
+        urlReachable,
+        urlLatencyMs,
+        resolveStatus: streamUrl ? 'ok' : 'fail',
+        resolveLatencyMs: Date.now() - r0,
+        resolveDetail: `${tracks[0].title} -> OK`,
+        probedAt: Date.now(),
+      };
+    }
+
+    if (source.capabilities?.resolveStream) {
+      const probeTrack: MusicTrack = {
+        id: 'probe_track',
+        title: sampleQuery,
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: source.id,
+        sourceName: source.name,
+        platform: source.supportedPlatforms?.[0],
+        rawTrack: {
+          id: '0',
+          songmid: '0',
+          hash: '0',
+          name: sampleQuery,
+          title: sampleQuery,
+          singer: '周杰伦',
+          artist: '周杰伦',
+        },
+        lazyResolve: true,
+      };
+      const streamUrl = await resolveDynamicTrackStream(source, probeTrack, 'standard', {
+        allowDowngrade: true,
+      });
+      return {
+        urlReachable,
+        urlLatencyMs,
+        resolveStatus: streamUrl ? 'ok' : 'fail',
+        resolveLatencyMs: Date.now() - r0,
+        resolveDetail: 'Direct stream resolve OK',
+        probedAt: Date.now(),
+      };
+    }
+
+    return {
+      urlReachable,
+      urlLatencyMs,
+      resolveStatus: 'fail',
+      resolveLatencyMs: Date.now() - r0,
+      resolveDetail: 'No search or resolveStream capability',
+      probedAt: Date.now(),
+    };
+  } catch (err) {
+    return {
+      urlReachable,
+      urlLatencyMs,
+      resolveStatus: 'fail',
+      resolveLatencyMs: Date.now() - r0,
+      resolveDetail: err instanceof Error ? err.message.slice(0, 100) : String(err),
+      probedAt: Date.now(),
+    };
+  }
 }
 
 function extractLrcFromResolved(res: unknown, fieldPath?: string): string | undefined {

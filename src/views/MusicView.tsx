@@ -25,11 +25,14 @@ import {
   parseCustomMusicJson,
   parseM3uPlaylist,
 } from '../music/musicSources';
+import { moveMusicSourceOrder } from '../music/musicStore';
 import { resolvePlaylistTracks } from '../music/playlistStore';
 import {
+  checkMusicSourceUpdate,
   clearPluginRuntimeCache,
   importSingleUrlSource,
   isDynamicSearchableSource,
+  probeMusicSourceLive,
   searchDynamicSource,
 } from '../music/pluginEngine';
 import {
@@ -37,7 +40,12 @@ import {
   loadMusicRanking,
   type RankingEntry,
 } from '../sources/rankingsData';
-import type { MusicSourceConfig, MusicTrack } from '../types/music';
+import type {
+  MusicSourceConfig,
+  MusicSourceProbeStatus,
+  MusicSourceUpdateInfo,
+  MusicTrack,
+} from '../types/music';
 import { generateId } from '../utils/format';
 import { exportTextFile } from '../utils/exportHelper';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
@@ -100,6 +108,10 @@ export const MusicView: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [refreshingSourceId, setRefreshingSourceId] = useState<string | null>(null);
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
+  const [sourceProbeMap, setSourceProbeMap] = useState<Record<string, MusicSourceProbeStatus>>({});
+  const [sourceUpdateMap, setSourceUpdateMap] = useState<Record<string, MusicSourceUpdateInfo>>({});
+  const [checkingUpdateSourceId, setCheckingUpdateSourceId] = useState<string | null>(null);
+  const [probingLiveSourceId, setProbingLiveSourceId] = useState<string | null>(null);
   const [isProbingSources, setIsProbingSources] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
@@ -655,6 +667,104 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handleMoveSource = useCallback(
+    (sourceId: string, direction: 'up' | 'down') => {
+      setSources((prev) => moveMusicSourceOrder(prev, sourceId, direction));
+    },
+    [setSources]
+  );
+
+  const handleCheckSourceUpdate = async (src: MusicSourceConfig) => {
+    if (!src.url) return;
+    setCheckingUpdateSourceId(src.id);
+    try {
+      const info = await checkMusicSourceUpdate(src);
+      setSourceUpdateMap((prev) => ({ ...prev, [src.id]: info }));
+      if (info.hasUpdate) {
+        notify(
+          t('music.sourceUpdateAvailable', {
+            name: src.name,
+            latest: info.latestVersion,
+            current: info.currentVersion,
+          }),
+          'info'
+        );
+      } else {
+        notify(
+          t('music.sourceUpToDate', {
+            name: src.name,
+            version: info.currentVersion,
+          }),
+          'success'
+        );
+      }
+    } catch (err) {
+      notify(
+        t('music.sourceCheckUpdateFailed', {
+          msg: err instanceof Error ? err.message : t('music.sourceFailed'),
+        }),
+        'error'
+      );
+    } finally {
+      setCheckingUpdateSourceId(null);
+    }
+  };
+
+  const handleApplySourceUpdate = (src: MusicSourceConfig) => {
+    const info = sourceUpdateMap[src.id];
+    if (!info?.updatedSource) return;
+    clearPluginRuntimeCache(src.id);
+    setSources((prev) =>
+      prev.map((item) => (item.id === src.id ? { ...info.updatedSource!, id: src.id } : item))
+    );
+    setSourceUpdateMap((prev) => {
+      const next = { ...prev };
+      delete next[src.id];
+      return next;
+    });
+    notify(
+      t('music.sourceUpdated', {
+        name: info.updatedSource.name,
+        version: info.latestVersion,
+      }),
+      'success'
+    );
+  };
+
+  const handleProbeSourceLive = async (src: MusicSourceConfig) => {
+    setProbingLiveSourceId(src.id);
+    setSourceProbeMap((prev) => ({
+      ...prev,
+      [src.id]: { ...prev[src.id], resolveStatus: 'probing' },
+    }));
+    try {
+      const status = await probeMusicSourceLive(src);
+      setSourceProbeMap((prev) => ({ ...prev, [src.id]: status }));
+      if (src.url && typeof status.urlReachable === 'boolean') {
+        setSourceHealthMap((prev) => ({
+          ...prev,
+          [src.url!.trim()]: {
+            status: status.urlReachable ? 'ok' : 'error',
+            latencyMs: status.urlLatencyMs,
+            checkedAt: status.probedAt ?? Date.now(),
+          },
+        }));
+      }
+      const statusText =
+        status.resolveStatus === 'ok'
+          ? t('music.probeResolveOk')
+          : status.resolveStatus === 'search-only'
+            ? t('music.probeResolveSearchOnly')
+            : t('music.probeResolveFail');
+      notify(
+        t('music.sourceLiveProbeDone', { name: src.name, status: statusText }),
+        status.resolveStatus === 'ok' ? 'success' : status.resolveStatus === 'search-only' ? 'info' : 'warning'
+      );
+    } finally {
+      setProbingLiveSourceId(null);
+    }
+  };
+
   const handleRefreshSource = async (src: MusicSourceConfig) => {
     if (!src.url) {
       notify(t('music.inlineCannotRefresh'), 'info');
@@ -1133,6 +1243,10 @@ export const MusicView: React.FC = () => {
         favoriteCount={favoriteCount}
         sources={sources}
         sourceHealthMap={sourceHealthMap}
+        sourceProbeMap={sourceProbeMap}
+        sourceUpdateMap={sourceUpdateMap}
+        checkingUpdateSourceId={checkingUpdateSourceId}
+        probingLiveSourceId={probingLiveSourceId}
         confirmingRemoveSourceId={confirmingRemoveSourceId}
         refreshingSourceId={refreshingSourceId}
         remoteSourceCount={remoteSourceUrls.length}
@@ -1147,6 +1261,10 @@ export const MusicView: React.FC = () => {
           setSelectedAlbum(null);
         }}
         onSelectSource={(id) => setSelectedSourceId(id)}
+        onMoveSource={handleMoveSource}
+        onCheckSourceUpdate={(src) => void handleCheckSourceUpdate(src)}
+        onApplySourceUpdate={handleApplySourceUpdate}
+        onProbeSourceLive={(src) => void handleProbeSourceLive(src)}
         onCopySourceUrl={handleCopySourceUrl}
         onRefreshSource={(src) => void handleRefreshSource(src)}
         onRequestRemoveSource={handleRequestRemoveSource}

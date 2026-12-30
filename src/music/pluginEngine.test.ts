@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleLoaded } from '../i18n';
+import { moveMusicSourceOrder } from './musicStore';
 import {
+  checkMusicSourceUpdate,
   clearPluginRuntimeCache,
+  comparePluginVersions,
   cycleMusicQuality,
   findFallbackTrackStream,
   formatPluginSandboxError,
@@ -14,6 +17,7 @@ import {
   parseLxMetadata,
   parseOpenApiManifest,
   parsePluginSubscriptionBundle,
+  probeMusicSourceLive,
   resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
   scoreTrackMatchSimilarity,
@@ -612,5 +616,72 @@ send(EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'] } } });`;
     expect(successOutcome.hit?.source.id).toBe(good4.id);
     expect(successOutcome.hit?.streamUrl).toBe('https://ok.example.invalid/ok1.mp3');
     expect(successOutcome.attemptedSourceIds).toEqual([bad1.id, good4.id]);
+  });
+
+  it('compares plugin versions, checks remote updates, reorders source priority, and distinguishes URL vs live resolve probe', async () => {
+    expect(comparePluginVersions('1.2.0', '1.10.0')).toBe(1);
+    expect(comparePluginVersions('v2.0.1', '2.0.1')).toBe(0);
+    expect(comparePluginVersions('2.1.0', '2.0.9')).toBe(-1);
+
+    const pluginUrl = makeUrl('https', 'plugins.example.invalid', '/demo.js');
+    const v1Code = `/**
+ * @name Demo Update Src
+ * @version 1.0.0
+ */
+module.exports = {
+  platform: 'Demo',
+  search: async () => ({ data: [{ id: 'p1', title: '晴天', artist: '周杰伦' }] }),
+  getMediaSource: async () => ({ url: 'https://cdn.example.invalid/p1.mp3' })
+};`;
+    const v2Code = `/**
+ * @name Demo Update Src
+ * @version 1.2.0
+ */
+module.exports = {
+  platform: 'Demo',
+  search: async () => ({ data: [{ id: 'p1', title: '晴天', artist: '周杰伦' }] }),
+  getMediaSource: async () => ({ url: 'https://cdn.example.invalid/p1-v2.mp3' })
+};`;
+
+    vi.spyOn(nativeFetchMod, 'nativeFetch').mockImplementation(async (url: string) => {
+      if (url === pluginUrl) {
+        return new Response(v2Code, { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const imported = await importSingleUrlSource({ rawContent: v1Code, name: 'Demo Update Src' });
+    const src1 = { ...imported.sources[0], url: pluginUrl };
+    const src2 = { ...src1, id: 'src-2', name: 'Second Src' };
+
+    // Priority reordering
+    const movedUp = moveMusicSourceOrder([src1, src2], src2.id, 'up');
+    expect(movedUp.map((s) => s.id)).toEqual([src2.id, src1.id]);
+
+    // Update check detects 1.0.0 -> 1.2.0
+    const updateInfo = await checkMusicSourceUpdate(src1);
+    expect(updateInfo.hasUpdate).toBe(true);
+    expect(updateInfo.currentVersion).toBe('1.0.0');
+    expect(updateInfo.latestVersion).toBe('1.2.0');
+    expect(updateInfo.updatedSource?.version).toBe('1.2.0');
+
+    // Live probe distinguishes script URL reachability from end-to-end search+resolve
+    const probeOk = await probeMusicSourceLive(src1);
+    expect(probeOk.urlReachable).toBe(true);
+    expect(probeOk.resolveStatus).toBe('ok');
+
+    // If URL is reachable but stream fails, urlReachable is true while resolveStatus is fail
+    const brokenCode = `module.exports = {
+      platform: 'Broken',
+      search: async () => ({ data: [{ id: 'b1', title: '晴天', artist: '周杰伦' }] }),
+      getMediaSource: async () => { throw new Error('403'); }
+    };`;
+    const brokenSrc = {
+      ...(await importSingleUrlSource({ rawContent: brokenCode, name: 'Broken' })).sources[0],
+      url: pluginUrl,
+    };
+    const probeFail = await probeMusicSourceLive(brokenSrc);
+    expect(probeFail.urlReachable).toBe(true);
+    expect(probeFail.resolveStatus).toBe('fail');
   });
 });

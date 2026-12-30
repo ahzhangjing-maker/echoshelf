@@ -1084,6 +1084,23 @@ export const ZH_DICT = {
   'music.autoSwitchedSource': '已自动切换至音源 {name}',
   'music.qualityDowngraded': '当前音质暂不可用，已自动降级为{quality}播放',
   'music.autoFallbackExhausted': '当前曲目及备选音源均无法解析播放，请检查音源或网络',
+  'music.sourceMoveUp': '提高音源优先级',
+  'music.sourceMoveDown': '降低音源优先级',
+  'music.sourceCheckUpdate': '检查更新',
+  'music.sourceCheckingUpdate': '检查中...',
+  'music.sourceApplyUpdate': '更新至 {version}',
+  'music.sourceUpToDate': '音源「{name}」已是最新版本（{version}）',
+  'music.sourceUpdateAvailable': '发现音源「{name}」新版本 {latest}（当前 {current}），点击徽标即可一键更新',
+  'music.sourceUpdated': '已将音源「{name}」更新至 {version} 并重载插件缓存',
+  'music.sourceCheckUpdateFailed': '检查音源更新失败：{msg}',
+  'music.sourceLiveProbe': '实测解析',
+  'music.sourceLiveProbing': '实测中...',
+  'music.probeUrlOk': '脚本可达',
+  'music.probeUrlFail': '脚本不可达',
+  'music.probeResolveOk': '解析通过',
+  'music.probeResolveSearchOnly': '仅搜索通过',
+  'music.probeResolveFail': '解析失败',
+  'music.sourceLiveProbeDone': '「{name}」实测结果：{status}',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

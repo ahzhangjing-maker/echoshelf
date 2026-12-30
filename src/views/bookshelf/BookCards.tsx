@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BookOpen,
   CheckSquare,
+  Headphones,
   Heart,
   Pencil,
   Square,
@@ -117,21 +118,32 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
             locale={locale}
           />
           {/* Hover Scrim */}
-          <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/30 transition-colors" />
+          <div className="absolute inset-0 rounded-xl bg-black/0 group-hover:bg-black/32 transition-colors duration-200" />
         </button>
-        {/* Hover Action Pill (Read) */}
+        {/* Hover Dual Quick Actions (Read + AI Listen) */}
         {!batchMode && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             <button
               type="button"
               onClick={openPrimary}
               title={t('reader.openBtn')}
               aria-label={t('reader.openAria', { title: book.title })}
-              className="pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center text-white scale-90 group-hover:scale-100 hover:brightness-110 transition-all shadow-lg cursor-pointer"
+              className="pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center text-white scale-90 group-hover:scale-100 hover:scale-105 hover:brightness-110 transition-all shadow-lg cursor-pointer"
               style={{ backgroundColor: 'var(--accent)' }}
             >
-              <BookOpen className="w-4 h-4" />
+              {onRead ? <BookOpen className="w-4 h-4" /> : <Headphones className="w-4 h-4" />}
             </button>
+            {onRead && (
+              <button
+                type="button"
+                onClick={() => onPlay(book.id)}
+                title={t('mini.play')}
+                aria-label={`${t('mini.play')} ${book.title}`}
+                className="pointer-events-auto w-9 h-9 rounded-full flex items-center justify-center text-white bg-black/55 backdrop-blur-md border border-white/25 scale-90 group-hover:scale-100 hover:scale-105 hover:bg-black/75 transition-all shadow-lg cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
       </div>

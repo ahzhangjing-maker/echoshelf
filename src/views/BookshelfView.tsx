@@ -405,8 +405,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
       {/* 3. My Bookshelf Section */}
       <section ref={shelfSectionRef} aria-label={t('nav.shelf')} className="space-y-4">
-        {/* Search, Filter, Sort, Density & View Mode Toolbar */}
-        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
+        {/* Unified Frosted Search, Filter, Sort, Density & View Mode Control Bar */}
+        <div className="echo-glass-bar rounded-2xl p-2.5 sm:p-3 space-y-2.5">
+          <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 2xl:pb-0">
             {filterChips.map((chip) => (
               <button
@@ -646,11 +647,11 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             return (
               <div
                 key={col}
-                className="inline-flex items-center rounded-full border transition-colors"
+                className="group/col inline-flex items-center rounded-full border transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
                   borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                  color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
                 }}
               >
                 <button
@@ -668,7 +669,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   }}
                   title={t('shelf.deleteCollectionTitle', { name: col })}
                   aria-label={t('shelf.deleteCollectionAria', { name: col })}
-                  className="pr-2 pl-0.5 py-1 opacity-50 hover:opacity-100 cursor-pointer"
+                  className="pr-2 pl-0.5 py-1 opacity-0 group-hover/col:opacity-70 hover:!opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -739,6 +740,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               <span>{t('shelf.newCollection')}</span>
             </button>
           )}
+        </div>
         </div>
 
         {/* Batch Selection Action Bar */}

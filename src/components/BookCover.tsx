@@ -52,7 +52,10 @@ export const BookCover: React.FC<BookCoverProps> = React.memo(({
       className={`relative overflow-hidden select-none shrink-0 ring-1 ring-inset ring-white/15 ${sizeClass} ${className}`}
       style={{
         background: `linear-gradient(145deg, ${primary} 0%, ${deep} 100%)`,
-        boxShadow: 'var(--shadow-card)',
+        boxShadow:
+          size === 'lg'
+            ? '0 18px 36px -10px rgba(0,0,0,0.34), 0 6px 14px -4px rgba(0,0,0,0.18)'
+            : '0 6px 16px -4px rgba(37, 35, 33, 0.18), 0 2px 6px rgba(37, 35, 33, 0.08)',
       }}
     >
       {showImg ? (
@@ -66,14 +69,6 @@ export const BookCover: React.FC<BookCoverProps> = React.memo(({
         />
       ) : (
         <div className="relative w-full h-full flex flex-col justify-between p-3 sm:p-4 text-white">
-          {/* Book spine highlight */}
-          <div
-            className="absolute inset-y-0 left-0 w-2.5 opacity-25"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0.5) 0%, rgba(0,0,0,0.4) 100%)',
-            }}
-          />
           {/* Subtle decorative acoustic rings */}
           <div
             className="absolute -right-8 -bottom-8 w-28 h-28 rounded-full border-2 opacity-15"
@@ -126,6 +121,9 @@ export const BookCover: React.FC<BookCoverProps> = React.memo(({
           )}
         </div>
       )}
+
+      {/* Authentic hardcover spine crease & page-edge specular overlay */}
+      {size !== 'xs' && <div className="echo-book-spine-overlay" aria-hidden="true" />}
 
       {modeBadge && size !== 'xs' && size !== 'sm' && (
         <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium backdrop-blur-md bg-black/50 text-white">

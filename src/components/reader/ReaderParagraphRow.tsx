@@ -1,5 +1,14 @@
 import React from 'react';
-import { BookmarkPlus, Eraser, MessageSquarePlus, Quote, Volume2 } from 'lucide-react';
+import {
+  BookmarkPlus,
+  Eraser,
+  Languages,
+  Loader2,
+  MessageSquarePlus,
+  Quote,
+  Volume2,
+  X,
+} from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import {
   HIGHLIGHT_PALETTE,
@@ -45,6 +54,10 @@ export interface ReaderParagraphRowProps {
   onSaveExcerpt: (para: string) => void;
   onOpenQuoteCard: (para: string) => void;
   onListenFromParagraph: (para: string) => void;
+  translation?: string;
+  isTranslating?: boolean;
+  onTranslateParagraph?: (idx: number, para: string) => void;
+  onDismissTranslation?: (idx: number) => void;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
 }
 
@@ -72,6 +85,10 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
     onSaveExcerpt,
     onOpenQuoteCard,
     onListenFromParagraph,
+    translation,
+    isTranslating,
+    onTranslateParagraph,
+    onDismissTranslation,
     t,
   }) => {
     const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
@@ -120,6 +137,29 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
         >
           {para}
         </p>
+
+        {translation && (
+          <div
+            className="mt-1.5 rounded-xl px-3 py-2 text-[0.9em] leading-relaxed flex items-start justify-between gap-2"
+            style={{
+              backgroundColor: tokens.surface,
+              color: tokens.muted,
+              border: `1px solid ${tokens.border}`,
+            }}
+          >
+            <span className="min-w-0 whitespace-pre-wrap">{translation}</span>
+            {onDismissTranslation && (
+              <button
+                type="button"
+                onClick={() => onDismissTranslation(idx)}
+                className="p-0.5 rounded opacity-60 hover:opacity-100 shrink-0 cursor-pointer"
+                aria-label="Close translation"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         {hl?.note && !editingNote && (
           <button
@@ -214,6 +254,27 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
               <Quote className="w-3.5 h-3.5 text-[var(--brand-coral)]" />
               <span>{t('reader.quoteCard')}</span>
             </button>
+
+            {onTranslateParagraph && (
+              <button
+                type="button"
+                disabled={isTranslating}
+                onClick={() => onTranslateParagraph(idx, para)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer hover:opacity-85 disabled:opacity-60"
+                style={{
+                  backgroundColor: tokens.surface,
+                  borderColor: tokens.border,
+                  color: tokens.text,
+                }}
+              >
+                {isTranslating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)]" />
+                ) : (
+                  <Languages className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                )}
+                <span>{translation ? '重译' : '译'}</span>
+              </button>
+            )}
 
             <button
               type="button"

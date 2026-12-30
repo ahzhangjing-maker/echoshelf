@@ -29,6 +29,12 @@ import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSele
 import { ReaderTopBar } from './reader/ReaderTopBar';
 import { convertChineseScript } from '../reader/chineseScript';
 import {
+  loadChapterTranslations,
+  removeParagraphTranslation,
+  saveParagraphTranslation,
+  translateReaderParagraph,
+} from '../reader/paragraphTranslate';
+import {
   clampReaderFontSize,
   computeCharsPerPage,
   consumePendingReaderJump,
@@ -120,6 +126,8 @@ export const BookReaderModal: React.FC = () => {
   const [quotePayload, setQuotePayload] = useState<QuoteCardPayload | null>(null);
   const [textSelection, setTextSelection] = useState<TextSelectionState | null>(null);
   const [hudMessage, setHudMessage] = useState<string | null>(null);
+  const [paraTranslations, setParaTranslations] = useState<Record<number, string>>({});
+  const [translatingParaIdx, setTranslatingParaIdx] = useState<number | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
@@ -986,6 +994,51 @@ export const BookReaderModal: React.FC = () => {
     [paragraphs]
   );
 
+  useEffect(() => {
+    if (!book?.id) {
+      setParaTranslations({});
+      return;
+    }
+    setParaTranslations(loadChapterTranslations(book.id, chapterIndex));
+    setTranslatingParaIdx(null);
+  }, [book?.id, chapterIndex]);
+
+  const handleTranslateParagraph = useCallback(
+    async (idx: number, para: string) => {
+      if (!book) return;
+      setTranslatingParaIdx(idx);
+      try {
+        const translated = await translateReaderParagraph({
+          text: para,
+          aiConfig: settings.aiConfig,
+        });
+        saveParagraphTranslation(book.id, chapterIndex, idx, translated);
+        setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : '段落翻译失败，请检查 AI 接口配置',
+          'warning'
+        );
+      } finally {
+        setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
+      }
+    },
+    [book, chapterIndex, settings.aiConfig, showToast]
+  );
+
+  const handleDismissTranslation = useCallback(
+    (idx: number) => {
+      if (!book) return;
+      removeParagraphTranslation(book.id, chapterIndex, idx);
+      setParaTranslations((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+    },
+    [book, chapterIndex]
+  );
+
   if (!book || !chapter) return null;
 
   const effectiveTheme: ReaderTheme = (() => {
@@ -1052,6 +1105,10 @@ export const BookReaderModal: React.FC = () => {
         onSaveExcerpt={handleSaveExcerpt}
         onOpenQuoteCard={handleOpenQuoteCard}
         onListenFromParagraph={handleListenFromParagraph}
+        translation={paraTranslations[idx]}
+        isTranslating={translatingParaIdx === idx}
+        onTranslateParagraph={(i, p) => void handleTranslateParagraph(i, p)}
+        onDismissTranslation={handleDismissTranslation}
         t={t}
       />
     );

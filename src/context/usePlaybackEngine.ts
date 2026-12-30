@@ -6,6 +6,7 @@ import { TTSEngine, type TTSVoiceOption } from '../player/ttsEngine';
 import { computeSleepFadeVolume } from '../utils/audioPlaybackHelpers';
 import { isAndroidNativeTtsAvailable, NativeTts } from '../player/nativeTts';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
+import { attachShakeToExtendListener } from '../player/shakeToExtend';
 import { accumulateDailyStat } from './playbackStatsHelpers';
 import { getTodayDateKey } from '../utils/format';
 import type { LibraryStore } from './useLibraryStore';
@@ -393,8 +394,25 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     };
     tick();
     const id = window.setInterval(tick, 500);
+    const detachShake = attachShakeToExtendListener(() => {
+      resetFade();
+      setSleepTimerState((prev) => {
+        if (prev.type !== 'minutes') return prev;
+        const baseEndsAt = Math.max(prev.endsAt, Date.now());
+        return {
+          type: 'minutes',
+          totalMinutes: prev.totalMinutes + 10,
+          endsAt: baseEndsAt + 10 * 60_000,
+        };
+      });
+      showToast(
+        bi('检测到摇一摇，睡眠定时已顺延 +10 分钟', 'Shake detected — sleep timer extended by +10 min'),
+        'info'
+      );
+    });
     return () => {
       window.clearInterval(id);
+      detachShake();
       resetFade();
     };
   }, [sleepTimer, showToast, stopAllEngines]);

@@ -1011,6 +1011,9 @@ export const ZH_DICT = {
   'book.exportSingleBundle': '导出单书迁移包 (.echoshelf.json)',
   'book.exportedSingleBundle': '已导出《{title}》单书迁移包（含正文、笔记与划线）',
   'book.importedSingleBundle': '已导入单书迁移包《{title}》（含 {notes} 条笔记 · {highlights} 条划线）',
+  'music.copyLyrics': '复制歌词',
+  'music.copiedLyrics': '已复制纯文本歌词到剪贴板',
+  'music.lyricsFontSize': '切换歌词字号',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  Copy,
   Disc3,
   FileText,
   Heart,
@@ -25,7 +26,21 @@ import { useMusicProgress } from '../context/MusicProgressContext';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
 import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
+import { copyTextToClipboard } from '../utils/exportHelper';
 import { AudioSpectrumBar } from './AudioSpectrumBar';
+
+const LYRICS_SCALE_KEY = 'echoshelf_music_lyrics_scale_v1';
+type LyricsScale = 'sm' | 'md' | 'lg';
+
+function loadLyricsScale(): LyricsScale {
+  try {
+    const raw = localStorage.getItem(LYRICS_SCALE_KEY);
+    if (raw === 'sm' || raw === 'md' || raw === 'lg') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'md';
+}
 
 interface ImmersiveMusicModalProps {
   open: boolean;
@@ -98,6 +113,7 @@ interface ImmersiveLyricsPanelProps {
   onResetOffset: () => void;
   onAttachLrc: (text: string) => void;
   onAutoMatchLyrics: () => void;
+  onCopyLyrics: (plainText: string) => void;
   labels: {
     clickToSeek: string;
     offsetEarly: string;
@@ -107,6 +123,8 @@ interface ImmersiveLyricsPanelProps {
     loadLrc: string;
     autoMatch: string;
     autoMatching: string;
+    copyLyrics: string;
+    lyricsFontSize: string;
   };
 }
 
@@ -121,6 +139,7 @@ interface ImmersiveLyricsListProps {
   onResetOffset: () => void;
   onAttachLrc: (text: string) => void;
   onAutoMatchLyrics: () => void;
+  onCopyLyrics: (plainText: string) => void;
   labels: ImmersiveLyricsPanelProps['labels'];
 }
 
@@ -140,10 +159,24 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
     onResetOffset,
     onAttachLrc,
     onAutoMatchLyrics,
+    onCopyLyrics,
     labels,
   }) => {
     const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
     const lrcInputRef = useRef<HTMLInputElement | null>(null);
+    const [lyricsScale, setLyricsScale] = useState<LyricsScale>(loadLyricsScale);
+
+    const cycleLyricsScale = () => {
+      setLyricsScale((prev) => {
+        const next: LyricsScale = prev === 'sm' ? 'md' : prev === 'md' ? 'lg' : 'sm';
+        try {
+          localStorage.setItem(LYRICS_SCALE_KEY, next);
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+    };
 
     useEffect(() => {
       if (!open || activeLrcIdx < 0) return;
@@ -163,51 +196,101 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {labels.clickToSeek}
               </span>
-              <div
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] tabular-nums"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onNudgeOffset(-0.5)}
-                  title={labels.offsetEarly}
-                  className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-                >
-                  -0.5s
-                </button>
-                <button
-                  type="button"
-                  onClick={onResetOffset}
-                  title={labels.offsetReset}
-                  className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
+                  onClick={cycleLyricsScale}
+                  title={labels.lyricsFontSize}
+                  aria-label={labels.lyricsFontSize}
+                  className="px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer hover:bg-[var(--bg-elevated)]"
                   style={{
-                    color:
-                      lyricsOffsetSec !== 0
-                        ? 'var(--brand-coral, #FF622E)'
-                        : 'var(--text-muted)',
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
                   }}
                 >
-                  {lyricsOffsetSec > 0
-                    ? `+${lyricsOffsetSec.toFixed(1)}s`
-                    : `${lyricsOffsetSec.toFixed(1)}s`}
+                  {lyricsScale === 'sm' ? 'A-' : lyricsScale === 'lg' ? 'A+' : 'A'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNudgeOffset(0.5)}
-                  title={labels.offsetLate}
-                  className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  onClick={() =>
+                    onCopyLyrics(
+                      lrcLines
+                        .map((l) => l.text.trim())
+                        .filter(Boolean)
+                        .join('\n')
+                    )
+                  }
+                  title={labels.copyLyrics}
+                  aria-label={labels.copyLyrics}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
                 >
-                  +0.5s
+                  <Copy className="w-3 h-3" />
+                  <span>{labels.copyLyrics}</span>
                 </button>
+                <div
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[11px] tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onNudgeOffset(-0.5)}
+                    title={labels.offsetEarly}
+                    className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    -0.5s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onResetOffset}
+                    title={labels.offsetReset}
+                    className="px-1.5 py-0.5 rounded-full font-semibold cursor-pointer"
+                    style={{
+                      color:
+                        lyricsOffsetSec !== 0
+                          ? 'var(--brand-coral, #FF622E)'
+                          : 'var(--text-muted)',
+                    }}
+                  >
+                    {lyricsOffsetSec > 0
+                      ? `+${lyricsOffsetSec.toFixed(1)}s`
+                      : `${lyricsOffsetSec.toFixed(1)}s`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNudgeOffset(0.5)}
+                    title={labels.offsetLate}
+                    className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    +0.5s
+                  </button>
+                </div>
               </div>
             </div>
             {lrcLines.map((line, idx) => {
               const active = idx === activeLrcIdx;
               const near = activeLrcIdx >= 0 && Math.abs(idx - activeLrcIdx) === 1;
+              const activeSizeClass =
+                lyricsScale === 'sm'
+                  ? 'text-lg sm:text-xl font-bold'
+                  : lyricsScale === 'lg'
+                    ? 'text-2xl sm:text-3xl font-bold'
+                    : 'text-xl sm:text-2xl font-bold';
+              const idleSizeClass =
+                lyricsScale === 'sm'
+                  ? 'text-sm sm:text-base'
+                  : lyricsScale === 'lg'
+                    ? 'text-lg sm:text-xl'
+                    : 'text-base sm:text-lg';
               return (
                 <button
                   key={`${line.timeSec}-${idx}`}
@@ -218,10 +301,10 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                   onClick={() => onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))}
                   className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed rounded-xl px-3 py-1.5 -mx-3 ${
                     active
-                      ? 'text-xl sm:text-2xl font-bold'
+                      ? activeSizeClass
                       : near
-                        ? 'text-base sm:text-lg opacity-75 hover:opacity-100'
-                        : 'text-base sm:text-lg opacity-50 hover:opacity-95'
+                        ? `${idleSizeClass} opacity-75 hover:opacity-100`
+                        : `${idleSizeClass} opacity-50 hover:opacity-95`
                   }`}
                   style={{
                     color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
@@ -297,6 +380,7 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
   onResetOffset,
   onAttachLrc,
   onAutoMatchLyrics,
+  onCopyLyrics,
   labels,
 }) => {
   const { currentTime } = useMusicProgress();
@@ -315,13 +399,14 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
       onResetOffset={onResetOffset}
       onAttachLrc={onAttachLrc}
       onAutoMatchLyrics={onAutoMatchLyrics}
+      onCopyLyrics={onCopyLyrics}
       labels={labels}
     />
   );
 };
 
 export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.memo(({ open, onClose }) => {
-  const { t } = useEchoShelf();
+  const { t, showToast } = useEchoShelf();
   const {
     currentTrack,
     isPlaying,
@@ -362,6 +447,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       loadLrc: t('music.loadLrc'),
       autoMatch: t('lyrics.autoMatchBtn'),
       autoMatching: t('lyrics.autoMatching'),
+      copyLyrics: t('music.copyLyrics'),
+      lyricsFontSize: t('music.lyricsFontSize'),
     }),
     [t]
   );
@@ -740,6 +827,11 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           onResetOffset={resetLyricsOffset}
           onAttachLrc={attachLrcToCurrent}
           onAutoMatchLyrics={() => void autoMatchLyrics(currentTrack, { skipCache: true })}
+          onCopyLyrics={(plainText) => {
+            void copyTextToClipboard(plainText).then((ok) => {
+              if (ok) showToast(t('music.copiedLyrics'), 'success');
+            });
+          }}
           labels={lyricsLabels}
         />
       </div>

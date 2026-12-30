@@ -1013,4 +1013,7 @@ export const EN_DICT: Record<I18nKey, string> = {
   'book.exportSingleBundle': 'Export Single-Book Pack (.echoshelf.json)',
   'book.exportedSingleBundle': 'Exported "{title}" bundle (text, notes & highlights)',
   'book.importedSingleBundle': 'Imported "{title}" bundle ({notes} notes · {highlights} highlights)',
+  'music.copyLyrics': 'Copy Lyrics',
+  'music.copiedLyrics': 'Copied plain-text lyrics to clipboard',
+  'music.lyricsFontSize': 'Cycle lyrics font size',
 };

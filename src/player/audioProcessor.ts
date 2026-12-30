@@ -55,6 +55,44 @@ export function isTrimSilenceCandidate(
   return rms / scale < 0.012;
 }
 
+const SILENCE_SAVED_KEY = 'echoshelf_silence_saved_sec_v1';
+
+/**
+ * Compute real-time seconds saved during an interval when trimSilence boosts playback rate.
+ */
+export function computeSilenceSavedDeltaSec(
+  intervalSec: number,
+  baseRate: number,
+  boostedRate: number
+): number {
+  if (intervalSec <= 0 || baseRate <= 0 || boostedRate <= baseRate) return 0;
+  const normalWallSec = (intervalSec * boostedRate) / baseRate;
+  return Math.max(0, normalWallSec - intervalSec);
+}
+
+export function getTotalSilenceSavedSec(): number {
+  if (typeof localStorage === 'undefined') return 0;
+  try {
+    const raw = Number(localStorage.getItem(SILENCE_SAVED_KEY) ?? '0');
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function recordSilenceSavedSec(deltaSec: number): number {
+  if (!Number.isFinite(deltaSec) || deltaSec <= 0) return getTotalSilenceSavedSec();
+  const next = Math.round((getTotalSilenceSavedSec() + deltaSec) * 10) / 10;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(SILENCE_SAVED_KEY, String(next));
+    } catch {
+      // ignore quota errors
+    }
+  }
+  return next;
+}
+
 export class AudiobookAudioProcessor {
   private audioEl: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
@@ -74,6 +112,7 @@ export class AudiobookAudioProcessor {
   private attached = false;
   private silentFrames = 0;
   private isSkippingSilence = false;
+  private pendingSavedSec = 0;
 
   /**
    * Check whether it's safe to route an audio src through Web Audio without triggering CORS zero-audio muting.
@@ -214,11 +253,26 @@ export class AudiobookAudioProcessor {
           this.isSkippingSilence = true;
           audio.playbackRate = Math.min(3.5, Math.round(this.config.baseRate * 2.1 * 100) / 100);
         }
+        if (this.isSkippingSilence) {
+          this.pendingSavedSec += computeSilenceSavedDeltaSec(
+            0.08,
+            this.config.baseRate,
+            audio.playbackRate
+          );
+          if (this.pendingSavedSec >= 1) {
+            recordSilenceSavedSec(this.pendingSavedSec);
+            this.pendingSavedSec = 0;
+          }
+        }
       } else {
         this.silentFrames = 0;
         if (this.isSkippingSilence) {
           this.isSkippingSilence = false;
           audio.playbackRate = this.config.baseRate;
+          if (this.pendingSavedSec >= 0.2) {
+            recordSilenceSavedSec(this.pendingSavedSec);
+            this.pendingSavedSec = 0;
+          }
         }
       }
     }, 80);
@@ -228,6 +282,10 @@ export class AudiobookAudioProcessor {
     if (this.silenceTimer !== null) {
       window.clearInterval(this.silenceTimer);
       this.silenceTimer = null;
+    }
+    if (this.pendingSavedSec >= 0.2) {
+      recordSilenceSavedSec(this.pendingSavedSec);
+      this.pendingSavedSec = 0;
     }
     this.silentFrames = 0;
     if (this.isSkippingSilence && this.audioEl) {

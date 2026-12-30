@@ -3,6 +3,7 @@ import { Repeat, X } from 'lucide-react';
 import type { AbLoopState } from '../../context/contextTypes';
 import type { I18nKey } from '../../i18n';
 import type { TTSVoiceOption } from '../../player/ttsEngine';
+import { getTotalSilenceSavedSec } from '../../player/audioProcessor';
 import type { PlayerSettings, SleepTimerMode } from '../../types/book';
 import { formatTime } from '../../utils/format';
 
@@ -312,6 +313,12 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                   </div>
                   <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
                     {t('player.trimDesc')}
+                    {getTotalSilenceSavedSec() >= 5 && (
+                      <span className="ml-1 font-tabular font-medium" style={{ color: 'var(--accent-text)' }}>
+                        · -{Math.floor(getTotalSilenceSavedSec() / 60)}m{' '}
+                        {Math.floor(getTotalSilenceSavedSec() % 60)}s
+                      </span>
+                    )}
                   </div>
                 </button>
               </div>

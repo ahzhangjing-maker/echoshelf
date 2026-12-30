@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isCorsSafeAudioSource, isTrimSilenceCandidate } from './audioProcessor';
+import {
+  computeSilenceSavedDeltaSec,
+  isCorsSafeAudioSource,
+  isTrimSilenceCandidate,
+} from './audioProcessor';
 
 describe('AudioProcessor safety helpers (P1-11)', () => {
   it('treats only same-origin / blob / data / asset sources as Web Audio safe', () => {
@@ -31,5 +35,15 @@ describe('AudioProcessor safety helpers (P1-11)', () => {
     // Sleep fade-out never accelerates narration.
     expect(isTrimSilenceCandidate(0.003, 1, true)).toBe(false);
     expect(isTrimSilenceCandidate(0.0005, 0.2, false)).toBe(true);
+  });
+
+  it('computes silence-skipping wall-clock seconds saved accurately', () => {
+    // At 1.0x base boosted to 2.0x for 1s, 2s of audio finishes in 1s -> 1.0s saved
+    expect(computeSilenceSavedDeltaSec(1, 1.0, 2.0)).toBeCloseTo(1.0, 5);
+    // At 1.5x base boosted to 3.0x for 0.08s -> 0.08s saved
+    expect(computeSilenceSavedDeltaSec(0.08, 1.5, 3.0)).toBeCloseTo(0.08, 5);
+    // Invalid or non-boosted inputs yield 0
+    expect(computeSilenceSavedDeltaSec(0.08, 1.5, 1.5)).toBe(0);
+    expect(computeSilenceSavedDeltaSec(0, 1.0, 2.0)).toBe(0);
   });
 });

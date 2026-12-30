@@ -1318,21 +1318,37 @@ export const BookReaderModal: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Exit-Zen Button when Toolbars are Hidden */}
+      {/* Ultra-thin Top Reading Progress Hairline + Exit-Zen Button when Toolbars are Hidden */}
       {chromeHidden && (
-        <button
-          type="button"
-          onClick={() => setChromeHidden(false)}
-          className="fixed top-3 right-4 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium shadow-lg backdrop-blur-md cursor-pointer opacity-70 hover:opacity-100 transition-opacity"
-          style={{
-            backgroundColor: tokens.surface,
-            color: tokens.text,
-            border: `1px solid ${tokens.border}`,
-          }}
-        >
-          <Minimize2 className="w-3.5 h-3.5" />
-          <span>{t('reader.exitDistractionFree')}</span>
-        </button>
+        <>
+          <div
+            aria-hidden="true"
+            className="fixed top-0 left-0 right-0 z-30 h-[2px] pointer-events-none"
+            style={{ backgroundColor: tokens.border }}
+          >
+            <div
+              className="h-full transition-[width] duration-150"
+              style={{
+                width: `${Math.max(0, Math.min(100, Math.round(effectiveRatio * 100)))}%`,
+                backgroundColor: 'var(--accent)',
+                opacity: 0.8,
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setChromeHidden(false)}
+            className="fixed top-3 right-4 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium shadow-lg backdrop-blur-md cursor-pointer opacity-70 hover:opacity-100 transition-opacity"
+            style={{
+              backgroundColor: tokens.surface,
+              color: tokens.text,
+              border: `1px solid ${tokens.border}`,
+            }}
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
+            <span>{t('reader.exitDistractionFree')}</span>
+          </button>
+        </>
       )}
 
       {/* Top Reader Toolbar */}

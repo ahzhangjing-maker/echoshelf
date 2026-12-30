@@ -185,6 +185,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
   const activeSentenceRef = useRef<HTMLDivElement | null>(null);
   const activeChapterBtnRef = useRef<HTMLButtonElement | null>(null);
+  const searchRunIdRef = useRef(0);
 
   const bookNotes = useMemo(
     () => notes.filter((n) => n.bookId === activeBook?.id),
@@ -298,6 +299,17 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   }, [activeBook?.id, activeChapterIndex]);
 
   useEffect(() => {
+    // Switching books clears stale chapter filter, in-book search hits, and cancels any in-flight search
+    searchRunIdRef.current += 1;
+    setChapterQuery('');
+    setFullTextQuery('');
+    setSearchHits([]);
+    setHasSearchedBook(false);
+    setIsSearchingBook(false);
+    setOpenPopover('none');
+  }, [activeBook?.id]);
+
+  useEffect(() => {
     if (settings.autoScrollTranscript) {
       setWindowAnchor(currentSentenceIndex);
     }
@@ -326,11 +338,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         setHasSearchedBook(false);
         return;
       }
+      const runId = ++searchRunIdRef.current;
       setIsSearchingBook(true);
       setHasSearchedBook(true);
       try {
         const hits: InBookSearchHit[] = [];
         const chapterTexts = await loadBookChapterTexts(activeBook.id, activeBook.chapters);
+        if (searchRunIdRef.current !== runId) return;
         for (let ci = 0; ci < activeBook.chapters.length; ci++) {
           const raw = chapterTexts[ci];
           if (!raw || !raw.toLowerCase().includes(q)) continue;
@@ -349,9 +363,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           }
           if (hits.length >= 120) break;
         }
-        setSearchHits(hits);
+        if (searchRunIdRef.current === runId) {
+          setSearchHits(hits);
+        }
       } finally {
-        setIsSearchingBook(false);
+        if (searchRunIdRef.current === runId) {
+          setIsSearchingBook(false);
+        }
       }
     },
     [activeBook, fullTextQuery]

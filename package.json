@@ -54,6 +54,7 @@
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",
+    "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "^9.2.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",

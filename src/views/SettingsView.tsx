@@ -31,6 +31,7 @@ import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { getTodayDateKey } from '../utils/format';
 import { isTauriDesktop } from '../utils/nativeFetch';
+import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
 import { quitDesktopApp } from '../utils/desktopBridge';
 import {
   ALTSTORE_SOURCE_URL,
@@ -149,7 +150,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onReplayOnboarding,
   onUpdateInfoChange,
 }) => {
-  const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload } =
+  const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload, t } =
     useEchoShelf();
   const { sources: musicSources, setSources: setMusicSources } = useMusicPlayer();
 
@@ -158,6 +159,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isExportingBackup, setIsExportingBackup] = useState(false);
   const [includeSecretsInBundle, setIncludeSecretsInBundle] = useState(false);
   const [bookSourcesRevision, setBookSourcesRevision] = useState(0);
+  const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
   const [localUpdateInfo, setLocalUpdateInfo] = useState<AvailableUpdateInfo | null>(
     updateInfo ?? null
   );
@@ -773,6 +775,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   checked={settings.preloadNextChapter}
                   onChange={(e) => updateSettings({ preloadNextChapter: e.target.checked })}
                   className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+
+              <label
+                className="flex items-center justify-between gap-3 p-3.5 rounded-xl border cursor-pointer max-w-md"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">{t('settings.hapticsTitle')}</div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings.hapticsDesc')}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={hapticsOn}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setHapticsOn(next);
+                    setHapticsEnabled(next);
+                    if (next) triggerHaptic('medium');
+                  }}
+                  className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
                 />
               </label>
             </div>

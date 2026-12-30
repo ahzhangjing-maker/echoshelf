@@ -33,6 +33,7 @@ import {
 import { BookCover } from './BookCover';
 import { DriveModeModal } from './DriveModeModal';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
+import { triggerHaptic } from '../utils/haptics';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -636,6 +637,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     }
   };
   const handleQuickTimestampNote = () => {
+    triggerHaptic('success');
     const excerpt = currentPreviewLine || activeChapter.title;
     addNote(activeChapter.title, isPodcast ? 'podcast' : 'bookmark', excerpt);
     showToast(t('player.bookmarkSaved'), 'success');

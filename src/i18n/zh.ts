@@ -328,6 +328,8 @@ export const ZH_DICT = {
   'about.noSignInRequiredZero': '不强制登录、不默认上传你的本地书籍、音频、书签或笔记；升级新版完整保留全部本地数据。',
   'about.freeOpenSourceArchitecture': '免费开源与可扩展架构：',
   'about.builtWithReactTypescriptTauri': '基于 React + TypeScript + Tauri + Capacitor 构建，遵循 MIT 开源协议，付费 API 仅作可选扩展。',
+  'settings.hapticsTitle': '触感反馈（震动）',
+  'settings.hapticsDesc': '在 iPhone（Taptic Engine）与移动端操作播控、收藏、手势与导航时提供细腻微震动反馈',
   'about.checkUpdates': '检查软件更新',
   'about.quickTour': '新手亮点导览',
   'about.githubRepository': 'GitHub 开源仓库',

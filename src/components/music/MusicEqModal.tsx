@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
 import { useModalEscape } from '../../hooks/useModalEscape';
+import { triggerHaptic } from '../../utils/haptics';
 import {
   EQ_BAND_LABELS,
   EQ_MAX_DB,
@@ -86,7 +87,10 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={resetEqBands}
+              onClick={() => {
+                triggerHaptic('selection');
+                resetEqBands();
+              }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={{
                 borderColor: 'var(--border-subtle)',
@@ -116,7 +120,10 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => setEqPreset(preset)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setEqPreset(preset);
+                  }}
                   className="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer"
                   style={
                     active

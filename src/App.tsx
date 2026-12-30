@@ -53,6 +53,7 @@ const DesktopLyricsSyncBridge = lazy(() =>
   import('./components/DesktopLyricsBar').then((m) => ({ default: m.DesktopLyricsSyncBridge }))
 );
 import { isTauriDesktop } from './utils/nativeFetch';
+import { triggerHaptic } from './utils/haptics';
 import { parsePwaLaunchParams } from './utils/pwaLaunch';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
@@ -1073,7 +1074,10 @@ const AppShell: React.FC = () => {
               key={pillar.id}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => setActiveTab(pillar.id)}
+              onClick={() => {
+                triggerHaptic('selection');
+                setActiveTab(pillar.id);
+              }}
               className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors min-w-0"
               style={{ color: isActive ? 'var(--accent-text)' : 'var(--text-muted)' }}
             >

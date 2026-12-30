@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useRef, useState } from 'react';
+import { triggerHaptic } from '../utils/haptics';
 
 export function computeDampedDragOffset(rawDeltaY: number, maxOffset = 220): number {
   if (!Number.isFinite(rawDeltaY) || rawDeltaY <= 0) return 0;
@@ -49,6 +50,7 @@ export function useSwipeDownDismiss({
       setDragOffsetY(0);
       if (!enabled || startY === null || typeof endY !== 'number') return;
       if (endY - startY >= thresholdPx) {
+        triggerHaptic('light');
         onDismiss();
       }
     },

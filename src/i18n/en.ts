@@ -330,6 +330,8 @@ export const EN_DICT: Record<I18nKey, string> = {
   'about.noSignInRequiredZero': 'No sign-in required, zero automatic uploads of books, audio, or notes. Upgrades preserve all local library data seamlessly.',
   'about.freeOpenSourceArchitecture': 'Free & Open-Source Architecture: ',
   'about.builtWithReactTypescriptTauri': 'Built with React, TypeScript, Tauri, and Capacitor under the MIT License. Paid APIs remain strictly optional.',
+  'settings.hapticsTitle': 'Haptic Feedback',
+  'settings.hapticsDesc': 'Subtle tactile feedback (iOS Taptic Engine / mobile vibration) for playback, likes, gestures, and tabs',
   'about.checkUpdates': 'Check Updates',
   'about.quickTour': 'Quick Tour',
   'about.githubRepository': 'GitHub Repository',

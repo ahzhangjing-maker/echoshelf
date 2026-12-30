@@ -23,6 +23,7 @@ import {
   normalizeEqBands,
 } from '../music/musicEq';
 import { deduplicateMusicTracks } from '../music/trackDeduplicator';
+import { triggerHaptic } from '../utils/haptics';
 import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetcher';
 import {
   addTrackIdToPlaylist,
@@ -651,9 +652,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const isFavorite = useCallback((trackId: string) => favoriteSet.has(trackId), [favoriteSet]);
 
   const toggleFavorite = useCallback((trackId: string) => {
-    setFavoriteIds((prev) =>
-      prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [trackId, ...prev]
-    );
+    setFavoriteIds((prev) => {
+      const removing = prev.includes(trackId);
+      triggerHaptic(removing ? 'light' : 'success');
+      return removing ? prev.filter((id) => id !== trackId) : [trackId, ...prev];
+    });
   }, []);
 
   const createPlaylist = useCallback(
@@ -1349,6 +1352,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const togglePlayPause = useCallback(
     (fallbackQueue?: MusicTrack[]) => {
+      triggerHaptic('medium');
       const el = audioRef.current;
       if (!el) return;
       if (!currentTrack) {
@@ -1432,6 +1436,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [currentTrackId]);
 
   const playNext = useCallback(() => {
+    triggerHaptic('light');
     const list = getActiveQueue();
     if (list.length === 0) return;
     const idx = list.findIndex((tr) => tr.id === currentTrackId);
@@ -1443,6 +1448,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [currentTrackId, getActiveQueue, playTrack, repeatMode]);
 
   const playPrev = useCallback(() => {
+    triggerHaptic('light');
     const list = getActiveQueue();
     if (list.length === 0) return;
     const idx = list.findIndex((tr) => tr.id === currentTrackId);

@@ -557,7 +557,10 @@ export const ImportSourcesView: React.FC = () => {
               value={opdsFilterQuery}
               onChange={(e) => setOpdsFilterQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && opdsFilterQuery) setOpdsFilterQuery('');
+                if (e.key === 'Escape' && opdsFilterQuery) {
+                  e.stopPropagation();
+                  setOpdsFilterQuery('');
+                }
               }}
               placeholder="在当前书库目录内筛选书名、作者或简介..."
               aria-label="在当前书库目录内筛选书名、作者或简介"
@@ -773,7 +776,14 @@ export const ImportSourcesView: React.FC = () => {
                     setSmartUrl(e.target.value);
                     if (importError) setImportError(null);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && smartUrl) {
+                      e.stopPropagation();
+                      setSmartUrl('');
+                    }
+                  }}
                   placeholder="粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接..."
+                  aria-label="电子书源或网页文章链接"
                   className="flex-1 bg-transparent text-sm outline-none min-w-0"
                   style={{ color: 'var(--text-primary)' }}
                 />
@@ -1090,6 +1100,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 placeholder='{"title": "我的书单", "author": "作者", "chapters": [{"title": "第一章", "textContent": "..."}]}'
+                aria-label="开放 JSON 书单原文"
                 className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -1169,7 +1180,14 @@ export const ImportSourcesView: React.FC = () => {
                   required
                   value={opdsUrl}
                   onChange={(e) => setOpdsUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && opdsUrl) {
+                      e.stopPropagation();
+                      setOpdsUrl('');
+                    }
+                  }}
                   placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
+                  aria-label="私有 OPDS 目录地址"
                   className="flex-1 bg-transparent text-xs font-mono outline-none min-w-0"
                   style={{ color: 'var(--text-primary)' }}
                 />
@@ -1206,6 +1224,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={opdsUser}
                 onChange={(e) => setOpdsUser(e.target.value)}
                 placeholder="用户名（可选）"
+                aria-label="OPDS 用户名"
                 className="px-3 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -1218,6 +1237,7 @@ export const ImportSourcesView: React.FC = () => {
                 value={opdsPass}
                 onChange={(e) => setOpdsPass(e.target.value)}
                 placeholder="密码（可选，不保存）"
+                aria-label="OPDS 密码"
                 className="px-3 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',

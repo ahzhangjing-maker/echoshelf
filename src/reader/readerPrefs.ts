@@ -729,3 +729,27 @@ export function consumePendingCompanionPrompt(): PendingCompanionPrompt | null {
   pendingCompanionPrompt = null;
   return item;
 }
+
+/**
+ * Locates the exact 0-based paragraph index containing `quote` inside `rawText`
+ * (using the same `splitChapterParagraphs` logic as `BookReaderModal`).
+ * Falls back to matching a normalized 24-char prefix when punctuation/whitespace differs.
+ */
+export function locateQuoteParagraphIndex(rawText: string, quote: string): number {
+  const q = quote.trim();
+  if (!rawText || !q) return 0;
+  const paragraphs = splitChapterParagraphs(rawText);
+  if (paragraphs.length === 0) return 0;
+
+  const exactIdx = paragraphs.findIndex((p) => p.includes(q));
+  if (exactIdx >= 0) return exactIdx;
+
+  const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+  const qNorm = norm(q);
+  const probe = qNorm.slice(0, Math.min(24, qNorm.length));
+  if (probe.length >= 4) {
+    const fuzzyIdx = paragraphs.findIndex((p) => norm(p).includes(probe));
+    if (fuzzyIdx >= 0) return fuzzyIdx;
+  }
+  return 0;
+}

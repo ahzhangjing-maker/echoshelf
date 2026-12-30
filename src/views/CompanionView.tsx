@@ -33,7 +33,11 @@ import {
 } from '../ai/llmClient';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { clampCompanionPrompt } from '../ai/promptLimits';
-import { consumePendingCompanionPrompt, setPendingReaderJump } from '../reader/readerPrefs';
+import {
+  consumePendingCompanionPrompt,
+  locateQuoteParagraphIndex,
+  setPendingReaderJump,
+} from '../reader/readerPrefs';
 
 
 /** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
@@ -291,10 +295,15 @@ export const CompanionView: React.FC = () => {
 
   const jumpToCitation = (q: GroundedQuote) => {
     if (!book) return;
+    const matchedRec =
+      (onDemandChapter?.chapterIndex === q.chapterIndex ? onDemandChapter : null) ??
+      chapterRecords.find((r) => r.chapterIndex === q.chapterIndex);
+    const chapterText = matchedRec?.text ?? book.chapters[q.chapterIndex]?.textContent ?? '';
+    const paragraphIndex = locateQuoteParagraphIndex(chapterText, q.quote);
     setPendingReaderJump({
       bookId: book.id,
       chapterIndex: q.chapterIndex,
-      paragraphIndex: 0,
+      paragraphIndex,
     });
     openBookReader(book.id);
   };

@@ -18,6 +18,7 @@ import {
   loadDailyGoalMinutes,
   loadReaderPosition,
   loadReaderPrefs,
+  locateQuoteParagraphIndex,
   paginateParagraphs,
   READER_HIGHLIGHTS_KEY,
   READER_POSITIONS_KEY,
@@ -68,6 +69,13 @@ describe('readerPrefs helpers', () => {
       '第三段。',
     ]);
     expect(splitChapterParagraphs('   \n\n  ')).toEqual([]);
+  });
+
+  it('locates exact or fuzzy paragraph index for AI companion citations', () => {
+    const chapter = '第一章开篇。\n\n中间段落讲述了主角在星际舰队中的抉择。\n\n尾声留白。';
+    expect(locateQuoteParagraphIndex(chapter, '主角在星际舰队中的抉择')).toBe(1);
+    expect(locateQuoteParagraphIndex(chapter, '尾声 留白')).toBe(2);
+    expect(locateQuoteParagraphIndex(chapter, '不存在的句子')).toBe(0);
   });
 
   it('estimates reading minutes for both CJK and English text', () => {

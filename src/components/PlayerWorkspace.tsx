@@ -488,7 +488,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       className={
         variant === 'modal'
           ? 'fixed inset-0 z-50 flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]'
-          : 'flex flex-col h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3rem)] rounded-3xl border overflow-hidden'
+          : 'relative flex flex-col h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3rem)] rounded-3xl border overflow-hidden'
       }
       style={{
         backgroundColor: 'var(--bg-app)',
@@ -497,6 +497,15 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         boxShadow: variant === 'page' ? 'var(--shadow-card)' : undefined,
       }}
     >
+      {/* Full-bleed Ambient Cover-Palette Lighting Layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+        style={{
+          opacity: isPlaying ? 0.95 : 0.45,
+          background: `radial-gradient(ellipse 68% 58% at 22% 36%, ${activeBook.coverPalette[0]}29, transparent 72%), radial-gradient(ellipse 52% 48% at 78% 72%, ${activeBook.coverPalette[1]}20, transparent 72%)`,
+        }}
+      />
       {/* Top Bar */}
       <PlayerTopBar
         variant={variant}
@@ -906,8 +915,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
         {/* Right: Synced Transcript, Chapters, Play Queue & Book Notes */}
         <section
-          className="lg:col-span-7 flex flex-col min-h-[380px] lg:min-h-0 overflow-hidden"
-          style={{ backgroundColor: 'var(--bg-surface)' }}
+          className="relative z-10 lg:col-span-7 flex flex-col min-h-[380px] lg:min-h-0 overflow-hidden backdrop-blur-md"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--bg-surface) 86%, transparent)' }}
         >
           {/* Right Panel Tabs */}
           <div

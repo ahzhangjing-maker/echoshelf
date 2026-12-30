@@ -188,7 +188,11 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
 
     return (
       <div
-        className="lg:col-span-7 echo-card p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col"
+        className="lg:col-span-7 rounded-2xl border backdrop-blur-xl p-6 sm:p-8 h-[46vh] lg:h-[64vh] overflow-y-auto flex flex-col shadow-sm"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 78%, transparent)',
+          borderColor: 'var(--border-subtle)',
+        }}
       >
         {lrcLines.length > 0 ? (
           <div className="space-y-3 my-auto">
@@ -517,12 +521,22 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       aria-modal="true"
       data-music-immersive="true"
       aria-label={t('music.immersiveTitle')}
-      className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl animate-player-sheet-up"
+      className="fixed inset-0 z-50 flex flex-col backdrop-blur-2xl animate-player-sheet-up overflow-hidden"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-app) 96%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-app) 94%, transparent)',
         color: 'var(--text-primary)',
       }}
     >
+      {/* Full-bleed Ambient Cover Glow Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 transition-opacity duration-700"
+        style={{
+          opacity: isPlaying ? 0.9 : 0.45,
+          background:
+            'radial-gradient(ellipse 65% 55% at 24% 38%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%), radial-gradient(ellipse 55% 50% at 78% 68%, color-mix(in srgb, var(--brand-coral) 16%, transparent), transparent 72%)',
+        }}
+      />
       {/* Top Bar */}
       <div
         className="flex items-center justify-between gap-4 px-5 sm:px-8 py-3.5 border-b"

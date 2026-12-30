@@ -30,6 +30,7 @@ permissions:
 jobs:
   prepare-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       tag_name: ${{ steps.meta.outputs.tag_name }}
     steps:
@@ -63,6 +64,7 @@ jobs:
     needs: prepare-release
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'offline-web'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -179,6 +181,7 @@ jobs:
               src-tauri/target/release/bundle/appimage/*.AppImage
               src-tauri/target/release/bundle/appimage/*.AppImage.sig
     runs-on: ${{ matrix.platform }}
+    timeout-minutes: 45
     steps:
       - name: Skip non-macOS when target=macos
         if: github.event_name == 'workflow_dispatch' && inputs.target == 'macos' && matrix.id != 'macos'
@@ -318,6 +321,7 @@ jobs:
     needs: prepare-release
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'android'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -412,6 +416,7 @@ jobs:
     # dropped after 15 min). The Intel pool builds the same unsigned iOS device
     # archive reliably, so pin this job there.
     runs-on: macos-15-intel
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -470,6 +475,7 @@ jobs:
     needs: [prepare-release, build-offline-web, build-desktop, build-android, build-ios]
     if: always() && (needs.build-offline-web.result == 'success' || needs.build-desktop.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/setup-node@v7
         with:

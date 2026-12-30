@@ -9,17 +9,22 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-life-guide
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
 
       - name: Sync HowToLiveBetter chapters
         run: node scripts/sync-how-to-live-better.mjs
@@ -34,4 +39,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/books/how-to-live-better.json
           git commit -m "chore(books): sync HowToLiveBetter to latest upstream"
+          git pull --rebase origin main
           git push

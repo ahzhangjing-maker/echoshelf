@@ -33,6 +33,8 @@ import {
 } from '../music/pluginEngine';
 import type { MusicSourceConfig, MusicTrack } from '../types/music';
 import { generateId } from '../utils/format';
+import { exportTextFile } from '../utils/exportHelper';
+import { sanitizeFilename } from '../studio/audiobookBuilder';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 
@@ -661,7 +663,7 @@ export const MusicView: React.FC = () => {
   };
 
 
-  const handleExportPlaylist = (format: 'm3u' | 'json') => {
+  const handleExportPlaylist = async (format: 'm3u' | 'json') => {
     const remoteCount = filteredTracks.filter(
       (tr) => tr.streamUrl && !tr.streamUrl.startsWith('blob:')
     ).length;
@@ -680,15 +682,11 @@ export const MusicView: React.FC = () => {
       format === 'm3u'
         ? exportTracksToM3u(filteredTracks)
         : exportTracksToJson(filteredTracks, label);
-    const blob = new Blob([content], {
-      type: format === 'm3u' ? 'audio/x-mpegurl;charset=utf-8' : 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `echoshelf-playlist.${format}`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const mime =
+      format === 'm3u' ? 'audio/x-mpegurl;charset=utf-8' : 'application/json;charset=utf-8';
+    const filename = `${sanitizeFilename(label)}.${format}`;
+    const result = await exportTextFile(filename, content, mime);
+    if (result === 'cancelled') return;
     notify(
       t('music.exportedPlaylist', { count: remoteCount, format: format.toUpperCase() }),
       'success'

@@ -22,8 +22,12 @@ import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
-import { loadBookChapterText, loadBookChapterTexts } from '../studio/audiobookBuilder';
-import { copyTextToClipboard } from '../utils/exportHelper';
+import {
+  loadBookChapterText,
+  loadBookChapterTexts,
+  sanitizeFilename,
+} from '../studio/audiobookBuilder';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { ReaderBottomBar } from './reader/ReaderBottomBar';
@@ -980,20 +984,17 @@ export const BookReaderModal: React.FC = () => {
     setEditingNoteParaIdx(null);
   }, []);
 
-  const handleExportHighlightsMd = useCallback(() => {
+  const handleExportHighlightsMd = useCallback(async () => {
     const curBook = bookRef.current;
     if (!curBook || highlights.length === 0) return;
     const md = exportHighlightsToMarkdown(curBook, highlights, resolvedLocale);
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const safeTitle = curBook.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'echoshelf';
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeTitle}-highlights.md`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const safeTitle = sanitizeFilename(curBook.title).slice(0, 60) || 'echoshelf';
+    const result = await exportTextFile(
+      `${safeTitle}-highlights.md`,
+      md,
+      'text/markdown;charset=utf-8'
+    );
+    if (result === 'cancelled') return;
     showToast(t('reader.exportedNotesToast', { count: highlights.length }), 'success');
   }, [highlights, resolvedLocale, showToast, t]);
 

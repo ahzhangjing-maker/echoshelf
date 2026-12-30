@@ -24,6 +24,7 @@ import { splitIntoSentences } from '../utils/format';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { ReaderBottomBar } from './reader/ReaderBottomBar';
 import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
+import { ReaderFooterNav } from './reader/ReaderFooterNav';
 import { ReaderParagraphRow } from './reader/ReaderParagraphRow';
 import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderTopBar } from './reader/ReaderTopBar';
@@ -1412,92 +1413,20 @@ export const BookReaderModal: React.FC = () => {
             )}
 
             {/* Footer Navigation: Paged Turn Controls vs Chapter Controls */}
-            {prefs.viewMode === 'paged' ? (
-              <footer
-                className="mt-10 pt-5 border-t flex items-center justify-between gap-3 font-sans"
-                style={{ borderColor: tokens.border }}
-              >
-                <button
-                  type="button"
-                  disabled={!canPrevPage}
-                  onClick={goPrevPage}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                  style={{
-                    backgroundColor: tokens.surface,
-                    borderColor: tokens.border,
-                    color: tokens.text,
-                  }}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>{pageIndex === 0 ? t('reader.prevChapter') : t('reader.prevPage')}</span>
-                </button>
-
-                <div className="text-center">
-                  <div className="text-xs font-mono font-medium" style={{ color: tokens.text }}>
-                    {t('reader.pageCounter', {
-                      current: pages.length > 0 ? pageIndex + 1 : 0,
-                      total: pages.length,
-                    })}
-                  </div>
-                  <div
-                    className="text-[10px] hidden sm:block mt-0.5"
-                    style={{ color: tokens.muted }}
-                  >
-                    {t('reader.pagedHint')}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!canNextPage}
-                  onClick={goNextPage}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <span>
-                    {pageIndex >= Math.max(0, pages.length - 1)
-                      ? t('reader.nextChapter')
-                      : t('reader.nextPage')}
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </footer>
-            ) : (
-              <footer
-                className="mt-12 pt-6 border-t flex items-center justify-between gap-3 font-sans"
-                style={{ borderColor: tokens.border }}
-              >
-                <button
-                  type="button"
-                  disabled={chapterIndex <= 0}
-                  onClick={() => goToChapter(chapterIndex - 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                  style={{
-                    backgroundColor: tokens.surface,
-                    borderColor: tokens.border,
-                    color: tokens.text,
-                  }}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>{t('reader.prevChapter')}</span>
-                </button>
-
-                <span className="text-xs font-mono" style={{ color: tokens.muted }}>
-                  {chapterIndex + 1} / {book.chapters.length}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={chapterIndex >= book.chapters.length - 1}
-                  onClick={() => goToChapter(chapterIndex + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-white cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <span>{t('reader.nextChapter')}</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </footer>
-            )}
+            <ReaderFooterNav
+              viewMode={prefs.viewMode}
+              tokens={tokens}
+              pageIndex={pageIndex}
+              pageCount={pages.length}
+              canPrevPage={canPrevPage}
+              canNextPage={canNextPage}
+              chapterIndex={chapterIndex}
+              chapterCount={book.chapters.length}
+              onPrevPage={goPrevPage}
+              onNextPage={goNextPage}
+              onGoToChapter={goToChapter}
+              t={t}
+            />
           </article>
         </div>
       </div>

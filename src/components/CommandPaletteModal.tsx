@@ -50,7 +50,7 @@ interface CommandPaletteModalProps {
 
 interface PaletteAction {
   id: string;
-  group: 'books' | 'music' | 'actions' | 'nav' | 'themes';
+  group: 'books' | 'music' | 'notes' | 'actions' | 'nav' | 'themes';
   title: string;
   subtitle?: string;
   keywords: string;
@@ -69,11 +69,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 }) => {
   const {
     books,
+    notes,
     activeBook,
     isPlaying,
     resolvedLocale,
     playBook,
     openBookReader,
+    jumpToNote,
     togglePlay,
     setActiveTab,
     updateSettings,
@@ -302,7 +304,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       run: closeAnd(() => updateSettings({ theme: th.id })),
     }));
 
-    return [...quickActions, ...bookItems, ...musicItems, ...navItems, ...themeItems].map(
+    const noteItems: PaletteAction[] = notes.slice(0, 200).map((n) => {
+      const display = (n.note || n.excerpt || n.chapterTitle).trim();
+      return {
+        id: `note:${n.id}`,
+        group: 'notes',
+        title: display.length > 52 ? `${display.slice(0, 51)}…` : display,
+        subtitle: `${n.bookTitle} · ${n.chapterTitle}${n.tag ? ` · #${n.tag}` : ''}`,
+        keywords: `note bookmark 笔记 书签 ${n.bookTitle} ${n.chapterTitle} ${n.tag ?? ''} ${n.excerpt} ${n.note}`,
+        icon: Bookmark,
+        run: closeAnd(() => jumpToNote(n)),
+      };
+    });
+
+    return [...quickActions, ...bookItems, ...musicItems, ...noteItems, ...navItems, ...themeItems].map(
       (item) => ({
         ...item,
         searchText: `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase(),
@@ -315,7 +330,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     isEn,
     isMusicPlaying,
     isPlaying,
+    jumpToNote,
     musicTracks,
+    notes,
     onClose,
     onOpenAbout,
     onOpenPreferences,
@@ -422,12 +439,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         books: 'Library Books',
         music: 'Music',
         nav: 'Navigation',
+        notes: 'Notes & Bookmarks',
         themes: 'Themes',
       }
     : {
         actions: '快捷操作',
         books: '我的书架',
         music: '音乐曲目',
+        notes: '书签与笔记',
         nav: '功能模块',
         themes: '外观主题',
       };

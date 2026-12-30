@@ -640,7 +640,18 @@ export const BookReaderModal: React.FC = () => {
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault();
+        setChromeHidden(false);
+        setShowSettings(false);
+        setShowAmbient(false);
+        setDrawerTab('search');
+        setShowDrawer(true);
+        window.setTimeout(() => searchInputRef.current?.focus(), 30);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         if (quotePayload) {
@@ -663,7 +674,7 @@ export const BookReaderModal: React.FC = () => {
         return;
       }
       if (inInput) return;
-      if (e.key === 'f' || e.key === 'F') {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         setChromeHidden((prev) => {
           const next = !prev;

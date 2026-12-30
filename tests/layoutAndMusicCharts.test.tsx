@@ -39,6 +39,7 @@ vi.mock('../src/context/MusicPlayerContext', () => ({
     playlists: EMPTY_PLAYLISTS,
     toggleFavorite: mockToggleFavorite,
     createPlaylist: vi.fn(),
+    importPlaylist: vi.fn(),
     renamePlaylist: vi.fn(),
     deletePlaylist: vi.fn(),
     removeTrackFromPlaylist: vi.fn(),

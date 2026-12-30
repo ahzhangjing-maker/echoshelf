@@ -1106,6 +1106,18 @@ export const ZH_DICT = {
   'music.onlineDedupToggle': '智能去重',
   'music.onlineAltSourcesBadge': '+{count} 备选源',
   'music.onlineFilterAria': '按平台或音源筛选搜索结果',
+  'playlist.importBtn': '导入歌单',
+  'playlist.importTitle': '导入外部歌单（公开链接 / JSON / M3U / 文本清单）',
+  'playlist.importNamePlaceholder': '歌单名称（留空则自动识别）',
+  'playlist.importUrlPlaceholder': '可选：粘贴公开 JSON / M3U 歌单链接 (https://...)',
+  'playlist.importTextPlaceholder':
+    '或直接粘贴每行「歌名 - 歌手」文本清单、JSON 或 M3U 内容...\n示例：\n晴天 - 周杰伦\n孤勇者 - 陈奕迅',
+  'playlist.importHint': '仅有「歌名 + 歌手」的曲目在点击播放时，会自动通过当前已启用的可搜索音源匹配播放。',
+  'playlist.importSubmit': '解析并导入歌单',
+  'playlist.importing': '导入中...',
+  'playlist.importedToast': '已导入歌单「{name}」（共 {count} 首）',
+  'playlist.importedMetadataToast': '已导入歌单「{name}」（{count} 首，其中 {meta} 首播放时自动匹配音源）',
+  'playlist.importFailed': '导入歌单失败：{msg}',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

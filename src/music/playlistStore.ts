@@ -1,5 +1,8 @@
 import type { MusicPlaylist, MusicTrack } from '../types/music';
 import { generateId } from '../utils/format';
+import { nativeFetch } from '../utils/nativeFetch';
+import { sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
+import { parseM3uPlaylist } from './musicSources';
 
 const PLAYLISTS_STORAGE_KEY = 'echoshelf_music_playlists_v1';
 const MAX_PLAYLISTS = 60;
@@ -167,4 +170,317 @@ export function resolvePlaylistTracks(
     if (tr) resolved.push(tr);
   }
   return resolved;
+}
+
+// ─── External Playlist Migration (JSON / M3U / "Title - Artist" Text List) ───
+
+export interface ParsedExternalPlaylist {
+  name: string;
+  tracks: MusicTrack[];
+  metadataOnlyCount: number;
+}
+
+export const PLAYLIST_IMPORT_SOURCE_ID = 'playlist-import';
+
+const LEADING_INDEX_RE = /^\s*(?:\d{1,4}\s*[.、)\]]\s*|[-*•·]\s+)/;
+const LINE_SPLIT_RE = /\s+(?:-|—|–|\|)\s+|\t+|(?<=[^\s])\s*[-—–]\s*(?=[^\s])/;
+const HTML_DOC_RE = /^\s*(?:<!doctype\s+html|<html\b)/i;
+
+function pickFirstString(obj: Record<string, unknown>, keys: string[]): string {
+  for (const k of keys) {
+    const val = obj[k];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  return '';
+}
+
+function normalizeJsonArtist(obj: Record<string, unknown>): string {
+  const direct = pickFirstString(obj, ['artist', 'singer', 'author', 'artistName']);
+  if (direct) return direct;
+  const arr = obj.artists ?? obj.ar;
+  if (Array.isArray(arr)) {
+    const names = arr
+      .map((item) => {
+        if (typeof item === 'string') return item.trim();
+        if (item && typeof item === 'object') {
+          return pickFirstString(item as Record<string, unknown>, ['name', 'title']);
+        }
+        return '';
+      })
+      .filter(Boolean);
+    if (names.length > 0) return names.join(' / ');
+  }
+  return '未知歌手';
+}
+
+/**
+ * Parses a plain-text song list (`Title - Artist`, `1. Title - Artist`, `Title\tArtist`)
+ * into metadata-only `MusicTrack` entries that auto-resolve via searchable sources on play.
+ */
+export function parsePlaylistTextList(
+  rawText: string,
+  opts?: { name?: string; idGenerator?: () => string }
+): ParsedExternalPlaylist {
+  const makeId = opts?.idGenerator ?? (() => generateId('mimp'));
+  const lines = rawText.split(/\r?\n/);
+  let detectedName = opts?.name?.trim() || '';
+  const tracks: MusicTrack[] = [];
+  const seen = new Set<string>();
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('#')) {
+      const headerMatch = trimmed.match(/^#\s*(?:playlist|name|歌单)\s*[:：]\s*(.+)$/i);
+      if (headerMatch && !detectedName) {
+        detectedName = headerMatch[1].trim();
+      }
+      continue;
+    }
+
+    const cleaned = trimmed.replace(LEADING_INDEX_RE, '').trim();
+    if (!cleaned) continue;
+
+    let title = cleaned;
+    let artist = '未知歌手';
+    const parts = cleaned.split(LINE_SPLIT_RE).map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      title = parts[0];
+      artist = parts.slice(1).join(' - ');
+    }
+
+    const dedupKey = `${title.toLowerCase()}::${artist.toLowerCase()}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+
+    tracks.push({
+      id: makeId(),
+      title,
+      artist,
+      streamUrl: '',
+      sourceId: PLAYLIST_IMPORT_SOURCE_ID,
+      sourceName: detectedName || '导入歌单',
+      lazyResolve: true,
+    });
+    if (tracks.length >= MAX_TRACKS_PER_PLAYLIST) break;
+  }
+
+  const finalName = detectedName || '导入歌单';
+  for (const tr of tracks) {
+    tr.sourceName = finalName;
+  }
+
+  return {
+    name: finalName,
+    tracks,
+    metadataOnlyCount: tracks.length,
+  };
+}
+
+/**
+ * Parses public JSON, M3U/M3U8, or plain-text `"Title - Artist"` playlist content
+ * into an EchoShelf local playlist payload.
+ */
+export function parseExternalPlaylistContent(
+  rawText: string,
+  opts?: { name?: string; fallbackName?: string; sourceUrl?: string; idGenerator?: () => string }
+): ParsedExternalPlaylist {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error('Playlist content is empty.');
+  }
+  if (HTML_DOC_RE.test(trimmed)) {
+    throw new Error('Received an HTML webpage instead of JSON, M3U, or text playlist content.');
+  }
+
+  const makeId = opts?.idGenerator ?? (() => generateId('mimp'));
+  const defaultName = opts?.name?.trim() || opts?.fallbackName?.trim() || '导入歌单';
+
+  // 1) M3U / M3U8 playlist
+  if (/^#EXTM3U\b/i.test(trimmed) || trimmed.includes('#EXTINF:')) {
+    const parsed = parseM3uPlaylist(trimmed, {
+      sourceId: PLAYLIST_IMPORT_SOURCE_ID,
+      sourceName: defaultName,
+      feedUrl: opts?.sourceUrl,
+    });
+    if (parsed.length === 0) {
+      throw new Error('No playable entries found in M3U playlist.');
+    }
+    return {
+      name: defaultName,
+      tracks: parsed.slice(0, MAX_TRACKS_PER_PLAYLIST),
+      metadataOnlyCount: 0,
+    };
+  }
+
+  // 2) JSON playlist (supports EchoShelf JSON, LX/MusicFree exports, or array of tracks)
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(trimmed);
+    } catch {
+      throw new Error('Invalid JSON playlist syntax.');
+    }
+
+    let playlistName = opts?.name?.trim() || '';
+    let rawList: unknown[] = [];
+
+    if (Array.isArray(parsedJson)) {
+      rawList = parsedJson;
+    } else if (parsedJson && typeof parsedJson === 'object') {
+      const obj = parsedJson as Record<string, unknown>;
+      if (!playlistName) {
+        playlistName = pickFirstString(obj, ['name', 'title', 'playlistName']);
+      }
+      const nestedPlaylist =
+        obj.playlist && typeof obj.playlist === 'object'
+          ? (obj.playlist as Record<string, unknown>)
+          : null;
+      if (nestedPlaylist && !playlistName) {
+        playlistName = pickFirstString(nestedPlaylist, ['name', 'title']);
+      }
+
+      const candidateArrays = [
+        obj.tracks,
+        obj.list,
+        obj.songs,
+        obj.musicList,
+        obj.data,
+        nestedPlaylist?.tracks,
+        nestedPlaylist?.list,
+        nestedPlaylist?.songs,
+      ];
+      for (const candidate of candidateArrays) {
+        if (Array.isArray(candidate)) {
+          rawList = candidate;
+          break;
+        }
+      }
+    }
+
+    const finalName = playlistName || defaultName;
+    const tracks: MusicTrack[] = [];
+    let metadataOnlyCount = 0;
+
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const title = pickFirstString(rec, ['title', 'name', 'songName']);
+      if (!title) continue;
+      const artist = normalizeJsonArtist(rec);
+      const album =
+        pickFirstString(rec, ['album', 'albumName']) ||
+        (rec.al && typeof rec.al === 'object'
+          ? pickFirstString(rec.al as Record<string, unknown>, ['name'])
+          : undefined);
+      const rawUrl = pickFirstString(rec, ['streamUrl', 'url', 'audioUrl', 'src']);
+      const safeUrl = rawUrl
+        ? opts?.sourceUrl
+          ? sanitizeUrlFromFeed(rawUrl, opts.sourceUrl)
+          : sanitizeRemoteHttpUrl(rawUrl, { allowLocal: true })
+        : null;
+      const coverRaw = pickFirstString(rec, ['coverUrl', 'cover', 'artwork', 'picUrl']);
+      const safeCover = coverRaw
+        ? opts?.sourceUrl
+          ? sanitizeUrlFromFeed(coverRaw, opts.sourceUrl) ?? undefined
+          : sanitizeRemoteHttpUrl(coverRaw, { allowLocal: true }) ?? undefined
+        : undefined;
+      const durationSec =
+        typeof rec.durationSec === 'number' && Number.isFinite(rec.durationSec)
+          ? rec.durationSec
+          : typeof rec.duration === 'number' && Number.isFinite(rec.duration)
+            ? rec.duration > 36000
+              ? Math.round(rec.duration / 1000)
+              : rec.duration
+            : undefined;
+
+      if (!safeUrl) metadataOnlyCount += 1;
+
+      tracks.push({
+        id: makeId(),
+        title,
+        artist,
+        album: album || undefined,
+        durationSec,
+        streamUrl: safeUrl ?? '',
+        coverUrl: safeCover,
+        sourceId: PLAYLIST_IMPORT_SOURCE_ID,
+        sourceName: finalName,
+        lazyResolve: !safeUrl,
+      });
+      if (tracks.length >= MAX_TRACKS_PER_PLAYLIST) break;
+    }
+
+    if (tracks.length === 0) {
+      throw new Error('No tracks found in JSON playlist.');
+    }
+
+    return {
+      name: finalName,
+      tracks,
+      metadataOnlyCount,
+    };
+  }
+
+  // 3) Plain text "Title - Artist" checklist
+  const textResult = parsePlaylistTextList(trimmed, { name: opts?.name, idGenerator: makeId });
+  if (textResult.tracks.length === 0) {
+    throw new Error('No tracks recognized in playlist text.');
+  }
+  return textResult;
+}
+
+export async function importExternalPlaylistFromInput(input: {
+  name?: string;
+  url?: string;
+  rawContent?: string;
+}): Promise<ParsedExternalPlaylist> {
+  const trimmedUrl = input.url?.trim() || '';
+  if (trimmedUrl) {
+    const safeUrl = sanitizeRemoteHttpUrl(trimmedUrl, { allowLocal: true });
+    if (!safeUrl) {
+      throw new Error('Please enter a valid http(s):// playlist URL.');
+    }
+    const res = await nativeFetch(safeUrl, { method: 'GET', timeoutMs: 15_000 });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch playlist URL (HTTP ${res.status}).`);
+    }
+    const text = await res.text();
+    let inferredName = input.name?.trim() || '';
+    if (!inferredName) {
+      try {
+        const lastSeg = new URL(safeUrl).pathname.split('/').filter(Boolean).pop() || '';
+        inferredName = decodeURIComponent(lastSeg).replace(/\.(json|m3u8?|txt)$/i, '');
+      } catch {
+        // ignore URL name inference error
+      }
+    }
+    return parseExternalPlaylistContent(text, {
+      name: input.name?.trim() || undefined,
+      fallbackName: inferredName || undefined,
+      sourceUrl: safeUrl,
+    });
+  }
+
+  return parseExternalPlaylistContent(input.rawContent || '', { name: input.name });
+}
+
+export function createPlaylistWithTracks(
+  playlists: MusicPlaylist[],
+  name: string,
+  trackIds: string[],
+  description?: string,
+  idGenerator: () => string = () => generateId('mpl')
+): { next: MusicPlaylist[]; created: MusicPlaylist | null } {
+  const { next, created } = createPlaylistItem(playlists, name, description, idGenerator);
+  if (!created) return { next, created: null };
+  const uniqueIds = Array.from(new Set(trackIds.filter(Boolean))).slice(0, MAX_TRACKS_PER_PLAYLIST);
+  const populated: MusicPlaylist = {
+    ...created,
+    trackIds: uniqueIds,
+  };
+  return {
+    next: [populated, ...next.slice(1)],
+    created: populated,
+  };
 }

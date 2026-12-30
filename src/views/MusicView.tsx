@@ -26,7 +26,10 @@ import {
   parseM3uPlaylist,
 } from '../music/musicSources';
 import { moveMusicSourceOrder } from '../music/musicStore';
-import { resolvePlaylistTracks } from '../music/playlistStore';
+import {
+  importExternalPlaylistFromInput,
+  resolvePlaylistTracks,
+} from '../music/playlistStore';
 import {
   checkMusicSourceUpdate,
   clearPluginRuntimeCache,
@@ -64,6 +67,7 @@ export const MusicView: React.FC = () => {
     playlists,
     toggleFavorite,
     createPlaylist,
+    importPlaylist,
     renamePlaylist,
     deletePlaylist,
     removeTrackFromPlaylist,
@@ -87,6 +91,8 @@ export const MusicView: React.FC = () => {
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
   const [renamePlaylistDraft, setRenamePlaylistDraft] = useState('');
+  const [importingPlaylist, setImportingPlaylist] = useState(false);
+  const [importPlaylistError, setImportPlaylistError] = useState<string | null>(null);
 
   // Online dynamic source search state
   const [onlineQuery, setOnlineQuery] = useState('');
@@ -667,6 +673,36 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handleImportExternalPlaylist = async (payload: {
+    name: string;
+    url: string;
+    rawContent: string;
+  }): Promise<boolean> => {
+    setImportingPlaylist(true);
+    setImportPlaylistError(null);
+    try {
+      const parsed = await importExternalPlaylistFromInput({
+        name: payload.name,
+        url: payload.url,
+        rawContent: payload.rawContent,
+      });
+      const created = importPlaylist(parsed.name, parsed.tracks, parsed.metadataOnlyCount);
+      if (created) {
+        setSelectedSourceId(`playlist:${created.id}`);
+        setSelectedAlbum(null);
+        return true;
+      }
+      return false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('music.sourceFailed');
+      setImportPlaylistError(msg);
+      notify(t('playlist.importFailed', { msg }), 'error');
+      return false;
+    } finally {
+      setImportingPlaylist(false);
+    }
+  };
+
   const handleMoveSource = useCallback(
     (sourceId: string, direction: 'up' | 'down') => {
       setSources((prev) => moveMusicSourceOrder(prev, sourceId, direction));
@@ -1175,6 +1211,8 @@ export const MusicView: React.FC = () => {
         renamingPlaylistId={renamingPlaylistId}
         renamePlaylistDraft={renamePlaylistDraft}
         confirmingDeletePlaylistId={confirmingDeletePlaylistId}
+        importingPlaylist={importingPlaylist}
+        importPlaylistError={importPlaylistError}
         t={t}
         onToggleNewPlaylistForm={() => setShowNewPlaylistForm((v) => !v)}
         onNewPlaylistNameChange={setNewPlaylistName}
@@ -1191,6 +1229,8 @@ export const MusicView: React.FC = () => {
           setShowNewPlaylistForm(false);
           setNewPlaylistName('');
         }}
+        onImportExternalPlaylist={handleImportExternalPlaylist}
+        onClearImportError={() => setImportPlaylistError(null)}
         onSelectPlaylist={(key) => {
           setSelectedSourceId(key);
           setSelectedAlbum(null);

@@ -1111,4 +1111,18 @@ export const EN_DICT: Record<I18nKey, string> = {
   'music.onlineDedupToggle': 'Deduplicate',
   'music.onlineAltSourcesBadge': '+{count} alt',
   'music.onlineFilterAria': 'Filter search results by platform or source',
+  'playlist.importBtn': 'Import Playlist',
+  'playlist.importTitle': 'Import External Playlist (URL / JSON / M3U / Track List)',
+  'playlist.importNamePlaceholder': 'Playlist name (auto-detected if empty)',
+  'playlist.importUrlPlaceholder': 'Optional: paste a public JSON / M3U playlist URL (https://...)',
+  'playlist.importTextPlaceholder':
+    'Or paste "Title - Artist" lines, JSON, or M3U playlist content...\nExample:\nSunny Day - Artist A\nNight Walk - Artist B',
+  'playlist.importHint':
+    'Metadata-only entries ("Title - Artist") will automatically match and play via your enabled searchable sources.',
+  'playlist.importSubmit': 'Parse & Import',
+  'playlist.importing': 'Importing...',
+  'playlist.importedToast': 'Imported playlist "{name}" ({count} tracks)',
+  'playlist.importedMetadataToast':
+    'Imported playlist "{name}" ({count} tracks; {meta} will auto-match on play)',
+  'playlist.importFailed': 'Failed to import playlist: {msg}',
 };

@@ -19,6 +19,7 @@ import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetch
 import {
   addTrackIdToPlaylist,
   createPlaylistItem,
+  createPlaylistWithTracks,
   deletePlaylistItem,
   loadSavedPlaylists,
   moveTrackIdInPlaylist,
@@ -91,6 +92,11 @@ export interface MusicPlayerContextValue {
   toggleFavorite: (trackId: string) => void;
   playlists: MusicPlaylist[];
   createPlaylist: (name: string, description?: string) => MusicPlaylist | null;
+  importPlaylist: (
+    name: string,
+    importedTracks: MusicTrack[],
+    metadataOnlyCount?: number
+  ) => MusicPlaylist | null;
   renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, track: MusicTrack) => void;
@@ -472,6 +478,51 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playlistsRef.current = next;
       setPlaylists(next);
       showToast(t('playlist.created', { name: created.name }), 'success');
+      return created;
+    },
+    [showToast, t]
+  );
+
+  const importPlaylist = useCallback(
+    (
+      name: string,
+      importedTracks: MusicTrack[],
+      metadataOnlyCount = 0
+    ): MusicPlaylist | null => {
+      if (importedTracks.length === 0) return null;
+      const existingIds = new Set(tracksRef.current.map((tr) => tr.id));
+      const freshTracks = importedTracks.filter((tr) => !existingIds.has(tr.id));
+      if (freshTracks.length > 0) {
+        const nextTracks = [...freshTracks, ...tracksRef.current];
+        tracksRef.current = nextTracks;
+        setTracks(nextTracks);
+      }
+      const { next, created } = createPlaylistWithTracks(
+        playlistsRef.current,
+        name,
+        importedTracks.map((tr) => tr.id)
+      );
+      if (!created) return null;
+      playlistsRef.current = next;
+      setPlaylists(next);
+      if (metadataOnlyCount > 0) {
+        showToast(
+          t('playlist.importedMetadataToast', {
+            name: created.name,
+            count: importedTracks.length,
+            meta: metadataOnlyCount,
+          }),
+          'success'
+        );
+      } else {
+        showToast(
+          t('playlist.importedToast', {
+            name: created.name,
+            count: importedTracks.length,
+          }),
+          'success'
+        );
+      }
       return created;
     },
     [showToast, t]
@@ -1265,6 +1316,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleFavorite,
       playlists,
       createPlaylist,
+      importPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
@@ -1320,6 +1372,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleFavorite,
       playlists,
       createPlaylist,
+      importPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,

@@ -1,6 +1,18 @@
 import type React from 'react';
+import { useState } from 'react';
 import type { I18nKey } from '../../i18n';
-import { Check, ListMusic, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Download,
+  ListMusic,
+  Loader2,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { MusicPlaylist, MusicTrack } from '../../types/music';
 
 export interface MusicPlaylistsStripProps {
@@ -13,11 +25,15 @@ export interface MusicPlaylistsStripProps {
   renamingPlaylistId: string | null;
   renamePlaylistDraft: string;
   confirmingDeletePlaylistId: string | null;
+  importingPlaylist?: boolean;
+  importPlaylistError?: string | null;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onToggleNewPlaylistForm: () => void;
   onNewPlaylistNameChange: (val: string) => void;
   onCreatePlaylist: () => void;
   onCancelNewPlaylist: () => void;
+  onImportExternalPlaylist?: (payload: { name: string; url: string; rawContent: string }) => Promise<boolean>;
+  onClearImportError?: () => void;
   onSelectPlaylist: (key: string) => void;
   onStartRename: (playlist: MusicPlaylist) => void;
   onRenameDraftChange: (val: string) => void;
@@ -37,11 +53,15 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   renamingPlaylistId,
   renamePlaylistDraft,
   confirmingDeletePlaylistId,
+  importingPlaylist = false,
+  importPlaylistError = null,
   t,
   onToggleNewPlaylistForm,
   onNewPlaylistNameChange,
   onCreatePlaylist,
   onCancelNewPlaylist,
+  onImportExternalPlaylist,
+  onClearImportError,
   onSelectPlaylist,
   onStartRename,
   onRenameDraftChange,
@@ -49,9 +69,31 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   onCancelRename,
   onRequestDelete,
   onPlayAll,
-}) => (
+}) => {
+  const [showImportForm, setShowImportForm] = useState(false);
+  const [importName, setImportName] = useState('');
+  const [importUrl, setImportUrl] = useState('');
+  const [importText, setImportText] = useState('');
+
+  const handleSubmitImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onImportExternalPlaylist) return;
+    const ok = await onImportExternalPlaylist({
+      name: importName,
+      url: importUrl,
+      rawContent: importText,
+    });
+    if (ok) {
+      setImportName('');
+      setImportUrl('');
+      setImportText('');
+      setShowImportForm(false);
+    }
+  };
+
+  return (
   <section
-    className="rounded-2xl border p-4 space-y-3"
+    className="rounded-2xl border p-4 space-y-3 min-w-0 max-w-full overflow-hidden"
     style={{
       backgroundColor: 'var(--bg-surface)',
       borderColor: 'var(--border-subtle)',
@@ -65,20 +107,165 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
           ({playlists.length})
         </span>
       </div>
-      <button
-        type="button"
-        onClick={onToggleNewPlaylistForm}
-        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+      <div className="flex flex-wrap items-center gap-1.5">
+        {onImportExternalPlaylist && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportForm((v) => !v);
+              onClearImportError?.();
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            style={{
+              backgroundColor: showImportForm ? 'var(--accent-soft)' : 'var(--bg-app)',
+              borderColor: showImportForm ? 'var(--accent)' : 'var(--border-subtle)',
+              color: showImportForm ? 'var(--accent-text)' : 'var(--text-primary)',
+            }}
+          >
+            <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+            <span>{t('playlist.importBtn')}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onToggleNewPlaylistForm}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+          style={{
+            backgroundColor: 'var(--bg-app)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+          <span>{t('playlist.newBtn')}</span>
+        </button>
+      </div>
+    </div>
+
+    {showImportForm && onImportExternalPlaylist && (
+      <form
+        onSubmit={(e) => void handleSubmitImport(e)}
+        className="rounded-xl border p-3.5 space-y-2.5"
         style={{
           backgroundColor: 'var(--bg-app)',
           borderColor: 'var(--border-subtle)',
-          color: 'var(--text-primary)',
         }}
       >
-        <Plus className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-        <span>{t('playlist.newBtn')}</span>
-      </button>
-    </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {t('playlist.importTitle')}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportForm(false);
+              onClearImportError?.();
+            }}
+            aria-label={t('shelf.cancel')}
+            className="p-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input
+            type="text"
+            value={importName}
+            onChange={(e) => setImportName(e.target.value)}
+            placeholder={t('playlist.importNamePlaceholder')}
+            aria-label={t('playlist.importNamePlaceholder')}
+            className="w-full min-w-0 px-3 py-1.5 rounded-xl border text-xs outline-none"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          <input
+            type="url"
+            value={importUrl}
+            onChange={(e) => {
+              setImportUrl(e.target.value);
+              onClearImportError?.();
+            }}
+            placeholder={t('playlist.importUrlPlaceholder')}
+            aria-label={t('playlist.importUrlPlaceholder')}
+            className="w-full min-w-0 px-3 py-1.5 rounded-xl border text-xs font-mono outline-none"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          />
+        </div>
+
+        <textarea
+          rows={4}
+          value={importText}
+          onChange={(e) => {
+            setImportText(e.target.value);
+            onClearImportError?.();
+          }}
+          placeholder={t('playlist.importTextPlaceholder')}
+          aria-label={t('playlist.importTextPlaceholder')}
+          className="w-full min-w-0 px-3 py-2 rounded-xl border text-xs outline-none resize-y"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        />
+
+        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          {t('playlist.importHint')}
+        </p>
+
+        {importPlaylistError && (
+          <div
+            role="alert"
+            className="w-full max-w-full overflow-hidden flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-surface))',
+              borderColor: 'color-mix(in srgb, var(--brand-coral) 35%, transparent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <AlertCircle
+              className="w-3.5 h-3.5 shrink-0 mt-0.5"
+              style={{ color: 'var(--brand-coral)' }}
+            />
+            <span className="flex-1 min-w-0 max-h-24 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+              {importPlaylistError}
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportForm(false);
+              onClearImportError?.();
+            }}
+            className="px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+          >
+            {t('shelf.cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={importingPlaylist || (!importUrl.trim() && !importText.trim())}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)' }}
+          >
+            {importingPlaylist && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{importingPlaylist ? t('playlist.importing') : t('playlist.importSubmit')}</span>
+          </button>
+        </div>
+      </form>
+    )}
 
     {showNewPlaylistForm && (
       <form
@@ -293,4 +480,5 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
       </div>
     )}
   </section>
-);
+  );
+};

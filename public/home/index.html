@@ -371,7 +371,10 @@
 
         <div class="stage-wrap">
           <div class="stage-tabs" role="tablist">
-            <button type="button" class="stage-tab active" data-shot="light">
+            <button type="button" class="stage-tab active" data-shot="demo">
+              <span class="zh">18 秒动态演示</span><span class="en">18s Live Demo</span>
+            </button>
+            <button type="button" class="stage-tab" data-shot="light">
               <span class="zh">纸墨浅色书架</span><span class="en">Paper Light</span>
             </button>
             <button type="button" class="stage-tab" data-shot="dark">
@@ -390,8 +393,8 @@
           <img
             id="stageImg"
             class="stage-img"
-            src="https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-light.png"
-            alt="EchoShelf workspace screenshot"
+            src="https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/demo.gif"
+            alt="EchoShelf workspace animated walkthrough"
           />
         </div>
       </div>
@@ -598,6 +601,7 @@
 
       // Interactive screenshot tabs
       const shotMap = {
+        demo: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/demo.gif',
         light: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-light.png',
         dark: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-dark.png',
         eyecare: 'https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/screenshot-eyecare.png',
@@ -615,7 +619,6 @@
       document.querySelectorAll('.stage-tab').forEach((btn) => {
         btn.addEventListener('click', () => selectShot(btn.getAttribute('data-shot')));
       });
-      if (initialTheme === 'dark') selectShot('dark');
 
       // Smart OS label on Hero primary CTA
       const ua = (navigator.userAgent || '').toLowerCase();

@@ -71,11 +71,11 @@ const MusicMiniProgressBar: React.FC<{
           onSeek(Math.max(0, currentTime - 5));
         }
       }}
-      className="group/prog relative h-[3.5px] hover:h-[6px] w-full rounded-t-2xl overflow-visible cursor-pointer transition-[height] duration-150"
+      className="group/prog relative h-[3.5px] hover:h-[6px] w-full overflow-hidden cursor-pointer transition-[height] duration-150"
       style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
     >
       <div
-        className="h-full rounded-tl-2xl transition-all duration-200 relative"
+        className="h-full transition-all duration-200 relative"
         style={{
           width: `${progress}%`,
           background: 'linear-gradient(90deg, var(--brand-coral) 0%, var(--accent) 100%)',
@@ -202,11 +202,11 @@ const BookMiniProgressBar: React.FC<{
           }
         }
       }}
-      className="group/prog relative h-[3.5px] hover:h-[6px] w-full rounded-t-2xl overflow-visible cursor-pointer transition-[height] duration-150"
+      className="group/prog relative h-[3.5px] hover:h-[6px] w-full overflow-hidden cursor-pointer transition-[height] duration-150"
       style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
     >
       <div
-        className="h-full rounded-tl-2xl transition-all duration-200 relative"
+        className="h-full transition-all duration-200 relative"
         style={{
           width: `${progressRatio}%`,
           background: isPodcast
@@ -374,8 +374,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const canShowMusic = hasMusic && activeTab !== 'player';
 
   const dockStyle: React.CSSProperties = {
-    backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)',
-    borderColor: 'color-mix(in srgb, var(--border-strong) 82%, transparent)',
+    backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
+    borderColor: 'color-mix(in srgb, var(--border-strong) 84%, transparent)',
     boxShadow: 'var(--shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
   };
 
@@ -383,13 +383,15 @@ export const MiniPlayer: React.FC = React.memo(() => {
   if (!canShowBook && !canShowMusic) {
     if (!isAudioPillar) return null;
     return (
-      <aside
-        aria-label={t('mini.unifiedAria')}
-        className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-2xl transition-all"
-        style={dockStyle}
-      >
+      <>
+        <div aria-hidden="true" className="pointer-events-none fixed z-[19] echo-mini-scrim" />
+        <aside
+          aria-label={t('mini.unifiedAria')}
+          className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-2xl overflow-hidden transition-all"
+          style={dockStyle}
+        >
         <div
-          className="h-[3.5px] w-full rounded-t-2xl"
+          className="h-[3.5px] w-full"
           style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 45%, transparent)' }}
         />
         <div className="px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -455,6 +457,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </div>
         </div>
       </aside>
+      </>
     );
   }
 
@@ -487,42 +490,41 @@ export const MiniPlayer: React.FC = React.memo(() => {
           : Repeat;
 
     return (
-      <aside
-        aria-label={t('mini.unifiedAria')}
-        className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-2xl transition-all"
-        style={dockStyle}
-      >
-        <MusicMiniProgressBar onSeek={seekMusicTo} ariaLabel={t('mini.seekAria')} />
-
-        {/* QQ/Kugou-style Floating Music Queue Popover */}
-        {showMusicQueue && (
-          <div
-            ref={queuePopoverRef}
-            role="dialog"
-            aria-label={t('music.queueTitle')}
-            className="absolute bottom-[calc(100%+10px)] right-0 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl border backdrop-blur-2xl p-3.5 space-y-2.5 z-40 animate-toast-in"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 97%, transparent)',
-              borderColor: 'var(--border-strong)',
-              boxShadow: 'var(--shadow-float)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <ListMusic className="w-3.5 h-3.5" style={{ color: 'var(--brand-coral)' }} />
-                <span>
-                  {t('music.queueTitle')} ({musicQueue.length})
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowMusicQueue(false)}
-                aria-label={t('shelf.cancel')}
-                className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+      <>
+        <div aria-hidden="true" className="pointer-events-none fixed z-[19] echo-mini-scrim" />
+        <aside
+          aria-label={t('mini.unifiedAria')}
+          className="fixed bottom-mini-safe echo-mini-offset z-30"
+        >
+          {/* QQ/Kugou-style Floating Music Queue Popover (outside overflow-hidden card so it never clips) */}
+          {showMusicQueue && (
+            <div
+              ref={queuePopoverRef}
+              role="dialog"
+              aria-label={t('music.queueTitle')}
+              className="absolute bottom-[calc(100%+10px)] right-0 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl border backdrop-blur-2xl p-3.5 space-y-2.5 z-40 animate-toast-in"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--bg-surface) 97%, transparent)',
+                borderColor: 'var(--border-strong)',
+                boxShadow: 'var(--shadow-float)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <ListMusic className="w-3.5 h-3.5" style={{ color: 'var(--brand-coral)' }} />
+                  <span>
+                    {t('music.queueTitle')} ({musicQueue.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMusicQueue(false)}
+                  aria-label={t('shelf.cancel')}
+                  className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
             </div>
             {musicQueue.length === 0 ? (
               <p className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>
@@ -581,7 +583,13 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </div>
         )}
 
-        <div className="px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+        <div
+          className="rounded-2xl border backdrop-blur-2xl overflow-hidden transition-all"
+          style={dockStyle}
+        >
+          <MusicMiniProgressBar onSeek={seekMusicTo} ariaLabel={t('mini.seekAria')} />
+
+          <div className="px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-2.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
           {/* Left Zone: Click Cover or Title/Lyrics to Expand Full-Screen Player */}
           <button
             type="button"
@@ -894,18 +902,22 @@ export const MiniPlayer: React.FC = React.memo(() => {
             </button>
           </div>
         </div>
+        </div>
       </aside>
+      </>
     );
   }
 
   if (!activeBook || !activeChapter) return null;
 
   return (
-    <aside
-      aria-label={t('mini.unifiedAria')}
-      className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-2xl transition-all"
-      style={dockStyle}
-    >
+    <>
+      <div aria-hidden="true" className="pointer-events-none fixed z-[19] echo-mini-scrim" />
+      <aside
+        aria-label={t('mini.unifiedAria')}
+        className="fixed bottom-mini-safe echo-mini-offset z-30 rounded-2xl border backdrop-blur-2xl overflow-hidden transition-all"
+        style={dockStyle}
+      >
       {/* Interactive Top Progress Bar */}
       <BookMiniProgressBar
         mode={mode}
@@ -1238,6 +1250,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 });

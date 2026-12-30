@@ -356,7 +356,7 @@ export const PodcastsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
             <button
               type="button"
@@ -687,7 +687,7 @@ export const PodcastsView: React.FC = () => {
                       {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
                       <span className="truncate">{preset.name}</span>
                     </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       {sourceHealthMap[preset.url.trim()] && (
                         <SourceHealthBadge health={sourceHealthMap[preset.url.trim()]} compact />
                       )}
@@ -845,7 +845,7 @@ export const PodcastsView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() =>
@@ -1064,7 +1064,10 @@ export const PodcastsView: React.FC = () => {
                           </button>
                         </div>
                       </div>
-                      <div className="divide-y max-h-80 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <div
+                        className="divide-y max-h-[21.5rem] overflow-y-auto overscroll-contain"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
                         {visibleEps.length === 0 && unplayedOnly && (
                           <div
                             className="px-4 py-6 text-center text-xs space-y-2"
@@ -1116,7 +1119,7 @@ export const PodcastsView: React.FC = () => {
                                 >
                                   {idx + 1}
                                 </span>
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     <span
                                       className="text-xs sm:text-sm font-medium truncate"
@@ -1150,7 +1153,7 @@ export const PodcastsView: React.FC = () => {
                                   )}
                                 </div>
                               </button>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => toggleChapterCompleted(show.id, idx)}
@@ -1201,8 +1204,12 @@ export const PodcastsView: React.FC = () => {
                       </div>
                       {orderedEps.length > visibleEps.length && (
                         <div
-                          className="flex items-center justify-center gap-2 px-4 py-2 border-t text-xs"
-                          style={{ borderColor: 'var(--border-subtle)' }}
+                          className="relative z-10 flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 border-t text-xs"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            backgroundColor: 'color-mix(in srgb, var(--bg-surface) 96%, transparent)',
+                            boxShadow: '0 -8px 16px -10px rgba(0, 0, 0, 0.16)',
+                          }}
                         >
                           <button
                             type="button"

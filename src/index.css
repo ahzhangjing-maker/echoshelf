@@ -590,6 +590,7 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
 }
 
 .echo-main-offset {
+  min-width: 0;
   transition: margin-left 0.2s var(--ease-standard);
 }
 
@@ -599,16 +600,44 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   transition: left 0.2s var(--ease-standard), right 0.2s var(--ease-standard);
 }
 
+.echo-mini-scrim {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(5.75rem + env(safe-area-inset-bottom));
+  background: linear-gradient(
+    to top,
+    var(--bg-app) 0%,
+    var(--bg-app) 64%,
+    color-mix(in srgb, var(--bg-app) 72%, transparent) 84%,
+    transparent 100%
+  );
+  transition: left 0.2s var(--ease-standard);
+}
+
 @media (min-width: 768px) {
   .bottom-mini-safe {
     bottom: 0.9rem;
   }
   .echo-main-offset {
     margin-left: var(--sidebar-width, 15rem);
+    min-width: 0;
+    max-width: calc(100% - var(--sidebar-width, 15rem));
   }
   .echo-mini-offset {
     left: calc(var(--sidebar-width, 15rem) + 1rem);
     right: 1.5rem;
+  }
+  .echo-mini-scrim {
+    left: var(--sidebar-width, 15rem);
+    height: 5.75rem;
+    background: linear-gradient(
+      to top,
+      var(--bg-app) 0%,
+      var(--bg-app) 36%,
+      color-mix(in srgb, var(--bg-app) 76%, transparent) 68%,
+      transparent 100%
+    );
   }
 }
 

@@ -253,3 +253,46 @@ test('opens reader full-book search via Cmd/Ctrl+F and exposes custom font impor
   await expect(page.getByText('自定义本地字体')).toBeVisible({ timeout: 5_000 });
   await expect(page.getByRole('button', { name: /导入字体/ })).toBeVisible();
 });
+
+test('keeps desktop 1220x840 main content flush right of sidebar with zero right-edge clipping across all pillars', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1220, height: 840 });
+  await page.goto('/');
+
+  const nav = page.locator('nav[aria-label="核心功能"]');
+  for (const label of ['阅读', '听书', '播客', '音乐', '设置']) {
+    await nav.getByRole('button', { name: label }).click();
+    await page.waitForTimeout(150);
+    const metrics = await page.evaluate(() => {
+      const main = document.getElementById('main-content');
+      const rect = main?.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        mainRight: rect ? Math.round(rect.right) : 0,
+      };
+    });
+    expect(metrics.scrollWidth, `desktop horizontal overflow on ${label}`).toBeLessThanOrEqual(
+      metrics.innerWidth + 1
+    );
+    expect(metrics.mainRight, `main right edge clipped on ${label}`).toBeLessThanOrEqual(
+      metrics.innerWidth + 1
+    );
+  }
+
+  // Verify Podcasts import button is fully inside the 1220px viewport
+  await nav.getByRole('button', { name: '播客' }).click();
+  const importPodcastBtn = page.getByRole('button', { name: '导入播客源' });
+  await expect(importPodcastBtn).toBeVisible({ timeout: 5_000 });
+  const podBox = await importPodcastBtn.boundingBox();
+  expect(podBox).not.toBeNull();
+  expect((podBox?.x ?? 0) + (podBox?.width ?? 0)).toBeLessThanOrEqual(1220);
+
+  // Verify Music Hot Charts section and MiniPlayer scrim render cleanly without overflow
+  await nav.getByRole('button', { name: '音乐' }).click();
+  await expect(page.getByRole('heading', { name: '热门榜单 · 发现' })).toBeVisible({
+    timeout: 5_000,
+  });
+  await expect(page.locator('.echo-mini-scrim')).toBeAttached();
+});

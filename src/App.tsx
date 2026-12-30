@@ -533,7 +533,7 @@ const AppShell: React.FC = () => {
     activeTab === 'player' && !hasFloatingMini
       ? 'pb-20 md:pb-6'
       : hasFloatingMini
-        ? 'pb-44 md:pb-28'
+        ? 'pb-48 md:pb-32'
         : 'pb-24 md:pb-10';
 
   return (
@@ -850,10 +850,13 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 w-full mx-auto ${
-          activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
-        } ${mainBottomPad}`}
+        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 ${mainBottomPad}`}
       >
+        <div
+          className={`w-full min-w-0 mx-auto ${
+            activeTab === 'player' ? 'max-w-[1440px]' : 'max-w-7xl'
+          }`}
+        >
         {!isOnline &&
           (activeTab === 'discover' ||
             activeTab === 'rankings' ||
@@ -977,6 +980,7 @@ const AppShell: React.FC = () => {
             {activeTab === 'stats' && <div key="stats" className="animate-view-fade"><StatsView /></div>}
           </Suspense>
         </ErrorBoundary>
+        </div>
       </main>
 
       {/* Mobile Bottom Tab Bar — 5 Primary Pillars */}

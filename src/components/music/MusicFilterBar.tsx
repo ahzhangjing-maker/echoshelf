@@ -149,11 +149,17 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
         const badge = getSourceBadge(src);
         const isDynamic = src.type === 'plugin-js' || src.type === 'api-manifest';
         const isConfirming = confirmingRemoveSourceId === src.id;
+        const capabilityLabels: string[] = [];
+        if (isDynamic) {
+          if (src.capabilities?.search) capabilityLabels.push(t('music.capSearch'));
+          if (src.capabilities?.resolveStream) capabilityLabels.push(t('music.capResolve'));
+          if (src.capabilities?.lyrics) capabilityLabels.push(t('music.capLyrics'));
+        }
         return (
           <div
             key={src.id}
             title={getSourceTooltip(src)}
-            className="inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-xs border transition-colors"
+            className="inline-flex flex-wrap items-center gap-1 max-w-full rounded-full pl-3 pr-1.5 py-1 text-xs border transition-colors"
             style={{
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: isConfirming
@@ -168,9 +174,9 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => onSelectSource(src.id)}
-              className="font-medium cursor-pointer inline-flex items-center gap-1.5"
+              className="font-medium cursor-pointer inline-flex flex-wrap items-center gap-1.5 min-w-0"
             >
-              <span>
+              <span className="truncate max-w-[14rem]">
                 {src.name}
                 {!isDynamic ? ` (${src.trackCount})` : ''}
               </span>
@@ -185,12 +191,24 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   {badge}
                 </span>
               )}
-              {isDynamic && !src.capabilities?.search && (
+              {capabilityLabels.map((capLabel) => (
                 <span
-                  className="text-[10px] px-1.5 py-0.5 rounded-full"
+                  key={capLabel}
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-muted)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {capLabel}
+                </span>
+              ))}
+              {isDynamic && !src.capabilities?.search && (
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                  style={{
+                    backgroundColor: 'color-mix(in srgb, var(--brand-coral) 14%, var(--bg-elevated))',
+                    color: 'var(--brand-coral)',
                   }}
                 >
                   {t('music.pluginNoSearchBadge')}

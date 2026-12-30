@@ -12,6 +12,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music/MusicAddSourcePanel';
 import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
+import { MusicChartsSection } from '../components/music/MusicChartsSection';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
@@ -31,6 +32,11 @@ import {
   isDynamicSearchableSource,
   searchDynamicSource,
 } from '../music/pluginEngine';
+import {
+  buildMusicRanking,
+  loadMusicRanking,
+  type RankingEntry,
+} from '../sources/rankingsData';
 import type { MusicSourceConfig, MusicTrack } from '../types/music';
 import { generateId } from '../utils/format';
 import { exportTextFile } from '../utils/exportHelper';
@@ -101,6 +107,14 @@ export const MusicView: React.FC = () => {
   const [confirmingDeletePlaylistId, setConfirmingDeletePlaylistId] = useState<string | null>(null);
   const confirmDeletePlaylistTimerRef = useRef<number | null>(null);
 
+  // Hot Charts / Discovery state (reusing rankingsData music charts & live dynamic search)
+  const [chartEntries, setChartEntries] = useState<RankingEntry[]>(() =>
+    buildMusicRanking({ tracks, favoriteIds, recentTrackIds })
+  );
+  const [chartsLoading, setChartsLoading] = useState(false);
+  const [busyChartEntryId, setBusyChartEntryId] = useState<string | null>(null);
+  const chartsSeqRef = useRef(0);
+
   useEffect(() => {
     return () => {
       if (confirmRemoveTimerRef.current !== null) {
@@ -134,6 +148,56 @@ export const MusicView: React.FC = () => {
     () => sources.filter((src) => isDynamicSearchableSource(src)),
     [sources]
   );
+
+  const hasResolveOnlyDynamicSource = useMemo(
+    () =>
+      sources.some(
+        (src) =>
+          (src.type === 'plugin-js' || src.type === 'api-manifest') &&
+          Boolean(src.capabilities?.resolveStream) &&
+          !src.capabilities?.search
+      ),
+    [sources]
+  );
+
+  const chartDepsRef = useRef({ tracks, favoriteIds, recentTrackIds, sources });
+  chartDepsRef.current = { tracks, favoriteIds, recentTrackIds, sources };
+
+  const searchableSourcesKey = useMemo(
+    () => searchableDynamicSources.map((s) => `${s.id}:${s.lastSyncedAt ?? 0}`).join('|'),
+    [searchableDynamicSources]
+  );
+
+  const refreshCharts = useCallback(async () => {
+    const seq = ++chartsSeqRef.current;
+    setChartsLoading(true);
+    try {
+      const {
+        tracks: latestTracks,
+        favoriteIds: latestFavorites,
+        recentTrackIds: latestRecent,
+        sources: latestSources,
+      } = chartDepsRef.current;
+      const next = await loadMusicRanking({
+        tracks: latestTracks,
+        favoriteIds: latestFavorites,
+        recentTrackIds: latestRecent,
+        sources: latestSources,
+      });
+      if (seq === chartsSeqRef.current) {
+        setChartEntries(next);
+      }
+    } finally {
+      if (seq === chartsSeqRef.current) {
+        setChartsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void searchableSourcesKey;
+    void refreshCharts();
+  }, [searchableSourcesKey, refreshCharts]);
 
   const remoteSourceUrls = useMemo(
     () =>
@@ -282,6 +346,85 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handleChartEntryAction = async (
+    entry: RankingEntry,
+    action: 'play' | 'enqueue' | 'favorite'
+  ) => {
+    const ensureTrackStored = (tr: MusicTrack) => {
+      setTracks((prev) => (prev.some((existing) => existing.id === tr.id) ? prev : [tr, ...prev]));
+    };
+
+    if (entry.actionType === 'music-track' && entry.musicTrack) {
+      const tr = entry.musicTrack;
+      if (action === 'play') {
+        const chartQueue = chartEntries
+          .map((item) => item.musicTrack)
+          .filter((item): item is MusicTrack => Boolean(item));
+        playTrack(tr, chartQueue.length > 0 ? chartQueue : [tr]);
+        notify(t('music.chartsPlaying', { title: tr.title }), 'success');
+      } else if (action === 'enqueue') {
+        enqueueNext(tr);
+        notify(t('music.chartsQueuedNext', { title: tr.title }), 'success');
+      } else {
+        ensureTrackStored(tr);
+        toggleFavorite(tr.id);
+      }
+      return;
+    }
+
+    if (searchableDynamicSources.length === 0) {
+      setSourceTab('single-url');
+      setShowAddPanel(true);
+      notify(
+        t(hasResolveOnlyDynamicSource ? 'music.chartsResolveOnlyHint' : 'music.chartsNoSourceHint'),
+        'info'
+      );
+      return;
+    }
+
+    const query = entry.searchQuery || `${entry.title} ${entry.subtitle}`.trim();
+    const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
+    const orderedSources = selectedDyn
+      ? [selectedDyn, ...searchableDynamicSources.filter((s) => s.id !== selectedDyn.id)]
+      : searchableDynamicSources;
+
+    setBusyChartEntryId(entry.id);
+    try {
+      for (const src of orderedSources) {
+        try {
+          const found = await searchDynamicSource(src, query, 1, 5);
+          if (found.length > 0) {
+            const matched = found[0];
+            setChartEntries((prev) =>
+              prev.map((item) =>
+                item.id === entry.id
+                  ? { ...item, actionType: 'music-track', musicTrack: matched }
+                  : item
+              )
+            );
+            if (action === 'play') {
+              playTrack(matched, found);
+              notify(t('music.chartsPlaying', { title: matched.title }), 'success');
+            } else if (action === 'enqueue') {
+              enqueueNext(matched);
+              notify(t('music.chartsQueuedNext', { title: matched.title }), 'success');
+            } else {
+              ensureTrackStored(matched);
+              toggleFavorite(matched.id);
+              notify(t('music.chartsFavorited', { title: matched.title }), 'success');
+            }
+            return;
+          }
+        } catch {
+          // Try next searchable source
+        }
+      }
+      notify(t('music.chartsNotFound', { title: entry.title }), 'info');
+    } finally {
+      setBusyChartEntryId(null);
+    }
+  };
+
   const importLocalFiles = async (files: File[]) => {
     if (files.length === 0) return;
     setBusy(true);
@@ -363,10 +506,28 @@ export const MusicView: React.FC = () => {
         setSourceUrl('');
         setInlinePayload('');
         setShowAddPanel(false);
-        if (imported.sources.some((s) => isDynamicSearchableSource(s))) {
+        const hasSearchableImported = imported.sources.some((s) => isDynamicSearchableSource(s));
+        const allResolveOnlyImported =
+          imported.tracks.length === 0 &&
+          imported.sources.length > 0 &&
+          !hasSearchableImported &&
+          imported.sources.every(
+            (s) =>
+              (s.type === 'plugin-js' || s.type === 'api-manifest') &&
+              Boolean(s.capabilities?.resolveStream) &&
+              !s.capabilities?.search
+          );
+        if (hasSearchableImported) {
           window.setTimeout(() => onlineSearchInputRef.current?.focus(), 120);
         }
-        if (imported.sources.length > 1) {
+        if (allResolveOnlyImported) {
+          notify(
+            imported.sources.length > 1
+              ? t('music.pluginsResolveOnlyAddedMulti', { count: imported.sources.length })
+              : t('music.pluginResolveOnlyAdded', { name: imported.sources[0].name }),
+            'info'
+          );
+        } else if (imported.sources.length > 1) {
           notify(t('music.pluginsAddedMulti', { count: imported.sources.length }), 'success');
         } else if (imported.tracks.length > 0) {
           notify(
@@ -857,6 +1018,27 @@ export const MusicView: React.FC = () => {
           onToggleFavorite={toggleFavorite}
         />
       )}
+
+      {/* Hot Charts & Discovery Section */}
+      <MusicChartsSection
+        entries={chartEntries}
+        loading={chartsLoading}
+        searchableSourceCount={searchableDynamicSources.length}
+        hasResolveOnlySource={hasResolveOnlyDynamicSource}
+        busyEntryId={busyChartEntryId}
+        currentTrackId={currentTrackId}
+        isPlaying={isPlaying}
+        favoriteIdSet={favoriteIdSet}
+        t={t}
+        onRefresh={() => void refreshCharts()}
+        onOpenAddSource={() => {
+          setSourceTab('single-url');
+          setShowAddPanel(true);
+        }}
+        onPlayEntry={(entry) => void handleChartEntryAction(entry, 'play')}
+        onEnqueueNextEntry={(entry) => void handleChartEntryAction(entry, 'enqueue')}
+        onToggleFavoriteEntry={(entry) => void handleChartEntryAction(entry, 'favorite')}
+      />
 
       {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
       {albums.length > 0 && (

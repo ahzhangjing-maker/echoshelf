@@ -1055,6 +1055,32 @@ export const ZH_DICT = {
   'audiobooks.addToListening': '加入听书',
   'audiobooks.addedListenNow': '已加入',
   'audiobooks.step1Hint': '选下面一种来源（免联网选中文公版书库或本地，联网选 LibriVox）',
+  'music.chartsTitle': '热门榜单 · 发现',
+  'music.chartsSubtitleLive': '已接入可搜索音源，点击曲目即可直搜播放、加入下一首或收藏',
+  'music.chartsSubtitleCurated': '精选华语热歌与经典金曲发现',
+  'music.chartsRefresh': '刷新榜单',
+  'music.chartsCollapse': '收起榜单',
+  'music.chartsExpand': '展开榜单',
+  'music.chartsLoading': '正在拉取热门榜单...',
+  'music.chartsNeedSearchSourceTitle': '当前暂无可搜索音源',
+  'music.chartsResolveOnlyHint':
+    '当前已导入的落雪 / 纯解析型 JS 音源仅支持解析播放，不包含搜索接口。请再搭配一个支持搜索的音源（如 MusicFree 插件 / OpenAPI 清单源），或导入 M3U / JSON / 本地音乐。',
+  'music.chartsNoSourceHint':
+    '点击榜单热歌直搜播放需要搭配至少一个支持搜索的音源（如 MusicFree 插件 / OpenAPI 清单源），你也可以直接导入 M3U / JSON 歌单或本地音乐。',
+  'music.chartsAddSourceAction': '添加可搜索音源',
+  'music.chartsNotFound': '在当前可搜索音源中未找到「{title}」，可尝试更换或补充音源',
+  'music.chartsQueuedNext': '已将「{title}」加入下一首播放',
+  'music.chartsFavorited': '已收藏「{title}」',
+  'music.chartsPlaying': '正在播放「{title}」',
+  'music.chartsBadgeLive': '在线直搜就绪',
+  'music.chartsBadgePreview': '发现精选',
+  'music.capSearch': '搜索',
+  'music.capResolve': '解析播放',
+  'music.capLyrics': '歌词',
+  'music.pluginResolveOnlyAdded':
+    '已导入音源「{name}」（仅支持解析播放，不含搜索接口）。请再搭配一个支持搜索的 MusicFree / OpenAPI 音源，或导入 M3U / JSON / 本地音乐。',
+  'music.pluginsResolveOnlyAddedMulti':
+    '已导入 {count} 个音源插件（均仅支持解析播放，不含搜索接口）。建议搭配支持搜索的音源或导入 M3U / 本地音乐。',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

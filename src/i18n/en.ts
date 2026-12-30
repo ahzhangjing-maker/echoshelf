@@ -1059,4 +1059,31 @@ export const EN_DICT: Record<I18nKey, string> = {
   'audiobooks.addedListenNow': 'Added',
   'audiobooks.step1Hint':
     'Pick a source below (Chinese Classics or Local work offline; LibriVox streams online)',
+  'music.chartsTitle': 'Hot Charts · Discover',
+  'music.chartsSubtitleLive':
+    'Searchable source ready — click any chart track to play, queue next, or favorite',
+  'music.chartsSubtitleCurated': 'Curated hot songs and timeless classics',
+  'music.chartsRefresh': 'Refresh Charts',
+  'music.chartsCollapse': 'Collapse',
+  'music.chartsExpand': 'Expand',
+  'music.chartsLoading': 'Loading hot music charts...',
+  'music.chartsNeedSearchSourceTitle': 'No searchable music source yet',
+  'music.chartsResolveOnlyHint':
+    'Your imported resolve-only JS source (such as an LX script) only resolves playback streams and has no search API. Pair it with a searchable source (MusicFree plugin / OpenAPI manifest), or import M3U / JSON / local audio.',
+  'music.chartsNoSourceHint':
+    'Playing chart songs on demand requires at least one searchable source (MusicFree plugin / OpenAPI manifest), or you can import M3U / JSON playlists or local music files.',
+  'music.chartsAddSourceAction': 'Add Searchable Source',
+  'music.chartsNotFound': 'Could not find "{title}" in your current searchable sources.',
+  'music.chartsQueuedNext': 'Queued "{title}" to play next',
+  'music.chartsFavorited': 'Added "{title}" to favorites',
+  'music.chartsPlaying': 'Now playing "{title}"',
+  'music.chartsBadgeLive': 'Live Search Ready',
+  'music.chartsBadgePreview': 'Curated Preview',
+  'music.capSearch': 'Search',
+  'music.capResolve': 'Stream',
+  'music.capLyrics': 'Lyrics',
+  'music.pluginResolveOnlyAdded':
+    'Imported "{name}" (stream resolution only, no search API). Pair it with a searchable MusicFree / OpenAPI source, or import M3U / JSON / local music.',
+  'music.pluginsResolveOnlyAddedMulti':
+    'Imported {count} plugins (stream resolution only, no search API). Pair them with a searchable source or import M3U / local music.',
 };

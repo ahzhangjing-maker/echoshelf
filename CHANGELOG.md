@@ -4,6 +4,30 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+### Major Product Polish, AI Upgrades, PKM & PWA Ecosystem (68+ commits since v2.18.0)
+
+- **Reading & Study Experience**:
+  - **AI Bilingual Paragraph Translation**: 1-click inline translation per paragraph in the reader using local Ollama or any OpenAI-compatible LLM, with auto zh↔en detection and 200-paragraph local caching (`src/reader/paragraphTranslate.ts`).
+  - **Instant English Dictionary Lookup + Vocab Save**: Select any English word in the reader to view phonetics, audio pronunciation, and definitions via open `dictionaryapi.dev`, with 1-click save to vocabulary notes (`src/reader/dictionaryLookup.ts`).
+  - **Focus Dimming, Bionic Reading & Hands-Free Auto-Scroll**: Added distraction-free paragraph dimming, English Bionic Reading (`src/reader/bionicReading.ts`), 3-speed hands-free teleprompter auto-scroll, remaining-minutes HUD, TOC active-chapter auto-centering, and cross-chapter **Jump Back** origin pill.
+  - **Bookshelf Status Filter**: Quick filter pills for `All / Reading / Unread / Finished` with live counts.
+- **Audio, Playback & Acoustics**:
+  - **Two-Way Book ↔ Music Audio Focus**: Playing audiobooks/podcasts now automatically pauses music (and vice versa), plus 1-tap speed cycler in `MiniPlayer`.
+  - **Clickable Bookmark Timeline Pins**: Audio seek bar renders clickable coral pins for every timestamped note in the current chapter (`PlayerWorkspace.tsx`).
+  - **Trim-Silence Time-Saved Tracker & Bedtime Shake-to-Extend**: Tracks cumulative wall-clock time saved by `trimSilence`, and supports mobile/PWA `DeviceMotion` shake-to-extend sleep timer (`+10m`) with haptic feedback (`src/player/shakeToExtend.ts`).
+  - **Live TTS Smart Text Sanitizer**: Automatically strips awkward inline URLs, footnote markers (`[1]`/`①`), and decorative dividers from spoken utterances while keeping transcript alignment 100% intact (`src/studio/textCleaner.ts`).
+- **AI Director Mode, Studio & PKM Export**:
+  - **AI Radio Drama Director Mode**: 1-click auto-casting of distinct voices & pacing per role (`src/drama/autoCastVoices.ts`) plus per-role audition buttons.
+  - **Exact-Paragraph Companion Jump**: Clicking verbatim citations in AI Companion now scrolls directly to the matched paragraph.
+  - **Audiobook Studio Pre-Synthesis Estimator & Subtitle Export**: Live pending character count, estimated audio duration, and local `$0` vs cloud API cost estimator before synthesis, plus 1-click synced **`.srt` / `.vtt`** subtitle export (`src/studio/subtitleExport.ts`).
+  - **Obsidian, Anki & Listening Report Poster**: 1-click **Obsidian Markdown** (YAML frontmatter + `> [!quote]` callouts), **Anki Flashcards TSV** (`src/utils/pkmExport.ts`), **1080×1350 Listening Report Poster PNG** (`src/utils/listeningReportPoster.ts`), and JSON import/export for TTS pronunciation rule packs.
+- **Podcasts, Cache Management & OS-Level PWA Integration**:
+  - **Podcast OPML 2.0 & Episode Queue**: Batch OPML 2.0 import/export (`src/sources/opmlParser.ts`), episode search/pagination/sort, Play Next queue button, and Mark All Played.
+  - **Per-Book Offline Cache Breakdown & Safe Cleanup**: Visualizes IndexedDB `cache:*` usage per book (including orphan cache) with 1-click cleanup that strictly preserves user-imported `aud:*` audio (`src/storage/mediaDb.ts`).
+  - **OS-Level PWA & Cmd+K Power Flows**: Added manifest `shortcuts`, `file_handlers` (`launchQueue` double-click open), `share_target` auto-prefill, and pasted `http(s)://` URL quick-listen directly inside `Cmd/Ctrl + K`.
+- **Performance, Modularity & Test Coverage**:
+  - Lazy-loaded i18n dictionaries (`-55%` initial load), recorded 18s palette-optimized `demo.gif` (855 KB), extracted modular sub-components (`PlayerControlSheets`, `ReaderFooterNav`, `MusicFilterBar`, `pluginManifestParser`, `pluginRuntimeShims`), and expanded automated verification to **102 unit test files** + **13 Playwright E2E specs** (desktop + `390×844` mobile portrait).
+
 ## [2.18.0] - 2026-12-30
 
 ### Life Guide Revision Summary & Toast, Boot Bundle Split & Five-Module Refactoring

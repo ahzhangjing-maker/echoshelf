@@ -1,6 +1,6 @@
 # Privacy Policy / 隐私政策
 
-**Effective Date / 生效日期**: 2026-12-27 · **Applies to / 适用版本**: v2.6.x
+**Effective Date / 生效日期**: 2026-12-30 · **Applies to / 适用版本**: v2.18.x+
 
 EchoShelf is a **privacy-first, local-first** open-source audiobook and TTS client. `src/sources/zhPublicDomainProvider.ts` is fully offline, and `index.html` contains **no third-party CDN, analytics, tracking scripts, or external fonts**.
 
@@ -9,8 +9,9 @@ EchoShelf is a **privacy-first, local-first** open-source audiobook and TTS clie
 - No account registration or login is required for any feature.
 
 ## 2. Local Data Storage / 本地数据存储
-- Imported audio/ebooks, playback progress, bookmarks, notes, listening statistics, and preferences live exclusively on your device (`localStorage` + `IndexedDB`).
-- You can export or delete your data at any time inside the application.
+- Imported audio/ebooks, playback progress, bookmarks, notes, listening statistics, cached paragraph translations, and preferences live exclusively on your device (`localStorage` + `IndexedDB`).
+- When installed as a PWA, OS file launches (`file_handlers` / `launchQueue`) and Web Share Target inputs (`share_target`) are processed entirely on-device without uploading to any EchoShelf server.
+- You can inspect per-book offline audio cache usage and safely clear regenerable `cache:*` entries (without touching local imported `aud:*` audio), or export/delete your data at any time inside the application.
 - Backup exports strip configured API tokens, WebDAV passwords, and URL credentials; desktop file access is restricted to user-authorized directories.
 
 ## 3. Complete List of Outbound Network Requests / 全部外部网络请求清单
@@ -27,8 +28,9 @@ EchoShelf only connects to external endpoints for the features listed below. **N
 | **OPDS Catalogs** / OPDS 书库 | Preset or user-configured OPDS URLs and catalog links | Optional `Authorization: Basic` (same-origin only) | Only when you browse or download from an OPDS catalog |
 | **RSS / Podcasts** / RSS 播客 | User-entered RSS URL, enclosure audio, and cover URLs | No auth headers | Only when you import or play an RSS feed |
 | **Web Article Fetch** / 网页正文抓取 | The article URL you paste | `Accept: text/html` | Only when you click Fetch Article |
+| **English Dictionary Lookup** / 阅读器英文查词 | `api.dictionaryapi.dev/api/v2/entries/en/{word}` | The single English word you selected | Only when you manually click Define / 查词 in the reader |
 | **WebDAV Sync** / WebDAV 同步 | Your configured WebDAV URL | `Basic Auth` + library/notes/stats JSON (credentials stripped) | Manual upload, or **periodic background auto-push** when you enable auto-sync |
-| **AI Companion (LLM)** / AI 伴读 | Your configured LLM `baseUrl` (default local Ollama `11434`, may be cloud) | Optional `Bearer {apiKey}` + up to 8,000 chars of chapter text/notes/questions | Only when you trigger an AI task |
+| **AI Companion & Bilingual Translation (LLM)** / AI 伴读与段落翻译 | Your configured LLM `baseUrl` (default local Ollama `11434`, may be cloud) | Optional `Bearer {apiKey}` + up to 8,000 chars of chapter text/notes/questions or selected paragraph | Only when you manually trigger an AI task or click Translate |
 | **OpenAI-Compatible TTS** / 兼容语音服务 | Your configured TTS `baseUrl` (default local `8880`, may be cloud) | Optional `Bearer {compatApiKey}` + text to speak | Only when you audition, play, or synthesize |
 | **Desktop Built-in Neural TTS** / 桌面内置神经语音 | Microsoft Edge Neural TTS cloud service (`msedge-tts` HTTPS/WSS) | **Book text to speak**, voice name, rate, pitch | Only when you choose the built-in neural voice on Desktop |
 | **Local Service Probe** / 本地服务探测 | Loopback only: `127.0.0.1:{8880,8000,5050,11434,1234}` | No user data | Only when you click "Probe local services" |

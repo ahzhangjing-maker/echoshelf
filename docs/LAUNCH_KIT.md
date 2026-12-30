@@ -1,23 +1,11 @@
 # EchoShelf · 回声 — 社区冷启动与发版推广工具包
 
-> 所有链接、镜像名与功能描述均基于当前仓库 `main`（标签 `v2.18.0` + 13 轮交互/无障碍打磨）。
+> 所有链接、镜像名与功能描述均基于当前仓库 `main`（在 `v2.18.0` 基础上已完成 68 轮产品、AI、PKM、PWA 与测试打磨，含 102 套单测 + 13 条 E2E）。
 
-## 0. 发布前 2 条本机一键命令
+## 0. 发布前速查
 
-由于当前自动化环境无法直连 GitHub，请在**本机终端**先执行：
-
-```bash
-# 1) 推送 main 分支与本地标签（v2.18.0）
-git push origin main --tags
-
-# 2) 将仓库 About 的 Website 改为官方落地页 /home/
-gh repo edit ahzhangjing-maker/echoshelf \
-  --homepage "https://ahzhangjing-maker.github.io/echoshelf/home/"
-```
-
-发版节奏建议：
-- 先推送当前 `v2.18.0` 标签让 GitHub Actions 完成全平台构建；
-- 将 `v2.18.0` 之上的 13 轮 UI/键盘/无障碍打磨作为 `v2.18.1`（或攒到下一批功能一起发布），保持 **3–7 天一次有明确卖点的发版节奏**，把下载量与 Release 关注度集中起来。
+`v2.18.0` 已完成全 6 平台发布并同步至 Homebrew Tap / AltStore / WinGet / GHCR Docker，仓库 About 官网链接已指向 `/home/`。
+当前 `main` 上已攒足 68 笔高含金量提交与完整 `[Unreleased]` 更新日志，随时可打包发布 **`v2.19.0`**（或 **`v3.0.0`** 里程碑大版本）。
 
 ---
 
@@ -50,7 +38,7 @@ gh repo edit ahzhangjing-maker/echoshelf \
 - **免费 & 开源引擎优先**：内置基础离线阅读、多格式解析、离线 AI 伴读（章节摘要、人物共现图谱、原文溯源问答）、环境白噪音。可选接入本地 **Kokoro-FastAPI / Piper / Ollama / LM Studio**，无需云端付费。
 - **格式与源覆盖广**：支持 MP3 / M4B（原生内嵌章节与封面）/ M4A / WAV / OGG / FLAC / TXT / EPUB 2–3 / DOCX / PDF / MOBI，以及网页文章链接一键听；兼容 **Audiobookshelf**、**OPDS 1.2/2.0**、**RSS 2.0**、**OpenSubsonic / Navidrome** 和 **M3U / 自定义 JSON** 音乐源。
 - **跨平台体验**：覆盖 Windows / macOS / Linux / Android APK / iOS IPA / 离线 Web ZIP，也提供 Docker（`linux/amd64` & `linux/arm64`）与一键 PWA 在线体验。
-- **细节打磨**：系统托盘、桌面置顶迷你字幕条、`Ctrl/Cmd+K` 命令面板、全屏沉浸播放与同步逐句高亮、多音字发音词典、睡眠淡出、A-B 复读、1080×1350 金句分享卡片导出。
+- **细节与知识库生态**：阅读器支持 **AI 段落双语翻译、划词查英文音标/发音存生词卡、专注聚光、仿生快读、免手动自动滚屏与跨章返回原位**；播放器支持 **进度条书签时间轴图钉、静音跳过省时统计、睡前摇一摇顺延定时、AI 广播剧一键导演配音**；支持 **播客 OPML 2.0 批量导入导出、Obsidian（YAML + Callout）/ Anki 制卡 TSV / 同步 `.srt/.vtt` 字幕 / 1080×1350 听读报告海报** 一键导出；PWA 支持系统快捷入口、文件双击直开与手机分享直达听书。
 
 **链接**
 - 落地页：https://ahzhangjing-maker.github.io/echoshelf/home/

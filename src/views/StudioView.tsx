@@ -28,12 +28,14 @@ import {
   exportMergedBookMp3,
   loadBookChapterText,
   loadBookChapterTexts,
+  sanitizeFilename,
   synthesizeChapterToMp3Blob,
   type SynthesisJobEstimate,
 } from '../studio/audiobookBuilder';
+import { exportChaptersToSrt, exportChaptersToVtt } from '../studio/subtitleExport';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { formatDurationHuman } from '../utils/format';
 import { COMPAT_TTS_PRESETS } from '../tts/adapters';
-import { copyTextToClipboard } from '../utils/exportHelper';
 import { StudioChapterList, type ChapterJobState } from './studio/StudioChapterList';
 import { StudioHeader } from './studio/StudioHeader';
 import { StudioTabs, type StudioTab } from './studio/StudioTabs';
@@ -377,6 +379,44 @@ export const StudioView: React.FC = () => {
     pauseFlagRef.current = false;
     setIsPaused(false);
     abortRef.current?.abort();
+  };
+
+  const handleExportSubtitles = async (format: 'srt' | 'vtt') => {
+    if (!book || selectedIndices.length === 0) return;
+    setIsExporting(true);
+    try {
+      const targets = selectedIndices
+        .map((idx) => book.chapters[idx])
+        .filter((ch): ch is NonNullable<typeof ch> => Boolean(ch));
+      const texts = await loadBookChapterTexts(book.id, targets);
+      const inputs = targets.map((ch, i) => ({
+        title: ch.title,
+        text: texts[i] ?? '',
+        durationSec: ch.durationSec ?? 0,
+      }));
+      const res =
+        format === 'srt' ? exportChaptersToSrt(inputs) : exportChaptersToVtt(inputs);
+      if (res.cueCount === 0) {
+        showToast('所选章节暂无文稿内容，无法生成字幕', 'warning');
+        return;
+      }
+      const filename = `${sanitizeFilename(book.title)}.${format}`;
+      const mime = format === 'srt' ? 'application/x-subrip;charset=utf-8' : 'text/vtt;charset=utf-8';
+      const out = await exportTextFile(filename, res.content, mime);
+      if (out !== 'cancelled') {
+        showToast(
+          translate(resolvedLocale, 'studio.exportedSubtitles', {
+            format: format.toUpperCase(),
+            cues: res.cueCount,
+          }),
+          'success'
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '字幕导出失败', 'error');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleExportMp3 = async () => {
@@ -899,6 +939,42 @@ export const StudioView: React.FC = () => {
                   >
                     {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderArchive className="w-4 h-4" />}
                     <span>导出 M4B 章节包</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className="p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm">
+                    {translate(resolvedLocale, 'studio.exportSrt')} / VTT
+                  </div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    按所选章节时长与分句自动生成时间轴字幕，适用于外语精听与视频剪辑。
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isExporting || selectedIndices.length === 0}
+                    onClick={() => void handleExportSubtitles('srt')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>.SRT</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting || selectedIndices.length === 0}
+                    onClick={() => void handleExportSubtitles('vtt')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>.VTT</span>
                   </button>
                 </div>
               </div>

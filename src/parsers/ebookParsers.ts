@@ -6,6 +6,7 @@ import {
   pickCoverPalette,
 } from '../utils/format';
 import { hasXmlParserError, splitTextIntoChapters } from './localImport';
+import { stripPdfHeadersAndFooters } from './pdfCleaner';
 import { createSafeZipReader } from './zipSafety';
 
 export interface FormatSupportSpec {
@@ -323,7 +324,8 @@ export async function importPdfFile(
         }
       }
 
-      const textAll = cleanExtractedEbookText(pageTexts.filter(Boolean).join('\n\n'));
+      const cleanedPageTexts = stripPdfHeadersAndFooters(pageTexts);
+      const textAll = cleanExtractedEbookText(cleanedPageTexts.filter(Boolean).join('\n\n'));
       if (textAll.length < 40) {
         throw new Error(
           '未能从该 PDF 提取出有效文字（它可能是纯扫描图片版 PDF）。请先通过 OCR 工具转换为可搜索文字版 PDF、TXT 或 EPUB 后再导入。'

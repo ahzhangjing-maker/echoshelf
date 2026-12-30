@@ -74,7 +74,8 @@ export function cleanChapterTextForSpeech(
     keptLines.push(trimmed);
   }
 
-  // Merge PDF-style hard-wrapped mid-sentence lines while preserving true paragraph breaks
+  // Merge PDF-style hard-wrapped mid-sentence lines while preserving true paragraph breaks & chapter headings
+  const chapterHeadingRe = /^(?:第[零一二三四五六七八九十百千万0-9]+[章节回卷]|Chapter\s+\d+)/i;
   let processedLines = keptLines;
   if (rules.mergeBrokenLines) {
     const merged: string[] = [];
@@ -88,7 +89,8 @@ export function cleanChapterTextForSpeech(
         prev &&
         prev !== '' &&
         !/[。！？.!?…」』”"：:;；]$/.test(prev) &&
-        !/^(?:第[零一二三四五六七八九十百千万0-9]+[章节回卷]|Chapter\s+\d+)/i.test(line)
+        !chapterHeadingRe.test(prev) &&
+        !chapterHeadingRe.test(line)
       ) {
         const needsSpace = /[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(line);
         merged[merged.length - 1] = `${prev}${needsSpace ? ' ' : ''}${line}`;

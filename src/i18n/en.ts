@@ -977,4 +977,12 @@ export const EN_DICT: Record<I18nKey, string> = {
   'stats.reportPosterReady': 'Downloaded 1080×1350 listening report poster PNG',
   'pwa.sharedReceived': 'Shared content received — ready to import',
   'pwa.fileOpening': 'Importing file: {name}',
+  'podcasts.playNext': 'Play Next',
+  'podcasts.queuedNext': 'Queued next: {title}',
+  'podcasts.markAllPlayed': 'Mark All Played',
+  'podcasts.markedAllPlayed': 'Marked all {count} episodes of "{title}" as played',
+  'reader.focusDimming': 'Focus Dimming',
+  'reader.bionicReading': 'Bionic Reading',
+  'reader.assistLabel': 'Reading Aids',
+  'pal.openPastedUrl': 'Fetch & listen to pasted URL',
 };

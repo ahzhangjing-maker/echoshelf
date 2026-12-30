@@ -335,9 +335,35 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   ]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const rawTrimmed = query.trim();
+    const q = rawTrimmed.toLowerCase();
     if (!q) return allItems.slice(0, 14);
     const matches: PaletteAction[] = [];
+    if (/^https?:\/\/\S+$/i.test(rawTrimmed)) {
+      matches.push({
+        id: 'act:pasted-url-listen',
+        group: 'actions',
+        title: translate(resolvedLocale, 'pal.openPastedUrl'),
+        subtitle: rawTrimmed.length > 56 ? `${rawTrimmed.slice(0, 55)}…` : rawTrimmed,
+        keywords: rawTrimmed,
+        icon: Link2,
+        run: () => {
+          try {
+            sessionStorage.setItem(
+              'echoshelf_pending_share_v1',
+              JSON.stringify({ url: rawTrimmed })
+            );
+          } catch {
+            // ignore storage errors
+          }
+          onClose();
+          setActiveTab('import');
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('echoshelf:prefill-share'));
+          }, 40);
+        },
+      });
+    }
     for (let i = 0; i < allItems.length; i++) {
       const item = allItems[i];
       if (item.searchText?.includes(q)) {
@@ -346,7 +372,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }
     }
     return matches;
-  }, [allItems, query]);
+  }, [allItems, onClose, query, resolvedLocale, setActiveTab]);
 
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;

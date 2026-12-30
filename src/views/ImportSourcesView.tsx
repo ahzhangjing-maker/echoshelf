@@ -101,6 +101,31 @@ export const ImportSourcesView: React.FC = () => {
   }, [opdsFeed]);
 
   useEffect(() => {
+    const consumePendingShare = () => {
+      try {
+        const raw = sessionStorage.getItem('echoshelf_pending_share_v1');
+        if (!raw) return;
+        sessionStorage.removeItem('echoshelf_pending_share_v1');
+        const payload = JSON.parse(raw) as { url?: string; text?: string; title?: string };
+        setTab('smart');
+        if (payload.url) {
+          setSmartUrl(payload.url);
+        } else if (payload.text) {
+          setPasteContent(payload.text);
+        }
+        if (payload.title) {
+          setCustomTitle(payload.title);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    consumePendingShare();
+    window.addEventListener('echoshelf:prefill-share', consumePendingShare);
+    return () => window.removeEventListener('echoshelf:prefill-share', consumePendingShare);
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (confirmRemoveTimerRef.current !== null) {
         window.clearTimeout(confirmRemoveTimerRef.current);

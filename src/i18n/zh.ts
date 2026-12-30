@@ -975,6 +975,14 @@ export const ZH_DICT = {
   'stats.reportPosterReady': '已下载 1080×1350 听读报告海报 PNG',
   'pwa.sharedReceived': '已接收系统分享内容，可直接一键导入听书',
   'pwa.fileOpening': '正在导入文件：{name}',
+  'podcasts.playNext': '下一首播',
+  'podcasts.queuedNext': '已加入下一首播放队列：{title}',
+  'podcasts.markAllPlayed': '全部标为已听',
+  'podcasts.markedAllPlayed': '已将《{title}》全部 {count} 集标为已听',
+  'reader.focusDimming': '专注聚光',
+  'reader.bionicReading': '仿生快读',
+  'reader.assistLabel': '精读辅助',
+  'pal.openPastedUrl': '抓取此网页链接并速听',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

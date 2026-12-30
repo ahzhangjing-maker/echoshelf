@@ -1244,4 +1244,10 @@ export const EN_DICT: Record<I18nKey, string> = {
     'This LX source declared no usable music platforms (such as KW / KG / TX / WY / MG). Check the script or try another source.',
   'music.dropHintWithJs':
     'Drop local audio files, .lrc lyrics, or LX / MusicFree .js music source scripts to import',
+  'music.platformToggleTooltip': 'Click to enable or disable {platform} platform',
+  'music.platformEnabledToast': 'Enabled {platform} on "{source}"',
+  'music.platformDisabledToast': 'Disabled {platform} on "{source}"',
+  'music.platformPromoteTooltip': 'Promote {platform} to top priority',
+  'music.platformPromotedToast': 'Set {platform} as primary platform on "{source}"',
+  'music.hotReResolveSuccess': 'Stream link expired — refreshed automatically and resumed',
 };

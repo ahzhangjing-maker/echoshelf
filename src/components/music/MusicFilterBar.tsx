@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
+import { getOrderedSourcePlatforms } from '../../music/pluginEngine';
 import type {
   MusicSourceConfig,
   MusicSourceProbeStatus,
@@ -50,6 +51,8 @@ export interface MusicFilterBarProps {
   getSourceTooltip: (src: MusicSourceConfig) => string;
   onSelectAll: () => void;
   onSelectSource: (sourceId: string) => void;
+  onToggleSourcePlatform?: (sourceId: string, platform: string) => void;
+  onPromoteSourcePlatform?: (sourceId: string, platform: string) => void;
   onMoveSource?: (sourceId: string, direction: 'up' | 'down') => void;
   onCheckSourceUpdate?: (src: MusicSourceConfig) => void;
   onApplySourceUpdate?: (src: MusicSourceConfig) => void;
@@ -87,6 +90,8 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   getSourceTooltip,
   onSelectAll,
   onSelectSource,
+  onToggleSourcePlatform,
+  onPromoteSourcePlatform,
   onMoveSource,
   onCheckSourceUpdate,
   onApplySourceUpdate,
@@ -239,21 +244,6 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   {badge}
                 </span>
               )}
-              {isDynamic &&
-                src.supportedPlatforms &&
-                src.supportedPlatforms.length > 0 &&
-                src.supportedPlatforms.slice(0, 6).map((plat) => (
-                  <span
-                    key={`plat:${plat}`}
-                    className="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-semibold uppercase"
-                    style={{
-                      backgroundColor: 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
-                      color: 'var(--accent-text)',
-                    }}
-                  >
-                    {plat.toUpperCase()}
-                  </span>
-                ))}
               {capabilityLabels.map((capLabel) => (
                 <span
                   key={capLabel}
@@ -278,6 +268,63 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 </span>
               )}
             </button>
+            {isDynamic &&
+              (() => {
+                const orderedPlats = getOrderedSourcePlatforms(src);
+                if (orderedPlats.length === 0) return null;
+                const disabledSet = new Set(
+                  (src.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase())
+                );
+                return (
+                  <div className="inline-flex flex-wrap items-center gap-1">
+                    {orderedPlats.slice(0, 6).map((plat, pIdx) => {
+                      const isDisabled = disabledSet.has(plat);
+                      const label = plat.toUpperCase();
+                      return (
+                        <span
+                          key={`plat-ctrl:${plat}`}
+                          className="inline-flex items-center rounded-full overflow-hidden border"
+                          style={{
+                            borderColor: isDisabled
+                              ? 'var(--border-subtle)'
+                              : 'color-mix(in srgb, var(--accent) 32%, transparent)',
+                            backgroundColor: isDisabled
+                              ? 'var(--bg-elevated)'
+                              : 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={!isDisabled}
+                            title={t('music.platformToggleTooltip', { platform: label })}
+                            onClick={() => onToggleSourcePlatform?.(src.id, plat)}
+                            className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold cursor-pointer transition-opacity ${
+                              isDisabled ? 'line-through opacity-45' : ''
+                            }`}
+                            style={{
+                              color: isDisabled ? 'var(--text-muted)' : 'var(--accent-text)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                          {!isDisabled && pIdx > 0 && onPromoteSourcePlatform && (
+                            <button
+                              type="button"
+                              title={t('music.platformPromoteTooltip', { platform: label })}
+                              aria-label={t('music.platformPromoteTooltip', { platform: label })}
+                              onClick={() => onPromoteSourcePlatform(src.id, plat)}
+                              className="pr-1 py-0.5 text-[9px] cursor-pointer hover:opacity-100 opacity-70"
+                              style={{ color: 'var(--accent-text)' }}
+                            >
+                              ↑
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             {src.url && sourceHealthMap[src.url.trim()] && (
               <span title={t('music.probeUrlOk')} className="inline-flex items-center">
                 <SourceHealthBadge health={sourceHealthMap[src.url.trim()]} compact />

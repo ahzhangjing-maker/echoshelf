@@ -1232,6 +1232,12 @@ export const ZH_DICT = {
   'music.errNoPlatform':
     '该洛雪音源未声明任何可用音乐平台（如 KW / KG / TX / WY / MG），请检查脚本是否完整或更换音源。',
   'music.dropHintWithJs': '松开即可导入本地音乐、.lrc 歌词，或洛雪 / MusicFree .js 音源脚本',
+  'music.platformToggleTooltip': '点击启用或禁用 {platform} 平台（禁用后解析时自动跳过）',
+  'music.platformEnabledToast': '已启用「{source}」的 {platform} 平台',
+  'music.platformDisabledToast': '已禁用「{source}」的 {platform} 平台',
+  'music.platformPromoteTooltip': '将 {platform} 置顶为优先平台',
+  'music.platformPromotedToast': '已将 {platform} 设为「{source}」首选平台',
+  'music.hotReResolveSuccess': '音频直链已过期，已自动续链并从原进度续播',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

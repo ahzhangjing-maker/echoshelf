@@ -44,9 +44,11 @@ import {
   isDynamicSearchableSource,
   isResolveOnlyDynamicSource,
   probeMusicSourceLive,
+  promoteSourcePlatform,
   searchDynamicSource,
   searchPublicMusicCatalog,
   type SkippedPluginEntry,
+  toggleSourcePlatform,
 } from '../music/pluginEngine';
 import {
   buildMusicRanking,
@@ -970,6 +972,39 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handleToggleSourcePlatform = (sourceId: string, platform: string) => {
+    const target = sources.find((s) => s.id === sourceId);
+    if (!target) return;
+    const wasDisabled = (target.disabledPlatforms ?? [])
+      .map((p) => p.toLowerCase())
+      .includes(platform.toLowerCase());
+    setSources((prev) =>
+      prev.map((s) => (s.id === sourceId ? toggleSourcePlatform(s, platform) : s))
+    );
+    notify(
+      t(wasDisabled ? 'music.platformEnabledToast' : 'music.platformDisabledToast', {
+        source: target.name,
+        platform: platform.toUpperCase(),
+      }),
+      'info'
+    );
+  };
+
+  const handlePromoteSourcePlatform = (sourceId: string, platform: string) => {
+    const target = sources.find((s) => s.id === sourceId);
+    if (!target) return;
+    setSources((prev) =>
+      prev.map((s) => (s.id === sourceId ? promoteSourcePlatform(s, platform) : s))
+    );
+    notify(
+      t('music.platformPromotedToast', {
+        source: target.name,
+        platform: platform.toUpperCase(),
+      }),
+      'info'
+    );
+  };
+
   const handleApplySourceUpdate = (src: MusicSourceConfig) => {
     const info = sourceUpdateMap[src.id];
     if (!info?.updatedSource) return;
@@ -1590,6 +1625,8 @@ export const MusicView: React.FC = () => {
           setSelectedAlbum(null);
         }}
         onSelectSource={(id) => setSelectedSourceId(id)}
+        onToggleSourcePlatform={handleToggleSourcePlatform}
+        onPromoteSourcePlatform={handlePromoteSourcePlatform}
         onMoveSource={handleMoveSource}
         onCheckSourceUpdate={(src) => void handleCheckSourceUpdate(src)}
         onApplySourceUpdate={handleApplySourceUpdate}

@@ -919,6 +919,61 @@ function extractUrlFromResolved(res: unknown, fieldPath?: string): string {
 
 export const MUSIC_QUALITIES: readonly MusicQuality[] = ['standard', 'high', 'lossless'] as const;
 export const MAX_AUTO_FALLBACK_SOURCES = 3;
+export const MAX_HOT_RERESOLVE_ATTEMPTS = 2;
+
+/** Returns a source's declared platforms ordered by user `platformPriority`. */
+export function getOrderedSourcePlatforms(source: MusicSourceConfig): string[] {
+  const raw = (source.supportedPlatforms ?? []).map((p) => p.trim().toLowerCase()).filter(Boolean);
+  if (raw.length === 0) return [];
+  const unique = Array.from(new Set(raw));
+  const priority = (source.platformPriority ?? []).map((p) => p.trim().toLowerCase());
+  if (priority.length === 0) return unique;
+  const rank = new Map(priority.map((p, idx) => [p, idx]));
+  return unique.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999));
+}
+
+/** Returns only user-enabled platforms in priority order. */
+export function getEnabledSourcePlatforms(source: MusicSourceConfig): string[] {
+  const ordered = getOrderedSourcePlatforms(source);
+  const disabled = new Set((source.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase()));
+  return ordered.filter((p) => !disabled.has(p));
+}
+
+/** Toggles a single platform ON/OFF on a music source config without mutating input. */
+export function toggleSourcePlatform(
+  source: MusicSourceConfig,
+  platform: string
+): MusicSourceConfig {
+  const code = platform.trim().toLowerCase();
+  if (!code) return source;
+  const prev = new Set((source.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase()));
+  if (prev.has(code)) prev.delete(code);
+  else prev.add(code);
+  const nextDisabled = Array.from(prev);
+  return {
+    ...source,
+    disabledPlatforms: nextDisabled.length > 0 ? nextDisabled : undefined,
+  };
+}
+
+/** Promotes a platform to #1 priority on a music source config (and ensures it is enabled). */
+export function promoteSourcePlatform(
+  source: MusicSourceConfig,
+  platform: string
+): MusicSourceConfig {
+  const code = platform.trim().toLowerCase();
+  const ordered = getOrderedSourcePlatforms(source);
+  if (!code || !ordered.includes(code)) return source;
+  const nextPriority = [code, ...ordered.filter((p) => p !== code)];
+  const nextDisabled = (source.disabledPlatforms ?? [])
+    .map((p) => p.trim().toLowerCase())
+    .filter((p) => p !== code);
+  return {
+    ...source,
+    platformPriority: nextPriority,
+    disabledPlatforms: nextDisabled.length > 0 ? nextDisabled : undefined,
+  };
+}
 
 export function isMusicQuality(val: unknown): val is MusicQuality {
   return val === 'standard' || val === 'high' || val === 'lossless';
@@ -1123,21 +1178,43 @@ export async function resolveDynamicTrackStream(
     return resolveDynamicTrackStreamOnce(source, track, quality);
   }
 
+  // Respect per-platform toggles & priority for multi-platform LX sources:
+  // cascade "same platform quality downgrade -> next enabled platform".
+  const declaredPlatforms = getOrderedSourcePlatforms(source);
+  const enabledPlatforms = getEnabledSourcePlatforms(source);
+  if (source.type === 'plugin-js' && declaredPlatforms.length > 0 && enabledPlatforms.length === 0) {
+    throw new Error(translate(getRuntimeLocale(), 'music.errNoPlatform'));
+  }
+
+  const platformAttempts: Array<string | undefined> =
+    source.type === 'plugin-js' && enabledPlatforms.length > 0
+      ? (() => {
+          const pref = track.platform?.trim().toLowerCase();
+          if (pref && enabledPlatforms.includes(pref)) {
+            return [pref, ...enabledPlatforms.filter((p) => p !== pref)];
+          }
+          return enabledPlatforms;
+        })()
+      : [track.platform];
+
   const chain = getQualityFallbackChain(quality);
   let lastErr: unknown = null;
 
-  for (const tier of chain) {
-    try {
-      const resolvedUrl = await resolveDynamicTrackStreamOnce(source, track, tier);
-      if (tier !== quality) {
-        opts?.onDowngrade?.(quality, tier);
-      }
-      return resolvedUrl;
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err ?? '');
-      if (NON_RETRYABLE_QUALITY_ERROR_RE.test(msg)) {
-        throw err;
+  for (const plat of platformAttempts) {
+    const attemptTrack = plat && plat !== track.platform ? { ...track, platform: plat } : track;
+    for (const tier of chain) {
+      try {
+        const resolvedUrl = await resolveDynamicTrackStreamOnce(source, attemptTrack, tier);
+        if (tier !== quality) {
+          opts?.onDowngrade?.(quality, tier);
+        }
+        return resolvedUrl;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err ?? '');
+        if (NON_RETRYABLE_QUALITY_ERROR_RE.test(msg)) {
+          throw err;
+        }
       }
     }
   }
@@ -1261,14 +1338,22 @@ export async function findFallbackTrackStream(params: {
   const cap = Math.max(0, maxAttempts);
   if (cap === 0) return { hit: null, attemptedSourceIds: [] };
 
+  const hasEnabledPlatform = (src: MusicSourceConfig) => {
+    const declared = getOrderedSourcePlatforms(src);
+    return declared.length === 0 || getEnabledSourcePlatforms(src).length > 0;
+  };
   const searchableCandidates = sources.filter(
     (src) =>
       !failedSourceIds.has(src.id) &&
+      hasEnabledPlatform(src) &&
       isDynamicSearchableSource(src) &&
       Boolean(src.capabilities?.resolveStream)
   );
   const resolveOnlyCandidates = sources.filter(
-    (src) => !failedSourceIds.has(src.id) && isResolveOnlyDynamicSource(src)
+    (src) =>
+      !failedSourceIds.has(src.id) &&
+      hasEnabledPlatform(src) &&
+      isResolveOnlyDynamicSource(src)
   );
   const candidates = [...searchableCandidates, ...resolveOnlyCandidates].slice(0, cap);
 
@@ -1304,12 +1389,12 @@ export async function findFallbackTrackStream(params: {
         }
         if (!bestTrack || bestScore < minSimilarity) continue;
       } else {
-        // Resolve-only LX source: directly pass track metadata with a supported platform
+        // Resolve-only LX source: directly pass track metadata with an enabled platform in priority order
+        const enabledPlats = getEnabledSourcePlatforms(candidateSource);
+        const prefPlat = track.platform?.trim().toLowerCase();
         const targetPlatform =
-          (track.platform &&
-            candidateSource.supportedPlatforms?.includes(track.platform.toLowerCase()) &&
-            track.platform.toLowerCase()) ||
-          candidateSource.supportedPlatforms?.[0] ||
+          (prefPlat && enabledPlats.includes(prefPlat) && prefPlat) ||
+          enabledPlats[0] ||
           track.platform ||
           'kw';
         bestTrack = {

@@ -89,6 +89,10 @@ export interface MusicSourceConfig {
   pluginFormat?: MusicPluginFormat;
   /** Supported sub-platforms declared by LX-style plugins */
   supportedPlatforms?: string[];
+  /** Platforms explicitly disabled by the user (subset of supportedPlatforms) */
+  disabledPlatforms?: string[];
+  /** Custom user priority order for supportedPlatforms (first = highest priority) */
+  platformPriority?: string[];
   /** Runtime capabilities advertised by dynamic sources */
   capabilities?: MusicSourceCapabilities;
   addedAt: number;

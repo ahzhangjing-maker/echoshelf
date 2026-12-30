@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleLoaded } from '../i18n';
+import type { MusicSourceConfig } from '../types/music';
 import { moveMusicSourceOrder } from './musicStore';
 import {
   checkMusicSourceUpdate,
@@ -13,6 +14,8 @@ import {
   filterOnlineSearchTracks,
   findFallbackTrackStream,
   formatPluginSandboxError,
+  getEnabledSourcePlatforms,
+  getOrderedSourcePlatforms,
   getQualityFallbackChain,
   importSingleUrlSource,
   inspectJsPlugin,
@@ -22,11 +25,13 @@ import {
   parseOpenApiManifest,
   parsePluginSubscriptionBundle,
   probeMusicSourceLive,
+  promoteSourcePlatform,
   resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
   scoreTrackMatchSimilarity,
   searchDynamicSource,
   searchPublicMusicCatalog,
+  toggleSourcePlatform,
 } from './pluginEngine';
 import * as nativeFetchMod from '../utils/nativeFetch';
 
@@ -860,5 +865,77 @@ module.exports = {
     });
     expect(fallbackOutcome.hit?.source.id).toBe('lx-1');
     expect(fallbackOutcome.hit?.streamUrl).toBe(`${audioUrl}?src=kw&q=128k`);
+  });
+
+  it('supports per-platform enable/disable toggles, priority promotion, and silent cross-platform fallback', async () => {
+    const txUrl = makeUrl('https', 'cdn.example.invalid', '/tx-hit.mp3');
+    let lxSource: MusicSourceConfig = {
+      id: 'lx-multi',
+      name: 'LX Multi',
+      type: 'plugin-js' as const,
+      pluginFormat: 'lx' as const,
+      supportedPlatforms: ['kw', 'kg', 'tx'],
+      capabilities: { search: false, resolveStream: true, lyrics: false },
+      pluginCode: `
+        lx.on(lx.EVENT_NAMES.request, async ({ source, action }) => {
+          if (action === 'musicUrl' && source === 'tx') return '${txUrl}';
+          throw new Error('Platform unavailable: ' + source);
+        });
+        lx.send(lx.EVENT_NAMES.inited, {
+          sources: {
+            kw: { actions: ['musicUrl'], qualitys: ['128k'] },
+            kg: { actions: ['musicUrl'], qualitys: ['128k'] },
+            tx: { actions: ['musicUrl'], qualitys: ['128k'] },
+          },
+        });
+      `,
+      addedAt: 1,
+      trackCount: 0,
+    };
+
+    // Disable kg and promote tx
+    lxSource = toggleSourcePlatform(lxSource, 'kg');
+    expect(getEnabledSourcePlatforms(lxSource)).toEqual(['kw', 'tx']);
+    lxSource = promoteSourcePlatform(lxSource, 'tx');
+    expect(getOrderedSourcePlatforms(lxSource)).toEqual(['tx', 'kw', 'kg']);
+    expect(getEnabledSourcePlatforms(lxSource)).toEqual(['tx', 'kw']);
+
+    // Even when track prefers kw (which fails), silent fallback resolves via enabled tx
+    const resolved = await resolveDynamicTrackStream(
+      lxSource,
+      {
+        id: 't1',
+        title: '稻香',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'lx-multi',
+        sourceName: 'LX Multi',
+        platform: 'kw',
+        lazyResolve: true,
+      },
+      'high'
+    );
+    expect(resolved).toBe(txUrl);
+
+    // Disabling all platforms produces a clear no-platform error
+    let allDisabled = toggleSourcePlatform(lxSource, 'tx');
+    allDisabled = toggleSourcePlatform(allDisabled, 'kw');
+    expect(getEnabledSourcePlatforms(allDisabled)).toEqual([]);
+    await expect(
+      resolveDynamicTrackStream(
+        allDisabled,
+        {
+          id: 't1',
+          title: '稻香',
+          artist: '周杰伦',
+          streamUrl: '',
+          sourceId: 'lx-multi',
+          sourceName: 'LX Multi',
+          platform: 'kw',
+          lazyResolve: true,
+        },
+        'standard'
+      )
+    ).rejects.toThrow(/未声明任何可用音乐平台|no usable music platforms/i);
   });
 });

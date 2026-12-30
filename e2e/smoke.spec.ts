@@ -198,3 +198,25 @@ test('isolates Escape key on search input and opens/closes command palette', asy
   await page.keyboard.press('Escape');
   await expect(paletteDialog).toBeHidden({ timeout: 5_000 });
 });
+
+test('exposes OPML batch import controls in Podcasts view', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '播客' }).click();
+  await expect(page.getByRole('button', { name: '导入 OPML' })).toBeVisible({ timeout: 10_000 });
+});
+
+test('exposes Obsidian and Anki PKM export controls in Notes view', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '笔记划线' }).click();
+  await expect(page.getByRole('button', { name: 'Obsidian', exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Anki', exact: true })).toBeVisible();
+});
+
+test('renders pre-synthesis estimate card in Audiobook Studio', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '听书' }).click();
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '有声制作' }).click();
+  await page.getByRole('button', { name: /批量语音合成/ }).click();
+  await expect(page.getByText('待合成字数')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('预估接口费用')).toBeVisible();
+});

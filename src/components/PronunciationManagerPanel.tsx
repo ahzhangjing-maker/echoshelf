@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { translate } from '../i18n/index';
-import { BookMarked, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BookMarked, Download, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { exportTextFile } from '../utils/exportHelper';
 import {
   applyPronunciationRules,
   createPronunciationRule,
@@ -23,6 +24,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
   const [replacement, setReplacement] = useState('');
   const [isRegex, setIsRegex] = useState(false);
   const [scope, setScope] = useState<'global' | string>('global');
+  const importFileRef = useRef<HTMLInputElement | null>(null);
   const [sampleInput, setSampleInput] = useState(
     '长老决定重启 SQL 引擎，带众人一起体验 Tauri 驱动的重生之旅。'
   );
@@ -55,6 +57,93 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
     setPattern('');
     setReplacement('');
     showToast(translate(resolvedLocale, 'pron.pronunciationRuleAdded'), 'success');
+  };
+
+  const handleExportJson = async () => {
+    if (rules.length === 0) return;
+    const payload = JSON.stringify(
+      {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        rules: rules.map(({ pattern: p, replacement: rep, isRegex: rx, scope: sc, enabled }) => ({
+          pattern: p,
+          replacement: rep,
+          isRegex: rx,
+          scope: sc,
+          enabled,
+        })),
+      },
+      null,
+      2
+    );
+    const out = await exportTextFile(
+      'echoshelf-pronunciation-rules.json',
+      payload,
+      'application/json;charset=utf-8'
+    );
+    if (out !== 'cancelled') {
+      showToast(
+        translate(resolvedLocale, 'pron.exportedJson', { count: rules.length }),
+        'success'
+      );
+    }
+  };
+
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as
+        | { rules?: unknown[] }
+        | unknown[];
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.rules)
+          ? parsed.rules
+          : null;
+      if (!rawList) {
+        showToast(translate(resolvedLocale, 'pron.importInvalid'), 'warning');
+        return;
+      }
+      const existingKeys = new Set(rules.map((r) => `${r.scope}:${r.pattern}`));
+      const toAdd: typeof rules = [];
+      let skipped = 0;
+      for (const item of rawList) {
+        if (!item || typeof item !== 'object') {
+          skipped++;
+          continue;
+        }
+        const rec = item as Record<string, unknown>;
+        const pat = typeof rec.pattern === 'string' ? rec.pattern.trim() : '';
+        const rep = typeof rec.replacement === 'string' ? rec.replacement.trim() : '';
+        const rx = Boolean(rec.isRegex);
+        const sc = typeof rec.scope === 'string' && rec.scope ? rec.scope : 'global';
+        if (!validatePronunciationRule(pat, rx).valid || existingKeys.has(`${sc}:${pat}`)) {
+          skipped++;
+          continue;
+        }
+        existingKeys.add(`${sc}:${pat}`);
+        toAdd.push(
+          createPronunciationRule({
+            pattern: pat,
+            replacement: rep,
+            isRegex: rx,
+            scope: sc,
+            enabled: rec.enabled !== false,
+          })
+        );
+      }
+      if (toAdd.length > 0) {
+        updateSettings({ pronunciationRules: [...toAdd, ...rules] });
+      }
+      showToast(
+        translate(resolvedLocale, 'pron.importedJson', { added: toAdd.length, skipped }),
+        toAdd.length > 0 ? 'success' : 'info'
+      );
+    } catch {
+      showToast(translate(resolvedLocale, 'pron.importInvalid'), 'warning');
+    }
   };
 
   const handleImportExamples = () => {
@@ -94,15 +183,44 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
             {translate(resolvedLocale, 'pron.fixMispronouncedCharacterNamesPolyphones')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleImportExamples}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{translate(resolvedLocale, 'pron.loadExamples')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => void handleImportJsonFile(e)}
+          />
+          <button
+            type="button"
+            onClick={() => importFileRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{translate(resolvedLocale, 'pron.importJson')}</span>
+          </button>
+          {rules.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleExportJson()}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{translate(resolvedLocale, 'pron.exportJson')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleImportExamples}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{translate(resolvedLocale, 'pron.loadExamples')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Add Rule Form */}

@@ -4,6 +4,25 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-30
+
+### Unified Players, LX-Style Music Experience, Native iOS/Docker Networking & Cross-Device WebDAV Sync
+
+- **Networking, iOS & Docker**:
+  - **Native iOS HTTP & Docker CORS Proxy**: Enabled `CapacitorHttp` native requests on iOS to bypass WKWebView CORS (`Load failed`) and wired `docker/cors-proxy.mjs` + `/__proxy` into the production Nginx `Dockerfile` (`b6b9bca`).
+  - **iPhone Safe-Area, Overflow Audit & Side-Load Update Check**: Full-app `env(safe-area-inset-top/bottom)` & narrow-screen overflow hardening across Reading, Audiobooks, Podcasts, Music, Settings, and MiniPlayer; added GitHub Releases `.ipa` & AltStore/SideStore update check (`b6b9bca`, `414d393`).
+- **Music (LX-Style Experience Phases 1–3)**:
+  - **Single `.js` Flow, Platform Toggles & Hot Re-Resolve**: Intuitive drag-drop single LX `.js` import, per-platform enable/disable & priority promotion, fault-tolerant `plugins.json` bundle import, plain-language error diagnostics, silent quality-downgrade/source fallback, and expired-stream hot re-resolve (`b6b9bca`, `5cc5924`).
+  - **Decoupled Charts/Search, Speed Probe & Bilingual Lyrics**: Browse Hot/Rising/New charts and search without a playback source, persisted search history + hot keywords + Songs/Artists/Albums/Playlists tabs, concurrent 1-click speed test & auto-sort, click-to-seek lyrics & original/bilingual toggle (`f54c85c`).
+  - **Playlist Sync/Repair, Batch Download, Media Session & LX Migration**: Incremental remote playlist sync, whole-playlist source auto-match repair, 1-click playlist download queue, LX playlist JSON (`playList` / `allData`) migration, enhanced Media Session lock-screen controls, one-click session resume, desktop shortcuts toggle, Liked Music playlist card, and optional smooth crossfade (`df8a1fa`, `95e98db`).
+- **Unified Full-Screen Players & MiniPlayer**:
+  - **Single `100dvh` Skeleton Across Audiobooks, Podcasts & Music**: Collapsed bulky subtitle/transcript lists into a clean 1–2 line tappable preview with smooth Cover ↔ Full-Screen Transcript/Shownotes/Lyrics switching, swipe-down dismiss gesture, unified 5-icon bottom toolbars (`>= 44×44px` hit targets), tightened ~62px `MiniPlayer`, and mutually exclusive full-screen overlays (`ca62b95`).
+  - **Drive / Sport Mode**: High-contrast oversized-button overlay with optional Screen Wake Lock across Music, Audiobooks, and Podcasts (`95e98db`).
+- **Cross-Device WebDAV Sync, Podcasts, Reader & Knowledge Tools**:
+  - **Expanded WebDAV Sync**: Unified music sources (LX platforms/priority), custom playlists, podcast intro/outro settings, books, notes, and reader preferences into timestamp-merged WebDAV sync with conflict notices and opt-in secrets (`414d393`).
+  - **Podcasts Up Next, Intro/Outro Skip & Auto-Refresh**: Per-show `skipIntroSec` / `skipOutroSec` presets + custom seconds, end-of-episode 5-second sleep fade-out, Podcast Up Next queue with reordering, and debounced silent RSS auto-refresh with unread red-dot badges (`414d393`, `95e98db`).
+  - **Global Search, Cross-Pillar Resume, Lyric Poster, Daily Review & Reader Polish**: Expanded `Cmd/Ctrl+K` (and mobile header search) to podcast episodes, music playlists, and reader highlights; added Cross-Pillar Continue Reading/Listening strip, 1–4 line Lyric Quote Poster sharing, Daily Review notes card, per-book remembered TTS voice (`boundVoiceId`), and TXT/EPUB auto-normalization (`414d393`, `95e98db`).
+
 ## [3.1.0] - 2026-12-30
 
 ### Music Phases 1–5, Audiobooks, Podcasts, E-Ink Reader & Editorial UI Polish

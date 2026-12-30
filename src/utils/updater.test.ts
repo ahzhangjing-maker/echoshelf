@@ -108,8 +108,8 @@ describe('iOS side-loaded update helpers', () => {
     );
     const info = buildUpdateInfoFromStaticManifest(
       {
-        version: '3.1.1',
-        ipaUrl: 'https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.1.1/app.ipa',
+        version: '9.9.0',
+        ipaUrl: 'https://github.com/ahzhangjing-maker/echoshelf/releases/download/v9.9.0/app.ipa',
       },
       'capacitor-ios',
       false

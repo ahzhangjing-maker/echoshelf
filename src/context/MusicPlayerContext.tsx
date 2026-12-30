@@ -1261,7 +1261,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           onEnded={() => {
             if (repeatMode === 'one' && audioRef.current) {
               audioRef.current.currentTime = 0;
-              void audioRef.current.play();
+              void audioRef.current.play().catch(() => {
+                setIsPlaying(false);
+              });
             } else {
               playNext();
             }

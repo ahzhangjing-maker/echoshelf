@@ -201,29 +201,46 @@ export const WebFloatingMiniBar: React.FC = () => {
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null
   );
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   if (!showFloatingMiniBar || !activeBook || !activeChapter) return null;
 
   const liveLine = sentences[currentSentenceIndex] || activeChapter.title;
 
   const onPointerDown = (e: React.PointerEvent) => {
+    dragCleanupRef.current?.();
     dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
     const onMove = (ev: PointerEvent) => {
       if (!dragRef.current) return;
       const dx = ev.clientX - dragRef.current.startX;
       const dy = ev.clientY - dragRef.current.startY;
+      const maxX = Math.max(8, window.innerWidth - 160);
+      const maxY = Math.max(8, window.innerHeight - 160);
       setPos({
-        x: Math.max(8, dragRef.current.origX - dx),
-        y: Math.max(8, dragRef.current.origY - dy),
+        x: Math.min(maxX, Math.max(8, dragRef.current.origX - dx)),
+        y: Math.min(maxY, Math.max(8, dragRef.current.origY - dy)),
       });
     };
-    const onUp = () => {
+    const cleanup = () => {
       dragRef.current = null;
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      if (dragCleanupRef.current === cleanup) {
+        dragCleanupRef.current = null;
+      }
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
   };
 
   return (
@@ -239,6 +256,7 @@ export const WebFloatingMiniBar: React.FC = () => {
     >
       <div
         onPointerDown={onPointerDown}
+        onDoubleClick={() => setPos({ x: 24, y: 24 })}
         title={t('mini.dragBar')}
         className="p-1 cursor-grab active:cursor-grabbing shrink-0"
         style={{ color: 'var(--text-muted)' }}

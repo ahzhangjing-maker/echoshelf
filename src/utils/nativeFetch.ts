@@ -2,10 +2,14 @@
  * CORS-free cross-platform HTTP client:
  * - Inside Tauri Desktop: routes requests through Rust `native_http_request` (completely bypasses browser CORS
  *   for WebDAV, Ollama/LM Studio, RSS podcast feeds, local/remote TTS engines, and Open Library).
+ * - Inside the iOS Capacitor app: routes http(s) requests through the native `CapacitorHttp` plugin, because
+ *   WKWebView blocks cross-origin fetches (`Load failed`) for third-party music sources, plugins.json and RSS.
  * - On Web / PWA / Android: transparently uses standard browser `fetch`.
  *
- * Both paths honor `timeoutMs` (default 25s) and an external `AbortSignal`.
+ * All paths honor `timeoutMs` (default 25s) and an external `AbortSignal`.
  */
+
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
 export function isTauriDesktop(): boolean {
   return (
@@ -14,11 +18,25 @@ export function isTauriDesktop(): boolean {
   );
 }
 
+export function isCapacitorIosNative(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
 interface NativeHttpResponse {
   status: number;
   ok: boolean;
   contentType: string;
   bodyBase64: string;
+}
+
+interface CapacitorHttpResult {
+  status?: number;
+  data?: unknown;
+  headers?: Record<string, string>;
 }
 
 export type NativeFetchInit = RequestInit & { timeoutMs?: number };
@@ -192,14 +210,11 @@ function raceWithSignalAndTimeout<T>(
   });
 }
 
-export async function nativeFetch(url: string, init?: NativeFetchInit): Promise<Response> {
-  const timeoutMs = normalizeTimeout(init?.timeoutMs);
-
-  // Always use native browser fetch for data:, blob:, relative URLs or non-desktop clients
-  if (!isTauriDesktop() || !/^https?:\/\//i.test(url)) {
-    return fetchWithTimeout(url, init, timeoutMs);
-  }
-
+async function tauriFetch(
+  url: string,
+  init: NativeFetchInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
   const signal = init?.signal ?? undefined;
   if (signal?.aborted) throw createAbortError();
 
@@ -242,4 +257,101 @@ export async function nativeFetch(url: string, init?: NativeFetchInit): Promise<
     if (name === 'AbortError' || name === 'TimeoutError') throw err;
     throw err instanceof Error ? err : new Error(String(err));
   }
+}
+
+/**
+ * Convert a CapacitorHttp response payload to raw bytes.
+ * With `responseType: 'arraybuffer'`, iOS returns base64 for binary/text bodies, but
+ * automatically JSON-parses bodies whose Content-Type contains `application/json`.
+ */
+function capacitorBodyToBytes(data: unknown): Uint8Array {
+  if (data === null || data === undefined) return new Uint8Array(0);
+  if (typeof data === 'string') {
+    if (data.length === 0) return new Uint8Array(0);
+    try {
+      return base64ToUint8Array(data);
+    } catch {
+      return new TextEncoder().encode(data);
+    }
+  }
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return new TextEncoder().encode(JSON.stringify(data));
+}
+
+function capacitorHeadersToResponse(headers: Record<string, string> | undefined): Headers {
+  const out = new Headers();
+  if (!headers || typeof headers !== 'object') return out;
+  for (const [key, value] of Object.entries(headers)) {
+    if (typeof value === 'string') out.set(key, value);
+  }
+  return out;
+}
+
+async function capacitorIosFetch(
+  url: string,
+  init: NativeFetchInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const signal = init?.signal ?? undefined;
+  if (signal?.aborted) throw createAbortError();
+
+  const headers = headersToRecord(init?.headers);
+  let body: string | undefined;
+  if (typeof init?.body === 'string') {
+    body = init.body;
+  } else if (init?.body instanceof URLSearchParams) {
+    body = init.body.toString();
+  } else if (init?.body) {
+    // Complex bodies (FormData/Blob/Streams) stay on the browser path.
+    return fetchWithTimeout(url, init, timeoutMs);
+  }
+
+  try {
+    const requestPromise = CapacitorHttp.request({
+      url,
+      method: (init?.method || 'GET').toUpperCase(),
+      headers,
+      data: body,
+      responseType: 'arraybuffer',
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    }) as Promise<CapacitorHttpResult>;
+    const res = await raceWithSignalAndTimeout(requestPromise, signal, timeoutMs);
+    const bytes = capacitorBodyToBytes(res?.data);
+    const status = typeof res?.status === 'number' ? res.status : 200;
+    const bodyArg =
+      status === 204 || status === 205 || status === 304 ? null : (bytes.buffer as ArrayBuffer);
+    return new Response(bodyArg, {
+      status,
+      headers: capacitorHeadersToResponse(res?.headers),
+    });
+  } catch (err) {
+    if (signal?.aborted) throw createAbortError();
+    const name =
+      err && typeof err === 'object' ? (err as { name?: string }).name : undefined;
+    if (name === 'AbortError' || name === 'TimeoutError') throw err;
+    throw err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+export async function nativeFetch(url: string, init?: NativeFetchInit): Promise<Response> {
+  const timeoutMs = normalizeTimeout(init?.timeoutMs);
+
+  // Always use native browser fetch for data:, blob:, relative URLs
+  if (!/^https?:\/\//i.test(url)) {
+    return fetchWithTimeout(url, init, timeoutMs);
+  }
+
+  if (isTauriDesktop()) {
+    return tauriFetch(url, init, timeoutMs);
+  }
+
+  if (isCapacitorIosNative()) {
+    return capacitorIosFetch(url, init, timeoutMs);
+  }
+
+  return fetchWithTimeout(url, init, timeoutMs);
 }

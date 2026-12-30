@@ -40,6 +40,7 @@ vi.mock('../src/context/MusicPlayerContext', () => ({
     toggleFavorite: mockToggleFavorite,
     createPlaylist: vi.fn(),
     importPlaylist: vi.fn(),
+    appendTracksToPlaylist: vi.fn(),
     renamePlaylist: vi.fn(),
     deletePlaylist: vi.fn(),
     removeTrackFromPlaylist: vi.fn(),
@@ -51,9 +52,13 @@ vi.mock('../src/context/MusicPlayerContext', () => ({
     setAudioQuality: vi.fn(),
     isPlaying: false,
     playTrack: mockPlayTrack,
+    togglePlayPause: vi.fn(),
     enqueueNext: mockEnqueueNext,
     attachLrcToCurrent: vi.fn(),
     stopIfSource: vi.fn(),
+    musicShortcutsEnabled: true,
+    toggleMusicShortcuts: vi.fn(),
+    restoredTimeSec: 0,
   }),
 }));
 

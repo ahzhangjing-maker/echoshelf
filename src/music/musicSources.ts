@@ -90,7 +90,23 @@ export function parseLrc(raw: string): LrcLine[] {
   if (needsSort) {
     lines.sort((a, b) => a.timeSec - b.timeSec);
   }
-  return lines;
+
+  // Merge consecutive bilingual lines sharing the same timestamp (within 0.05s)
+  const merged: LrcLine[] = [];
+  for (const line of lines) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      !prev.translation &&
+      Math.abs(line.timeSec - prev.timeSec) <= 0.05 &&
+      line.text !== prev.text
+    ) {
+      prev.translation = line.text;
+    } else {
+      merged.push(line);
+    }
+  }
+  return merged;
 }
 
 export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): number {

@@ -385,6 +385,7 @@ const StatsLiveDashboard: React.FC = () => {
 export const StatsView: React.FC = () => {
   const {
     books,
+    notes,
     settings,
     updateSettings,
     pause,
@@ -399,6 +400,7 @@ export const StatsView: React.FC = () => {
   const [showPasteRestore, setShowPasteRestore] = useState(false);
   const [pastedBackupJson, setPastedBackupJson] = useState('');
   const [includeStoredText, setIncludeStoredText] = useState(false);
+  const [includeSyncSecrets, setIncludeSyncSecrets] = useState(false);
 
   // Storage & Migration state
   const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
@@ -408,6 +410,21 @@ export const StatsView: React.FC = () => {
   // Optional WebDAV sync state
   const [isSyncingDav, setIsSyncingDav] = useState(false);
   const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
+  const [davConflictMsg, setDavConflictMsg] = useState<string | null>(null);
+  const syncMusicCounts = useMemo(() => {
+    try {
+      const rawSrc = localStorage.getItem('echoshelf_music_sources_v1');
+      const rawPl = localStorage.getItem('echoshelf_music_playlists_v1');
+      const parsedSrc = rawSrc ? JSON.parse(rawSrc) : [];
+      const parsedPl = rawPl ? JSON.parse(rawPl) : [];
+      return {
+        musicSources: Array.isArray(parsedSrc) ? parsedSrc.length : 0,
+        playlists: Array.isArray(parsedPl) ? parsedPl.length : 0,
+      };
+    } catch {
+      return { musicSources: 0, playlists: 0 };
+    }
+  }, [davStatusMsg]);
   const [cacheBreakdown, setCacheBreakdown] = useState<BookCacheUsage[]>([]);
   const [clearingBookId, setClearingBookId] = useState<string | null>(null);
 
@@ -476,13 +493,56 @@ export const StatsView: React.FC = () => {
     }
   };
 
+  const handleSyncNowWebDav = async () => {
+    setIsSyncingDav(true);
+    setDavConflictMsg(null);
+    try {
+      const payload = await exportBackupPayload({ includeSecrets: includeSyncSecrets });
+      const res = await uploadBackupToWebDav(settings.webdavConfig, payload);
+      if (res.merged) {
+        await restoreBackupPayload(res.mergedPayload, 'merge');
+      }
+      updateWebdav({ lastSyncedAt: Date.now() });
+      const mergedMusicSources = res.mergedPayload.musicSync?.sources.length ?? 0;
+      const mergedPlaylists = res.mergedPayload.musicSync?.playlists.length ?? 0;
+      const msg = translate(resolvedLocale, 'webdav.syncNowDone', {
+        books: res.mergedPayload.books.length,
+        musicSources: mergedMusicSources,
+        playlists: mergedPlaylists,
+      });
+      setDavStatusMsg(msg);
+      if (res.conflictSummary?.hasConflicts) {
+        const conflictNotice = translate(resolvedLocale, 'webdav.conflictMergedNotice', {
+          remoteBooks: res.conflictSummary.newerRemoteBooks,
+          localBooks: res.conflictSummary.newerLocalBooks,
+          remotePlaylists: res.conflictSummary.remoteOnlyPlaylists,
+        });
+        setDavConflictMsg(conflictNotice);
+        showToast(conflictNotice, 'info');
+      } else {
+        showToast(msg, 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'WebDAV 同步失败';
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsSyncingDav(false);
+    }
+  };
+
   const handlePushWebDav = async () => {
     setIsSyncingDav(true);
+    setDavConflictMsg(null);
     try {
-      const payload = await exportBackupPayload();
-      await uploadBackupToWebDav(settings.webdavConfig, payload);
+      const payload = await exportBackupPayload({ includeSecrets: includeSyncSecrets });
+      await uploadBackupToWebDav(settings.webdavConfig, payload, { forceOverwrite: true });
       updateWebdav({ lastSyncedAt: Date.now() });
-      const msg = `已上传脱敏同步快照至 WebDAV（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`;
+      const msg = translate(resolvedLocale, 'webdav.pushOverwriteDone', {
+        books: payload.books.length,
+        musicSources: payload.musicSync?.sources.length ?? 0,
+        playlists: payload.musicSync?.playlists.length ?? 0,
+      });
       setDavStatusMsg(msg);
       showToast(msg, 'success');
     } catch (err) {
@@ -496,11 +556,13 @@ export const StatsView: React.FC = () => {
 
   const handlePullWebDav = async () => {
     setIsSyncingDav(true);
+    setDavConflictMsg(null);
     try {
       const payload = await downloadBackupFromWebDav(settings.webdavConfig);
-      await restoreBackupPayload(payload, restoreStrategy);
+      await restoreBackupPayload(payload, 'replace');
       updateWebdav({ lastSyncedAt: Date.now() });
-      setDavStatusMsg(`已从 WebDAV 拉取并${restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复数据`);
+      const msg = translate(resolvedLocale, 'webdav.pullOverwriteDone');
+      setDavStatusMsg(msg);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '从 WebDAV 拉取失败';
       setDavStatusMsg(msg);
@@ -902,6 +964,35 @@ export const StatsView: React.FC = () => {
               )}
             </div>
 
+            {/* Sync Scope Summary & Opt-in Secrets */}
+            <div
+              className="p-3.5 rounded-2xl border space-y-2 text-xs min-w-0 max-w-full"
+              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {translate(resolvedLocale, 'webdav.syncScopeTitle')}
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {translate(resolvedLocale, 'webdav.syncScopeItems', {
+                  books: books.length,
+                  notes: notes.length,
+                  musicSources: syncMusicCounts.musicSources,
+                  playlists: syncMusicCounts.playlists,
+                })}
+              </p>
+              <label className="flex items-start gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={includeSyncSecrets}
+                  onChange={(e) => setIncludeSyncSecrets(e.target.checked)}
+                  className="mt-0.5 accent-[var(--accent)] cursor-pointer shrink-0"
+                />
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {translate(resolvedLocale, 'webdav.includeSecretsLabel')}
+                </span>
+              </label>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -916,12 +1007,12 @@ export const StatsView: React.FC = () => {
               <button
                 type="button"
                 disabled={isSyncingDav}
-                onClick={() => void handlePushWebDav()}
+                onClick={() => void handleSyncNowWebDav()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <CloudUpload className="w-3.5 h-3.5" />
-                <span>手动上传同步快照</span>
+                <span>{translate(resolvedLocale, 'webdav.syncNowBtn')}</span>
               </button>
               <button
                 type="button"
@@ -931,7 +1022,17 @@ export const StatsView: React.FC = () => {
                 style={{ borderColor: 'var(--accent)', color: 'var(--accent-text)' }}
               >
                 <CloudDownload className="w-3.5 h-3.5" />
-                <span>拉取并{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复</span>
+                <span>{translate(resolvedLocale, 'webdav.pullOverwriteBtn')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSyncingDav}
+                onClick={() => void handlePushWebDav()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'webdav.pushOverwriteBtn')}</span>
               </button>
               {settings.webdavConfig.lastSyncedAt && (
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -939,6 +1040,24 @@ export const StatsView: React.FC = () => {
                 </span>
               )}
             </div>
+
+            <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              {translate(resolvedLocale, 'webdav.actionsExplain')}
+            </p>
+
+            {davConflictMsg && (
+              <div
+                role="status"
+                className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--accent) 8%, var(--bg-app))',
+                  borderColor: 'color-mix(in srgb, var(--accent) 30%, transparent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {davConflictMsg}
+              </div>
+            )}
 
             {davStatusMsg && (
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>

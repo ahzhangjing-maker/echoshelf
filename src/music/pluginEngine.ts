@@ -53,22 +53,73 @@ const MAX_PLUGIN_CODE_BYTES = 512 * 1024;
 const AUDIO_EXT_URL_RE = /\.(mp3|m4a|flac|wav|ogg|opus|aac|webm|m3u8)(\?|#|$)/i;
 const CSP_EVAL_ERROR_RE =
   /unsafe-eval|trusted-types-eval|content security policy|refused to evaluate a string as javascript|code generation from strings disallowed/i;
+const OBFUSCATED_SCRIPT_RE =
+  /\b_0x[a-f0-9]{4,}\b|eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,\s*[dr]\s*\)|\\x[0-9a-f]{2}(?:\\x[0-9a-f]{2}){8,}/i;
+const CORS_OR_LOAD_FAILED_RE =
+  /load failed|failed to fetch|networkerror|network request failed|cors|access-control-allow-origin|err_failed/i;
+const TIMEOUT_ERROR_RE = /timeout|timed out|etimedout|timeouterror|请求超时/i;
+const HTML_WEBPAGE_ERROR_RE = /<!doctype\s+html|<html[\s>]|html\s*网页|fetched html webpage/i;
+const NO_PLATFORM_ERROR_RE = /no usable music platforms|未声明任何可用音乐平台/i;
 const MAX_CSP_ERROR_DETAIL_CHARS = 140;
 
-export function formatPluginSandboxError(
+export function isLikelyObfuscatedScript(code?: string): boolean {
+  if (!code) return false;
+  return OBFUSCATED_SCRIPT_RE.test(code);
+}
+
+/**
+ * Classifies ambiguous network / sandbox errors (e.g. WKWebView `Load failed`, timeouts,
+ * pasted HTML pages, heavily obfuscated scripts, or LX sources with zero platforms) into
+ * clear, actionable localized diagnostic messages.
+ */
+export function diagnoseMusicSourceError(
   err: unknown,
-  locale = getRuntimeLocale()
-): Error {
+  locale = getRuntimeLocale(),
+  codeHint?: string
+): string {
   const rawMessage = err instanceof Error ? err.message : String(err ?? '');
   const normalized = rawMessage.replace(/\s+/g, ' ').trim();
+  const errName = err && typeof err === 'object' ? String((err as { name?: unknown }).name ?? '') : '';
+
   if (CSP_EVAL_ERROR_RE.test(normalized)) {
     const detail =
       normalized.length > MAX_CSP_ERROR_DETAIL_CHARS
         ? `${normalized.slice(0, MAX_CSP_ERROR_DETAIL_CHARS)}…`
         : normalized;
-    return new Error(translate(locale, 'music.pluginCspBlocked', { detail }));
+    return translate(locale, 'music.pluginCspBlocked', { detail });
   }
-  return err instanceof Error ? err : new Error(normalized || 'Plugin execution failed.');
+  if (HTML_WEBPAGE_ERROR_RE.test(normalized)) {
+    return translate(locale, 'music.errHtmlWebpage');
+  }
+  if (NO_PLATFORM_ERROR_RE.test(normalized)) {
+    return translate(locale, 'music.errNoPlatform');
+  }
+  if (
+    isLikelyObfuscatedScript(codeHint) ||
+    /混淆|obfuscated/i.test(normalized)
+  ) {
+    return translate(locale, 'music.errObfuscatedScript');
+  }
+  if (errName === 'TimeoutError' || TIMEOUT_ERROR_RE.test(normalized)) {
+    return translate(locale, 'music.errNetworkTimeout');
+  }
+  if (CORS_OR_LOAD_FAILED_RE.test(normalized)) {
+    const detail = normalized.slice(0, 80) || 'Load failed';
+    return translate(locale, 'music.errCorsBlocked', { detail });
+  }
+  return normalized || 'Plugin execution failed.';
+}
+
+export function formatPluginSandboxError(
+  err: unknown,
+  locale = getRuntimeLocale(),
+  codeHint?: string
+): Error {
+  const diagnosed = diagnoseMusicSourceError(err, locale, codeHint);
+  if (err instanceof Error && diagnosed === err.message.replace(/\s+/g, ' ').trim()) {
+    return err;
+  }
+  return new Error(diagnosed);
 }
 
 // ─── Isolated JS Plugin Sandbox (MusicFree / LX Music / EchoShelf) ────────────
@@ -117,6 +168,7 @@ function executeSandboxedPlugin(
 
   let lxRequestHandler: LxRequestHandler | undefined;
   let lxInitedSources: Record<string, { actions?: string[]; qualitys?: string[] }> = {};
+  let lxInitedCalled = false;
   let lxDetected = false;
 
   const bufferShim = createBufferShim();
@@ -145,6 +197,7 @@ function executeSandboxedPlugin(
     send(eventName: string, data: unknown) {
       lxDetected = true;
       if (eventName === 'inited' && data && typeof data === 'object') {
+        lxInitedCalled = true;
         const sourcesObj = (data as Record<string, unknown>).sources;
         if (sourcesObj && typeof sourcesObj === 'object') {
           lxInitedSources = sourcesObj as Record<
@@ -289,7 +342,7 @@ function executeSandboxedPlugin(
       undefined
     );
   } catch (err) {
-    throw formatPluginSandboxError(err);
+    throw formatPluginSandboxError(err, undefined, code);
   }
 
   const exported =
@@ -333,7 +386,21 @@ function executeSandboxedPlugin(
           lyrics: hasGetLyric,
         };
 
+  if (
+    format === 'lx' &&
+    lxInitedCalled &&
+    supportedPlatforms.length === 0 &&
+    !hasSearchFn &&
+    !hasGetMediaSource &&
+    !hasGetStreamUrl
+  ) {
+    throw new Error(translate(getRuntimeLocale(), 'music.errNoPlatform'));
+  }
+
   if (!capabilities.search && !capabilities.resolveStream) {
+    if (isLikelyObfuscatedScript(code)) {
+      throw new Error(translate(getRuntimeLocale(), 'music.errObfuscatedScript'));
+    }
     throw new Error(
       'Script does not export a recognized MusicFree, LX Music, or EchoShelf music source interface.'
     );
@@ -417,9 +484,16 @@ export function inspectJsPlugin(
 
 // ─── Single-URL Auto-Detect Importer ──────────────────────────────────────────
 
+export interface SkippedPluginEntry {
+  name: string;
+  url?: string;
+  reason: string;
+}
+
 export interface SingleUrlImportResult {
   sources: MusicSourceConfig[];
   tracks: MusicTrack[];
+  skipped?: SkippedPluginEntry[];
 }
 
 export async function importSingleUrlSource(input: {
@@ -437,7 +511,12 @@ export async function importSingleUrlSource(input: {
     if (!safeUrl) {
       throw new Error('Please enter a valid http(s):// source URL.');
     }
-    const res = await nativeFetch(safeUrl, { timeoutMs: 20_000 });
+    let res: Response;
+    try {
+      res = await nativeFetch(safeUrl, { timeoutMs: 20_000 });
+    } catch (err) {
+      throw new Error(diagnoseMusicSourceError(err));
+    }
     if (!res.ok) {
       throw new Error(`Failed to fetch source URL (HTTP ${res.status}).`);
     }
@@ -450,9 +529,7 @@ export async function importSingleUrlSource(input: {
 
   // Friendly diagnostic when a user pastes a webpage URL (e.g. GitHub blob page) instead of raw JS/JSON
   if (/^<!doctype\s+html|^<html[\s>]/i.test(body)) {
-    throw new Error(
-      '获取到的内容是 HTML 网页而不是音源脚本或 JSON（如为 GitHub 页面链接，请改为 Raw 原始文件地址）。'
-    );
+    throw new Error(translate(getRuntimeLocale(), 'music.errHtmlWebpage'));
   }
 
   const now = Date.now();
@@ -462,12 +539,20 @@ export async function importSingleUrlSource(input: {
     const bundle = parsePluginSubscriptionBundle(body, safeUrl);
     if (bundle) {
       const importedSources: MusicSourceConfig[] = [];
-      let firstFailureReason = '';
+      const skipped: SkippedPluginEntry[] = [];
       const settled = await Promise.allSettled(
         bundle.map(async (entry) => {
-          const res = await nativeFetch(entry.url, { timeoutMs: 20_000 });
+          let res: Response;
+          try {
+            res = await nativeFetch(entry.url, { timeoutMs: 20_000 });
+          } catch (err) {
+            throw new Error(diagnoseMusicSourceError(err));
+          }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const code = await res.text();
+          const code = (await res.text()).trim();
+          if (/^<!doctype\s+html|^<html[\s>]/i.test(code)) {
+            throw new Error(translate(getRuntimeLocale(), 'music.errHtmlWebpage'));
+          }
           const info = inspectJsPlugin(code, {
             sourceUrl: entry.url,
             fallbackName: entry.name,
@@ -494,19 +579,28 @@ export async function importSingleUrlSource(input: {
       settled.forEach((item, idx) => {
         if (item.status === 'fulfilled') {
           importedSources.push(item.value);
-        } else if (!firstFailureReason) {
-          const reason = item.reason instanceof Error ? item.reason.message : String(item.reason);
-          firstFailureReason = `${bundle[idx].name}: ${reason}`;
+        } else {
+          const reason = diagnoseMusicSourceError(item.reason);
+          skipped.push({
+            name: bundle[idx].name,
+            url: bundle[idx].url,
+            reason,
+          });
         }
       });
       if (importedSources.length === 0) {
+        const firstSkip = skipped[0] ? `${skipped[0].name}: ${skipped[0].reason}` : '';
         throw new Error(
-          firstFailureReason
-            ? `Subscription bundle found, but none of its plugins could be loaded (${firstFailureReason}).`
+          firstSkip
+            ? `Subscription bundle found, but all ${skipped.length} plugins failed (${firstSkip}).`
             : 'Subscription bundle found, but none of its plugins could be loaded.'
         );
       }
-      return { sources: importedSources, tracks: [] };
+      return {
+        sources: importedSources,
+        tracks: [],
+        ...(skipped.length > 0 ? { skipped } : {}),
+      };
     }
 
     const manifest = parseOpenApiManifest(body, {
@@ -614,6 +708,97 @@ export function isDynamicSearchableSource(src: MusicSourceConfig): boolean {
   if (src.type === 'api-manifest') return Boolean(src.manifest?.searchUrl);
   if (src.type === 'plugin-js') return Boolean(src.capabilities?.search && src.pluginCode);
   return false;
+}
+
+export function isResolveOnlyDynamicSource(src: MusicSourceConfig): boolean {
+  if (src.type !== 'plugin-js' && src.type !== 'api-manifest') return false;
+  return Boolean(src.capabilities?.resolveStream && !isDynamicSearchableSource(src));
+}
+
+/**
+ * Public song metadata search (Apple iTunes public catalog) used automatically when the user
+ * imports a resolve-only LX `.js` source so dropping 1 `.js` file lets them search Chinese/global
+ * songs and resolve playback streams immediately via their own imported LX script.
+ */
+export async function searchPublicMusicCatalog(
+  query: string,
+  resolverSource: MusicSourceConfig,
+  limit = 20
+): Promise<MusicTrack[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const safeLimit = Math.max(1, Math.min(50, limit));
+  const endpoint = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&country=cn&limit=${safeLimit}`;
+
+  let res: Response;
+  try {
+    res = await nativeFetch(endpoint, { timeoutMs: 15_000 });
+  } catch (err) {
+    throw new Error(diagnoseMusicSourceError(err));
+  }
+  if (!res.ok) {
+    throw new Error(`Public catalog search failed (HTTP ${res.status}).`);
+  }
+
+  const json = (await res.json()) as {
+    results?: Array<{
+      trackId?: number;
+      trackName?: string;
+      artistName?: string;
+      collectionName?: string;
+      trackTimeMillis?: number;
+      artworkUrl100?: string;
+    }>;
+  };
+
+  const rows = Array.isArray(json?.results) ? json.results : [];
+  const defaultPlatform = resolverSource.supportedPlatforms?.[0] || 'kw';
+  const tracks: MusicTrack[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i];
+    const title = (item.trackName || '').trim();
+    if (!title) continue;
+    const artist = (item.artistName || 'Unknown Artist').trim();
+    const album = (item.collectionName || '').trim() || undefined;
+    const durationSec =
+      typeof item.trackTimeMillis === 'number' && item.trackTimeMillis > 0
+        ? Math.round(item.trackTimeMillis / 1000)
+        : undefined;
+    const rawId = item.trackId !== undefined ? String(item.trackId) : `pub_${i}`;
+    const coverUrl = item.artworkUrl100
+      ? item.artworkUrl100.replace('100x100bb', '300x300bb')
+      : undefined;
+
+    tracks.push({
+      id: `${resolverSource.id}_pub_${rawId}`,
+      title,
+      artist,
+      album,
+      durationSec,
+      streamUrl: '',
+      coverUrl,
+      sourceId: resolverSource.id,
+      sourceName: resolverSource.name,
+      platform: defaultPlatform,
+      lazyResolve: true,
+      rawTrack: {
+        id: rawId,
+        songmid: rawId,
+        hash: rawId,
+        name: title,
+        title,
+        singer: artist,
+        artist,
+        albumName: album ?? '',
+        interval: durationSec
+          ? `${String(Math.floor(durationSec / 60)).padStart(2, '0')}:${String(durationSec % 60).padStart(2, '0')}`
+          : '',
+      },
+    });
+  }
+
+  return tracks;
 }
 
 export async function searchDynamicSource(
@@ -734,6 +919,61 @@ function extractUrlFromResolved(res: unknown, fieldPath?: string): string {
 
 export const MUSIC_QUALITIES: readonly MusicQuality[] = ['standard', 'high', 'lossless'] as const;
 export const MAX_AUTO_FALLBACK_SOURCES = 3;
+export const MAX_HOT_RERESOLVE_ATTEMPTS = 2;
+
+/** Returns a source's declared platforms ordered by user `platformPriority`. */
+export function getOrderedSourcePlatforms(source: MusicSourceConfig): string[] {
+  const raw = (source.supportedPlatforms ?? []).map((p) => p.trim().toLowerCase()).filter(Boolean);
+  if (raw.length === 0) return [];
+  const unique = Array.from(new Set(raw));
+  const priority = (source.platformPriority ?? []).map((p) => p.trim().toLowerCase());
+  if (priority.length === 0) return unique;
+  const rank = new Map(priority.map((p, idx) => [p, idx]));
+  return unique.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999));
+}
+
+/** Returns only user-enabled platforms in priority order. */
+export function getEnabledSourcePlatforms(source: MusicSourceConfig): string[] {
+  const ordered = getOrderedSourcePlatforms(source);
+  const disabled = new Set((source.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase()));
+  return ordered.filter((p) => !disabled.has(p));
+}
+
+/** Toggles a single platform ON/OFF on a music source config without mutating input. */
+export function toggleSourcePlatform(
+  source: MusicSourceConfig,
+  platform: string
+): MusicSourceConfig {
+  const code = platform.trim().toLowerCase();
+  if (!code) return source;
+  const prev = new Set((source.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase()));
+  if (prev.has(code)) prev.delete(code);
+  else prev.add(code);
+  const nextDisabled = Array.from(prev);
+  return {
+    ...source,
+    disabledPlatforms: nextDisabled.length > 0 ? nextDisabled : undefined,
+  };
+}
+
+/** Promotes a platform to #1 priority on a music source config (and ensures it is enabled). */
+export function promoteSourcePlatform(
+  source: MusicSourceConfig,
+  platform: string
+): MusicSourceConfig {
+  const code = platform.trim().toLowerCase();
+  const ordered = getOrderedSourcePlatforms(source);
+  if (!code || !ordered.includes(code)) return source;
+  const nextPriority = [code, ...ordered.filter((p) => p !== code)];
+  const nextDisabled = (source.disabledPlatforms ?? [])
+    .map((p) => p.trim().toLowerCase())
+    .filter((p) => p !== code);
+  return {
+    ...source,
+    platformPriority: nextPriority,
+    disabledPlatforms: nextDisabled.length > 0 ? nextDisabled : undefined,
+  };
+}
 
 export function isMusicQuality(val: unknown): val is MusicQuality {
   return val === 'standard' || val === 'high' || val === 'lossless';
@@ -938,21 +1178,43 @@ export async function resolveDynamicTrackStream(
     return resolveDynamicTrackStreamOnce(source, track, quality);
   }
 
+  // Respect per-platform toggles & priority for multi-platform LX sources:
+  // cascade "same platform quality downgrade -> next enabled platform".
+  const declaredPlatforms = getOrderedSourcePlatforms(source);
+  const enabledPlatforms = getEnabledSourcePlatforms(source);
+  if (source.type === 'plugin-js' && declaredPlatforms.length > 0 && enabledPlatforms.length === 0) {
+    throw new Error(translate(getRuntimeLocale(), 'music.errNoPlatform'));
+  }
+
+  const platformAttempts: Array<string | undefined> =
+    source.type === 'plugin-js' && enabledPlatforms.length > 0
+      ? (() => {
+          const pref = track.platform?.trim().toLowerCase();
+          if (pref && enabledPlatforms.includes(pref)) {
+            return [pref, ...enabledPlatforms.filter((p) => p !== pref)];
+          }
+          return enabledPlatforms;
+        })()
+      : [track.platform];
+
   const chain = getQualityFallbackChain(quality);
   let lastErr: unknown = null;
 
-  for (const tier of chain) {
-    try {
-      const resolvedUrl = await resolveDynamicTrackStreamOnce(source, track, tier);
-      if (tier !== quality) {
-        opts?.onDowngrade?.(quality, tier);
-      }
-      return resolvedUrl;
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err ?? '');
-      if (NON_RETRYABLE_QUALITY_ERROR_RE.test(msg)) {
-        throw err;
+  for (const plat of platformAttempts) {
+    const attemptTrack = plat && plat !== track.platform ? { ...track, platform: plat } : track;
+    for (const tier of chain) {
+      try {
+        const resolvedUrl = await resolveDynamicTrackStreamOnce(source, attemptTrack, tier);
+        if (tier !== quality) {
+          opts?.onDowngrade?.(quality, tier);
+        }
+        return resolvedUrl;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err ?? '');
+        if (NON_RETRYABLE_QUALITY_ERROR_RE.test(msg)) {
+          throw err;
+        }
       }
     }
   }
@@ -1076,14 +1338,24 @@ export async function findFallbackTrackStream(params: {
   const cap = Math.max(0, maxAttempts);
   if (cap === 0) return { hit: null, attemptedSourceIds: [] };
 
-  const candidates = sources
-    .filter(
-      (src) =>
-        !failedSourceIds.has(src.id) &&
-        isDynamicSearchableSource(src) &&
-        Boolean(src.capabilities?.resolveStream)
-    )
-    .slice(0, cap);
+  const hasEnabledPlatform = (src: MusicSourceConfig) => {
+    const declared = getOrderedSourcePlatforms(src);
+    return declared.length === 0 || getEnabledSourcePlatforms(src).length > 0;
+  };
+  const searchableCandidates = sources.filter(
+    (src) =>
+      !failedSourceIds.has(src.id) &&
+      hasEnabledPlatform(src) &&
+      isDynamicSearchableSource(src) &&
+      Boolean(src.capabilities?.resolveStream)
+  );
+  const resolveOnlyCandidates = sources.filter(
+    (src) =>
+      !failedSourceIds.has(src.id) &&
+      hasEnabledPlatform(src) &&
+      isResolveOnlyDynamicSource(src)
+  );
+  const candidates = [...searchableCandidates, ...resolveOnlyCandidates].slice(0, cap);
 
   if (candidates.length === 0) {
     return { hit: null, attemptedSourceIds: [] };
@@ -1100,20 +1372,39 @@ export async function findFallbackTrackStream(params: {
     failedSourceIds.add(candidateSource.id);
 
     try {
-      const results = await searchDynamicSource(candidateSource, query, 1, 8);
-      if (results.length === 0) continue;
-
       let bestTrack: MusicTrack | null = null;
-      let bestScore = -1;
-      for (const cand of results) {
-        const score = scoreTrackMatchSimilarity(track, cand);
-        if (score > bestScore) {
-          bestScore = score;
-          bestTrack = cand;
-        }
-      }
+      let bestScore = 1;
 
-      if (!bestTrack || bestScore < minSimilarity) continue;
+      if (isDynamicSearchableSource(candidateSource)) {
+        const results = await searchDynamicSource(candidateSource, query, 1, 8);
+        if (results.length === 0) continue;
+
+        bestScore = -1;
+        for (const cand of results) {
+          const score = scoreTrackMatchSimilarity(track, cand);
+          if (score > bestScore) {
+            bestScore = score;
+            bestTrack = cand;
+          }
+        }
+        if (!bestTrack || bestScore < minSimilarity) continue;
+      } else {
+        // Resolve-only LX source: directly pass track metadata with an enabled platform in priority order
+        const enabledPlats = getEnabledSourcePlatforms(candidateSource);
+        const prefPlat = track.platform?.trim().toLowerCase();
+        const targetPlatform =
+          (prefPlat && enabledPlats.includes(prefPlat) && prefPlat) ||
+          enabledPlats[0] ||
+          track.platform ||
+          'kw';
+        bestTrack = {
+          ...track,
+          sourceId: candidateSource.id,
+          sourceName: candidateSource.name,
+          platform: targetPlatform,
+          lazyResolve: true,
+        };
+      }
 
       let downgradedTo: MusicQuality | undefined;
       const streamUrl = await resolveDynamicTrackStream(candidateSource, bestTrack, quality, {
@@ -1341,6 +1632,53 @@ export async function probeMusicSourceLive(
       probedAt: Date.now(),
     };
   }
+}
+
+/**
+ * Sorts music sources based on live probe outcomes:
+ * fastest `ok` sources first (ascending latency), then `search-only`, then unprobed,
+ * and `fail` sources pushed to the bottom.
+ */
+export function sortSourcesByProbeResults(
+  sources: MusicSourceConfig[],
+  probeMap: Record<string, MusicSourceProbeStatus>
+): MusicSourceConfig[] {
+  const rankOf = (src: MusicSourceConfig): [number, number] => {
+    const p = probeMap[src.id];
+    if (!p || !p.resolveStatus || p.resolveStatus === 'idle' || p.resolveStatus === 'probing') {
+      return [2, 0];
+    }
+    const latency = p.resolveLatencyMs ?? p.urlLatencyMs ?? 99_999;
+    if (p.resolveStatus === 'ok') return [0, latency];
+    if (p.resolveStatus === 'search-only') return [1, latency];
+    return [3, latency];
+  };
+
+  return sources
+    .map((src, idx) => ({ src, idx, rank: rankOf(src) }))
+    .sort((a, b) => {
+      if (a.rank[0] !== b.rank[0]) return a.rank[0] - b.rank[0];
+      if (a.rank[1] !== b.rank[1]) return a.rank[1] - b.rank[1];
+      return a.idx - b.idx;
+    })
+    .map((item) => item.src);
+}
+
+/** Concurrently probes all dynamic music sources and reports per-source progress. */
+export async function probeAllMusicSourcesConcurrent(
+  sources: MusicSourceConfig[],
+  onProgress?: (sourceId: string, status: MusicSourceProbeStatus) => void
+): Promise<Record<string, MusicSourceProbeStatus>> {
+  const dynamic = sources.filter((s) => s.type === 'plugin-js' || s.type === 'api-manifest');
+  const results: Record<string, MusicSourceProbeStatus> = {};
+  await Promise.allSettled(
+    dynamic.map(async (src) => {
+      const status = await probeMusicSourceLive(src);
+      results[src.id] = status;
+      onProgress?.(src.id, status);
+    })
+  );
+  return results;
 }
 
 // ─── Multi-Source Aggregated Search Deduplication & Filtering ────────────────

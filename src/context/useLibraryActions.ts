@@ -7,6 +7,7 @@ import {
   cleanupChapterMediaDiff,
   cleanupOrphanedMedia,
   restoreLyricsOffsetsFromBackup,
+  restoreMusicBackupSlice,
   type EchoShelfBackupPayload,
 } from '../storage/libraryStore';
 import { restoreBookSpeedMap } from './bookSpeedHelpers';
@@ -333,6 +334,7 @@ export function useLibraryActions(
       restoreReaderBackupSlice(payload.readerState, strategy);
       restoreBookSpeedMap(payload.bookSpeeds, strategy);
       restoreLyricsOffsetsFromBackup(payload.lyricsOffsets, strategy);
+      restoreMusicBackupSlice(payload.musicSync, strategy);
       // Re-attach the local Audiobookshelf token to any sanitized ABS books so a restored
       // backup (where ?token= was stripped on export) stays playable when a server is configured.
       const incomingBooks = attachAbsTokenToBooks(

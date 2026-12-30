@@ -470,14 +470,40 @@ export async function decodeSmartText(file: File): Promise<string> {
   }
 }
 
+const INVISIBLE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+
+/**
+ * Normalizes imported TXT / EPUB text:
+ * - unifies line endings to `\n`,
+ * - strips invisible control characters, BOM, zero-width joiners, and soft hyphens,
+ * - trims trailing whitespace per line and collapses 3+ consecutive newlines to `\n\n`.
+ */
+export function normalizeImportedText(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(INVISIBLE_CONTROL_RE, '')
+    .split('\n')
+    .map((line) => line.replace(/[ \t\u3000]+$/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const CHAPTER_HEADING_RE =
-  /^\s*(第[零一二三四五六七八九十百千万0-9]+[章回节卷集部篇][^\n]{0,40}|Chapter\s+[0-9IVXLC]+[^\n]{0,50}|CHAPTER\s+[0-9IVXLC]+[^\n]{0,50}|序章[^\n]{0,30}|楔子[^\n]{0,30}|引子[^\n]{0,30}|尾声[^\n]{0,30}|Prologue[^\n]{0,30}|Epilogue[^\n]{0,30})\s*$/m;
+  /^[\s\u3000]*(?:第[\s\u3000]*[零〇一二三四五六七八九十百千万两0-9]+[\s\u3000]*[章回节卷集部篇幕折](?:$|\s|[\u3000:：·、\-—(（])[^\n]{0,44}|卷[\s\u3000]*[零〇一二三四五六七八九十百千万两0-9]+(?:$|\s|[\u3000:：·、\-—(（])[^\n]{0,36}|Chapter\s+[0-9IVXLC]+[^\n]{0,50}|CHAPTER\s+[0-9IVXLC]+[^\n]{0,50}|(?:序章|序言|前言|楔子|引子|终章|尾声|番外|后记|附录)(?:$|\s|[\u3000:：·、\-—(（])[^\n]{0,30}|(?:Prologue|Epilogue)(?:$|\s|[:：\-—])[^\n]{0,30})[\s\u3000]*$/m;
+
+const SENTENCE_ENDING_RE = /[。！？!?；;，,]$/;
 
 export function splitTextIntoChapters(
   rawText: string,
-  fallbackTitle: string
+  fallbackTitle: string,
+  opts?: { normalizeText?: boolean }
 ): { title: string; text: string }[] {
-  const clean = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  const shouldNormalize = opts?.normalizeText ?? true;
+  const clean = shouldNormalize
+    ? normalizeImportedText(rawText)
+    : rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!clean) return [{ title: fallbackTitle, text: '' }];
 
   const lines = clean.split('\n');
@@ -487,7 +513,12 @@ export function splitTextIntoChapters(
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (trimmed.length > 0 && trimmed.length <= 60 && CHAPTER_HEADING_RE.test(trimmed)) {
+    if (
+      trimmed.length > 0 &&
+      trimmed.length <= 60 &&
+      !SENTENCE_ENDING_RE.test(trimmed) &&
+      CHAPTER_HEADING_RE.test(trimmed)
+    ) {
       const body = currentLines.join('\n').trim();
       if (body.length > 0) {
         chapters.push({ title: currentTitle, text: body });
@@ -560,7 +591,7 @@ export function extractLeafBlockLines(doc: Document, selector: string): string[]
  */
 export async function importTxtFile(
   file: File,
-  meta?: { title?: string; author?: string }
+  meta?: { title?: string; author?: string; normalizeText?: boolean }
 ): Promise<Book> {
   const text = await decodeSmartText(file);
   if (!/\S/.test(text)) {
@@ -568,7 +599,9 @@ export async function importTxtFile(
   }
   const title = meta?.title?.trim() || stripExtension(file.name);
   const lang = /[\u4e00-\u9fff]/.test(text.slice(0, 1000)) ? 'zh-CN' : 'en-US';
-  const rawChapters = splitTextIntoChapters(text, title);
+  const rawChapters = splitTextIntoChapters(text, title, {
+    normalizeText: meta?.normalizeText ?? true,
+  });
 
   const bookId = generateId('txt');
   const chapters: BookChapter[] = [];
@@ -740,7 +773,7 @@ function extractReadableTextFromXhtml(
  */
 export async function importEpubFile(
   file: File,
-  metaOverride?: { title?: string; author?: string }
+  metaOverride?: { title?: string; author?: string; normalizeText?: boolean }
 ): Promise<Book> {
   const zip = await createSafeZipReader(file);
   const parser = new DOMParser();
@@ -885,7 +918,12 @@ export async function importEpubFile(
     if (!zip.file(path)) continue;
 
     const xhtml = await zip.readText(path);
-    const { heading, text } = extractReadableTextFromXhtml(xhtml, title, parser);
+    const extracted = extractReadableTextFromXhtml(xhtml, title, parser);
+    const heading = extracted.heading;
+    const text =
+      (metaOverride?.normalizeText ?? true)
+        ? normalizeImportedText(extracted.text)
+        : extracted.text;
     if (text.length < 30) continue;
 
     if (!sampleText) sampleText = text.slice(0, 600);

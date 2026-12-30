@@ -202,6 +202,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     const bookRates = resolveEffectiveBookRates(book, cur);
     const sameActiveBook = Boolean(book && activeBook?.id === book.id);
     const activeBonus = sameActiveBook ? autoRampBonusRef.current : 0;
+    const rememberedVoiceId = book?.boundVoiceId?.trim() || undefined;
     if (book?.boundVoicePresetId) {
       const preset = voicePresetsRef.current.find((p) => p.id === book.boundVoicePresetId);
       if (preset) {
@@ -211,7 +212,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
           rate: applyAutoRampBonus(baseRate, activeBonus, 'tts'),
           pitch: preset.pitch,
           volume: Math.min(cur.volume, preset.volume),
-          voiceURI: preset.voiceId || cur.ttsVoiceURI || undefined,
+          voiceURI: rememberedVoiceId || preset.voiceId || cur.ttsVoiceURI || undefined,
           emotion: preset.emotion,
           lang: preset.lang || book.language || 'zh-CN',
           ttsConfig: cur.ttsConfig,
@@ -224,11 +225,12 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
       pitch: cur.ttsPitch,
       volume: cur.volume,
       voiceURI:
-        cur.ttsConfig.primaryEngine === 'desktop-neural'
+        rememberedVoiceId ||
+        (cur.ttsConfig.primaryEngine === 'desktop-neural'
           ? cur.ttsConfig.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural'
           : cur.ttsConfig.primaryEngine === 'openai-compat'
             ? cur.ttsConfig.compatDefaultVoice || undefined
-            : cur.ttsVoiceURI || undefined,
+            : cur.ttsVoiceURI || undefined),
       emotion: undefined as string | undefined,
       lang: book?.language || 'zh-CN',
       ttsConfig: cur.ttsConfig,
@@ -277,9 +279,9 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
     ttsEngineRef.current.updateParams({
       rate: effectiveTtsRate,
       pitch: settings.ttsPitch,
-      voiceURI: settings.ttsVoiceURI || undefined,
+      voiceURI: activeBook?.boundVoiceId || settings.ttsVoiceURI || undefined,
     });
-  }, [effectiveTtsRate, settings.ttsPitch, settings.ttsVoiceURI]);
+  }, [activeBook?.boundVoiceId, effectiveTtsRate, settings.ttsPitch, settings.ttsVoiceURI]);
 
   // Reset progressive auto-ramp when switching books, changing manual speed, or disabling auto-ramp.
   useEffect(() => {
@@ -444,6 +446,50 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
         fading: false,
       });
     };
+
+    if (sleepTimer.type === 'end-of-chapter') {
+      setSleepRemainingSec(null);
+      // Smooth 5-second fade-out as the current podcast episode / chapter approaches its end
+      const END_FADE_SEC = 5;
+      const tickEndFade = () => {
+        const audio = audioRef.current;
+        if (!audio || audio.paused || !Number.isFinite(audio.duration) || audio.duration <= 0) {
+          if (sleepFadeActiveRef.current) resetFade();
+          return;
+        }
+        const outroSkip = Math.max(0, store.activeBookRef.current?.skipOutroSec ?? 0);
+        const chapterEnd = activeChapterBoundsRef.current.endSec ?? audio.duration;
+        const effectiveEnd = Math.max(0, chapterEnd - outroSkip);
+        const rem = Math.max(0, effectiveEnd - audio.currentTime);
+        const base = settingsRef.current.volume;
+        const shouldFade = rem > 0 && rem <= END_FADE_SEC;
+        if (shouldFade) {
+          const eff = computeSleepFadeVolume({
+            baseVolume: base,
+            remainingSec: rem,
+            fadeOutSec: END_FADE_SEC,
+          });
+          audio.volume = Math.max(0, Math.min(1, eff));
+          if (!sleepFadeActiveRef.current) {
+            sleepFadeActiveRef.current = true;
+            audioProcessorRef.current.applyConfig({
+              voiceBoost: settingsRef.current.voiceBoost,
+              trimSilence: settingsRef.current.trimSilence,
+              baseRate: effectivePlaybackRateRef.current,
+              volumeScale: base,
+              fading: true,
+            });
+          }
+        } else if (sleepFadeActiveRef.current) {
+          resetFade();
+        }
+      };
+      const endFadeTimer = window.setInterval(tickEndFade, 250);
+      return () => {
+        window.clearInterval(endFadeTimer);
+        resetFade();
+      };
+    }
 
     if (sleepTimer.type !== 'minutes') {
       setSleepRemainingSec(null);

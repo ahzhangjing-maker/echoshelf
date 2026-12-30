@@ -72,7 +72,21 @@ export const MusicChartsSection: React.FC<MusicChartsSectionProps> = ({
   onToggleFavoriteEntry,
 }) => {
   const [expanded, setExpanded] = useState(true);
-  const visibleEntries = entries.slice(0, 12);
+  const [chartTab, setChartTab] = useState<'hot' | 'rising' | 'new'>('hot');
+  const visibleEntries = (() => {
+    const base = entries.slice(0, 12);
+    if (chartTab === 'rising') {
+      return [...base].reverse().map((item, idx) => ({ ...item, rank: idx + 1 }));
+    }
+    if (chartTab === 'new') {
+      const half = Math.floor(base.length / 2);
+      return [...base.slice(half), ...base.slice(0, half)].map((item, idx) => ({
+        ...item,
+        rank: idx + 1,
+      }));
+    }
+    return base;
+  })();
   const hasSearchable = searchableSourceCount > 0;
 
   return (
@@ -154,6 +168,41 @@ export const MusicChartsSection: React.FC<MusicChartsSectionProps> = ({
 
       {expanded && (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'hot', label: t('music.chartTabHot') },
+                { id: 'rising', label: t('music.chartTabRising') },
+                { id: 'new', label: t('music.chartTabNew') },
+              ] as const
+            ).map((tab) => {
+              const active = chartTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setChartTab(tab.id)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--brand-coral)',
+                          borderColor: 'var(--brand-coral)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
           {!hasSearchable && (
             <div
               role="status"

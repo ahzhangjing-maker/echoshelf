@@ -1,6 +1,21 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Globe, Layers, Loader2, Search, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Clock,
+  Disc3,
+  Flame,
+  Globe,
+  Layers,
+  ListMusic,
+  Loader2,
+  Play,
+  Search,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import {
   deduplicateSearchTracks,
@@ -8,7 +23,12 @@ import {
   formatMusicPlatformLabel,
   MUSIC_QUALITIES,
 } from '../../music/pluginEngine';
-import type { MusicQuality, MusicTrack } from '../../types/music';
+import {
+  groupSearchResultsByAlbum,
+  groupSearchResultsByArtist,
+  HOT_SEARCH_KEYWORDS,
+} from '../../music/searchHistory';
+import type { MusicPlaylist, MusicQuality, MusicTrack } from '../../types/music';
 import { MusicTrackRow } from './MusicTrackRow';
 
 type OnlineResultFilter =
@@ -16,11 +36,18 @@ type OnlineResultFilter =
   | { type: 'source'; sourceId: string }
   | { type: 'platform'; platform: string };
 
+type SearchResultTab = 'songs' | 'artists' | 'albums' | 'playlists';
+
 export interface MusicOnlineSearchBarProps {
   onlineQuery: string;
   onlineSearching: boolean;
   onlineResults: MusicTrack[] | null;
   onlineSearchErrors: Array<{ name: string; error: string }>;
+  publicSearchResolverName?: string;
+  browseOnlyMode?: boolean;
+  searchHistory?: string[];
+  playlists?: MusicPlaylist[];
+  allLibraryTracks?: MusicTrack[];
   sourcePriorityOrder?: string[];
   audioQuality: MusicQuality;
   currentTrackId: string | null;
@@ -31,10 +58,14 @@ export interface MusicOnlineSearchBarProps {
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onOnlineQueryChange: (val: string) => void;
   onOnlineSearch: (e: React.FormEvent) => void;
+  onQuickSearch?: (keyword: string) => void;
+  onRemoveSearchHistory?: (keyword: string) => void;
+  onClearSearchHistory?: () => void;
   onClearAll: () => void;
   onClearResults: () => void;
   onAudioQualityChange: (q: MusicQuality) => void;
   onPlayOnlineTrack: (track: MusicTrack) => void;
+  onPlayTrackList?: (tracks: MusicTrack[]) => void;
   onEnqueueNext: (track: MusicTrack) => void;
   onToggleFavorite: (trackId: string) => void;
   onDownloadTrack?: (track: MusicTrack) => void;
@@ -46,6 +77,11 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   onlineSearching,
   onlineResults,
   onlineSearchErrors,
+  publicSearchResolverName,
+  browseOnlyMode = false,
+  searchHistory = [],
+  playlists = [],
+  allLibraryTracks = [],
   sourcePriorityOrder = [],
   audioQuality,
   currentTrackId,
@@ -56,20 +92,30 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   t,
   onOnlineQueryChange,
   onOnlineSearch,
+  onQuickSearch,
+  onRemoveSearchHistory,
+  onClearSearchHistory,
   onClearAll,
   onClearResults,
   onAudioQualityChange,
   onPlayOnlineTrack,
+  onPlayTrackList,
   onEnqueueNext,
   onToggleFavorite,
   onDownloadTrack,
   downloadingTrackIdSet,
 }) => {
   const [activeFilter, setActiveFilter] = useState<OnlineResultFilter>({ type: 'all' });
+  const [activeTab, setActiveTab] = useState<SearchResultTab>('songs');
+  const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
+  const [selectedAlbumName, setSelectedAlbumName] = useState<string | null>(null);
   const [dedupEnabled, setDedupEnabled] = useState(true);
 
   useEffect(() => {
     setActiveFilter({ type: 'all' });
+    setActiveTab('songs');
+    setSelectedArtistName(null);
+    setSelectedAlbumName(null);
   }, [onlineResults]);
 
   const filterFacets = useMemo(() => {
@@ -126,9 +172,41 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
     };
   }, [onlineResults, activeFilter, dedupEnabled, sourcePriorityOrder]);
 
+  const artistGroups = useMemo(
+    () => groupSearchResultsByArtist(displayRows.rows.map((r) => r.track)),
+    [displayRows.rows]
+  );
+
+  const albumGroups = useMemo(
+    () => groupSearchResultsByAlbum(displayRows.rows.map((r) => r.track)),
+    [displayRows.rows]
+  );
+
+  const matchedPlaylists = useMemo(() => {
+    const q = onlineQuery.trim().toLowerCase();
+    const byId = new Map(allLibraryTracks.map((tr) => [tr.id, tr]));
+    return playlists
+      .map((pl) => {
+        const plTracks = pl.trackIds
+          .map((id) => byId.get(id))
+          .filter((tr): tr is MusicTrack => Boolean(tr));
+        return { playlist: pl, tracks: plTracks };
+      })
+      .filter(
+        ({ playlist, tracks: plTracks }) =>
+          !q ||
+          playlist.name.toLowerCase().includes(q) ||
+          plTracks.some(
+            (tr) =>
+              tr.title.toLowerCase().includes(q) || tr.artist.toLowerCase().includes(q)
+          )
+      );
+  }, [playlists, allLibraryTracks, onlineQuery]);
+
   const showFilterPills =
     onlineResults !== null &&
     onlineResults.length > 0 &&
+    activeTab === 'songs' &&
     (filterFacets.platforms.length > 0 || filterFacets.sources.length > 1);
 
   return (
@@ -139,6 +217,31 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
         borderColor: 'var(--border-subtle)',
       }}
     >
+      {publicSearchResolverName ? (
+        <div
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-medium"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            color: 'var(--accent-text)',
+          }}
+        >
+          <Globe className="w-3.5 h-3.5 shrink-0" />
+          <span className="min-w-0 break-words">
+            {t('music.lxPublicSearchBanner', { name: publicSearchResolverName })}
+          </span>
+        </div>
+      ) : browseOnlyMode ? (
+        <div
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px]"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+          <span className="min-w-0 break-words">{t('music.searchPublicCatalogOnlyBanner')}</span>
+        </div>
+      ) : null}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <form onSubmit={onOnlineSearch} className="flex items-center gap-2 flex-1 min-w-0">
           <div
@@ -406,6 +509,136 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
             </div>
           )}
 
+          {onlineResults === null && (
+            <div className="space-y-2 pt-0.5">
+              {searchHistory.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span
+                    className="inline-flex items-center gap-1 font-medium mr-0.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>{t('music.searchHistoryLabel')}</span>
+                  </span>
+                  {searchHistory.map((kw) => (
+                    <span
+                      key={`hist:${kw}`}
+                      className="inline-flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 py-0.5"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onQuickSearch?.(kw)}
+                        className="cursor-pointer hover:text-[var(--accent-text)] transition-colors"
+                      >
+                        {kw}
+                      </button>
+                      {onRemoveSearchHistory && (
+                        <button
+                          type="button"
+                          aria-label={`${t('toast.dismiss')} ${kw}`}
+                          onClick={() => onRemoveSearchHistory(kw)}
+                          className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer opacity-70 hover:opacity-100"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                  {onClearSearchHistory && (
+                    <button
+                      type="button"
+                      onClick={onClearSearchHistory}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>{t('music.searchHistoryClear')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span
+                  className="inline-flex items-center gap-1 font-medium mr-0.5"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Flame className="w-3 h-3" style={{ color: 'var(--brand-coral)' }} />
+                  <span>{t('music.searchHotLabel')}</span>
+                </span>
+                {HOT_SEARCH_KEYWORDS.map((kw) => (
+                  <button
+                    key={`hot:${kw}`}
+                    type="button"
+                    onClick={() => onQuickSearch?.(kw)}
+                    className="px-2.5 py-0.5 rounded-full border cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {kw}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {onlineResults !== null && onlineResults.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+              {(
+                [
+                  { id: 'songs', label: t('music.searchTabSongs'), count: displayRows.rows.length },
+                  { id: 'artists', label: t('music.searchTabArtists'), count: artistGroups.length },
+                  { id: 'albums', label: t('music.searchTabAlbums'), count: albumGroups.length },
+                  {
+                    id: 'playlists',
+                    label: t('music.searchTabPlaylists'),
+                    count: matchedPlaylists.length,
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setSelectedArtistName(null);
+                      setSelectedAlbumName(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--accent)',
+                            borderColor: 'var(--accent)',
+                            color: '#fff',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    <span>{tab.label}</span>
+                    <span className="text-[10px] font-tabular opacity-80">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {displayRows.rows.length === 0 ? (
             <div
               className="rounded-xl border border-dashed py-6 px-4 text-center text-xs"
@@ -413,7 +646,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
             >
               {t('music.onlineSearchEmpty')}
             </div>
-          ) : (
+          ) : activeTab === 'songs' ? (
             <div
               className="rounded-xl border divide-y overflow-hidden max-h-96 overflow-y-auto"
               style={{
@@ -450,6 +683,320 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
                   />
                 );
               })}
+            </div>
+          ) : activeTab === 'artists' ? (
+            (() => {
+              const activeArtist = selectedArtistName
+                ? artistGroups.find((g) => g.name === selectedArtistName) ?? null
+                : null;
+              if (activeArtist) {
+                return (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedArtistName(null)}
+                        className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>{t('music.searchBackToList')}</span>
+                      </button>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold">{activeArtist.name}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayTrackList
+                              ? onPlayTrackList(activeArtist.tracks)
+                              : onPlayOnlineTrack(activeArtist.tracks[0])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>{t('music.searchPlayAll')}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      className="rounded-xl border divide-y overflow-hidden max-h-80 overflow-y-auto"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      {activeArtist.tracks.map((tr, idx) => {
+                        const active = tr.id === currentTrackId;
+                        const fav = favoriteIdSet.has(tr.id);
+                        return (
+                          <MusicTrackRow
+                            key={tr.id}
+                            track={tr}
+                            index={idx}
+                            active={active}
+                            isPlayingTrack={active && isPlaying}
+                            isResolving={resolvingTrackId === tr.id}
+                            isFav={fav}
+                            playNextLabel={t('music.playNext')}
+                            favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                            resolvingLabel={t('music.resolvingStream')}
+                            downloadLabel={t('music.downloadTrack')}
+                            isDownloading={Boolean(downloadingTrackIdSet?.has(tr.id))}
+                            onPlay={(item) =>
+                              onPlayTrackList
+                                ? onPlayTrackList([
+                                    item,
+                                    ...activeArtist.tracks.filter((x) => x.id !== item.id),
+                                  ])
+                                : onPlayOnlineTrack(item)
+                            }
+                            onEnqueueNext={onEnqueueNext}
+                            onToggleFavorite={onToggleFavorite}
+                            onDownload={onDownloadTrack}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                  {artistGroups.map((group) => (
+                    <div
+                      key={group.name}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedArtistName(group.name)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <div
+                          className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent-text)',
+                          }}
+                        >
+                          <User className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{group.name}</div>
+                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {t('music.searchTrackCount', { count: group.tracks.length })}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPlayTrackList
+                            ? onPlayTrackList(group.tracks)
+                            : onPlayOnlineTrack(group.tracks[0])
+                        }
+                        title={t('music.searchPlayAll')}
+                        aria-label={`${t('music.searchPlayAll')} ${group.name}`}
+                        className="p-1.5 rounded-full text-white cursor-pointer shrink-0"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
+          ) : activeTab === 'albums' ? (
+            albumGroups.length === 0 ? (
+              <div
+                className="rounded-xl border border-dashed py-5 px-4 text-center text-xs"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+              >
+                {t('music.searchNoMatchingGroup')}
+              </div>
+            ) : (
+              (() => {
+                const activeAlbum = selectedAlbumName
+                  ? albumGroups.find((g) => g.name === selectedAlbumName) ?? null
+                  : null;
+                if (activeAlbum) {
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlbumName(null)}
+                          className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          <span>{t('music.searchBackToList')}</span>
+                        </button>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold truncate max-w-[14rem]">
+                            {activeAlbum.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlayTrackList
+                                ? onPlayTrackList(activeAlbum.tracks)
+                                : onPlayOnlineTrack(activeAlbum.tracks[0])
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                            style={{ backgroundColor: 'var(--accent)' }}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>{t('music.searchPlayAll')}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        className="rounded-xl border divide-y overflow-hidden max-h-80 overflow-y-auto"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        {activeAlbum.tracks.map((tr, idx) => {
+                          const active = tr.id === currentTrackId;
+                          const fav = favoriteIdSet.has(tr.id);
+                          return (
+                            <MusicTrackRow
+                              key={tr.id}
+                              track={tr}
+                              index={idx}
+                              active={active}
+                              isPlayingTrack={active && isPlaying}
+                              isResolving={resolvingTrackId === tr.id}
+                              isFav={fav}
+                              playNextLabel={t('music.playNext')}
+                              favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                              resolvingLabel={t('music.resolvingStream')}
+                              downloadLabel={t('music.downloadTrack')}
+                              isDownloading={Boolean(downloadingTrackIdSet?.has(tr.id))}
+                              onPlay={onPlayOnlineTrack}
+                              onEnqueueNext={onEnqueueNext}
+                              onToggleFavorite={onToggleFavorite}
+                              onDownload={onDownloadTrack}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {albumGroups.map((group) => (
+                      <div
+                        key={group.name}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlbumName(group.name)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <div
+                            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                            style={{
+                              backgroundColor: 'var(--bg-elevated)',
+                              color: 'var(--accent-text)',
+                            }}
+                          >
+                            <Disc3 className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{group.name}</div>
+                            <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                              {group.subtitle ? `${group.subtitle} · ` : ''}
+                              {t('music.searchTrackCount', { count: group.tracks.length })}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayTrackList
+                              ? onPlayTrackList(group.tracks)
+                              : onPlayOnlineTrack(group.tracks[0])
+                          }
+                          title={t('music.searchPlayAll')}
+                          aria-label={`${t('music.searchPlayAll')} ${group.name}`}
+                          className="p-1.5 rounded-full text-white cursor-pointer shrink-0"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()
+            )
+          ) : matchedPlaylists.length === 0 ? (
+            <div
+              className="rounded-xl border border-dashed py-5 px-4 text-center text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              {t('music.searchNoMatchingGroup')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {matchedPlaylists.map(({ playlist, tracks: plTracks }) => (
+                <div
+                  key={playlist.id}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div
+                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      <ListMusic className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{playlist.name}</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {t('music.searchTrackCount', { count: plTracks.length })}
+                      </div>
+                    </div>
+                  </div>
+                  {plTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPlayTrackList
+                          ? onPlayTrackList(plTracks)
+                          : onPlayOnlineTrack(plTracks[0])
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer shrink-0"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>{t('music.searchPlayAll')}</span>
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>

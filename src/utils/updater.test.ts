@@ -1,5 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
-import { compareSemver, installAppUpdate, parseSha256Digest, type AvailableUpdateInfo } from './updater';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ALTSTORE_SOURCE_URL,
+  buildUpdateInfoFromStaticManifest,
+  checkForAppUpdate,
+  compareSemver,
+  getIgnoredUpdateVersion,
+  installAppUpdate,
+  isUpdateVersionIgnored,
+  parseSha256Digest,
+  resetUpdateCheckCache,
+  setIgnoredUpdateVersion,
+  type AvailableUpdateInfo,
+} from './updater';
+
+const { nativeFetchMock } = vi.hoisted(() => ({ nativeFetchMock: vi.fn() }));
+
+vi.mock('./nativeFetch', () => ({
+  nativeFetch: nativeFetchMock,
+}));
 
 describe('parseSha256Digest', () => {
   const valid = 'a'.repeat(64);
@@ -59,5 +77,85 @@ describe('installAppUpdate PWA guard', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+
+describe('iOS side-loaded update helpers', () => {
+  beforeEach(() => {
+    resetUpdateCheckCache();
+    nativeFetchMock.mockReset();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+  });
+
+  afterEach(() => {
+    resetUpdateCheckCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('exposes the AltStore/SideStore source URL and maps the iOS IPA asset', () => {
+    expect(ALTSTORE_SOURCE_URL).toBe(
+      'https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json'
+    );
+    const info = buildUpdateInfoFromStaticManifest(
+      {
+        version: '9.9.0',
+        ipaUrl: 'https://github.com/ahzhangjing-maker/echoshelf/releases/download/v9.9.0/app.ipa',
+      },
+      'capacitor-ios',
+      false
+    );
+    expect(info.hasUpdate).toBe(true);
+    expect(info.directDownloadUrl).toContain('app.ipa');
+    expect(info.canAutoInstall).toBe(false);
+  });
+
+  it('stores and clears the ignored update version (case-insensitive v prefix)', () => {
+    expect(getIgnoredUpdateVersion()).toBeNull();
+    setIgnoredUpdateVersion('v3.1.1');
+    expect(getIgnoredUpdateVersion()).toBe('3.1.1');
+    expect(isUpdateVersionIgnored('3.1.1')).toBe(true);
+    expect(isUpdateVersionIgnored('3.1.2')).toBe(false);
+    setIgnoredUpdateVersion(null);
+    expect(isUpdateVersionIgnored('3.1.1')).toBe(false);
+  });
+
+  it('debounces repeated checks and marks a newer version as ignored when dismissed', async () => {
+    nativeFetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify({ version: '99.0.0', releaseUrl: 'https://example.com/r' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+
+    const first = await checkForAppUpdate();
+    expect(first.hasUpdate).toBe(true);
+    expect(first.latestVersion).toBe('99.0.0');
+    expect(first.ignored).toBe(false);
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+
+    // Within the debounce window the cached result is reused (no extra network call).
+    const second = await checkForAppUpdate();
+    expect(second.latestVersion).toBe('99.0.0');
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+
+    // Ignoring the version is reflected without another request, and force bypasses the cache.
+    setIgnoredUpdateVersion('99.0.0');
+    const third = await checkForAppUpdate();
+    expect(third.ignored).toBe(true);
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+
+    const forced = await checkForAppUpdate({ force: true });
+    expect(forced.ignored).toBe(true);
+    expect(nativeFetchMock).toHaveBeenCalledTimes(2);
   });
 });

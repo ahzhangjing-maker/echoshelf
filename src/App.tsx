@@ -32,6 +32,7 @@ import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { BrandLogo } from './components/BrandLogo';
+import { CrossPillarResumeStrip } from './components/CrossPillarResumeStrip';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { ToastStack } from './components/ToastStack';
 import { loadAllHighlights } from './reader/readerLight';
@@ -380,13 +381,17 @@ const AppShell: React.FC = () => {
     const timer = window.setTimeout(() => {
       void checkForAppUpdate()
         .then((res) => {
-          if (!cancelled) setUpdateInfo(res);
+          if (cancelled) return;
+          setUpdateInfo(res);
+          if (res.hasUpdate && !res.ignored) {
+            showToast(t('update.newVersionToast', { version: res.latestVersion }), 'info');
+          }
         })
         .catch(() => {});
     }, 3500);
 
     const onPwaReady = () => {
-      void checkForAppUpdate()
+      void checkForAppUpdate({ force: true })
         .then((res) => {
           if (!cancelled) setUpdateInfo({ ...res, hasUpdate: true });
         })
@@ -538,7 +543,7 @@ const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen flex flex-col md:flex-row"
+      className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip flex flex-col md:flex-row"
       style={{
         backgroundColor: 'var(--bg-app)',
         color: 'var(--text-primary)',
@@ -719,6 +724,23 @@ const AppShell: React.FC = () => {
                 <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               </div>
             )}
+            {updateInfo?.hasUpdate && !updateInfo.ignored && (
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(true)}
+                title={t('update.newVersionShort', { version: updateInfo.latestVersion })}
+                aria-label={t('update.newVersionShort', { version: updateInfo.latestVersion })}
+                className="relative p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                <Download className="w-4 h-4" />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
@@ -732,6 +754,23 @@ const AppShell: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            {updateInfo?.hasUpdate && !updateInfo.ignored && (
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(true)}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:brightness-95 transition-all"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 28%, transparent)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {t('update.newVersionShort', { version: updateInfo.latestVersion })}
+                </span>
+              </button>
+            )}
             {!isOnline && (
               <div
                 role="status"
@@ -793,7 +832,7 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Header */}
       <header
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-2.5 pt-safe border-b backdrop-blur-md"
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-2.5 pt-safe border-b backdrop-blur-md min-w-0 max-w-full"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -802,7 +841,7 @@ const AppShell: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowAboutModal(true)}
-          className="flex items-center gap-2 cursor-pointer"
+          className="flex items-center gap-2 cursor-pointer min-w-0"
           aria-label={t('app.aboutTitle')}
         >
           <BrandLogo size={28} decorative />
@@ -814,7 +853,35 @@ const AppShell: React.FC = () => {
           </div>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            aria-label={t('app.searchPlaceholder')}
+            title={t('app.searchPlaceholder')}
+            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+          {updateInfo?.hasUpdate && !updateInfo.ignored && (
+            <button
+              type="button"
+              onClick={() => setShowUpdateModal(true)}
+              title={t('update.newVersionShort', { version: updateInfo.latestVersion })}
+              className="inline-flex items-center gap-1 px-2.5 min-h-8 rounded-xl text-[11px] font-semibold border cursor-pointer shrink-0"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'color-mix(in srgb, var(--accent) 28%, transparent)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              <Download className="w-3 h-3 shrink-0" />
+              <span className="whitespace-nowrap">
+                {t('update.newVersionBadge', { version: updateInfo.latestVersion })}
+              </span>
+            </button>
+          )}
           {!isOnline && (
             <span
               role="status"
@@ -850,7 +917,7 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 ${mainBottomPad}`}
+        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
       >
         <div
           className={`w-full min-w-0 mx-auto ${
@@ -875,10 +942,15 @@ const AppShell: React.FC = () => {
               <span>{t('app.offlineHint')}</span>
             </div>
           )}
+        {activeTab === 'shelf' && (
+          <div className="mb-4">
+            <CrossPillarResumeStrip />
+          </div>
+        )}
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
-            className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-2 mb-3.5 border-b"
+            className="no-scrollbar flex items-center gap-1 min-w-0 max-w-full overflow-x-auto overscroll-x-contain pt-1 pb-2 mb-3.5 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {subNavItems.map((sub) => {
@@ -922,7 +994,7 @@ const AppShell: React.FC = () => {
                   {isSubActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute -bottom-[9px] left-2.5 right-2.5 h-[2px] rounded-full"
+                      className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full"
                       style={{ backgroundColor: 'var(--accent)' }}
                     />
                   )}
@@ -966,6 +1038,7 @@ const AppShell: React.FC = () => {
                   onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
                   onReplayOnboarding={() => setShowOnboardingModal(true)}
                   updateInfo={updateInfo}
+                  onUpdateInfoChange={(next) => setUpdateInfo(next)}
                 />
               </div>
             )}
@@ -986,7 +1059,7 @@ const AppShell: React.FC = () => {
       {/* Mobile Bottom Tab Bar — 5 Primary Pillars */}
       <nav
         aria-label={t('app.mobileNavAria')}
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md max-w-full overflow-hidden"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -1001,7 +1074,7 @@ const AppShell: React.FC = () => {
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => setActiveTab(pillar.id)}
-              className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors"
+              className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors min-w-0"
               style={{ color: isActive ? 'var(--accent-text)' : 'var(--text-muted)' }}
             >
               {isActive && (
@@ -1011,8 +1084,17 @@ const AppShell: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent)' }}
                 />
               )}
-              <Icon className="w-4 h-4" />
-              <span>{t(pillar.shortKey)}</span>
+              <span className="relative inline-flex">
+                <Icon className="w-4 h-4" />
+                {pillar.id === 'settings' && updateInfo?.hasUpdate && !updateInfo.ignored && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
+              </span>
+              <span className="truncate max-w-full">{t(pillar.shortKey)}</span>
             </button>
           );
         })}
@@ -1065,6 +1147,8 @@ const AppShell: React.FC = () => {
             onClose={() => setShowAboutModal(false)}
             onCheckUpdate={() => setShowUpdateModal(true)}
             onReplayOnboarding={() => setShowOnboardingModal(true)}
+            updateInfo={updateInfo}
+            onOpenUpdate={() => setShowUpdateModal(true)}
           />
         )}
         {showCommandPalette && (

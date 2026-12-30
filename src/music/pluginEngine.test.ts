@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleLoaded } from '../i18n';
+import type { MusicSourceConfig } from '../types/music';
 import { moveMusicSourceOrder } from './musicStore';
 import {
   checkMusicSourceUpdate,
@@ -9,21 +10,28 @@ import {
   comparePluginVersions,
   cycleMusicQuality,
   deduplicateSearchTracks,
+  diagnoseMusicSourceError,
   filterOnlineSearchTracks,
   findFallbackTrackStream,
   formatPluginSandboxError,
+  getEnabledSourcePlatforms,
+  getOrderedSourcePlatforms,
   getQualityFallbackChain,
   importSingleUrlSource,
   inspectJsPlugin,
+  isLikelyObfuscatedScript,
   mapQualityForPluginFormat,
   parseLxMetadata,
   parseOpenApiManifest,
   parsePluginSubscriptionBundle,
   probeMusicSourceLive,
+  promoteSourcePlatform,
   resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
   scoreTrackMatchSimilarity,
   searchDynamicSource,
+  searchPublicMusicCatalog,
+  toggleSourcePlatform,
 } from './pluginEngine';
 import * as nativeFetchMod from '../utils/nativeFetch';
 
@@ -732,5 +740,202 @@ module.exports = {
       'b1',
       'b2',
     ]);
+  });
+
+  it('classifies Load failed, timeout, HTML page, obfuscated scripts, and empty LX platforms into actionable diagnostics', () => {
+    expect(diagnoseMusicSourceError(new TypeError('Load failed'), 'zh')).toContain('CORS');
+    expect(diagnoseMusicSourceError(new DOMException('Request timed out after 1000ms', 'TimeoutError'), 'zh')).toContain(
+      '超时'
+    );
+    expect(diagnoseMusicSourceError(new Error('<!doctype html><html>404</html>'), 'zh')).toContain(
+      'HTML'
+    );
+    const obfCode = 'var _0x1a2b = ["a","b"]; eval(function(p,a,c,k,e,d){return p}());';
+    expect(isLikelyObfuscatedScript(obfCode)).toBe(true);
+    expect(diagnoseMusicSourceError(new ReferenceError('_0x1a2b is not defined'), 'zh', obfCode)).toContain(
+      '混淆'
+    );
+
+    const emptyPlatformLx = `
+      lx.on(lx.EVENT_NAMES.request, async () => '');
+      lx.send(lx.EVENT_NAMES.inited, { sources: {} });
+    `;
+    expect(() => inspectJsPlugin(emptyPlatformLx)).toThrow(/未声明任何可用音乐平台|no usable music platforms/i);
+  });
+
+  it('imports valid plugins from plugins.json subscription bundle while fault-tolerantly skipping bad/obfuscated entries', async () => {
+    const validUrl = makeUrl('https', 'plugins.example.invalid', '/good-lx.js');
+    const htmlUrl = makeUrl('https', 'plugins.example.invalid', '/github-page.js');
+    const obfUrl = makeUrl('https', 'plugins.example.invalid', '/obf.js');
+
+    const bundleJson = JSON.stringify({
+      plugins: [
+        { name: 'GoodLX', url: validUrl, version: '1.0.0' },
+        { name: 'HtmlPage', url: htmlUrl },
+        { name: 'ObfScript', url: obfUrl },
+      ],
+    });
+
+    vi.spyOn(nativeFetchMod, 'nativeFetch').mockImplementation(async (url) => {
+      if (url === validUrl) {
+        return new Response(
+          `/**
+            * @name GoodLX
+            * @version 1.0.0
+            */
+           lx.on(lx.EVENT_NAMES.request, async () => 'https://cdn.example.invalid/a.mp3');
+           lx.send(lx.EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'], qualitys: ['320k'] }, tx: { actions: ['musicUrl'], qualitys: ['320k'] } } });`,
+          { status: 200 }
+        );
+      }
+      if (url === htmlUrl) {
+        return new Response('<!DOCTYPE html><html><body>GitHub Page</body></html>', { status: 200 });
+      }
+      return new Response('var _0x9f1a = []; _0x9f1a.missing();', { status: 200 });
+    });
+
+    const imported = await importSingleUrlSource({ rawContent: bundleJson });
+    expect(imported.sources).toHaveLength(1);
+    expect(imported.sources[0].name).toBe('GoodLX');
+    expect(imported.sources[0].supportedPlatforms).toEqual(['kw', 'tx']);
+    expect(imported.skipped).toHaveLength(2);
+    expect(imported.skipped?.[0].name).toBe('HtmlPage');
+    expect(imported.skipped?.[0].reason).toMatch(/HTML/i);
+    expect(imported.skipped?.[1].name).toBe('ObfScript');
+    expect(imported.skipped?.[1].reason).toMatch(/混淆|obfuscated/i);
+  });
+
+  it('pairs public catalog search with a resolve-only LX source and falls back across prioritized LX resolvers', async () => {
+    const audioUrl = makeUrl('https', 'cdn.example.invalid', '/qingtian.mp3');
+    const lxSource = {
+      id: 'lx-1',
+      name: 'LX Primary',
+      type: 'plugin-js' as const,
+      pluginFormat: 'lx' as const,
+      supportedPlatforms: ['kw', 'tx'],
+      capabilities: { search: false, resolveStream: true, lyrics: false },
+      pluginCode: `
+        lx.on(lx.EVENT_NAMES.request, async ({ source, action, info }) => {
+          if (action === 'musicUrl') return '${audioUrl}?src=' + source + '&q=' + info.type;
+          return '';
+        });
+        lx.send(lx.EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'], qualitys: ['128k', '320k'] }, tx: { actions: ['musicUrl'], qualitys: ['128k'] } } });
+      `,
+      addedAt: 1,
+      trackCount: 0,
+    };
+
+    vi.spyOn(nativeFetchMod, 'nativeFetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          results: [
+            {
+              trackId: 1001,
+              trackName: '晴天',
+              artistName: '周杰伦',
+              collectionName: '叶惠美',
+              trackTimeMillis: 269000,
+              artworkUrl100: 'https://img.example.invalid/100x100bb.jpg',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const tracks = await searchPublicMusicCatalog('晴天', lxSource, 10);
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]).toMatchObject({
+      title: '晴天',
+      artist: '周杰伦',
+      sourceId: 'lx-1',
+      platform: 'kw',
+      lazyResolve: true,
+    });
+
+    const stream = await resolveDynamicTrackStream(lxSource, tracks[0], 'high');
+    expect(stream).toBe(`${audioUrl}?src=kw&q=320k`);
+
+    // Fallback also picks up prioritized resolve-only LX sources when search-only source has no stream
+    const fallbackOutcome = await findFallbackTrackStream({
+      track: { ...tracks[0], sourceId: 'search-only-src', streamUrl: '' },
+      sources: [lxSource],
+      quality: 'standard',
+      failedSourceIds: new Set(['search-only-src']),
+    });
+    expect(fallbackOutcome.hit?.source.id).toBe('lx-1');
+    expect(fallbackOutcome.hit?.streamUrl).toBe(`${audioUrl}?src=kw&q=128k`);
+  });
+
+  it('supports per-platform enable/disable toggles, priority promotion, and silent cross-platform fallback', async () => {
+    const txUrl = makeUrl('https', 'cdn.example.invalid', '/tx-hit.mp3');
+    let lxSource: MusicSourceConfig = {
+      id: 'lx-multi',
+      name: 'LX Multi',
+      type: 'plugin-js' as const,
+      pluginFormat: 'lx' as const,
+      supportedPlatforms: ['kw', 'kg', 'tx'],
+      capabilities: { search: false, resolveStream: true, lyrics: false },
+      pluginCode: `
+        lx.on(lx.EVENT_NAMES.request, async ({ source, action }) => {
+          if (action === 'musicUrl' && source === 'tx') return '${txUrl}';
+          throw new Error('Platform unavailable: ' + source);
+        });
+        lx.send(lx.EVENT_NAMES.inited, {
+          sources: {
+            kw: { actions: ['musicUrl'], qualitys: ['128k'] },
+            kg: { actions: ['musicUrl'], qualitys: ['128k'] },
+            tx: { actions: ['musicUrl'], qualitys: ['128k'] },
+          },
+        });
+      `,
+      addedAt: 1,
+      trackCount: 0,
+    };
+
+    // Disable kg and promote tx
+    lxSource = toggleSourcePlatform(lxSource, 'kg');
+    expect(getEnabledSourcePlatforms(lxSource)).toEqual(['kw', 'tx']);
+    lxSource = promoteSourcePlatform(lxSource, 'tx');
+    expect(getOrderedSourcePlatforms(lxSource)).toEqual(['tx', 'kw', 'kg']);
+    expect(getEnabledSourcePlatforms(lxSource)).toEqual(['tx', 'kw']);
+
+    // Even when track prefers kw (which fails), silent fallback resolves via enabled tx
+    const resolved = await resolveDynamicTrackStream(
+      lxSource,
+      {
+        id: 't1',
+        title: '稻香',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'lx-multi',
+        sourceName: 'LX Multi',
+        platform: 'kw',
+        lazyResolve: true,
+      },
+      'high'
+    );
+    expect(resolved).toBe(txUrl);
+
+    // Disabling all platforms produces a clear no-platform error
+    let allDisabled = toggleSourcePlatform(lxSource, 'tx');
+    allDisabled = toggleSourcePlatform(allDisabled, 'kw');
+    expect(getEnabledSourcePlatforms(allDisabled)).toEqual([]);
+    await expect(
+      resolveDynamicTrackStream(
+        allDisabled,
+        {
+          id: 't1',
+          title: '稻香',
+          artist: '周杰伦',
+          streamUrl: '',
+          sourceId: 'lx-multi',
+          sourceName: 'LX Multi',
+          platform: 'kw',
+          lazyResolve: true,
+        },
+        'standard'
+      )
+    ).rejects.toThrow(/未声明任何可用音乐平台|no usable music platforms/i);
   });
 });

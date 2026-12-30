@@ -84,6 +84,7 @@ export interface EchoShelfContextValue {
         | 'coverUrl'
         | 'copyrightStatus'
         | 'boundVoicePresetId'
+        | 'boundVoiceId'
         | 'skipIntroSec'
         | 'skipOutroSec'
         | 'playbackRate'
@@ -122,6 +123,7 @@ export interface EchoShelfContextValue {
   jumpToNote: (note: BookmarkNote) => void;
   exportBackupPayload: (options?: {
     includeStoredText?: boolean;
+    includeSecrets?: boolean;
   }) => Promise<EchoShelfBackupPayload>;
   restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => Promise<void>;
   importSingleBookBundle: (bundle: SingleBookBundlePayload) => Promise<void>;

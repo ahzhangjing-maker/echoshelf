@@ -580,6 +580,7 @@ export function useLibraryStore(toast: ToastCenter) {
           | 'coverUrl'
           | 'copyrightStatus'
           | 'boundVoicePresetId'
+          | 'boundVoiceId'
           | 'skipIntroSec'
           | 'skipOutroSec'
           | 'playbackRate'
@@ -745,7 +746,10 @@ export function useLibraryStore(toast: ToastCenter) {
   // Read all slices via refs so 5s dailyStats ticks and history updates never invalidate
   // exportBackupPayload's identity or re-render EchoShelfContext consumers.
   const exportBackupPayload = useCallback(
-    async (options?: { includeStoredText?: boolean }): Promise<EchoShelfBackupPayload> => {
+    async (options?: {
+      includeStoredText?: boolean;
+      includeSecrets?: boolean;
+    }): Promise<EchoShelfBackupPayload> => {
       const currentBooks = booksRef.current;
       let booksForExport = currentBooks;
       if (options?.includeStoredText) {
@@ -784,6 +788,7 @@ export function useLibraryStore(toast: ToastCenter) {
         playQueue: playQueueRef.current,
         voicePresets: voicePresetsRef.current,
         collections: collectionsRef.current,
+        includeSecrets: options?.includeSecrets,
       });
     },
     []

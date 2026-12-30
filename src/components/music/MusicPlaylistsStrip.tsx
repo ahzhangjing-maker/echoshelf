@@ -5,18 +5,23 @@ import {
   AlertCircle,
   Check,
   Download,
+  Heart,
   ListMusic,
   Loader2,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
+  Shuffle,
   Trash2,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { MusicPlaylist, MusicTrack } from '../../types/music';
 
 export interface MusicPlaylistsStripProps {
   playlists: MusicPlaylist[];
+  favoriteTracks?: MusicTrack[];
   activePlaylist: MusicPlaylist | null;
   selectedSourceId: string;
   filteredTracks: MusicTrack[];
@@ -27,6 +32,8 @@ export interface MusicPlaylistsStripProps {
   confirmingDeletePlaylistId: string | null;
   importingPlaylist?: boolean;
   importPlaylistError?: string | null;
+  syncingPlaylistId?: string | null;
+  repairingPlaylistId?: string | null;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onToggleNewPlaylistForm: () => void;
   onNewPlaylistNameChange: (val: string) => void;
@@ -41,10 +48,15 @@ export interface MusicPlaylistsStripProps {
   onCancelRename: () => void;
   onRequestDelete: (playlist: MusicPlaylist) => void;
   onPlayAll: (tracks: MusicTrack[]) => void;
+  onShufflePlay?: (tracks: MusicTrack[]) => void;
+  onSyncPlaylist?: (playlist: MusicPlaylist) => void;
+  onRepairPlaylist?: (playlist: MusicPlaylist, tracks: MusicTrack[]) => void;
+  onDownloadPlaylist?: (tracks: MusicTrack[]) => void;
 }
 
 export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   playlists,
+  favoriteTracks = [],
   activePlaylist,
   selectedSourceId,
   filteredTracks,
@@ -55,6 +67,8 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   confirmingDeletePlaylistId,
   importingPlaylist = false,
   importPlaylistError = null,
+  syncingPlaylistId = null,
+  repairingPlaylistId = null,
   t,
   onToggleNewPlaylistForm,
   onNewPlaylistNameChange,
@@ -69,6 +83,10 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   onCancelRename,
   onRequestDelete,
   onPlayAll,
+  onShufflePlay,
+  onSyncPlaylist,
+  onRepairPlaylist,
+  onDownloadPlaylist,
 }) => {
   const [showImportForm, setShowImportForm] = useState(false);
   const [importName, setImportName] = useState('');
@@ -327,6 +345,67 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
       </form>
     )}
 
+    {/* Pinned "Liked Music" Heart Playlist Summary Card */}
+    <div
+      className="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+      style={{
+        backgroundColor:
+          selectedSourceId === 'favorites'
+            ? 'color-mix(in srgb, var(--brand-coral) 10%, var(--bg-app))'
+            : 'var(--bg-app)',
+        borderColor:
+          selectedSourceId === 'favorites' ? 'var(--brand-coral)' : 'var(--border-subtle)',
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => onSelectPlaylist(selectedSourceId === 'favorites' ? 'all' : 'favorites')}
+        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+      >
+        <span
+          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+          style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+        >
+          <Heart className="w-4 h-4 fill-current" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-xs font-semibold truncate">{t('music.likedPlaylistTitle')}</div>
+          <div className="text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
+            {t('music.tracksCount', { n: favoriteTracks.length })}
+          </div>
+        </div>
+      </button>
+
+      {favoriteTracks.length > 0 && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onPlayAll(favoriteTracks)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white cursor-pointer"
+            style={{ backgroundColor: 'var(--brand-coral)' }}
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>{t('music.likedPlaylistPlayAll')}</span>
+          </button>
+          {onShufflePlay && (
+            <button
+              type="button"
+              onClick={() => onShufflePlay(favoriteTracks)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Shuffle className="w-3 h-3" />
+              <span>{t('music.likedPlaylistShuffle')}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+
     {playlists.length === 0 ? (
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
         {t('playlist.noPlaylistsYet')}
@@ -424,7 +503,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {filteredTracks.length > 0 && (
             <button
               type="button"
@@ -434,6 +513,69 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             >
               <Play className="w-3 h-3 fill-current" />
               <span>{t('playlist.playAll')}</span>
+            </button>
+          )}
+          {activePlaylist.sourceUrl && onSyncPlaylist && (
+            <button
+              type="button"
+              disabled={syncingPlaylistId === activePlaylist.id}
+              onClick={() => onSyncPlaylist(activePlaylist)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {syncingPlaylistId === activePlaylist.id ? (
+                <Loader2 className="w-3 h-3 animate-spin" style={{ color: 'var(--accent-text)' }} />
+              ) : (
+                <RefreshCw className="w-3 h-3" style={{ color: 'var(--accent-text)' }} />
+              )}
+              <span>
+                {syncingPlaylistId === activePlaylist.id
+                  ? t('playlist.syncingBtn')
+                  : t('playlist.syncNewBtn')}
+              </span>
+            </button>
+          )}
+          {filteredTracks.length > 0 && onRepairPlaylist && (
+            <button
+              type="button"
+              disabled={repairingPlaylistId === activePlaylist.id}
+              onClick={() => onRepairPlaylist(activePlaylist, filteredTracks)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {repairingPlaylistId === activePlaylist.id ? (
+                <Loader2 className="w-3 h-3 animate-spin" style={{ color: 'var(--accent-text)' }} />
+              ) : (
+                <Wand2 className="w-3 h-3" style={{ color: 'var(--accent-text)' }} />
+              )}
+              <span>
+                {repairingPlaylistId === activePlaylist.id
+                  ? t('playlist.repairingBtn')
+                  : t('playlist.repairBtn')}
+              </span>
+            </button>
+          )}
+          {filteredTracks.length > 0 && onDownloadPlaylist && (
+            <button
+              type="button"
+              onClick={() => onDownloadPlaylist(filteredTracks)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="w-3 h-3" style={{ color: 'var(--accent-text)' }} />
+              <span>{t('playlist.downloadAllBtn')}</span>
             </button>
           )}
           <button

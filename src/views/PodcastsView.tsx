@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   BookmarkPlus,
   Captions,
   Check,
@@ -16,13 +18,16 @@ import {
   Globe,
   Heart,
   Inbox,
+  ListOrdered,
   ListPlus,
   Loader2,
+  Moon,
   Play,
   Plus,
   Radio,
   RefreshCw,
   Rss,
+  Scissors,
   Search,
   Sparkles,
   Trash2,
@@ -38,6 +43,12 @@ import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
 import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
+import {
+  loadPodcastNewEpisodeCounts,
+  markSilentPodcastRefreshRan,
+  savePodcastNewEpisodeCounts,
+  shouldRunSilentPodcastRefresh,
+} from '../sources/podcastUpdateTracker';
 import { getAudioBlob } from '../storage/mediaDb';
 import { exportTextFile } from '../utils/exportHelper';
 import {
@@ -84,14 +95,22 @@ export const PodcastsView: React.FC = () => {
     cacheChapterAudio,
     addBook,
     addNote,
+    updateBookMeta,
     updateBookChapters,
     removeBook,
     toggleFavorite,
     playBook,
     playNextInQueue,
+    playQueue = [],
+    playQueueItem,
+    moveQueueItem,
+    removeFromQueue,
+    clearQueue,
     toggleChapterCompleted,
     markAllChaptersCompleted,
     seekAudio,
+    sleepTimer = { type: 'off' as const },
+    setSleepTimer,
     showToast,
   } = useEchoShelf();
 
@@ -178,6 +197,93 @@ export const PodcastsView: React.FC = () => {
   const [episodeLimitByShow, setEpisodeLimitByShow] = useState<Record<string, number>>({});
   const [episodeDescByShow, setEpisodeDescByShow] = useState<Record<string, boolean>>({});
   const [unplayedOnlyByShow, setUnplayedOnlyByShow] = useState<Record<string, boolean>>({});
+  const [newEpCounts, setNewEpCounts] = useState<Record<string, number>>(() =>
+    loadPodcastNewEpisodeCounts()
+  );
+
+  const podcastBookById = useMemo(
+    () => new Map(podcastBooks.map((b) => [b.id, b])),
+    [podcastBooks]
+  );
+
+  const podcastUpNextItems = useMemo(
+    () =>
+      playQueue
+        .map((item) => {
+          const show = podcastBookById.get(item.bookId);
+          if (!show) return null;
+          const chapter = show.chapters[item.chapterIndex];
+          if (!chapter) return null;
+          return { item, show, chapter };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    [playQueue, podcastBookById]
+  );
+
+  const clearNewEpsForShow = (showId: string) => {
+    setNewEpCounts((prev) => {
+      if (!prev[showId]) return prev;
+      const next = { ...prev };
+      delete next[showId];
+      savePodcastNewEpisodeCounts(next);
+      return next;
+    });
+  };
+
+  // Debounced silent background RSS check (non-blocking, 30-min cooldown)
+  const silentCheckTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (silentCheckTriggeredRef.current) return;
+    const remoteShows = podcastBooks.filter((b) => Boolean(b.sourceUrl));
+    if (remoteShows.length === 0) return;
+    if (!shouldRunSilentPodcastRefresh()) return;
+    silentCheckTriggeredRef.current = true;
+    const timer = window.setTimeout(() => {
+      markSilentPodcastRefreshRan();
+      void (async () => {
+        let totalAdded = 0;
+        const nextCounts = { ...loadPodcastNewEpisodeCounts() };
+        for (const show of remoteShows.slice(0, 6)) {
+          if (!show.sourceUrl) continue;
+          try {
+            const refreshed = await fetchAndParseRssBooks(show.sourceUrl);
+            const latest = refreshed[0];
+            if (!latest || latest.chapters.length === 0) continue;
+            const existingUrls = new Set(
+              show.chapters.map((c) => c.audioUrl || c.title).filter(Boolean)
+            );
+            const fresh = latest.chapters.filter(
+              (c) => !existingUrls.has(c.audioUrl || c.title)
+            );
+            if (fresh.length > 0) {
+              totalAdded += fresh.length;
+              nextCounts[show.id] = (nextCounts[show.id] ?? 0) + fresh.length;
+              updateBookChapters(
+                show.id,
+                (prev) => [...fresh, ...prev].map((ch, i) => ({ ...ch, index: i })),
+                {
+                  totalDurationSec:
+                    show.totalDurationSec +
+                    fresh.reduce((acc, c) => acc + (c.durationSec ?? 0), 0),
+                }
+              );
+            }
+          } catch {
+            // Silent check ignores transient network errors
+          }
+        }
+        if (totalAdded > 0) {
+          savePodcastNewEpisodeCounts(nextCounts);
+          setNewEpCounts(nextCounts);
+          showToast(
+            translate(resolvedLocale, 'podcasts.autoRefreshedToast', { count: totalAdded }),
+            'info'
+          );
+        }
+      })();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [podcastBooks, resolvedLocale, showToast, updateBookChapters]);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
@@ -530,6 +636,34 @@ export const PodcastsView: React.FC = () => {
                 <Activity className="w-4 h-4" />
               )}
               <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+            </button>
+          )}
+          {podcastBooks.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={sleepTimer.type === 'end-of-chapter'}
+              onClick={() => {
+                if (sleepTimer.type === 'end-of-chapter') {
+                  setSleepTimer({ type: 'off' });
+                } else {
+                  setSleepTimer({ type: 'end-of-chapter' });
+                  showToast(translate(resolvedLocale, 'podcasts.sleepEndOfEpisodeToast'), 'info');
+                }
+              }}
+              title={translate(resolvedLocale, 'podcasts.sleepFadeHint')}
+              className="echo-btn-secondary"
+              style={
+                sleepTimer.type === 'end-of-chapter'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent-text)',
+                    }
+                  : undefined
+              }
+            >
+              <Moon className="w-4 h-4" />
+              <span>{translate(resolvedLocale, 'podcasts.sleepEndOfEpisode')}</span>
             </button>
           )}
           {podcastBooks.length > 0 && (
@@ -1218,6 +1352,102 @@ export const PodcastsView: React.FC = () => {
         )
       ) : (
       <>
+      {/* Podcast Up Next Queue */}
+      {podcastUpNextItems.length > 0 && (
+        <section
+          aria-label={translate(resolvedLocale, 'podcasts.upNextTitle')}
+          className="rounded-2xl border p-4 space-y-2.5 min-w-0 max-w-full overflow-hidden"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <ListOrdered className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+              <span>{translate(resolvedLocale, 'podcasts.upNextTitle')}</span>
+              <span className="font-tabular" style={{ color: 'var(--text-muted)' }}>
+                ({podcastUpNextItems.length})
+              </span>
+            </div>
+            {clearQueue && (
+              <button
+                type="button"
+                onClick={clearQueue}
+                className="text-[11px] font-medium px-2 py-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {translate(resolvedLocale, 'podcasts.upNextClear')}
+              </button>
+            )}
+          </div>
+          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {podcastUpNextItems.map(({ item, show, chapter }, qIdx) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 py-2 text-xs min-w-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => playQueueItem?.(item.id)}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer hover:opacity-85"
+                >
+                  <span
+                    className="w-5 text-center font-tabular font-semibold shrink-0"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    {qIdx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium truncate">{chapter.title}</div>
+                    <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                      {show.title}
+                    </div>
+                  </div>
+                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {moveQueueItem && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={qIdx === 0}
+                        onClick={() => moveQueueItem(item.id, 'up')}
+                        aria-label="上移"
+                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={qIdx === podcastUpNextItems.length - 1}
+                        onClick={() => moveQueueItem(item.id, 'down')}
+                        aria-label="下移"
+                        className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                  {removeFromQueue && (
+                    <button
+                      type="button"
+                      onClick={() => removeFromQueue(item.id)}
+                      aria-label="移除"
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Podcast Shows List */}
       {filteredShows.length === 0 ? (
         <div className="echo-empty-state">
@@ -1275,6 +1505,19 @@ export const PodcastsView: React.FC = () => {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-sm sm:text-base font-bold truncate">{show.title}</h3>
+                        {(newEpCounts[show.id] ?? 0) > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-white shrink-0"
+                            style={{ backgroundColor: 'var(--brand-coral)' }}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
+                            <span>
+                              {translate(resolvedLocale, 'podcasts.newEpisodesBadge', {
+                                count: newEpCounts[show.id],
+                              })}
+                            </span>
+                          </span>
+                        )}
                         <span
                           className="text-[11px] px-2 py-0.5 rounded-full font-tabular shrink-0"
                           style={{
@@ -1390,7 +1633,11 @@ export const PodcastsView: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setExpandedShowId(isExpanded ? null : show.id)}
+                      onClick={() => {
+                        const nextOpen = isExpanded ? null : show.id;
+                        setExpandedShowId(nextOpen);
+                        if (nextOpen) clearNewEpsForShow(show.id);
+                      }}
                       aria-expanded={isExpanded}
                       aria-label={isExpanded ? '收起单集' : '展开单集'}
                       className="p-2 rounded-xl border hover:bg-[var(--bg-elevated)] cursor-pointer"
@@ -1440,6 +1687,108 @@ export const PodcastsView: React.FC = () => {
                         backgroundColor: 'var(--bg-app)',
                       }}
                     >
+                      {/* Per-Show Skip Intro / Outro Quick Presets & Custom Seconds */}
+                      <div
+                        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 border-b text-[11px] min-w-0"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 72%, var(--bg-app))',
+                        }}
+                      >
+                        <div className="inline-flex items-center gap-1 font-semibold shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                          <Scissors className="w-3 h-3" style={{ color: 'var(--accent-text)' }} />
+                          <span>{translate(resolvedLocale, 'podcasts.skipIntroOutroTitle')}</span>
+                        </div>
+                        {(['intro', 'outro'] as const).map((edge) => {
+                          const currentSec =
+                            edge === 'intro' ? (show.skipIntroSec ?? 0) : (show.skipOutroSec ?? 0);
+                          const applySkip = (sec: number) => {
+                            const clamped = Math.max(0, Math.min(600, Math.round(sec)));
+                            const nextIntro = edge === 'intro' ? clamped : (show.skipIntroSec ?? 0);
+                            const nextOutro = edge === 'outro' ? clamped : (show.skipOutroSec ?? 0);
+                            updateBookMeta(show.id, {
+                              skipIntroSec: nextIntro,
+                              skipOutroSec: nextOutro,
+                            });
+                            showToast(
+                              translate(resolvedLocale, 'podcasts.skipSavedToast', {
+                                title: show.title,
+                                intro: nextIntro,
+                                outro: nextOutro,
+                              }),
+                              'success'
+                            );
+                          };
+                          return (
+                            <div key={edge} className="inline-flex flex-wrap items-center gap-1 min-w-0">
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {translate(
+                                  resolvedLocale,
+                                  edge === 'intro'
+                                    ? 'podcasts.skipIntroLabel'
+                                    : 'podcasts.skipOutroLabel'
+                                )}
+                                :
+                              </span>
+                              {[0, 15, 30, 60].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  aria-pressed={currentSec === preset}
+                                  onClick={() => applySkip(preset)}
+                                  className="px-1.5 py-0.5 rounded-md border font-tabular cursor-pointer transition-colors"
+                                  style={
+                                    currentSec === preset
+                                      ? {
+                                          backgroundColor: 'var(--accent)',
+                                          borderColor: 'var(--accent)',
+                                          color: '#fff',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--bg-surface)',
+                                          borderColor: 'var(--border-subtle)',
+                                          color: 'var(--text-secondary)',
+                                        }
+                                  }
+                                >
+                                  {preset}s
+                                </button>
+                              ))}
+                              <input
+                                type="number"
+                                min={0}
+                                max={600}
+                                step={5}
+                                value={currentSec}
+                                aria-label={translate(
+                                  resolvedLocale,
+                                  edge === 'intro'
+                                    ? 'podcasts.skipIntroLabel'
+                                    : 'podcasts.skipOutroLabel'
+                                )}
+                                placeholder={translate(resolvedLocale, 'podcasts.skipCustomPlaceholder')}
+                                onChange={(e) => {
+                                  const num = Number(e.target.value);
+                                  if (Number.isFinite(num)) {
+                                    updateBookMeta(show.id, {
+                                      ...(edge === 'intro'
+                                        ? { skipIntroSec: Math.max(0, Math.min(600, Math.round(num))) }
+                                        : { skipOutroSec: Math.max(0, Math.min(600, Math.round(num))) }),
+                                    });
+                                  }
+                                }}
+                                className="w-14 px-1.5 py-0.5 rounded-md border font-tabular text-[11px] outline-none"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  borderColor: 'var(--border-subtle)',
+                                  color: 'var(--text-primary)',
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+
                       <div
                         className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
                         style={{

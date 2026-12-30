@@ -34,8 +34,10 @@ import {
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
+  diagnoseMusicSourceError,
   findFallbackTrackStream,
   MAX_AUTO_FALLBACK_SOURCES,
+  MAX_HOT_RERESOLVE_ATTEMPTS,
   resolveDynamicTrackStream,
 } from '../music/pluginEngine';
 import {
@@ -47,6 +49,7 @@ import {
   saveMusicSources,
   saveMusicTracks,
 } from '../music/musicStore';
+import { MUSIC_SYNC_RESTORED_EVENT } from '../storage/libraryStore';
 import { schedulePersist } from '../storage/persistScheduler';
 import type {
   MusicPlaylist,
@@ -100,8 +103,15 @@ export interface MusicPlayerContextValue {
   importPlaylist: (
     name: string,
     importedTracks: MusicTrack[],
-    metadataOnlyCount?: number
+    metadataOnlyCount?: number,
+    sourceUrl?: string
   ) => MusicPlaylist | null;
+  appendTracksToPlaylist: (
+    playlistId: string,
+    addedTracks: MusicTrack[],
+    nextTrackIds: string[],
+    syncedAt?: number
+  ) => void;
   renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, track: MusicTrack) => void;
@@ -145,12 +155,25 @@ export interface MusicPlayerContextValue {
   toggleMute: () => void;
   cycleRepeatMode: () => void;
   stopIfSource: (sourceId: string) => void;
+  musicShortcutsEnabled: boolean;
+  toggleMusicShortcuts: () => void;
+  crossfadeEnabled: boolean;
+  toggleCrossfade: () => void;
+  restoredTimeSec: number;
 }
 
 const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 
 export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeTab, isPlaying: isBookPlaying, pause: pauseBook, t, showToast } = useEchoShelf();
+  const {
+    activeTab,
+    isPlaying: isBookPlaying,
+    isPlayerExpanded,
+    setIsPlayerExpanded,
+    pause: pauseBook,
+    t,
+    showToast,
+  } = useEchoShelf();
 
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const initialSession = useMemo(() => loadSavedMusicSession(), []);
@@ -167,6 +190,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const failedSourcesForPlayRef = useRef<Set<string>>(new Set());
   const fallbackAttemptsForPlayRef = useRef<number>(0);
   const fallbackInFlightRef = useRef<boolean>(false);
+  const hotReResolveAttemptsRef = useRef<number>(0);
+  const hotReResolveInFlightRef = useRef<boolean>(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
   const [playlists, setPlaylists] = useState<MusicPlaylist[]>(() => loadSavedPlaylists());
   const playlistsRef = useRef<MusicPlaylist[]>(playlists);
@@ -236,11 +261,91 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const sleepRemainingSecRef = useRef<number | null>(null);
   sleepRemainingSecRef.current = sleepRemainingSec;
   const [immersiveOpen, setImmersiveOpen] = useState(false);
-  const openImmersive = useCallback(() => setImmersiveOpen(true), []);
+  const openImmersive = useCallback(() => {
+    setIsPlayerExpanded(false);
+    setImmersiveOpen(true);
+  }, [setIsPlayerExpanded]);
   const closeImmersive = useCallback(() => setImmersiveOpen(false), []);
+
+  // Ensure music & book/podcast full-screen overlays never stack on top of each other
+  useEffect(() => {
+    if (isPlayerExpanded) {
+      setImmersiveOpen(false);
+    }
+  }, [isPlayerExpanded]);
   const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false);
   const desktopLyricsOpenRef = useRef(desktopLyricsOpen);
   desktopLyricsOpenRef.current = desktopLyricsOpen;
+  const [musicShortcutsEnabled, setMusicShortcutsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('echoshelf_music_shortcuts_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('echoshelf_music_crossfade_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const crossfadeEnabledRef = useRef(crossfadeEnabled);
+  crossfadeEnabledRef.current = crossfadeEnabled;
+  const toggleCrossfade = useCallback(() => {
+    setCrossfadeEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('echoshelf_music_crossfade_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const fadeTimerRef = useRef<number | null>(null);
+  const fadeAudioVolume = useCallback(
+    (el: HTMLAudioElement, fromVol: number, toVol: number, durationMs: number, onDone?: () => void) => {
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+      if (durationMs <= 0 || mutedRef.current) {
+        el.volume = Math.max(0, Math.min(1, toVol));
+        onDone?.();
+        return;
+      }
+      const steps = Math.max(4, Math.round(durationMs / 30));
+      let step = 0;
+      el.volume = Math.max(0, Math.min(1, fromVol));
+      fadeTimerRef.current = window.setInterval(() => {
+        step += 1;
+        const ratio = Math.min(1, step / steps);
+        el.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * ratio));
+        if (ratio >= 1) {
+          if (fadeTimerRef.current !== null) {
+            window.clearInterval(fadeTimerRef.current);
+            fadeTimerRef.current = null;
+          }
+          onDone?.();
+        }
+      }, 30);
+    },
+    []
+  );
+
+  const toggleMusicShortcuts = useCallback(() => {
+    setMusicShortcutsEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('echoshelf_music_shortcuts_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const toggleDesktopLyrics = useCallback(async () => {
     const next = !desktopLyricsOpenRef.current;
@@ -289,6 +394,25 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const updateQueue = useCallback((nextQueue: MusicTrack[]) => {
     queueRef.current = nextQueue;
     setQueue(nextQueue);
+  }, []);
+
+  // Reload in-memory music state immediately whenever WebDAV/backup restores musicSync
+  useEffect(() => {
+    const onMusicRestored = () => {
+      const nextSources = loadSavedMusicSources();
+      const nextTracks = loadSavedMusicTracks();
+      const nextPlaylists = loadSavedPlaylists();
+      const nextFavs = loadSavedFavoriteIds();
+      sourcesRef.current = nextSources;
+      setSources(nextSources);
+      tracksRef.current = nextTracks;
+      setTracks(nextTracks);
+      playlistsRef.current = nextPlaylists;
+      setPlaylists(nextPlaylists);
+      setFavoriteIds(nextFavs);
+    };
+    window.addEventListener(MUSIC_SYNC_RESTORED_EVENT, onMusicRestored);
+    return () => window.removeEventListener(MUSIC_SYNC_RESTORED_EVENT, onMusicRestored);
   }, []);
 
   // Skip redundant localStorage serialization on initial mount and coalesce rapid writes
@@ -492,7 +616,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     (
       name: string,
       importedTracks: MusicTrack[],
-      metadataOnlyCount = 0
+      metadataOnlyCount = 0,
+      sourceUrl?: string
     ): MusicPlaylist | null => {
       if (importedTracks.length === 0) return null;
       const existingIds = new Set(tracksRef.current.map((tr) => tr.id));
@@ -505,7 +630,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const { next, created } = createPlaylistWithTracks(
         playlistsRef.current,
         name,
-        importedTracks.map((tr) => tr.id)
+        importedTracks.map((tr) => tr.id),
+        undefined,
+        undefined,
+        sourceUrl
       );
       if (!created) return null;
       playlistsRef.current = next;
@@ -531,6 +659,40 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return created;
     },
     [showToast, t]
+  );
+
+  const appendTracksToPlaylist = useCallback(
+    (
+      playlistId: string,
+      addedTracks: MusicTrack[],
+      nextTrackIds: string[],
+      syncedAt = Date.now()
+    ) => {
+      if (addedTracks.length > 0) {
+        const existingIds = new Set(tracksRef.current.map((tr) => tr.id));
+        const fresh = addedTracks.filter((tr) => !existingIds.has(tr.id));
+        if (fresh.length > 0) {
+          const nextTracks = [...fresh, ...tracksRef.current];
+          tracksRef.current = nextTracks;
+          setTracks(nextTracks);
+        }
+      }
+      setPlaylists((prev) => {
+        const next = prev.map((pl) =>
+          pl.id === playlistId
+            ? {
+                ...pl,
+                trackIds: nextTrackIds,
+                lastSyncedAt: syncedAt,
+                updatedAt: syncedAt,
+              }
+            : pl
+        );
+        playlistsRef.current = next;
+        return next;
+      });
+    },
+    []
   );
 
   const renamePlaylist = useCallback(
@@ -738,6 +900,65 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => window.clearInterval(timer);
   }, [isPlaying, sleepTimerActive, showToast, t]);
 
+  const tryHotReResolveCurrentTrack = useCallback(
+    async (track: MusicTrack, reqId: number, resumeSec: number): Promise<boolean> => {
+      const el = audioRef.current;
+      if (!el || playRequestIdRef.current !== reqId) return false;
+      if (hotReResolveInFlightRef.current) return false;
+      if (hotReResolveAttemptsRef.current >= MAX_HOT_RERESOLVE_ATTEMPTS) return false;
+      if (track.streamUrl?.startsWith('blob:')) return false;
+
+      const source = sourcesRef.current.find((s) => s.id === track.sourceId);
+      if (
+        !source ||
+        (source.type !== 'plugin-js' && source.type !== 'api-manifest') ||
+        !source.capabilities?.resolveStream
+      ) {
+        return false;
+      }
+
+      hotReResolveInFlightRef.current = true;
+      hotReResolveAttemptsRef.current += 1;
+      setResolvingTrackId(track.id);
+      try {
+        const freshUrl = await resolveDynamicTrackStream(source, track, audioQualityRef.current, {
+          allowDowngrade: true,
+        });
+        if (playRequestIdRef.current !== reqId) return false;
+        const patch = (tr: MusicTrack): MusicTrack =>
+          tr.id === track.id ? { ...tr, streamUrl: freshUrl } : tr;
+        tracksRef.current = tracksRef.current.map(patch);
+        setTracks(tracksRef.current);
+        updateQueue(queueRef.current.map(patch));
+
+        if (resumeSec > 1) {
+          pendingRestoreTimeRef.current = resumeSec;
+        }
+        el.src = freshUrl;
+        el.volume = volumeRef.current;
+        el.muted = mutedRef.current;
+        try {
+          await el.play();
+          if (playRequestIdRef.current === reqId) {
+            setIsPlaying(true);
+          }
+          return true;
+        } catch {
+          if (playRequestIdRef.current === reqId) setIsPlaying(false);
+          return false;
+        }
+      } catch {
+        return false;
+      } finally {
+        hotReResolveInFlightRef.current = false;
+        if (playRequestIdRef.current === reqId) {
+          setResolvingTrackId(null);
+        }
+      }
+    },
+    [updateQueue]
+  );
+
   const tryAutoSwitchSource = useCallback(
     async (
       track: MusicTrack,
@@ -870,13 +1091,22 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       failedSourcesForPlayRef.current = new Set<string>();
       fallbackAttemptsForPlayRef.current = 0;
       fallbackInFlightRef.current = false;
+      hotReResolveAttemptsRef.current = 0;
+      hotReResolveInFlightRef.current = false;
 
       const source = sourcesRef.current.find((s) => s.id === track.sourceId);
       const isDynamicSource = Boolean(
         source && (source.type === 'plugin-js' || source.type === 'api-manifest')
       );
-      const needsResolve = Boolean(isDynamicSource && (track.lazyResolve || !track.streamUrl));
-      const needsSearchMatch = !isDynamicSource && !track.streamUrl;
+      const isSearchOnlyDynamic = Boolean(
+        isDynamicSource && !source?.capabilities?.resolveStream && !track.streamUrl
+      );
+      const needsResolve = Boolean(
+        isDynamicSource &&
+          source?.capabilities?.resolveStream &&
+          (track.lazyResolve || !track.streamUrl)
+      );
+      const needsSearchMatch = (!isDynamicSource && !track.streamUrl) || isSearchOnlyDynamic;
 
       const startAudioPlayback = (streamUrl: string) => {
         if (playRequestIdRef.current !== reqId) return;
@@ -896,13 +1126,14 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
               playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
             if (errName === 'AbortError') return;
             setIsPlaying(false);
-            void tryAutoSwitchSource(track, reqId, { failedSourceId: track.sourceId }).then(
-              (switched) => {
-                if (!switched && playRequestIdRef.current === reqId) {
-                  showToast(t('music.playError'), 'error');
-                }
+            void tryAutoSwitchSource(track, reqId, {
+              failedSourceId: track.sourceId,
+              silentSwitchToast: true,
+            }).then((switched) => {
+              if (!switched && playRequestIdRef.current === reqId) {
+                showToast(diagnoseMusicSourceError(playErr) || t('music.playError'), 'error');
               }
-            );
+            });
           });
       };
 
@@ -958,18 +1189,19 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
           setIsPlaying(false);
-          void tryAutoSwitchSource(track, reqId, { failedSourceId: source!.id }).then(
-            (switched) => {
-              if (!switched && playRequestIdRef.current === reqId) {
-                showToast(
-                  t('music.resolveStreamError', {
-                    msg: err instanceof Error ? err.message : t('music.playError'),
-                  }),
-                  'error'
-                );
-              }
+          void tryAutoSwitchSource(track, reqId, {
+            failedSourceId: source!.id,
+            silentSwitchToast: true,
+          }).then((switched) => {
+            if (!switched && playRequestIdRef.current === reqId) {
+              showToast(
+                t('music.resolveStreamError', {
+                  msg: diagnoseMusicSourceError(err),
+                }),
+                'error'
+              );
             }
-          );
+          });
         });
     },
     [
@@ -1038,9 +1270,19 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return;
       }
       if (isPlaying) {
-        el.pause();
-        setIsPlaying(false);
-        persistSessionNow();
+        if (crossfadeEnabledRef.current && !mutedRef.current && el.volume > 0.05) {
+          const savedVol = volumeRef.current;
+          setIsPlaying(false);
+          fadeAudioVolume(el, el.volume, 0, 220, () => {
+            el.pause();
+            el.volume = savedVol;
+            persistSessionNow();
+          });
+        } else {
+          el.pause();
+          setIsPlaying(false);
+          persistSessionNow();
+        }
       } else {
         if (isBookPlaying) {
           pauseBook();
@@ -1061,12 +1303,32 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         lastPlayedAtRef.current = now;
         setLastPlayedAt(now);
         persistSessionNow({ lastPlayedAt: now });
-        el.volume = volumeRef.current;
+        el.volume = crossfadeEnabledRef.current && !mutedRef.current ? 0.05 : volumeRef.current;
         el.muted = mutedRef.current;
         void el
           .play()
-          .then(() => setIsPlaying(true))
-          .catch(() => showToast(t('music.playError'), 'error'));
+          .then(() => {
+            setIsPlaying(true);
+            if (crossfadeEnabledRef.current && !mutedRef.current) {
+              fadeAudioVolume(el, 0.05, volumeRef.current, 300);
+            }
+          })
+          .catch(() => {
+            const reqId = playRequestIdRef.current;
+            const resumeSec = Math.max(el.currentTime || 0, currentTimeRef.current || 0);
+            void tryHotReResolveCurrentTrack(currentTrack, reqId, resumeSec).then((refreshed) => {
+              if (refreshed || playRequestIdRef.current !== reqId) return;
+              void tryAutoSwitchSource(currentTrack, reqId, {
+                failedSourceId: currentTrack.sourceId,
+                resumeSec,
+                silentSwitchToast: true,
+              }).then((switched) => {
+                if (!switched && playRequestIdRef.current === reqId) {
+                  showToast(t('music.playError'), 'error');
+                }
+              });
+            });
+          });
       }
     },
     [currentTrack, isBookPlaying, isPlaying, pauseBook, persistSessionNow, playTrack, showToast, t]
@@ -1173,9 +1435,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   // Keyboard shortcuts when viewing the Music workspace
-  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute
+  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Desktop Lyrics
   useEffect(() => {
-    if (activeTab !== 'music') return;
+    if (activeTab !== 'music' || !musicShortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (
@@ -1208,28 +1470,33 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       } else if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         toggleMute();
+      } else if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        void toggleDesktopLyrics();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, playNext, playPrev, seekTo, toggleMute, togglePlayPause]);
+  }, [
+    activeTab,
+    musicShortcutsEnabled,
+    playNext,
+    playPrev,
+    seekTo,
+    toggleDesktopLyrics,
+    toggleMute,
+    togglePlayPause,
+  ]);
 
-  // Wire OS / Bluetooth / car MediaSession controls when music is active
+  // Wire OS / Bluetooth / car / iOS Lock Screen MediaSession controls when a music track is loaded
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !currentTrack) {
       return;
     }
-    const ms = navigator.mediaSession;
-    if (!isPlaying) {
-      if (!isBookPlaying) {
-        try {
-          ms.playbackState = 'paused';
-        } catch {
-          // ignore
-        }
-      }
+    if (isBookPlaying && !isPlaying) {
       return;
     }
+    const ms = navigator.mediaSession;
     try {
       if (typeof MediaMetadata !== 'undefined') {
         ms.metadata = new MediaMetadata({
@@ -1241,7 +1508,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             : [{ src: `${import.meta.env.BASE_URL}icons/icon-512.png`, sizes: '512x512', type: 'image/png' }],
         });
       }
-      ms.playbackState = 'playing';
+      ms.playbackState = isPlaying ? 'playing' : 'paused';
       ms.setActionHandler('play', () => togglePlayPause());
       ms.setActionHandler('pause', () => pauseMusic());
       ms.setActionHandler('seekbackward', () => seekTo(Math.max(0, currentTimeRef.current - 15)));
@@ -1295,22 +1562,23 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const mediaSessionSecond = Math.floor(currentTime);
 
-  // Keep OS lock-screen scrub bar synced at ~1Hz while music plays
+  // Keep OS lock-screen scrub bar synced at ~1Hz when a music track is active
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    if (!currentTrack || !isPlaying || !Number.isFinite(duration) || duration <= 0) return;
+    if (!currentTrack || (isBookPlaying && !isPlaying) || !Number.isFinite(duration) || duration <= 0)
+      return;
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState !== 'function') return;
     try {
       ms.setPositionState({
         duration,
-        playbackRate: 1,
+        playbackRate: isPlaying ? 1 : 0,
         position: Math.max(0, Math.min(mediaSessionSecond, duration)),
       });
     } catch {
       // ignore invalid position state
     }
-  }, [mediaSessionSecond, currentTrack?.id, duration, isPlaying]);
+  }, [mediaSessionSecond, currentTrack?.id, duration, isBookPlaying, isPlaying]);
 
   const value: MusicPlayerContextValue = useMemo(
     () => ({
@@ -1327,6 +1595,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playlists,
       createPlaylist,
       importPlaylist,
+      appendTracksToPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
@@ -1370,6 +1639,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleMute,
       cycleRepeatMode,
       stopIfSource,
+      musicShortcutsEnabled,
+      toggleMusicShortcuts,
+      crossfadeEnabled,
+      toggleCrossfade,
+      restoredTimeSec: initialSession.lastTimeSec,
     }),
     [
       sources,
@@ -1383,6 +1657,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       playlists,
       createPlaylist,
       importPlaylist,
+      appendTracksToPlaylist,
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
@@ -1426,6 +1701,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       toggleMute,
       cycleRepeatMode,
       stopIfSource,
+      musicShortcutsEnabled,
+      toggleMusicShortcuts,
+      crossfadeEnabled,
+      toggleCrossfade,
+      initialSession.lastTimeSec,
     ]
   );
 
@@ -1488,13 +1768,21 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
             const reqId = playRequestIdRef.current;
             if (activeTrack && !srcAttr.startsWith('blob:')) {
-              void tryAutoSwitchSource(activeTrack, reqId, {
-                failedSourceId: activeTrack.sourceId,
-                resumeSec: currentTimeRef.current,
-              }).then((switched) => {
-                if (!switched && playRequestIdRef.current === reqId) {
-                  showToast(t('music.streamLoadError'), 'warning');
-                }
+              const resumeSec = Math.max(
+                e.currentTarget.currentTime || 0,
+                currentTimeRef.current || 0
+              );
+              void tryHotReResolveCurrentTrack(activeTrack, reqId, resumeSec).then((refreshed) => {
+                if (refreshed || playRequestIdRef.current !== reqId) return;
+                void tryAutoSwitchSource(activeTrack, reqId, {
+                  failedSourceId: activeTrack.sourceId,
+                  resumeSec,
+                  silentSwitchToast: true,
+                }).then((switched) => {
+                  if (!switched && playRequestIdRef.current === reqId) {
+                    showToast(t('music.streamLoadError'), 'warning');
+                  }
+                });
               });
               return;
             }

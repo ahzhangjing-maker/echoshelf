@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import pkg from '../../package.json';
+import { nativeFetch } from './nativeFetch';
 
 export const APP_VERSION: string = pkg.version;
 export const GITHUB_REPO = 'ahzhangjing-maker/echoshelf';
@@ -11,6 +12,10 @@ const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/
  * which frequently 403s on shared networks.
  */
 export const STATIC_LATEST_JSON_URL = `https://ahzhangjing-maker.github.io/echoshelf/latest.json`;
+/** AltStore / SideStore source feed for the side-loaded iOS build. */
+export const ALTSTORE_SOURCE_URL = `https://ahzhangjing-maker.github.io/echoshelf/altstore-source.json`;
+export const IGNORED_UPDATE_VERSION_KEY = 'echoshelf_ignored_update_version_v1';
+const UPDATE_CHECK_DEBOUNCE_MS = 30_000;
 
 export type ClientChannel = 'tauri-desktop' | 'capacitor-android' | 'capacitor-ios' | 'web-pwa';
 
@@ -36,6 +41,8 @@ export interface AvailableUpdateInfo {
   canAutoInstall: boolean;
   /** True only when the PWA Service Worker has actually staged a new build */
   pwaReady?: boolean;
+  /** True when the user chose to ignore notifications for this exact latestVersion */
+  ignored?: boolean;
   /** Internal handle for Tauri native updater object */
   _tauriUpdate?: unknown;
 }
@@ -173,18 +180,19 @@ function pickBestAssetForCurrentOs(assets: GitHubReleaseAsset[]): string | undef
 
 async function fetchGitHubLatestRelease(): Promise<GitHubReleaseResponse> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 10000);
+  const timeout = globalThis.setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(GITHUB_LATEST_API, {
+    const res = await nativeFetch(GITHUB_LATEST_API, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: controller.signal,
+      timeoutMs: 10000,
     });
     if (!res.ok) {
       throw new Error(`无法连接 GitHub Releases（HTTP ${res.status}）`);
     }
     return (await res.json()) as GitHubReleaseResponse;
   } finally {
-    window.clearTimeout(timeout);
+    globalThis.clearTimeout(timeout);
   }
 }
 
@@ -209,18 +217,19 @@ export function isValidStaticManifest(
 async function fetchStaticLatestManifest(): Promise<(StaticLatestManifest & { version: string }) | null> {
   try {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 6000);
+    const timeout = globalThis.setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(STATIC_LATEST_JSON_URL, {
+      const res = await nativeFetch(STATIC_LATEST_JSON_URL, {
         headers: { Accept: 'application/json' },
         cache: 'no-store',
         signal: controller.signal,
+        timeoutMs: 6000,
       });
       if (!res.ok) return null;
       const data: unknown = await res.json();
       return isValidStaticManifest(data) ? data : null;
     } finally {
-      window.clearTimeout(timeout);
+      globalThis.clearTimeout(timeout);
     }
   } catch {
     return null;
@@ -253,7 +262,93 @@ export function buildUpdateInfoFromStaticManifest(
   };
 }
 
-export async function checkForAppUpdate(): Promise<AvailableUpdateInfo> {
+function normalizeVersion(version: string): string {
+  return version.trim().replace(/^v/i, '');
+}
+
+/** Read the version the user asked to ignore, or null when none is stored. */
+export function getIgnoredUpdateVersion(): string | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(IGNORED_UPDATE_VERSION_KEY);
+    return raw ? normalizeVersion(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist (or clear) the ignored update version. */
+export function setIgnoredUpdateVersion(version: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!version) {
+      localStorage.removeItem(IGNORED_UPDATE_VERSION_KEY);
+    } else {
+      localStorage.setItem(IGNORED_UPDATE_VERSION_KEY, normalizeVersion(version));
+    }
+  } catch {
+    // ignore storage errors (private mode / quota)
+  }
+}
+
+export function isUpdateVersionIgnored(version: string | null | undefined): boolean {
+  if (!version) return false;
+  return getIgnoredUpdateVersion() === normalizeVersion(version);
+}
+
+let cachedUpdateCheck: { info: AvailableUpdateInfo; checkedAt: number } | null = null;
+let inflightUpdateCheck: Promise<AvailableUpdateInfo> | null = null;
+
+/** Clear the in-memory debounce cache (mainly for tests / explicit refresh flows). */
+export function resetUpdateCheckCache(): void {
+  cachedUpdateCheck = null;
+  inflightUpdateCheck = null;
+}
+
+export interface CheckForAppUpdateOptions {
+  /** Bypass the debounce cache and hit the network again. */
+  force?: boolean;
+  /** Custom debounce window; defaults to 30s. */
+  maxAgeMs?: number;
+}
+
+/**
+ * Lightweight update check shared by startup, Settings and About.
+ * Concurrent calls share one in-flight request, and repeated calls within the
+ * debounce window reuse the cached result unless `force` is set.
+ * The result carries `ignored` so UIs can suppress notifications for a version
+ * the user explicitly dismissed.
+ */
+export async function checkForAppUpdate(
+  options?: CheckForAppUpdateOptions
+): Promise<AvailableUpdateInfo> {
+  const force = options?.force === true;
+  const maxAgeMs = options?.maxAgeMs ?? UPDATE_CHECK_DEBOUNCE_MS;
+  if (!force && cachedUpdateCheck && Date.now() - cachedUpdateCheck.checkedAt < maxAgeMs) {
+    return {
+      ...cachedUpdateCheck.info,
+      ignored: isUpdateVersionIgnored(cachedUpdateCheck.info.latestVersion),
+    };
+  }
+  if (inflightUpdateCheck) {
+    const shared = await inflightUpdateCheck;
+    return {
+      ...shared,
+      ignored: isUpdateVersionIgnored(shared.latestVersion),
+    };
+  }
+  const promise = performUpdateCheck();
+  inflightUpdateCheck = promise;
+  try {
+    const info = await promise;
+    cachedUpdateCheck = { info, checkedAt: Date.now() };
+    return { ...info, ignored: isUpdateVersionIgnored(info.latestVersion) };
+  } finally {
+    if (inflightUpdateCheck === promise) inflightUpdateCheck = null;
+  }
+}
+
+async function performUpdateCheck(): Promise<AvailableUpdateInfo> {
   const channel = detectClientChannel();
 
   // 1. Desktop (Tauri): prefer signed native updater endpoint first

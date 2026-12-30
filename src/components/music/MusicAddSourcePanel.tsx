@@ -120,7 +120,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
 
     <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
       {sourceTab === 'single-url'
-        ? '大多数人选这个就够了：只要贴一个音源链接，自动识别并开启搜歌。'
+        ? t('music.lxPrimaryHint')
         : sourceTab === 'subsonic'
           ? '用来连接你自己搭的音乐服务器（如 Navidrome / Subsonic），需要填地址、账号和密码。'
           : sourceTab === 'm3u'
@@ -129,39 +129,58 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
     </p>
 
     {sourceTab === 'single-url' && (
-      <div
-        className="flex flex-wrap items-center gap-2 text-[11px]"
-        style={{ color: 'var(--text-muted)' }}
-      >
-        <span
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
-          style={{ backgroundColor: 'var(--bg-elevated)' }}
+      <div className="space-y-2.5">
+        <div
+          className="flex flex-wrap items-center gap-2 text-[11px]"
+          style={{ color: 'var(--text-muted)' }}
         >
-          <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
-            1
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+            style={{ backgroundColor: 'var(--bg-elevated)' }}
+          >
+            <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+              1
+            </span>
+            <span>{t('music.lxStep1')}</span>
           </span>
-          <span>粘贴音源链接</span>
-        </span>
-        <span aria-hidden="true">→</span>
-        <span
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
-          style={{ backgroundColor: 'var(--bg-elevated)' }}
-        >
-          <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
-            2
+          <span aria-hidden="true">→</span>
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+            style={{ backgroundColor: 'var(--bg-elevated)' }}
+          >
+            <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+              2
+            </span>
+            <span>{t('music.lxStep2')}</span>
           </span>
-          <span>点下方「连接并导入」</span>
-        </span>
-        <span aria-hidden="true">→</span>
-        <span
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
-          style={{ backgroundColor: 'var(--bg-elevated)' }}
-        >
-          <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
-            3
+          <span aria-hidden="true">→</span>
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+            style={{ backgroundColor: 'var(--bg-elevated)' }}
+          >
+            <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+              3
+            </span>
+            <span>{t('music.lxStep3')}</span>
           </span>
-          <span>回到上方直接搜歌听</span>
-        </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => pluginFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <FileCode2 className="w-3.5 h-3.5" />
+            <span>{t('music.lxPickLocalJs')}</span>
+          </button>
+        </div>
       </div>
     )}
 

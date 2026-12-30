@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
+import { getOrderedSourcePlatforms } from '../../music/pluginEngine';
 import type {
   MusicSourceConfig,
   MusicSourceProbeStatus,
@@ -43,6 +44,7 @@ export interface MusicFilterBarProps {
   refreshingSourceId: string | null;
   remoteSourceCount: number;
   isProbingSources: boolean;
+  isBatchProbing?: boolean;
   filteredTracks: MusicTrack[];
   hasRemoteTracks: boolean;
   searchQuery: string;
@@ -50,6 +52,8 @@ export interface MusicFilterBarProps {
   getSourceTooltip: (src: MusicSourceConfig) => string;
   onSelectAll: () => void;
   onSelectSource: (sourceId: string) => void;
+  onToggleSourcePlatform?: (sourceId: string, platform: string) => void;
+  onPromoteSourcePlatform?: (sourceId: string, platform: string) => void;
   onMoveSource?: (sourceId: string, direction: 'up' | 'down') => void;
   onCheckSourceUpdate?: (src: MusicSourceConfig) => void;
   onApplySourceUpdate?: (src: MusicSourceConfig) => void;
@@ -58,6 +62,7 @@ export interface MusicFilterBarProps {
   onRefreshSource: (src: MusicSourceConfig) => void;
   onRequestRemoveSource: (src: MusicSourceConfig) => void;
   onCheckAllSources: () => void;
+  onProbeAllAndSort?: () => void;
   onPlayFirstFiltered: () => void;
   onExportPlaylist: (format: 'm3u' | 'json') => void;
   onSearchQueryChange: (val: string) => void;
@@ -80,6 +85,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   refreshingSourceId,
   remoteSourceCount,
   isProbingSources,
+  isBatchProbing = false,
   filteredTracks,
   hasRemoteTracks,
   searchQuery,
@@ -87,6 +93,8 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   getSourceTooltip,
   onSelectAll,
   onSelectSource,
+  onToggleSourcePlatform,
+  onPromoteSourcePlatform,
   onMoveSource,
   onCheckSourceUpdate,
   onApplySourceUpdate,
@@ -95,6 +103,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
   onRefreshSource,
   onRequestRemoveSource,
   onCheckAllSources,
+  onProbeAllAndSort,
   onPlayFirstFiltered,
   onExportPlaylist,
   onSearchQueryChange,
@@ -193,9 +202,11 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: isConfirming
                 ? 'var(--brand-coral)'
-                : active
-                  ? 'var(--accent)'
-                  : 'var(--border-subtle)',
+                : probe?.resolveStatus === 'fail'
+                  ? 'var(--danger)'
+                  : active
+                    ? 'var(--accent)'
+                    : 'var(--border-subtle)',
               color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
             }}
           >
@@ -226,6 +237,14 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   style={{ color: 'var(--text-muted)' }}
                 >
                   v{src.version.replace(/^v/i, '')}
+                </span>
+              )}
+              {src.author && (
+                <span
+                  className="text-[10px] truncate max-w-[7rem]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  @{src.author}
                 </span>
               )}
               {badge && (
@@ -263,6 +282,63 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 </span>
               )}
             </button>
+            {isDynamic &&
+              (() => {
+                const orderedPlats = getOrderedSourcePlatforms(src);
+                if (orderedPlats.length === 0) return null;
+                const disabledSet = new Set(
+                  (src.disabledPlatforms ?? []).map((p) => p.trim().toLowerCase())
+                );
+                return (
+                  <div className="inline-flex flex-wrap items-center gap-1">
+                    {orderedPlats.slice(0, 6).map((plat, pIdx) => {
+                      const isDisabled = disabledSet.has(plat);
+                      const label = plat.toUpperCase();
+                      return (
+                        <span
+                          key={`plat-ctrl:${plat}`}
+                          className="inline-flex items-center rounded-full overflow-hidden border"
+                          style={{
+                            borderColor: isDisabled
+                              ? 'var(--border-subtle)'
+                              : 'color-mix(in srgb, var(--accent) 32%, transparent)',
+                            backgroundColor: isDisabled
+                              ? 'var(--bg-elevated)'
+                              : 'color-mix(in srgb, var(--accent) 12%, var(--bg-elevated))',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={!isDisabled}
+                            title={t('music.platformToggleTooltip', { platform: label })}
+                            onClick={() => onToggleSourcePlatform?.(src.id, plat)}
+                            className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold cursor-pointer transition-opacity ${
+                              isDisabled ? 'line-through opacity-45' : ''
+                            }`}
+                            style={{
+                              color: isDisabled ? 'var(--text-muted)' : 'var(--accent-text)',
+                            }}
+                          >
+                            {label}
+                          </button>
+                          {!isDisabled && pIdx > 0 && onPromoteSourcePlatform && (
+                            <button
+                              type="button"
+                              title={t('music.platformPromoteTooltip', { platform: label })}
+                              aria-label={t('music.platformPromoteTooltip', { platform: label })}
+                              onClick={() => onPromoteSourcePlatform(src.id, plat)}
+                              className="pr-1 py-0.5 text-[9px] cursor-pointer hover:opacity-100 opacity-70"
+                              style={{ color: 'var(--accent-text)' }}
+                            >
+                              ↑
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             {src.url && sourceHealthMap[src.url.trim()] && (
               <span title={t('music.probeUrlOk')} className="inline-flex items-center">
                 <SourceHealthBadge health={sourceHealthMap[src.url.trim()]} compact />
@@ -290,9 +366,9 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 }
               >
                 {probe.resolveStatus === 'ok'
-                  ? t('music.probeResolveOk')
+                  ? `${t('music.probeResolveOk')}${typeof probe.resolveLatencyMs === 'number' ? ` ${probe.resolveLatencyMs}ms` : ''}`
                   : probe.resolveStatus === 'search-only'
-                    ? t('music.probeResolveSearchOnly')
+                    ? `${t('music.probeResolveSearchOnly')}${typeof probe.resolveLatencyMs === 'number' ? ` ${probe.resolveLatencyMs}ms` : ''}`
                     : t('music.probeResolveFail')}
               </span>
             )}
@@ -421,6 +497,29 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
         </button>
       )}
+      {onProbeAllAndSort &&
+        sources.some((s) => s.type === 'plugin-js' || s.type === 'api-manifest') && (
+          <button
+            type="button"
+            onClick={onProbeAllAndSort}
+            disabled={isBatchProbing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'color-mix(in srgb, var(--accent) 30%, transparent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            {isBatchProbing ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <FlaskConical className="w-3 h-3" />
+            )}
+            <span>
+              {isBatchProbing ? t('music.probeAllAndSortRunning') : t('music.probeAllAndSortBtn')}
+            </span>
+          </button>
+        )}
     </div>
 
     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">

@@ -9,6 +9,7 @@ import {
   Shield,
   Sparkles,
 } from 'lucide-react';
+import { useEchoShelf } from '../../context/EchoShelfContext';
 import { ImportCapabilityMatrix } from './ImportSourceTabs';
 
 export interface LocalEbookImportPanelProps {
@@ -18,12 +19,14 @@ export interface LocalEbookImportPanelProps {
   importProgressText: string;
   customTitle: string;
   customAuthor: string;
+  normalizeText: boolean;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onDesktopFolderScan: () => void;
   onSetDragging: (dragging: boolean) => void;
   onProcessFiles: (files: FileList | File[]) => void;
   onChangeCustomTitle: (value: string) => void;
   onChangeCustomAuthor: (value: string) => void;
+  onChangeNormalizeText: (value: boolean) => void;
 }
 
 export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
@@ -33,13 +36,16 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
   importProgressText,
   customTitle,
   customAuthor,
+  normalizeText,
   fileInputRef,
   onDesktopFolderScan,
   onSetDragging,
   onProcessFiles,
   onChangeCustomTitle,
   onChangeCustomAuthor,
+  onChangeNormalizeText,
 }) => {
+  const { t } = useEchoShelf();
   return (
     <div className="space-y-5">
       {isDesktop && (
@@ -184,7 +190,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             value={customAuthor}
             onChange={(e) => onChangeCustomAuthor(e.target.value)}
             placeholder="作者（可选）"
-            className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
+            className="w-full min-w-0 px-3.5 py-2 rounded-xl border text-xs outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
               borderColor: 'var(--border-subtle)',
@@ -192,6 +198,19 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             }}
           />
         </div>
+
+        <label
+          className="flex items-start gap-2 text-xs cursor-pointer select-none"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <input
+            type="checkbox"
+            checked={normalizeText}
+            onChange={(e) => onChangeNormalizeText(e.target.checked)}
+            className="mt-0.5 accent-[var(--accent)] cursor-pointer shrink-0"
+          />
+          <span>{t('import.normalizeTextLabel')}</span>
+        </label>
 
         {/* Quick Capabilities */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

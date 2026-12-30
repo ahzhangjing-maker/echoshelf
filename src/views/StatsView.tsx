@@ -49,7 +49,7 @@ import {
   testWebDavConnection,
   uploadBackupToWebDav,
 } from '../sync/webdavSync';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { copyTextToClipboard, exportBinaryFile, exportTextFile } from '../utils/exportHelper';
 import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
 import {
   formatDurationHuman,
@@ -185,17 +185,14 @@ const StatsLiveDashboard: React.FC = () => {
         topBookTitles: topTitles,
         locale: resolvedLocale === 'en' ? 'en' : 'zh',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `echoshelf-report-${getTodayDateKey()}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const result = await exportBinaryFile(
+        `echoshelf-report-${getTodayDateKey()}.png`,
+        blob
+      );
+      if (result === 'cancelled') return;
       showToast(translate(resolvedLocale, 'stats.reportPosterReady'), 'success');
     } catch {
-      showToast('Failed to generate poster', 'error');
+      showToast(translate(resolvedLocale, 'quote.failedToExportQuoteCard'), 'error');
     } finally {
       setExportingPoster(false);
     }

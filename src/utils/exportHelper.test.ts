@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { copyTextToClipboard, exportTextFile } from './exportHelper';
+import { copyTextToClipboard, exportBinaryFile, exportTextFile } from './exportHelper';
 
 const { saveDesktopTextFileMock } = vi.hoisted(() => ({
   saveDesktopTextFileMock: vi.fn<(filename: string, content: string) => Promise<string>>(),
@@ -179,6 +179,27 @@ describe('exportHelper', () => {
       await expect(exportTextFile('story.txt', '正文', 'text/plain')).resolves.toBe('cancelled');
       expect(clickedAnchors).toHaveLength(0);
       expect(writeText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('exportBinaryFile', () => {
+    it('shares PNG blob via native Web Share API on Capacitor and respects user cancellation', async () => {
+      (window as unknown as Record<string, unknown>).Capacitor = {};
+      const blob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+
+      await expect(exportBinaryFile('poster.png', blob)).resolves.toBe('shared');
+      expect(share).toHaveBeenCalledTimes(1);
+      expect(clickedAnchors).toHaveLength(0);
+
+      share.mockRejectedValueOnce(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
+      await expect(exportBinaryFile('poster.png', blob)).resolves.toBe('cancelled');
+      expect(clickedAnchors).toHaveLength(0);
+    });
+
+    it('falls back to DOM-attached anchor download on desktop browsers', async () => {
+      const blob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+      await expect(exportBinaryFile('poster.png', blob)).resolves.toBe('downloaded');
+      expect(clickedAnchors).toHaveLength(1);
     });
   });
 });

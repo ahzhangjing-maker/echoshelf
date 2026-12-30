@@ -115,3 +115,52 @@ export async function exportTextFile(
   if (copied) return 'copied';
   return 'downloaded';
 }
+
+export type ExportBinaryResult = 'shared' | 'downloaded' | 'cancelled';
+
+/**
+ * Cross-platform binary file export (e.g. PNG quote cards & report posters):
+ * 1. Capacitor / touch mobile WebViews: native Web Share Sheet with File payload (user cancel -> 'cancelled').
+ * 2. Desktop / Web browsers: DOM-attached Blob anchor download with automatic ObjectURL cleanup.
+ */
+export async function exportBinaryFile(
+  filename: string,
+  blob: Blob
+): Promise<ExportBinaryResult> {
+  const isTauri = isTauriDesktop();
+  const isCapacitor = typeof window !== 'undefined' && 'Capacitor' in window;
+  const isMobileUa =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  if (
+    !isTauri &&
+    (isCapacitor || isMobileUa) &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof File !== 'undefined'
+  ) {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: filename, files: [file] });
+        return 'shared';
+      }
+    } catch (err) {
+      if (isAbortError(err)) return 'cancelled';
+    }
+  }
+
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return 'downloaded';
+  } catch {
+    return 'cancelled';
+  }
+}

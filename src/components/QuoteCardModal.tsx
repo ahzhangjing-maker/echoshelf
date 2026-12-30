@@ -8,6 +8,7 @@ import {
   renderQuoteCardToCanvas,
   type QuoteCardTheme,
 } from '../utils/quoteCardGenerator';
+import { exportBinaryFile } from '../utils/exportHelper';
 import { useEchoShelf } from '../context/EchoShelfContext';
 
 export interface QuoteCardPayload {
@@ -59,13 +60,9 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
         showNote,
         locale: resolvedLocale,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const safeName = payload.bookTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 28);
-      a.href = url;
-      a.download = `EchoShelf-${safeName}-quote.png`;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const safeName = payload.bookTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 28) || 'echoshelf';
+      const result = await exportBinaryFile(`EchoShelf-${safeName}-quote.png`, blob);
+      if (result === 'cancelled') return;
       showToast(translate(resolvedLocale, 'quote.quoteCardPngDownloaded'), 'success');
     } catch {
       showToast(translate(resolvedLocale, 'quote.failedToExportQuoteCard'), 'error');

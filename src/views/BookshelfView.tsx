@@ -6,6 +6,7 @@ import {
   CheckSquare,
   FolderHeart,
   FolderPlus,
+  Headphones,
   LayoutGrid,
   List,
   Plus,
@@ -258,14 +259,22 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const bookContinueCard =
     readingActiveBook && activeBookReadable ? (
       <div
-        className="rounded-2xl border px-4 py-3 sm:px-5 sm:py-3.5 relative overflow-hidden flex flex-col justify-between gap-3"
+        className="rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 relative overflow-hidden flex flex-col justify-between gap-3 transition-shadow"
         style={{
           backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
+          borderColor: 'color-mix(in srgb, var(--accent) 22%, var(--border-subtle))',
           boxShadow: 'var(--shadow-card)',
         }}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+        {/* Subtle Cover-Palette Editorial Ambient Wash */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-65"
+          style={{
+            background: `radial-gradient(ellipse 52% 95% at 8% 50%, ${readingActiveBook.coverPalette[0]}22, transparent 70%), radial-gradient(ellipse 40% 80% at 92% 20%, ${readingActiveBook.coverPalette[1]}14, transparent 72%)`,
+          }}
+        />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-3.5">
           <div className="flex items-center gap-3.5 min-w-0 flex-1">
             <div className="shrink-0">
               <BookCover
@@ -326,6 +335,20 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>{t('reader.openBtn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => playBook(readingActiveBook.id, { autoPlay: true, expandPlayer: true })}
+              aria-label={`${t('mini.play')} ${readingActiveBook.title}`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--bg-surface) 80%, transparent)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>{t('mini.play')}</span>
             </button>
           </div>
         </div>

@@ -73,7 +73,7 @@ const NoteCard = React.memo<{
 
   return (
     <article
-      className="echo-card p-4 sm:p-5 space-y-3 transition-all hover:border-[var(--border-strong)]"
+      className="group/note echo-card book-card-hover p-4 sm:p-5 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -127,7 +127,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={() => onCopy(note)}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
             aria-label={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
@@ -137,7 +137,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={startEdit}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={isZh ? '编辑笔记' : 'Edit note'}
             aria-label={isZh ? '编辑笔记' : 'Edit note'}
@@ -147,7 +147,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={translate(resolvedLocale, 'pNotes.delete')}
             aria-label={translate(resolvedLocale, 'pNotes.delete')}
@@ -159,11 +159,11 @@ const NoteCard = React.memo<{
 
       {note.excerpt && (
         <blockquote
-          className="text-sm px-3.5 py-2 rounded-r-xl border-l-2 font-serif-editorial leading-relaxed"
+          className="text-sm sm:text-[15px] px-4 py-2.5 rounded-r-xl border-l-[3px] font-serif-editorial leading-[1.8]"
           style={{
             borderColor: 'var(--accent)',
-            backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-            color: 'var(--text-secondary)',
+            backgroundColor: 'color-mix(in srgb, var(--accent) 6%, var(--bg-app))',
+            color: 'var(--text-primary)',
           }}
         >
           “{note.excerpt}”
@@ -300,7 +300,7 @@ const HighlightCard = React.memo<{
 
     return (
       <article
-        className="echo-card p-4 sm:p-5 space-y-3 transition-all hover:border-[var(--border-strong)]"
+        className="group/hl echo-card book-card-hover p-4 sm:p-5 space-y-3"
         style={{
           borderLeft: `4px solid ${pal.border}`,
         }}
@@ -357,7 +357,7 @@ const HighlightCard = React.memo<{
             <button
               type="button"
               onClick={startEdit}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
               title={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
               aria-label={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
@@ -367,7 +367,7 @@ const HighlightCard = React.memo<{
             <button
               type="button"
               onClick={() => onDelete(hl)}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
               title={translate(resolvedLocale, 'pNotes.delete')}
               aria-label={translate(resolvedLocale, 'pNotes.delete')}
@@ -378,9 +378,9 @@ const HighlightCard = React.memo<{
         </div>
 
         <blockquote
-          className="text-sm px-3.5 py-2 rounded-r-xl font-serif-editorial leading-relaxed"
+          className="text-sm sm:text-[15px] px-4 py-2.5 rounded-r-xl font-serif-editorial leading-[1.8]"
           style={{
-            backgroundColor: `color-mix(in srgb, ${pal.dot} 13%, transparent)`,
+            backgroundColor: `color-mix(in srgb, ${pal.dot} 12%, var(--bg-app))`,
             color: 'var(--text-primary)',
           }}
         >

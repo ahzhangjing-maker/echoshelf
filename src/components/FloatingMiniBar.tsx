@@ -112,6 +112,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void emitDesktopTrayAction('skip-back')}
             title={tr('mini.skipBack')}
+            aria-label={tr('mini.skipBack')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -121,6 +122,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void emitDesktopTrayAction('prev-chapter')}
             title={tr('mini.prevChapter')}
+            aria-label={tr('mini.prevChapter')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -130,6 +132,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void emitDesktopTrayAction('toggle-play')}
             title={state.isPlaying ? tr('mini.pause') : tr('mini.play')}
+            aria-label={state.isPlaying ? tr('mini.pause') : tr('mini.play')}
             className="w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer hover:opacity-95"
             style={{ backgroundColor: 'var(--accent)' }}
           >
@@ -143,6 +146,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void emitDesktopTrayAction('next-chapter')}
             title={tr('mini.nextChapter')}
+            aria-label={tr('mini.nextChapter')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -152,6 +156,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void showDesktopMainWindow()}
             title={tr('mini.showMain')}
+            aria-label={tr('mini.showMain')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -161,6 +166,7 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
             type="button"
             onClick={() => void toggleDesktopMiniBar(false)}
             title={tr('mini.close')}
+            aria-label={tr('mini.close')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >

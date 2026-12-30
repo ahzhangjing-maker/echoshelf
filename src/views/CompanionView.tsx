@@ -424,6 +424,7 @@ export const CompanionView: React.FC = () => {
             <div className="inline-flex p-0.5 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
               <button
                 type="button"
+                aria-pressed={settings.aiConfig.provider === 'offline-extractive'}
                 onClick={() => updateAiConfig({ provider: 'offline-extractive' })}
                 className="px-3 py-1 rounded-lg font-medium cursor-pointer"
                 style={
@@ -436,6 +437,7 @@ export const CompanionView: React.FC = () => {
               </button>
               <button
                 type="button"
+                aria-pressed={settings.aiConfig.provider === 'openai-compat'}
                 onClick={() => updateAiConfig({ provider: 'openai-compat' })}
                 className="px-3 py-1 rounded-lg font-medium cursor-pointer"
                 style={
@@ -475,6 +477,7 @@ export const CompanionView: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    aria-label="OpenAI 兼容 Base URL"
                     value={settings.aiConfig.baseUrl}
                     onChange={(e) => updateAiConfig({ baseUrl: e.target.value })}
                     placeholder="http://localhost:11434/v1"
@@ -492,6 +495,7 @@ export const CompanionView: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    aria-label="模型 ID"
                     list="discovered-llm-models"
                     value={settings.aiConfig.model}
                     onChange={(e) => updateAiConfig({ model: e.target.value })}
@@ -517,6 +521,7 @@ export const CompanionView: React.FC = () => {
                   </label>
                   <input
                     type="password"
+                    aria-label="API Key（本地 Ollama 留空即可）"
                     value={settings.aiConfig.apiKey}
                     onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
                     placeholder="仅保存在本机"
@@ -599,6 +604,7 @@ export const CompanionView: React.FC = () => {
                   <h3 className="font-semibold text-base">单章要点总结</h3>
                   <select
                     value={chapterIdx}
+                    aria-label="选择章节"
                     onChange={(e) => setChapterIdx(Number(e.target.value))}
                     className="px-2.5 py-1.5 rounded-xl border text-xs outline-none max-w-[200px]"
                     style={{
@@ -890,6 +896,7 @@ export const CompanionView: React.FC = () => {
                         <button
                           key={node.name}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setSelectedCharacterName(node.name)}
                           className="w-full text-left p-3 rounded-2xl border cursor-pointer transition-colors"
                           style={{
@@ -1040,6 +1047,13 @@ export const CompanionView: React.FC = () => {
                   type="text"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && question) {
+                      e.stopPropagation();
+                      setQuestion('');
+                    }
+                  }}
+                  aria-label={`向《${book.title}》提问`}
                   placeholder={`向《${book.title}》提问，例如：道士教了王生什么法术？ / What did the White Rabbit say?`}
                   className="flex-1 px-4 py-2.5 rounded-xl border text-xs sm:text-sm outline-none"
                   style={{

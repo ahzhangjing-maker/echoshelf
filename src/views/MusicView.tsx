@@ -959,6 +959,7 @@ export const MusicView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={selectedSourceId === 'all' && !selectedAlbum}
             onClick={() => {
               setSelectedSourceId('all');
               setSelectedAlbum(null);
@@ -976,6 +977,7 @@ export const MusicView: React.FC = () => {
           {recentTracks.length > 0 && (
             <button
               type="button"
+              aria-pressed={selectedSourceId === 'recent'}
               onClick={() => setSelectedSourceId('recent')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border"
               style={
@@ -1001,6 +1003,7 @@ export const MusicView: React.FC = () => {
 
           <button
             type="button"
+            aria-pressed={selectedSourceId === 'favorites'}
             onClick={() => setSelectedSourceId('favorites')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border"
             style={
@@ -1046,6 +1049,7 @@ export const MusicView: React.FC = () => {
               >
                 <button
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedSourceId(src.id)}
                   className="font-medium cursor-pointer inline-flex items-center gap-1.5"
                 >
@@ -1189,6 +1193,13 @@ export const MusicView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) {
+                  e.stopPropagation();
+                  setSearchQuery('');
+                }
+              }}
+              aria-label={t('music.searchPlaceholder')}
               placeholder={t('music.searchPlaceholder')}
               className="bg-transparent text-xs outline-none w-full"
               style={{ color: 'var(--text-primary)' }}

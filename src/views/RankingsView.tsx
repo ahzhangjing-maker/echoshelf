@@ -112,11 +112,13 @@ export const RankingsView: React.FC = () => {
           setMusicRank(list);
         }
         setLoadedLive((prev) => ({ ...prev, [cat]: true }));
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : t('rankings.actionFailed'), 'error');
       } finally {
         setLoadingMap((prev) => ({ ...prev, [cat]: false }));
       }
     },
-    [books, tracks, favoriteIds, recentTrackIds, sources]
+    [books, tracks, favoriteIds, recentTrackIds, sources, showToast, t]
   );
 
   useEffect(() => {
@@ -143,6 +145,19 @@ export const RankingsView: React.FC = () => {
     if (entry.actionType === 'shelf-book' && entry.shelfBookId) {
       openBookReader(entry.shelfBookId);
       return;
+    }
+
+    if (entry.actionType === 'provider-book' || entry.actionType === 'opds-book') {
+      const normalizedTitle = entry.title.trim().toLowerCase();
+      const existing = books.find(
+        (b) =>
+          b.title.trim().toLowerCase() === normalizedTitle ||
+          (entry.catalogItem?.id && b.sourceId === entry.catalogItem.id)
+      );
+      if (existing) {
+        openBookReader(existing.id);
+        return;
+      }
     }
 
     if (entry.actionType === 'music-track' && entry.musicTrack) {

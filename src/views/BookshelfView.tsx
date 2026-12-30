@@ -885,12 +885,15 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               >
                 <span>{t('shelf.browsePublic')}</span>
               </button>
-              {books.length > 0 && (query || filter !== 'all') && (
+              {books.length > 0 &&
+                (query || filter !== 'all' || statusFilter !== 'all' || selectedCollection !== null) && (
                 <button
                   type="button"
                   onClick={() => {
                     setQuery('');
                     setFilter('all');
+                    setStatusFilter('all');
+                    setSelectedCollection(null);
                   }}
                   className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
                   style={{ color: 'var(--accent-text)' }}

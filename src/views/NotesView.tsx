@@ -911,10 +911,13 @@ export const NotesView: React.FC = () => {
               {translate(resolvedLocale, 'notes.pressBWhileListeningClick')}
             </p>
             <div className="flex items-center gap-2 pt-1">
-              {query && (
+              {(query || selectedBookId !== 'all') && (
                 <button
                   type="button"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('');
+                    setSelectedBookId('all');
+                  }}
                   className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
                   style={{ color: 'var(--accent-text)' }}
                 >
@@ -990,6 +993,21 @@ export const NotesView: React.FC = () => {
             {translate(resolvedLocale, 'notes.noHighlightsHint')}
           </p>
           <div className="flex items-center gap-2 pt-1">
+            {(query || selectedBookId !== 'all' || selectedColor !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setSelectedBookId('all');
+                  setSelectedColor('all');
+                }}
+                className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'shelf.clearFilters')}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAppTab('shelf')}

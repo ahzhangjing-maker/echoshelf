@@ -27,6 +27,14 @@
       ],
       "versions": [
         {
+          "version": "2.18.0",
+          "date": "2026-12-30T01:47:20Z",
+          "localizedDescription": "Adds HowToLiveBetter upstream revision summary & update toast notifications, splits i18n & lazy-loads seedBooks (reducing EchoShelfContext bundle by 59%), and modularizes five core views (ReaderTopBar, pluginCryptoShims, pluginTrackNormalizer, LocalEbookImportPanel, musicPlayerStorage, SettingsAiApiSection).",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v2.18.0/EchoShelf-v2.18.0-ios-unsigned.ipa",
+          "size": 2854145,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "2.17.0",
           "date": "2026-12-30T00:56:43Z",
           "localizedDescription": "Bundles the 35-chapter CC BY 4.0 HowToLiveBetter guide with lazy loading and daily upstream auto-sync, refactors BookReaderModal into modular ReaderParagraphRow & ReaderBottomBar components, and resolves remaining icon-only close button & toolbar aria-label/aria-pressed accessibility gaps.",
@@ -84,6 +92,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v2.18.0 Released — Faster Boot, Guide Update Toast & 5-Module Refactor",
+      "identifier": "echoshelf-v2180-launch",
+      "caption": "59% smaller core context chunk via i18n/seedBooks splitting, HowToLiveBetter upstream revision summaries & update toasts, and five modular code refactors.",
+      "date": "2026-12-30T01:47:20Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v2.17.0 Released — HowToLiveBetter Guide & Reader Refactor",
       "identifier": "echoshelf-v2170-launch",

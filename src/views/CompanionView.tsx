@@ -1330,7 +1330,7 @@ export const CompanionView: React.FC = () => {
                     type="button"
                     onClick={() => {
                       void exportTextFile(
-                        `${book.title}-study-notes.md`,
+                        `${sanitizeFilename(book.title)}-study-notes.md`,
                         aiNotesDigest || offlineNotesMd,
                         'text/markdown;charset=utf-8'
                       ).then((result) => {

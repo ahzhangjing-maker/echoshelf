@@ -28,7 +28,7 @@ import {
   AmbientSoundscapeEngine,
 } from '../drama/ambientAudio';
 import { renderAndExportDramaAudio } from '../drama/dramaRenderer';
-import { loadBookChapterText } from '../studio/audiobookBuilder';
+import { loadBookChapterText, sanitizeFilename } from '../studio/audiobookBuilder';
 import { auditionWithFallback, listAllUnifiedVoices, stopAllTtsAuditions } from '../tts/manager';
 import { applyPronunciationRules } from '../tts/pronunciation';
 import type { UnifiedVoice } from '../tts/adapters';
@@ -512,7 +512,7 @@ export const DramaView: React.FC = () => {
       lines,
     };
     const res = await exportTextFile(
-      `${book.title}-drama-ch${chapterIdx + 1}.json`,
+      `${sanitizeFilename(book.title)}-drama-ch${chapterIdx + 1}.json`,
       JSON.stringify(payload, null, 2),
       'application/json;charset=utf-8'
     );

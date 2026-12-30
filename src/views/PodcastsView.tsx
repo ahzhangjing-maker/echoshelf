@@ -258,9 +258,14 @@ export const PodcastsView: React.FC = () => {
     }
   };
 
-  const handleExportOpml = () => {
+  const handleExportOpml = async () => {
     const opml = exportPodcastsToOpml(podcastBooks);
-    exportTextFile(opml, 'echoshelf-podcasts.opml', 'application/xml;charset=utf-8');
+    const result = await exportTextFile(
+      'echoshelf-podcasts.opml',
+      opml,
+      'application/xml;charset=utf-8'
+    );
+    if (result === 'cancelled') return;
     const count = podcastBooks.filter((b) => Boolean(b.sourceUrl?.trim())).length;
     showToast(`已导出 ${count} 档播客订阅为 OPML 文件`, 'success');
   };

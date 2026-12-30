@@ -220,3 +220,36 @@ test('renders pre-synthesis estimate card in Audiobook Studio', async ({ page })
   await expect(page.getByText('待合成字数')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('预估接口费用')).toBeVisible();
 });
+
+test('exposes Book Mind Map outline, copy, and Markmap export in AI Companion', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: 'AI 伴读' }).click();
+  await expect(page.getByRole('heading', { name: '全书思维导图大纲' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByRole('button', { name: '复制大纲' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '导出 Markmap / XMind (.md)' })).toBeVisible();
+});
+
+test('opens reader full-book search via Cmd/Ctrl+F and exposes custom font import', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const seedBookBtn = page.getByRole('button', { name: '高性价比人生指南', exact: true });
+  await expect(seedBookBtn).toBeVisible({ timeout: 10_000 });
+  await seedBookBtn.click();
+
+  const readerDialog = page.locator('[role="dialog"]').first();
+  await expect(readerDialog).toBeVisible({ timeout: 10_000 });
+
+  // Cmd/Ctrl+F must open the in-reader search drawer instead of toggling chrome-hidden mode
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(
+    readerDialog.locator('input[type="search"], input[placeholder*="搜"]').first()
+  ).toBeVisible({ timeout: 5_000 });
+
+  // Open typography settings popover and verify local font import button
+  await readerDialog.getByRole('button', { name: /排版|外观|设置/ }).first().click();
+  await expect(page.getByText('自定义本地字体')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: /导入字体/ })).toBeVisible();
+});

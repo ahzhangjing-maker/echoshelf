@@ -112,6 +112,8 @@ export const MusicView: React.FC = () => {
     stopIfSource,
     musicShortcutsEnabled = true,
     toggleMusicShortcuts,
+    crossfadeEnabled = true,
+    toggleCrossfade,
     restoredTimeSec = 0,
   } = useMusicPlayer();
 
@@ -317,6 +319,24 @@ export const MusicView: React.FC = () => {
     }
     return Array.from(map.values()).slice(0, 12);
   }, [tracks]);
+
+  const favoriteTracks = useMemo(
+    () => tracks.filter((tr) => favoriteIdSet.has(tr.id)),
+    [favoriteIdSet, tracks]
+  );
+
+  const handleShufflePlayTracks = useCallback(
+    (list: MusicTrack[]) => {
+      if (list.length === 0) return;
+      const copy = [...list];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      playTrack(copy[0], copy);
+    },
+    [playTrack]
+  );
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1642,6 +1662,23 @@ export const MusicView: React.FC = () => {
                     : t('music.shortcutsDisabled')}
                 </span>
               </button>
+              {toggleCrossfade && (
+                <button
+                  type="button"
+                  aria-pressed={crossfadeEnabled}
+                  onClick={toggleCrossfade}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{
+                    backgroundColor: crossfadeEnabled ? 'var(--accent-soft)' : 'var(--bg-app)',
+                    borderColor: crossfadeEnabled
+                      ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                      : 'var(--border-subtle)',
+                    color: crossfadeEnabled ? 'var(--accent-text)' : 'var(--text-muted)',
+                  }}
+                >
+                  <span>{crossfadeEnabled ? t('music.crossfadeOn') : t('music.crossfadeOff')}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1827,6 +1864,7 @@ export const MusicView: React.FC = () => {
       {/* Custom Playlists Strip */}
       <MusicPlaylistsStrip
         playlists={playlists}
+        favoriteTracks={favoriteTracks}
         activePlaylist={activePlaylist}
         selectedSourceId={selectedSourceId}
         filteredTracks={filteredTracks}
@@ -1899,6 +1937,7 @@ export const MusicView: React.FC = () => {
           }, 3500);
         }}
         onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
+        onShufflePlay={handleShufflePlayTracks}
         onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
         onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
         onDownloadPlaylist={handleDownloadPlaylist}

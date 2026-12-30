@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Bookmark,
   BookmarkPlus,
+  Car,
   ChevronDown,
   FileText,
   Gauge,
@@ -30,6 +31,7 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
+import { DriveModeModal } from './DriveModeModal';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -256,6 +258,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
   const [panelTab, setPanelTab] = useState<SidePanelTab>('transcript');
   const [stageView, setStageView] = useState<'cover' | 'panel'>('cover');
+  const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
   const [showPodcastSkipSheet, setShowPodcastSkipSheet] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
@@ -724,15 +727,27 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t('player.collapse')}
-            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDriveModeOpen(true)}
+              aria-label={t('drive.enterBtn')}
+              title={t('drive.enterBtn')}
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <Car className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t('player.collapse')}
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </header>
       ) : (
         <PlayerTopBar
@@ -1424,6 +1439,63 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         payload={quoteCardPayload}
         onClose={handleCloseQuoteCard}
       />
+      {driveModeOpen && (
+        <BookDriveModeBridge
+          kind={isPodcast ? 'podcast' : 'audiobook'}
+          title={activeBook.title}
+          subtitle={activeChapter.title}
+          isPlaying={isPlaying}
+          skipBackSec={skipBackSec}
+          skipForwardSec={skipForwardSec}
+          onTogglePlay={togglePlay}
+          onRewind={() => skipBy(-skipBackSec)}
+          onForward={() => skipBy(skipForwardSec)}
+          onClose={() => setDriveModeOpen(false)}
+        />
+      )}
     </div>
+  );
+};
+
+const BookDriveModeBridge: React.FC<{
+  kind: 'audiobook' | 'podcast';
+  title: string;
+  subtitle: string;
+  isPlaying: boolean;
+  skipBackSec: number;
+  skipForwardSec: number;
+  onTogglePlay: () => void;
+  onRewind: () => void;
+  onForward: () => void;
+  onClose: () => void;
+}> = ({
+  kind,
+  title,
+  subtitle,
+  isPlaying,
+  skipBackSec,
+  skipForwardSec,
+  onTogglePlay,
+  onRewind,
+  onForward,
+  onClose,
+}) => {
+  const { currentTime, duration } = usePlaybackProgress();
+  return (
+    <DriveModeModal
+      open
+      kind={kind}
+      title={title}
+      subtitle={subtitle}
+      isPlaying={isPlaying}
+      currentTime={currentTime}
+      duration={duration}
+      skipBackSec={skipBackSec}
+      skipForwardSec={skipForwardSec}
+      onTogglePlay={onTogglePlay}
+      onPrevOrRewind={onRewind}
+      onNextOrForward={onForward}
+      onClose={onClose}
+    />
   );
 };

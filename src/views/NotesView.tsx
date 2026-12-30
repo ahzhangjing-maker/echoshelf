@@ -9,14 +9,17 @@ import {
   Highlighter,
   Pencil,
   Play,
+  RefreshCw,
   Search,
   Share2,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { BookmarkNote } from '../types/book';
-import { exportNotesToMarkdown, formatTime } from '../utils/format';
+import { exportNotesToMarkdown, formatTime, getTodayDateKey } from '../utils/format';
+import { pickDailyReviewItems } from '../utils/dailyReview';
 import { exportToAnkiTsv, exportToObsidianMarkdown } from '../utils/pkmExport';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { QuoteCardModal, type QuoteCardPayload } from '../components/QuoteCardModal';
@@ -625,6 +628,19 @@ export const NotesView: React.FC = () => {
   );
 
   const handleCloseQuoteCard = useCallback(() => setQuoteCard(null), []);
+  const [reviewSalt, setReviewSalt] = useState(0);
+  const dailyReviewItems = useMemo(
+    () =>
+      pickDailyReviewItems({
+        notes,
+        highlights: allHighlights,
+        bookTitleById: new Map(books.map((b) => [b.id, b.title])),
+        dateKey: getTodayDateKey(),
+        salt: reviewSalt,
+        limit: 3,
+      }),
+    [allHighlights, books, notes, reviewSalt]
+  );
 
   const handleExportObsidian = async () => {
     const targetNotes = activeTab === 'bookmarks' ? filteredNotes : [];
@@ -726,6 +742,86 @@ export const NotesView: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {/* Daily Review Card (up to 3 date-seeded highlights & podcast timestamp notes) */}
+      {dailyReviewItems.length > 0 && (
+        <section
+          aria-label={translate(resolvedLocale, 'notes.dailyReviewTitle')}
+          className="rounded-2xl border p-4 space-y-3 min-w-0 max-w-full overflow-hidden"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--accent-soft) 36%, var(--bg-surface))',
+            borderColor: 'color-mix(in srgb, var(--accent) 26%, var(--border-subtle))',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+              <h2 className="text-sm font-semibold truncate">
+                {translate(resolvedLocale, 'notes.dailyReviewTitle')}
+              </h2>
+              <span className="text-[11px] truncate hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
+                {translate(resolvedLocale, 'notes.dailyReviewSubtitle')}
+              </span>
+            </div>
+            {notes.length + allHighlights.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setReviewSalt((s) => s + 1)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>{translate(resolvedLocale, 'notes.dailyReviewShuffle')}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {dailyReviewItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.sourceNote) {
+                    jumpToNote(item.sourceNote);
+                  } else if (item.sourceHighlight) {
+                    handleOpenHighlightInReader(item.sourceHighlight);
+                  }
+                }}
+                className="group flex flex-col justify-between gap-2 p-3 rounded-xl border text-left cursor-pointer hover:border-[var(--accent)] transition-colors min-w-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <p className="text-xs leading-relaxed line-clamp-3" style={{ color: 'var(--text-primary)' }}>
+                  “{item.excerpt}”
+                </p>
+                <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
+                  <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+                    {item.title}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-0.5 font-medium shrink-0"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    <Play className="w-2.5 h-2.5 fill-current" />
+                    <span>
+                      {item.positionSec !== undefined
+                        ? formatTime(item.positionSec)
+                        : translate(resolvedLocale, 'notes.dailyReviewJump')}
+                    </span>
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Unified Toolbar: Tabs + Book Filter + Search */}
       <div className="space-y-3">

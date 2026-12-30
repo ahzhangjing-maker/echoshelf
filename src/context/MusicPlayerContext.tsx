@@ -157,6 +157,8 @@ export interface MusicPlayerContextValue {
   stopIfSource: (sourceId: string) => void;
   musicShortcutsEnabled: boolean;
   toggleMusicShortcuts: () => void;
+  crossfadeEnabled: boolean;
+  toggleCrossfade: () => void;
   restoredTimeSec: number;
 }
 
@@ -281,6 +283,58 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return true;
     }
   });
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('echoshelf_music_crossfade_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const crossfadeEnabledRef = useRef(crossfadeEnabled);
+  crossfadeEnabledRef.current = crossfadeEnabled;
+  const toggleCrossfade = useCallback(() => {
+    setCrossfadeEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('echoshelf_music_crossfade_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const fadeTimerRef = useRef<number | null>(null);
+  const fadeAudioVolume = useCallback(
+    (el: HTMLAudioElement, fromVol: number, toVol: number, durationMs: number, onDone?: () => void) => {
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+      if (durationMs <= 0 || mutedRef.current) {
+        el.volume = Math.max(0, Math.min(1, toVol));
+        onDone?.();
+        return;
+      }
+      const steps = Math.max(4, Math.round(durationMs / 30));
+      let step = 0;
+      el.volume = Math.max(0, Math.min(1, fromVol));
+      fadeTimerRef.current = window.setInterval(() => {
+        step += 1;
+        const ratio = Math.min(1, step / steps);
+        el.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * ratio));
+        if (ratio >= 1) {
+          if (fadeTimerRef.current !== null) {
+            window.clearInterval(fadeTimerRef.current);
+            fadeTimerRef.current = null;
+          }
+          onDone?.();
+        }
+      }, 30);
+    },
+    []
+  );
+
   const toggleMusicShortcuts = useCallback(() => {
     setMusicShortcutsEnabled((prev) => {
       const next = !prev;
@@ -1216,9 +1270,19 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return;
       }
       if (isPlaying) {
-        el.pause();
-        setIsPlaying(false);
-        persistSessionNow();
+        if (crossfadeEnabledRef.current && !mutedRef.current && el.volume > 0.05) {
+          const savedVol = volumeRef.current;
+          setIsPlaying(false);
+          fadeAudioVolume(el, el.volume, 0, 220, () => {
+            el.pause();
+            el.volume = savedVol;
+            persistSessionNow();
+          });
+        } else {
+          el.pause();
+          setIsPlaying(false);
+          persistSessionNow();
+        }
       } else {
         if (isBookPlaying) {
           pauseBook();
@@ -1239,11 +1303,16 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         lastPlayedAtRef.current = now;
         setLastPlayedAt(now);
         persistSessionNow({ lastPlayedAt: now });
-        el.volume = volumeRef.current;
+        el.volume = crossfadeEnabledRef.current && !mutedRef.current ? 0.05 : volumeRef.current;
         el.muted = mutedRef.current;
         void el
           .play()
-          .then(() => setIsPlaying(true))
+          .then(() => {
+            setIsPlaying(true);
+            if (crossfadeEnabledRef.current && !mutedRef.current) {
+              fadeAudioVolume(el, 0.05, volumeRef.current, 300);
+            }
+          })
           .catch(() => {
             const reqId = playRequestIdRef.current;
             const resumeSec = Math.max(el.currentTime || 0, currentTimeRef.current || 0);
@@ -1572,6 +1641,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       stopIfSource,
       musicShortcutsEnabled,
       toggleMusicShortcuts,
+      crossfadeEnabled,
+      toggleCrossfade,
       restoredTimeSec: initialSession.lastTimeSec,
     }),
     [
@@ -1632,6 +1703,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       stopIfSource,
       musicShortcutsEnabled,
       toggleMusicShortcuts,
+      crossfadeEnabled,
+      toggleCrossfade,
       initialSession.lastTimeSec,
     ]
   );

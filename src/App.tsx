@@ -32,6 +32,7 @@ import { BookshelfView } from './views/BookshelfView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MiniPlayer } from './components/MiniPlayer';
 import { BrandLogo } from './components/BrandLogo';
+import { CrossPillarResumeStrip } from './components/CrossPillarResumeStrip';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { ToastStack } from './components/ToastStack';
 import { loadAllHighlights } from './reader/readerLight';
@@ -853,6 +854,16 @@ const AppShell: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-1.5 min-w-0 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            aria-label={t('app.searchPlaceholder')}
+            title={t('app.searchPlaceholder')}
+            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Search className="w-4 h-4" />
+          </button>
           {updateInfo?.hasUpdate && !updateInfo.ignored && (
             <button
               type="button"
@@ -931,6 +942,11 @@ const AppShell: React.FC = () => {
               <span>{t('app.offlineHint')}</span>
             </div>
           )}
+        {activeTab === 'shelf' && (
+          <div className="mb-4">
+            <CrossPillarResumeStrip />
+          </div>
+        )}
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}

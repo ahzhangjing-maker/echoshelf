@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Car,
+  Check,
   ChevronDown,
   Copy,
   Disc3,
@@ -12,6 +14,7 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -25,6 +28,8 @@ import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
 import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
+import { DriveModeModal } from './DriveModeModal';
+import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 
 const LYRICS_SCALE_KEY = 'echoshelf_music_lyrics_scale_v1';
 type LyricsScale = 'sm' | 'md' | 'lg';
@@ -122,6 +127,7 @@ interface ImmersiveLyricsPanelProps {
   onAttachLrc: (text: string) => void;
   onAutoMatchLyrics: () => void;
   onCopyLyrics: (plainText: string) => void;
+  onShareLyricsPoster?: (selectedText: string) => void;
   labels: {
     clickToSeek: string;
     offsetEarly: string;
@@ -136,6 +142,10 @@ interface ImmersiveLyricsPanelProps {
     bilingualOn: string;
     bilingualOff: string;
     bilingualToggle: string;
+    sharePoster: string;
+    selectHint: (count: number) => string;
+    generatePoster: string;
+    selectAtLeastOne: string;
   };
 }
 
@@ -151,6 +161,7 @@ interface ImmersiveLyricsListProps {
   onAttachLrc: (text: string) => void;
   onAutoMatchLyrics: () => void;
   onCopyLyrics: (plainText: string) => void;
+  onShareLyricsPoster?: (selectedText: string) => void;
   labels: ImmersiveLyricsPanelProps['labels'];
 }
 
@@ -171,16 +182,54 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
     onAttachLrc,
     onAutoMatchLyrics,
     onCopyLyrics,
+    onShareLyricsPoster,
     labels,
   }) => {
     const lrcRefs = useRef<(HTMLButtonElement | null)[]>([]);
     const lrcInputRef = useRef<HTMLInputElement | null>(null);
     const [lyricsScale, setLyricsScale] = useState<LyricsScale>(loadLyricsScale);
     const [showTranslation, setShowTranslation] = useState(true);
+    const [selectingPoster, setSelectingPoster] = useState(false);
+    const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
     const hasTranslations = useMemo(
       () => lrcLines.some((l) => Boolean(l.translation)),
       [lrcLines]
     );
+
+    const toggleSelectLyricLine = (idx: number) => {
+      setSelectedIndices((prev) => {
+        if (prev.includes(idx)) return prev.filter((i) => i !== idx);
+        if (prev.length >= 4) return [...prev.slice(1), idx];
+        return [...prev, idx].sort((a, b) => a - b);
+      });
+    };
+
+    const startPosterSelection = () => {
+      if (selectingPoster) {
+        setSelectingPoster(false);
+        setSelectedIndices([]);
+        return;
+      }
+      const start = Math.max(0, activeLrcIdx >= 0 ? activeLrcIdx : 0);
+      const defaults: number[] = [];
+      for (let i = start; i < Math.min(lrcLines.length, start + 3); i++) {
+        defaults.push(i);
+      }
+      setSelectedIndices(defaults);
+      setSelectingPoster(true);
+    };
+
+    const confirmPosterSelection = () => {
+      if (!onShareLyricsPoster) return;
+      const ordered = [...selectedIndices].sort((a, b) => a - b);
+      const lines = ordered
+        .map((i) => lrcLines[i]?.text?.trim())
+        .filter((s): s is string => Boolean(s));
+      if (lines.length === 0) return;
+      onShareLyricsPoster(lines.join('\n'));
+      setSelectingPoster(false);
+      setSelectedIndices([]);
+    };
 
     const cycleLyricsScale = () => {
       setLyricsScale((prev) => {
@@ -217,6 +266,30 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                 {labels.clickToSeek}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
+                {onShareLyricsPoster && (
+                  <button
+                    type="button"
+                    aria-pressed={selectingPoster}
+                    onClick={startPosterSelection}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                    style={
+                      selectingPoster
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent-text)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    <Share2 className="w-3 h-3" />
+                    <span>{labels.sharePoster}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={cycleLyricsScale}
@@ -321,8 +394,30 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                 </div>
               </div>
             </div>
+            {selectingPoster && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <span className="font-medium">{labels.selectHint(selectedIndices.length)}</span>
+                <button
+                  type="button"
+                  disabled={selectedIndices.length === 0}
+                  onClick={confirmPosterSelection}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {labels.generatePoster}
+                </button>
+              </div>
+            )}
             {lrcLines.map((line, idx) => {
               const active = idx === activeLrcIdx;
+              const isSelectedForPoster = selectingPoster && selectedIndices.includes(idx);
               const near = activeLrcIdx >= 0 && Math.abs(idx - activeLrcIdx) === 1;
               const activeSizeClass =
                 lyricsScale === 'sm'
@@ -343,29 +438,56 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                     lrcRefs.current[idx] = el;
                   }}
                   type="button"
-                  onClick={() => onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))}
-                  className={`block w-full text-left cursor-pointer transition-all duration-200 leading-relaxed rounded-xl px-3 py-1.5 -mx-3 ${
-                    active
+                  onClick={() =>
+                    selectingPoster
+                      ? toggleSelectLyricLine(idx)
+                      : onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))
+                  }
+                  className={`flex items-start gap-2 w-full text-left cursor-pointer transition-all duration-200 leading-relaxed rounded-xl px-3 py-1.5 -mx-3 ${
+                    active || isSelectedForPoster
                       ? activeSizeClass
                       : near
                         ? `${idleSizeClass} opacity-75 hover:opacity-100`
                         : `${idleSizeClass} opacity-50 hover:opacity-95`
                   }`}
                   style={{
-                    color: active ? 'var(--accent-text)' : 'var(--text-secondary)',
-                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                    borderLeft: active ? '3px solid var(--accent)' : '3px solid transparent',
+                    color:
+                      active || isSelectedForPoster
+                        ? 'var(--accent-text)'
+                        : 'var(--text-secondary)',
+                    backgroundColor:
+                      active || isSelectedForPoster ? 'var(--accent-soft)' : 'transparent',
+                    borderLeft:
+                      active || isSelectedForPoster
+                        ? '3px solid var(--accent)'
+                        : '3px solid transparent',
                   }}
                 >
-                  <div>{line.text}</div>
-                  {showTranslation && line.translation && (
-                    <div
-                      className="text-xs sm:text-sm font-normal mt-0.5 opacity-80"
-                      style={{ color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                  {selectingPoster && (
+                    <span
+                      className="mt-1 w-4 h-4 rounded-md border flex items-center justify-center shrink-0"
+                      style={{
+                        borderColor: isSelectedForPoster
+                          ? 'var(--accent)'
+                          : 'var(--border-strong)',
+                        backgroundColor: isSelectedForPoster ? 'var(--accent)' : 'transparent',
+                        color: '#fff',
+                      }}
                     >
-                      {line.translation}
-                    </div>
+                      {isSelectedForPoster && <Check className="w-3 h-3" />}
+                    </span>
                   )}
+                  <div className="min-w-0 flex-1">
+                    <div>{line.text}</div>
+                    {showTranslation && line.translation && (
+                      <div
+                        className="text-xs sm:text-sm font-normal mt-0.5 opacity-80"
+                        style={{ color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                      >
+                        {line.translation}
+                      </div>
+                    )}
+                  </div>
                 </button>
               );
             })}
@@ -434,6 +556,7 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
   onAttachLrc,
   onAutoMatchLyrics,
   onCopyLyrics,
+  onShareLyricsPoster,
   labels,
 }) => {
   const { currentTime } = useMusicProgress();
@@ -453,6 +576,7 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
       onAttachLrc={onAttachLrc}
       onAutoMatchLyrics={onAutoMatchLyrics}
       onCopyLyrics={onCopyLyrics}
+      onShareLyricsPoster={onShareLyricsPoster}
       labels={labels}
     />
   );
@@ -490,6 +614,8 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   } = useMusicPlayer();
 
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
+  const [driveModeOpen, setDriveModeOpen] = useState(false);
+  const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
   const touchStartYRef = useRef<number | null>(null);
 
   // Reset sub-view whenever modal re-opens so previous lyrics/queue sheet never leaks across sessions
@@ -514,6 +640,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       bilingualOn: t('music.lyricsBilingualOn'),
       bilingualOff: t('music.lyricsBilingualOff'),
       bilingualToggle: t('music.lyricsBilingualToggle'),
+      sharePoster: t('music.shareLyricsPoster'),
+      selectHint: (count: number) => t('music.selectLyricsHint', { count }),
+      generatePoster: t('music.generateLyricsPoster'),
+      selectAtLeastOne: t('music.selectAtLeastOneLyric'),
     }),
     [t]
   );
@@ -661,16 +791,28 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('music.immersiveClose')}
-          title={`${t('music.immersiveClose')} (Esc)`}
-          className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDriveModeOpen(true)}
+            aria-label={t('drive.enterBtn')}
+            title={t('drive.enterBtn')}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Car className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('music.immersiveClose')}
+            title={`${t('music.immersiveClose')} (Esc)`}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </header>
 
       {/* Unified Single-Screen Stage: Cover ↔ Full-Screen Lyrics ↔ Queue */}
@@ -869,6 +1011,14 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 if (ok) showToast(t('music.copiedLyrics'), 'success');
               });
             }}
+            onShareLyricsPoster={(selectedText) => {
+              setLyricPosterPayload({
+                excerpt: selectedText,
+                bookTitle: currentTrack.title,
+                author: currentTrack.artist,
+                chapterTitle: currentTrack.album || currentTrack.sourceName,
+              });
+            }}
             labels={lyricsLabels}
           />
           <div className="flex items-center justify-between gap-3 shrink-0 pt-1">
@@ -1002,6 +1152,48 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           </div>
         </div>
       )}
+      <QuoteCardModal
+        payload={lyricPosterPayload}
+        onClose={() => setLyricPosterPayload(null)}
+      />
+      {driveModeOpen && (
+        <MusicDriveModeBridge
+          title={currentTrack.title}
+          subtitle={`${currentTrack.artist}${currentTrack.album ? ` · ${currentTrack.album}` : ''}`}
+          isPlaying={isPlaying}
+          onTogglePlay={() => togglePlayPause()}
+          onPrev={playPrev}
+          onNext={playNext}
+          onClose={() => setDriveModeOpen(false)}
+        />
+      )}
     </div>
   );
 });
+
+const MusicDriveModeBridge: React.FC<{
+  title: string;
+  subtitle: string;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onClose: () => void;
+}> = ({ title, subtitle, isPlaying, onTogglePlay, onPrev, onNext, onClose }) => {
+  const { currentTime, duration } = useMusicProgress();
+  return (
+    <DriveModeModal
+      open
+      kind="music"
+      title={title}
+      subtitle={subtitle}
+      isPlaying={isPlaying}
+      currentTime={currentTime}
+      duration={duration}
+      onTogglePlay={onTogglePlay}
+      onPrevOrRewind={onPrev}
+      onNextOrForward={onNext}
+      onClose={onClose}
+    />
+  );
+};

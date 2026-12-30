@@ -14,9 +14,11 @@ import {
   Drama,
   FolderPlus,
   Headphones,
+  Highlighter,
   Info,
   Keyboard,
   Link2,
+  ListMusic,
   Maximize2,
   Monitor,
   Moon,
@@ -36,7 +38,8 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
-import { hasReadableText } from '../reader/readerPrefs';
+import { hasReadableText, loadAllHighlights, setPendingReaderJump } from '../reader/readerPrefs';
+import { resolvePlaylistTracks } from '../music/playlistStore';
 import type { ActiveTab, AppTheme } from '../types/book';
 
 interface CommandPaletteModalProps {
@@ -83,6 +86,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   } = useEchoShelf();
   const {
     tracks: musicTracks,
+    playlists: musicPlaylists,
     currentTrack: currentMusicTrack,
     isPlaying: isMusicPlaying,
     playTrack: playMusicTrack,
@@ -317,7 +321,73 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       };
     });
 
-    return [...quickActions, ...bookItems, ...musicItems, ...noteItems, ...navItems, ...themeItems].map(
+    const podcastEpisodeItems: PaletteAction[] = books
+      .filter((b) => b.sourceKind === 'rss')
+      .flatMap((show) =>
+        show.chapters.slice(0, 60).map((ch, idx) => ({
+          id: `pod-ep:${show.id}:${ch.id}`,
+          group: 'books' as const,
+          title: ch.title,
+          subtitle: `${translate(resolvedLocale, 'pal.groupPodcasts')} · ${show.title}`,
+          keywords: `podcast episode 播客 单集 ${show.title} ${show.author} ${ch.title}`,
+          icon: Rss,
+          run: closeAnd(() => {
+            setActiveTab('podcasts');
+            playBook(show.id, { chapterIndex: idx, autoPlay: true, expandPlayer: true });
+          }),
+        }))
+      );
+
+    const playlistItems: PaletteAction[] = musicPlaylists.map((pl) => ({
+      id: `music-pl:${pl.id}`,
+      group: 'music' as const,
+      title: pl.name,
+      subtitle: `${translate(resolvedLocale, 'pal.groupPlaylists')} · ${pl.trackIds.length}`,
+      keywords: `playlist 歌单 music 音乐 ${pl.name}`,
+      icon: ListMusic,
+      run: closeAnd(() => {
+        const plTracks = resolvePlaylistTracks(pl, musicTracks);
+        setActiveTab('music');
+        if (plTracks.length > 0) {
+          playMusicTrack(plTracks[0], plTracks);
+        }
+      }),
+    }));
+
+    const highlightItems: PaletteAction[] = loadAllHighlights()
+      .slice(0, 120)
+      .map((hl) => {
+        const book = books.find((b) => b.id === hl.bookId);
+        const text = (hl.note || hl.text).trim();
+        return {
+          id: `hl:${hl.id}`,
+          group: 'notes' as const,
+          title: text.length > 52 ? `${text.slice(0, 51)}…` : text,
+          subtitle: `${translate(resolvedLocale, 'pal.groupHighlights')} · ${book?.title || hl.bookId}`,
+          keywords: `highlight 划线 标注 笔记 ${book?.title ?? ''} ${hl.text} ${hl.note ?? ''}`,
+          icon: Highlighter,
+          run: closeAnd(() => {
+            setPendingReaderJump({
+              bookId: hl.bookId,
+              chapterIndex: hl.chapterIndex,
+              paragraphIndex: hl.paragraphIndex,
+            });
+            openBookReader(hl.bookId);
+          }),
+        };
+      });
+
+    return [
+      ...quickActions,
+      ...bookItems,
+      ...podcastEpisodeItems,
+      ...playlistItems,
+      ...musicItems,
+      ...noteItems,
+      ...highlightItems,
+      ...navItems,
+      ...themeItems,
+    ].map(
       (item) => ({
         ...item,
         searchText: `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase(),
@@ -331,6 +401,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     isMusicPlaying,
     isPlaying,
     jumpToNote,
+    musicPlaylists,
     musicTracks,
     notes,
     onClose,

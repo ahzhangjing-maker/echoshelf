@@ -112,6 +112,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
           placeholder={translate(resolvedLocale, 'pron.originalTextRegexEG')}
+          aria-label={translate(resolvedLocale, 'pron.originalTextRegexEG')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -124,6 +125,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           value={replacement}
           onChange={(e) => setReplacement(e.target.value)}
           placeholder={translate(resolvedLocale, 'pron.spokenAsEGTow')}
+          aria-label={translate(resolvedLocale, 'pron.spokenAsEGTow')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -134,6 +136,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
         <select
           value={scope}
           onChange={(e) => setScope(e.target.value)}
+          aria-label={translate(resolvedLocale, 'pron.scopeAllBooksGlobal')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -186,6 +189,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           type="text"
           value={sampleInput}
           onChange={(e) => setSampleInput(e.target.value)}
+          aria-label={translate(resolvedLocale, 'pron.liveSpokenPreview')}
           className="w-full px-3 py-1.5 rounded-lg border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -223,6 +227,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
                   <input
                     type="checkbox"
                     checked={r.enabled}
+                    aria-label={r.pattern}
                     onChange={() =>
                       updateSettings({
                         pronunciationRules: rules.map((item) =>

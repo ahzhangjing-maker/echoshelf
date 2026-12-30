@@ -169,6 +169,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
                   <button
                     key={ch.id}
                     type="button"
+                    aria-pressed={theme === ch.id}
                     onClick={() => setTheme(ch.id)}
                     className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors"
                     style={

@@ -438,6 +438,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                 <button
                   key={col}
                   type="button"
+                  aria-pressed={active}
                   onClick={() =>
                     setSelectedCollections((prev) =>
                       prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
@@ -471,9 +472,13 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                       );
                       setQuickColName('');
                     }
+                  } else if (e.key === 'Escape' && quickColName) {
+                    e.stopPropagation();
+                    setQuickColName('');
                   }
                 }}
                 placeholder="新建书单..."
+                aria-label="新建书单"
                 className="px-2.5 py-1 rounded-full border text-xs outline-none w-28"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -495,6 +500,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   className="p-1 rounded-full cursor-pointer"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   title="添加并勾选新书单"
+                  aria-label="添加并勾选新书单"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -551,6 +557,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            aria-label={translate(resolvedLocale, 'editBook.description')}
             className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none resize-none"
             style={{
               backgroundColor: 'var(--bg-app)',

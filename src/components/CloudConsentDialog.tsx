@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   type CloudConsentRequest,
   setCloudConsentHandler,
@@ -14,6 +15,7 @@ interface PendingConsent {
 export const CloudConsentDialog: React.FC = () => {
   const [queue, setQueue] = useState<PendingConsent[]>([]);
   const current = queue[0] ?? null;
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setCloudConsentHandler(
@@ -33,17 +35,12 @@ export const CloudConsentDialog: React.FC = () => {
     setQueue((prev) => prev.slice(1));
   };
 
+  useModalEscape(Boolean(current), () => settleCurrent(false));
+
   useEffect(() => {
-    if (!current) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        current.resolve(false);
-        setQueue((prev) => prev.slice(1));
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    if (current) {
+      window.setTimeout(() => cancelBtnRef.current?.focus(), 0);
+    }
   }, [current]);
 
   if (!current) return null;
@@ -57,6 +54,7 @@ export const CloudConsentDialog: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="cloud-consent-title"
+        aria-describedby="cloud-consent-desc"
         className="w-full max-w-md rounded-2xl border p-5 space-y-4 shadow-2xl"
         style={{
           backgroundColor: 'var(--bg-surface)',
@@ -78,7 +76,11 @@ export const CloudConsentDialog: React.FC = () => {
             <h2 id="cloud-consent-title" className="text-sm font-semibold">
               云端数据发送确认
             </h2>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p
+              id="cloud-consent-desc"
+              className="text-xs leading-relaxed"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               即将向外部云端服务{' '}
               <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                 「{current.req.serviceLabel}」
@@ -105,6 +107,7 @@ export const CloudConsentDialog: React.FC = () => {
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button
+            ref={cancelBtnRef}
             type="button"
             onClick={() => settleCurrent(false)}
             className="px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"

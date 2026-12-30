@@ -1,7 +1,7 @@
 import type React from 'react';
-import { useEffect } from 'react';
 import { BookOpen, Command, FileText, Keyboard, Music, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import type { I18nKey } from '../i18n';
 
 interface KeyboardShortcutsModalProps {
@@ -88,17 +88,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
 }) => {
   const { t } = useEchoShelf();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useModalEscape(open, onClose);
 
   if (!open) return null;
 
@@ -107,14 +97,13 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       className="fixed inset-0 z-[82] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={t('shortcuts.title')}
+      aria-labelledby="shortcuts-modal-title"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="echo-modal-panel relative overflow-hidden w-full max-w-2xl max-h-[86vh] overflow-y-auto p-5 sm:p-6 space-y-5"
       >
-
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -124,7 +113,10 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
               <Keyboard className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-serif-editorial text-lg sm:text-xl font-bold leading-tight">
+              <h2
+                id="shortcuts-modal-title"
+                className="font-serif-editorial text-lg sm:text-xl font-bold leading-tight"
+              >
                 {t('shortcuts.title')}
               </h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>

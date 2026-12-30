@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { quitDesktopApp } from '../utils/desktopBridge';
@@ -99,23 +100,16 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         },
       });
       setRecordingKey(null);
-      showToast(`已更新快捷键为 ${formatKeyLabel(captured)}`, 'success');
+      showToast(
+        translate(resolvedLocale, 'pref.shortcutUpdated', { p0: formatKeyLabel(captured, isEn) }),
+        'success'
+      );
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, recordingKey, settings.shortcuts, showToast, updateSettings]);
+  }, [open, recordingKey, settings.shortcuts, showToast, updateSettings, isEn]);
 
-  useEffect(() => {
-    if (!open || recordingKey) return;
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [open, recordingKey, onClose]);
+  useModalEscape(open && !recordingKey, onClose);
 
   if (!open) return null;
 
@@ -171,6 +165,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => updateSettings({ locale: opt.id })}
                   className="py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors"
                   style={{
@@ -200,6 +195,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => updateSettings({ theme: opt.id })}
                   className="p-3 rounded-2xl border text-left transition-all cursor-pointer"
                   style={{
@@ -247,6 +243,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() =>
                     updateSettings({ accentPreset: preset.id, customAccentHex: undefined })
                   }

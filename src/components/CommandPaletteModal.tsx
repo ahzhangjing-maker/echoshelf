@@ -1,6 +1,7 @@
 import type React from 'react';
 import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   AudioWaveform,
   BarChart3,
@@ -354,13 +355,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     setSelectedIdx(0);
   }, [query]);
 
+  useModalEscape(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIdx((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
       } else if (e.key === 'ArrowUp') {
@@ -429,13 +429,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={translate(resolvedLocale, 'pal.searchBooksViewsThemesOr')}
+            aria-label={translate(resolvedLocale, 'pal.searchBooksViewsThemesOr')}
             className="flex-1 bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
               aria-label={translate(resolvedLocale, 'shelf.cancel')}
               className="p-1 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
@@ -464,10 +468,32 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           </button>
         </div>
 
-        <div ref={listRef} className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5">
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label={translate(resolvedLocale, 'pal.commandPalette')}
+          className="max-h-[56vh] overflow-y-auto p-2 space-y-0.5"
+        >
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'pal.noResultsFor', { p0: query })}
+            <div className="py-10 text-center text-xs space-y-2.5" style={{ color: 'var(--text-muted)' }}>
+              <div>{translate(resolvedLocale, 'pal.noResultsFor', { p0: query })}</div>
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    inputRef.current?.focus();
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <X className="w-3 h-3" />
+                  <span>{translate(resolvedLocale, 'pal.clearSearch')}</span>
+                </button>
+              )}
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -478,6 +504,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  role="option"
+                  aria-selected={isSelected}
                   data-selected={isSelected ? 'true' : undefined}
                   onMouseEnter={() => setSelectedIdx(idx)}
                   onClick={item.run}

@@ -17,6 +17,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { BookmarkNote } from '../types/book';
 import { exportNotesToMarkdown, formatTime } from '../utils/format';
+import { exportToAnkiTsv, exportToObsidianMarkdown } from '../utils/pkmExport';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { QuoteCardModal, type QuoteCardPayload } from '../components/QuoteCardModal';
 import {
@@ -625,6 +626,54 @@ export const NotesView: React.FC = () => {
 
   const handleCloseQuoteCard = useCallback(() => setQuoteCard(null), []);
 
+  const handleExportObsidian = async () => {
+    const targetNotes = activeTab === 'bookmarks' ? filteredNotes : [];
+    const targetHighlights = activeTab === 'highlights' ? filteredHighlights : [];
+    const count = targetNotes.length + targetHighlights.length;
+    if (count === 0) {
+      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
+      return;
+    }
+    const md = exportToObsidianMarkdown({
+      notes: targetNotes,
+      highlights: targetHighlights,
+      books,
+    });
+    const filename = `echoshelf-obsidian-${new Date().toISOString().slice(0, 10)}.md`;
+    const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+    if (result === 'cancelled') return;
+    showToast(
+      resolvedLocale === 'zh'
+        ? `已导出 Obsidian 笔记（${count} 条，含 YAML 属性与引用块）`
+        : `Exported ${count} Obsidian notes with YAML frontmatter`,
+      'success'
+    );
+  };
+
+  const handleExportAnki = async () => {
+    const targetNotes = activeTab === 'bookmarks' ? filteredNotes : [];
+    const targetHighlights = activeTab === 'highlights' ? filteredHighlights : [];
+    const count = targetNotes.length + targetHighlights.length;
+    if (count === 0) {
+      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
+      return;
+    }
+    const tsv = exportToAnkiTsv({
+      notes: targetNotes,
+      highlights: targetHighlights,
+      books,
+    });
+    const filename = `echoshelf-anki-${new Date().toISOString().slice(0, 10)}.tsv`;
+    const result = await exportTextFile(filename, tsv, 'text/tab-separated-values;charset=utf-8');
+    if (result === 'cancelled') return;
+    showToast(
+      resolvedLocale === 'zh'
+        ? `已导出 Anki 制卡文件（${count} 张卡片 TSV）`
+        : `Exported ${count} Anki flashcards (TSV)`,
+      'success'
+    );
+  };
+
   return (
     <div className="echo-page max-w-5xl">
       {/* Header */}
@@ -639,6 +688,24 @@ export const NotesView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleExportObsidian()}
+            className="echo-btn-secondary"
+            title="Obsidian YAML + Callout Markdown"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Obsidian</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportAnki()}
+            className="echo-btn-secondary"
+            title="Anki Flashcards TSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Anki</span>
+          </button>
           <button
             type="button"
             onClick={() => void handleCopyMarkdown()}

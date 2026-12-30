@@ -45,6 +45,7 @@ export interface DesktopLyricsSyncState {
   title: string;
   artist: string;
   currentLine: string;
+  translationLine?: string;
   nextLine: string;
   hasLyrics: boolean;
   isPlaying: boolean;
@@ -62,6 +63,7 @@ export type DesktopMusicAction =
   | 'nudge-late'
   | 'reset-offset'
   | 'show-main'
+  | 'unlock-lyrics'
   | 'close-lyrics';
 
 export async function syncDesktopCloseToTray(enabled: boolean): Promise<void> {

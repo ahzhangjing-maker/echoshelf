@@ -13,10 +13,16 @@ import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music/MusicAddSourcePanel';
 import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicChartsSection } from '../components/music/MusicChartsSection';
+import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
+import {
+  buildMusicDownloadFilename,
+  downloadTrackToLocal,
+  type MusicDownloadTask,
+} from '../music/musicDownloadQueue';
 import {
   buildLocalMusicTracks,
   exportTracksToJson,
@@ -94,6 +100,11 @@ export const MusicView: React.FC = () => {
   const [importingPlaylist, setImportingPlaylist] = useState(false);
   const [importPlaylistError, setImportPlaylistError] = useState<string | null>(null);
 
+  // Lightweight local download / offline cache queue
+  const [downloadTasks, setDownloadTasks] = useState<MusicDownloadTask[]>([]);
+  const [downloadIncludeLrc, setDownloadIncludeLrc] = useState(true);
+  const downloadControllersRef = useRef<Map<string, AbortController>>(new Map());
+
   // Online dynamic source search state
   const [onlineQuery, setOnlineQuery] = useState('');
   const [onlineSearching, setOnlineSearching] = useState(false);
@@ -141,6 +152,10 @@ export const MusicView: React.FC = () => {
       if (confirmDeletePlaylistTimerRef.current !== null) {
         window.clearTimeout(confirmDeletePlaylistTimerRef.current);
       }
+      for (const ctrl of downloadControllersRef.current.values()) {
+        ctrl.abort();
+      }
+      downloadControllersRef.current.clear();
     };
   }, []);
 
@@ -673,6 +688,139 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const downloadingTrackIdSet = useMemo(
+    () =>
+      new Set(
+        downloadTasks
+          .filter(
+            (item) =>
+              item.status === 'queued' ||
+              item.status === 'resolving' ||
+              item.status === 'downloading'
+          )
+          .map((item) => item.track.id)
+      ),
+    [downloadTasks]
+  );
+
+  const runDownloadTask = useCallback(
+    async (taskId: string, track: MusicTrack, includeLrc: boolean) => {
+      const controller = new AbortController();
+      downloadControllersRef.current.set(taskId, controller);
+      try {
+        const outcome = await downloadTrackToLocal({
+          track,
+          sources,
+          quality: audioQuality,
+          includeLrc,
+          signal: controller.signal,
+          onStatus: (status, progress, filename) => {
+            setDownloadTasks((prev) =>
+              prev.map((item) =>
+                item.id === taskId
+                  ? {
+                      ...item,
+                      status,
+                      progress,
+                      filename: filename || item.filename,
+                      error: undefined,
+                    }
+                  : item
+              )
+            );
+          },
+        });
+        setDownloadTasks((prev) =>
+          prev.map((item) =>
+            item.id === taskId
+              ? {
+                  ...item,
+                  status: 'done',
+                  progress: 100,
+                  filename: outcome.filename,
+                  lrcExported: outcome.lrcExported,
+                }
+              : item
+          )
+        );
+        notify(t('music.downloadDoneToast', { filename: outcome.filename }), 'success');
+      } catch (err) {
+        const isAbort =
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === 'AbortError');
+        if (isAbort) {
+          setDownloadTasks((prev) =>
+            prev.map((item) =>
+              item.id === taskId ? { ...item, status: 'cancelled', error: undefined } : item
+            )
+          );
+        } else {
+          const msg = err instanceof Error ? err.message : t('music.sourceFailed');
+          setDownloadTasks((prev) =>
+            prev.map((item) =>
+              item.id === taskId ? { ...item, status: 'error', error: msg } : item
+            )
+          );
+          notify(t('music.downloadFailedToast', { title: track.title, msg }), 'error');
+        }
+      } finally {
+        downloadControllersRef.current.delete(taskId);
+      }
+    },
+    [audioQuality, notify, sources, t]
+  );
+
+  const handleDownloadTrack = useCallback(
+    (track: MusicTrack) => {
+      if (track.streamUrl.startsWith('blob:')) return;
+      const taskId = generateId('mdl');
+      const initialFilename = buildMusicDownloadFilename(track, 'mp3');
+      const newTask: MusicDownloadTask = {
+        id: taskId,
+        track,
+        status: 'queued',
+        progress: 0,
+        filename: initialFilename,
+        includeLrc: downloadIncludeLrc,
+        createdAt: Date.now(),
+      };
+      setDownloadTasks((prev) => [newTask, ...prev].slice(0, 30));
+      void runDownloadTask(taskId, track, downloadIncludeLrc);
+    },
+    [downloadIncludeLrc, runDownloadTask]
+  );
+
+  const handleCancelDownload = useCallback((taskId: string) => {
+    downloadControllersRef.current.get(taskId)?.abort();
+  }, []);
+
+  const handleRetryDownload = useCallback(
+    (taskId: string) => {
+      const target = downloadTasks.find((item) => item.id === taskId);
+      if (!target) return;
+      setDownloadTasks((prev) =>
+        prev.map((item) =>
+          item.id === taskId
+            ? { ...item, status: 'queued', progress: 0, error: undefined, includeLrc: downloadIncludeLrc }
+            : item
+        )
+      );
+      void runDownloadTask(taskId, target.track, downloadIncludeLrc);
+    },
+    [downloadIncludeLrc, downloadTasks, runDownloadTask]
+  );
+
+  const handleRemoveDownload = useCallback((taskId: string) => {
+    downloadControllersRef.current.get(taskId)?.abort();
+    setDownloadTasks((prev) => prev.filter((item) => item.id !== taskId));
+  }, []);
+
+  const handleClearDoneDownloads = useCallback(() => {
+    setDownloadTasks((prev) =>
+      prev.filter((item) => item.status !== 'done' && item.status !== 'cancelled')
+    );
+  }, []);
+
   const handleImportExternalPlaylist = async (payload: {
     name: string;
     url: string;
@@ -1163,8 +1311,22 @@ export const MusicView: React.FC = () => {
           onPlayOnlineTrack={handlePlayOnlineTrack}
           onEnqueueNext={enqueueNext}
           onToggleFavorite={toggleFavorite}
+          onDownloadTrack={handleDownloadTrack}
+          downloadingTrackIdSet={downloadingTrackIdSet}
         />
       )}
+
+      {/* Lightweight Download & Offline Cache Queue */}
+      <MusicDownloadQueuePanel
+        tasks={downloadTasks}
+        includeLrc={downloadIncludeLrc}
+        t={t}
+        onToggleIncludeLrc={setDownloadIncludeLrc}
+        onCancelTask={handleCancelDownload}
+        onRetryTask={handleRetryDownload}
+        onRemoveTask={handleRemoveDownload}
+        onClearDone={handleClearDoneDownloads}
+      />
 
       {/* Hot Charts & Discovery Section */}
       <MusicChartsSection
@@ -1378,12 +1540,15 @@ export const MusicView: React.FC = () => {
                 playNextLabel={t('music.playNext')}
                 favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
                 resolvingLabel={t('music.resolvingStream')}
+                downloadLabel={t('music.downloadTrack')}
+                isDownloading={downloadingTrackIdSet.has(tr.id)}
                 moveUpLabel={t('playlist.moveUp')}
                 moveDownLabel={t('playlist.moveDown')}
                 removeFromPlaylistLabel={t('playlist.removeTrack')}
                 onPlay={handlePlayTrack}
                 onEnqueueNext={enqueueNext}
                 onToggleFavorite={toggleFavorite}
+                onDownload={handleDownloadTrack}
                 onMoveUp={
                   canReorder && activePlaylist && idx > 0
                     ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'up')

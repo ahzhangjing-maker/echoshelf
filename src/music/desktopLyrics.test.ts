@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  cycleDesktopLyricsColorTheme,
   cycleDesktopLyricsFontSize,
+  getEffectiveDesktopLyricsFontSizePx,
   loadDesktopLyricsPrefs,
+  nudgeDesktopLyricsFontSizePx,
   resolveLyricsDisplay,
   saveDesktopLyricsPrefs,
   subscribeDesktopLyricsPrefs,
@@ -69,5 +72,46 @@ describe('desktopLyrics helpers', () => {
     saveDesktopLyricsPrefs({ fontSize: 'md', locked: true, showNextLine: true });
 
     expect(seen).toEqual([true, false]);
+  });
+
+  it('supports fine font-size nudging, color themes, and bilingual same-timestamp translation lines', () => {
+    const base = loadDesktopLyricsPrefs();
+    const larger = nudgeDesktopLyricsFontSizePx(base, 4);
+    expect(getEffectiveDesktopLyricsFontSizePx(larger)).toBe(22);
+    expect(larger.fontSize).toBe('lg');
+
+    const smaller = nudgeDesktopLyricsFontSizePx({ ...base, fontSizePx: 14 }, -4);
+    expect(getEffectiveDesktopLyricsFontSizePx(smaller)).toBe(14);
+
+    expect(cycleDesktopLyricsColorTheme('accent')).toBe('coral');
+    expect(cycleDesktopLyricsColorTheme('snow')).toBe('accent');
+
+    saveDesktopLyricsPrefs({
+      fontSize: 'md',
+      fontSizePx: 20,
+      colorTheme: 'gold',
+      locked: true,
+      showNextLine: true,
+      showTranslation: false,
+    });
+    expect(loadDesktopLyricsPrefs()).toEqual({
+      fontSize: 'md',
+      fontSizePx: 20,
+      colorTheme: 'gold',
+      locked: true,
+      showNextLine: true,
+      showTranslation: false,
+    });
+
+    const bilingualLrc = [
+      '[00:10.00]Hello world',
+      '[00:10.00]你好世界',
+      '[00:20.00]See you again',
+      '[00:20.00]再次相见',
+    ].join('\n');
+    const resolved = resolveLyricsDisplay(bilingualLrc, 12, 0, 'Fallback');
+    expect(resolved.currentLine).toBe('Hello world');
+    expect(resolved.translationLine).toBe('你好世界');
+    expect(resolved.nextLine).toBe('See you again');
   });
 });

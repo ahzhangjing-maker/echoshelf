@@ -11,6 +11,10 @@ import {
 import { useEchoShelf } from './EchoShelfContext';
 import { MusicProgressContext, type MusicProgressValue } from './MusicProgressContext';
 import {
+  loadDesktopLyricsPrefs,
+  saveDesktopLyricsPrefs,
+} from '../music/desktopLyrics';
+import {
   cycleMusicEqPreset,
   MusicEqProcessor,
   type MusicEqPreset,
@@ -53,6 +57,7 @@ import type {
 } from '../types/music';
 import {
   listenDesktopMusicActions,
+  setDesktopLyricsClickThrough,
   showDesktopMainWindow,
   toggleDesktopLyricsWindow,
 } from '../utils/desktopBridge';
@@ -1274,14 +1279,19 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       else if (action === 'nudge-late') nudgeLyricsOffset(0.5);
       else if (action === 'reset-offset') resetLyricsOffset();
       else if (action === 'show-main') void showDesktopMainWindow();
-      else if (action === 'close-lyrics') setDesktopLyricsOpen(false);
+      else if (action === 'unlock-lyrics') {
+        const cur = loadDesktopLyricsPrefs();
+        saveDesktopLyricsPrefs({ ...cur, locked: false });
+        void setDesktopLyricsClickThrough(false);
+        showToast(t('lyrics.unlockedToast'), 'info');
+      } else if (action === 'close-lyrics') setDesktopLyricsOpen(false);
     }).then((fn) => {
       unlisten = fn;
     });
     return () => {
       unlisten?.();
     };
-  }, [nudgeLyricsOffset, playNext, playPrev, resetLyricsOffset, togglePlayPause]);
+  }, [nudgeLyricsOffset, playNext, playPrev, resetLyricsOffset, showToast, t, togglePlayPause]);
 
   const mediaSessionSecond = Math.floor(currentTime);
 

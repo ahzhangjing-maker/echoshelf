@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, Heart, ListPlus, Loader2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Heart, ListPlus, Loader2, X } from 'lucide-react';
 import { AddToPlaylistButton } from './AddToPlaylistButton';
 import type { MusicTrack } from '../../types/music';
 import { formatTime } from '../../utils/format';
@@ -15,12 +15,15 @@ export interface MusicTrackRowProps {
   favAriaLabel: string;
   resolvingLabel: string;
   altSourcesBadge?: string;
+  downloadLabel?: string;
+  isDownloading?: boolean;
   moveUpLabel?: string;
   moveDownLabel?: string;
   removeFromPlaylistLabel?: string;
   onPlay: (track: MusicTrack) => void;
   onEnqueueNext: (track: MusicTrack) => void;
   onToggleFavorite: (trackId: string) => void;
+  onDownload?: (track: MusicTrack) => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onRemoveFromPlaylist?: () => void;
@@ -38,12 +41,15 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
     favAriaLabel,
     resolvingLabel,
     altSourcesBadge,
+    downloadLabel,
+    isDownloading = false,
     moveUpLabel,
     moveDownLabel,
     removeFromPlaylistLabel,
     onPlay,
     onEnqueueNext,
     onToggleFavorite,
+    onDownload,
     onMoveUp,
     onMoveDown,
     onRemoveFromPlaylist,
@@ -159,6 +165,23 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
           </button>
         )}
         <AddToPlaylistButton track={track} />
+        {onDownload && !track.streamUrl.startsWith('blob:') && (
+          <button
+            type="button"
+            disabled={isDownloading}
+            onClick={() => onDownload(track)}
+            title={downloadLabel}
+            aria-label={downloadLabel}
+            className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors disabled:opacity-50"
+            style={{ color: isDownloading ? 'var(--accent-text)' : 'var(--text-muted)' }}
+          >
+            {isDownloading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
         {!active && (
           <button
             type="button"

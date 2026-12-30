@@ -5,10 +5,14 @@ import {
   Copy,
   ExternalLink,
   GripHorizontal,
+  Languages,
   Lock,
+  Minus,
   Music2,
+  Palette,
   Pause,
   Play,
+  Plus,
   SkipBack,
   SkipForward,
   Unlock,
@@ -19,9 +23,12 @@ import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { translate } from '../i18n';
 import {
+  cycleDesktopLyricsColorTheme,
   cycleDesktopLyricsFontSize,
-  type DesktopLyricsFontSize,
+  DESKTOP_LYRICS_COLOR_VALUES,
+  getEffectiveDesktopLyricsFontSizePx,
   loadDesktopLyricsPrefs,
+  nudgeDesktopLyricsFontSizePx,
   resolveLyricsDisplayFromLines,
   saveDesktopLyricsPrefs,
   subscribeDesktopLyricsPrefs,
@@ -40,10 +47,8 @@ import {
 } from '../utils/desktopBridge';
 import { isTauriDesktop } from '../utils/nativeFetch';
 
-function getFontSizeClasses(size: DesktopLyricsFontSize): { main: string; next: string } {
-  if (size === 'sm') return { main: 'text-sm sm:text-base', next: 'text-xs' };
-  if (size === 'lg') return { main: 'text-xl sm:text-2xl', next: 'text-xs sm:text-sm' };
-  return { main: 'text-base sm:text-lg', next: 'text-xs' };
+function isUnlockLyricsHotkey(e: KeyboardEvent): boolean {
+  return e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'l';
 }
 
 /**
@@ -52,7 +57,7 @@ function getFontSizeClasses(size: DesktopLyricsFontSize): { main: string; next: 
  * Emits IPC state only when the displayed lyric line, track, play state, offset, or theme changes.
  */
 export const DesktopLyricsSyncBridge: React.FC = () => {
-  const { settings, resolvedLocale } = useEchoShelf();
+  const { settings, resolvedLocale, showToast, t } = useEchoShelf();
   const { currentTrack, isPlaying, lyricsOffsetSec } = useMusicPlayer();
   const { currentTime } = useMusicProgress();
 
@@ -91,6 +96,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
       title: currentTrack?.title ?? 'EchoShelf · 桌面歌词',
       artist: currentTrack?.artist ?? '',
       currentLine: display.currentLine,
+      translationLine: display.translationLine ?? '',
       nextLine: display.nextLine,
       hasLyrics: display.hasLyrics,
       isPlaying,
@@ -104,6 +110,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
       currentTrack?.title,
       currentTrack?.artist,
       display.currentLine,
+      display.translationLine,
       display.nextLine,
       display.hasLyrics,
       isPlaying,
@@ -134,6 +141,24 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
     void setDesktopLyricsClickThrough(locked);
   }, [locked]);
 
+  // Global Alt+Shift+L hotkey in main window to lock/unlock desktop lyrics click-through
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isUnlockLyricsHotkey(e)) return;
+      e.preventDefault();
+      const cur = loadDesktopLyricsPrefs();
+      const nextLocked = !cur.locked;
+      saveDesktopLyricsPrefs({ ...cur, locked: nextLocked });
+      if (isTauriDesktop()) {
+        void setDesktopLyricsClickThrough(nextLocked);
+      }
+      showToast(t(nextLocked ? 'lyrics.lockedToast' : 'lyrics.unlockedToast'), 'info');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showToast, t]);
+
   useEffect(() => {
     if (!isTauriDesktop()) return;
     let active = true;
@@ -160,7 +185,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
  * Isolates `useMusicProgress()` inside itself so AppShell / MiniPlayer never re-render on ticks.
  */
 export const WebFloatingLyricsBar: React.FC = () => {
-  const { t, showToast, resolvedLocale } = useEchoShelf();
+  const { t, showToast } = useEchoShelf();
   const {
     currentTrack,
     isPlaying,
@@ -244,7 +269,11 @@ export const WebFloatingLyricsBar: React.FC = () => {
 
   if (!currentTrack) return null;
 
-  const fontClasses = getFontSizeClasses(prefs.fontSize);
+  const mainFontPx = getEffectiveDesktopLyricsFontSizePx(prefs);
+  const subFontPx = Math.max(11, Math.round(mainFontPx * 0.68));
+  const colorTheme = prefs.colorTheme ?? 'accent';
+  const mainLyricColor = DESKTOP_LYRICS_COLOR_VALUES[colorTheme];
+  const showTranslation = prefs.showTranslation !== false;
 
   return (
     <div
@@ -365,15 +394,12 @@ export const WebFloatingLyricsBar: React.FC = () => {
               onClick={() => {
                 if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
                   void navigator.clipboard.writeText(display.currentLine).then(() => {
-                    showToast(
-                      resolvedLocale === 'en' ? 'Current lyric copied' : '已复制当前歌词',
-                      'success'
-                    );
+                    showToast(t('lyrics.copiedCurrent'), 'success');
                   });
                 }
               }}
-              title={resolvedLocale === 'en' ? 'Copy current lyric' : '复制当前歌词'}
-              aria-label={resolvedLocale === 'en' ? 'Copy current lyric' : '复制当前歌词'}
+              title={t('lyrics.copyCurrent')}
+              aria-label={t('lyrics.copyCurrent')}
               className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
@@ -383,8 +409,22 @@ export const WebFloatingLyricsBar: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => updatePrefs(nudgeDesktopLyricsFontSizePx(prefs, -2))}
+            title={t('lyrics.fontSmaller')}
+            aria-label={t('lyrics.fontSmaller')}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Minus className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
             onClick={() =>
-              updatePrefs({ fontSize: cycleDesktopLyricsFontSize(prefs.fontSize) })
+              updatePrefs({
+                fontSize: cycleDesktopLyricsFontSize(prefs.fontSize),
+                fontSizePx: undefined,
+              })
             }
             title={t('lyrics.fontSize')}
             aria-label={t('lyrics.fontSize')}
@@ -396,8 +436,46 @@ export const WebFloatingLyricsBar: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => updatePrefs({ locked: !prefs.locked })}
-            title={prefs.locked ? t('lyrics.unlock') : t('lyrics.lock')}
+            onClick={() => updatePrefs(nudgeDesktopLyricsFontSizePx(prefs, 2))}
+            title={t('lyrics.fontLarger')}
+            aria-label={t('lyrics.fontLarger')}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => updatePrefs({ colorTheme: cycleDesktopLyricsColorTheme(colorTheme) })}
+            title={t('lyrics.colorTheme')}
+            aria-label={t('lyrics.colorTheme')}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: mainLyricColor }}
+          >
+            <Palette className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => updatePrefs({ showTranslation: !showTranslation })}
+            title={t('lyrics.toggleTranslation')}
+            aria-label={t('lyrics.toggleTranslation')}
+            aria-pressed={showTranslation}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: showTranslation ? 'var(--accent-text)' : 'var(--text-muted)' }}
+          >
+            <Languages className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextLocked = !prefs.locked;
+              updatePrefs({ locked: nextLocked });
+              showToast(t(nextLocked ? 'lyrics.lockedToast' : 'lyrics.unlockedToast'), 'info');
+            }}
+            title={prefs.locked ? t('lyrics.unlock') : t('lyrics.lockShortcutHint')}
             aria-label={prefs.locked ? t('lyrics.unlock') : t('lyrics.lock')}
             aria-pressed={prefs.locked}
             className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
@@ -433,21 +511,28 @@ export const WebFloatingLyricsBar: React.FC = () => {
       {/* Synced lyric lines */}
       <div className="text-center px-2 py-0.5 space-y-0.5">
         <div
-          className={`font-bold tracking-tight leading-snug truncate transition-all duration-200 ${fontClasses.main}`}
-          style={{ color: 'var(--accent-text)' }}
+          className="font-bold tracking-tight leading-snug truncate transition-all duration-200"
+          style={{ color: mainLyricColor, fontSize: `${mainFontPx}px` }}
         >
           {display.hasLyrics ? display.currentLine : currentTrack.title}
         </div>
-        {prefs.showNextLine && (
+        {display.hasLyrics && showTranslation && display.translationLine ? (
           <div
-            className={`truncate transition-opacity duration-200 ${fontClasses.next}`}
-            style={{ color: 'var(--text-muted)' }}
+            className="truncate transition-opacity duration-200"
+            style={{ color: 'var(--text-secondary)', fontSize: `${subFontPx}px` }}
+          >
+            {display.translationLine}
+          </div>
+        ) : prefs.showNextLine ? (
+          <div
+            className="truncate transition-opacity duration-200"
+            style={{ color: 'var(--text-muted)', fontSize: `${subFontPx}px` }}
           >
             {display.hasLyrics
               ? display.nextLine || `${currentTrack.title} · ${currentTrack.artist}`
               : t('lyrics.noLrcHint')}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -502,7 +587,21 @@ export const DesktopLyricsWindowApp: React.FC = () => {
   }, []);
 
   const locale = state.locale ?? 'zh';
-  const fontClasses = getFontSizeClasses(prefs.fontSize);
+  const mainFontPx = getEffectiveDesktopLyricsFontSizePx(prefs);
+  const subFontPx = Math.max(11, Math.round(mainFontPx * 0.68));
+  const colorTheme = prefs.colorTheme ?? 'accent';
+  const mainLyricColor = DESKTOP_LYRICS_COLOR_VALUES[colorTheme];
+  const showTranslation = prefs.showTranslation !== false;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isUnlockLyricsHotkey(e)) return;
+      e.preventDefault();
+      updatePrefs({ locked: !prefs.locked });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [prefs.locked, updatePrefs]);
 
   return (
     <div
@@ -604,7 +703,23 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => updatePrefs({ fontSize: cycleDesktopLyricsFontSize(prefs.fontSize) })}
+            onClick={() => updatePrefs(nudgeDesktopLyricsFontSizePx(prefs, -2))}
+            title={translate(locale, 'lyrics.fontSmaller')}
+            aria-label={translate(locale, 'lyrics.fontSmaller')}
+            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Minus className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updatePrefs({
+                fontSize: cycleDesktopLyricsFontSize(prefs.fontSize),
+                fontSizePx: undefined,
+              })
+            }
+            title={translate(locale, 'lyrics.fontSize')}
             aria-label={translate(locale, 'lyrics.fontSize')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
@@ -613,7 +728,39 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => updatePrefs(nudgeDesktopLyricsFontSizePx(prefs, 2))}
+            title={translate(locale, 'lyrics.fontLarger')}
+            aria-label={translate(locale, 'lyrics.fontLarger')}
+            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => updatePrefs({ colorTheme: cycleDesktopLyricsColorTheme(colorTheme) })}
+            title={translate(locale, 'lyrics.colorTheme')}
+            aria-label={translate(locale, 'lyrics.colorTheme')}
+            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: mainLyricColor }}
+          >
+            <Palette className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => updatePrefs({ showTranslation: !showTranslation })}
+            title={translate(locale, 'lyrics.toggleTranslation')}
+            aria-label={translate(locale, 'lyrics.toggleTranslation')}
+            aria-pressed={showTranslation}
+            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            style={{ color: showTranslation ? 'var(--accent-text)' : 'var(--text-muted)' }}
+          >
+            <Languages className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={() => updatePrefs({ locked: !prefs.locked })}
+            title={translate(locale, prefs.locked ? 'lyrics.unlock' : 'lyrics.lockShortcutHint')}
             aria-label={translate(locale, prefs.locked ? 'lyrics.unlock' : 'lyrics.lock')}
             aria-pressed={prefs.locked}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
@@ -651,8 +798,8 @@ export const DesktopLyricsWindowApp: React.FC = () => {
         className="flex-1 flex flex-col items-center justify-center text-center px-2"
       >
         <div
-          className={`font-bold tracking-tight leading-snug truncate max-w-full ${fontClasses.main}`}
-          style={{ color: 'var(--accent-text)' }}
+          className="font-bold tracking-tight leading-snug truncate max-w-full"
+          style={{ color: mainLyricColor, fontSize: `${mainFontPx}px` }}
         >
           {state.hasLyrics
             ? state.currentLine
@@ -660,15 +807,25 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               ? state.title
               : translate(locale, 'lyrics.waiting')}
         </div>
-        {prefs.showNextLine && (
-          <div className={`truncate max-w-full mt-0.5 ${fontClasses.next}`} style={{ color: 'var(--text-muted)' }}>
+        {state.hasLyrics && showTranslation && state.translationLine ? (
+          <div
+            className="truncate max-w-full mt-0.5"
+            style={{ color: 'var(--text-secondary)', fontSize: `${subFontPx}px` }}
+          >
+            {state.translationLine}
+          </div>
+        ) : prefs.showNextLine ? (
+          <div
+            className="truncate max-w-full mt-0.5"
+            style={{ color: 'var(--text-muted)', fontSize: `${subFontPx}px` }}
+          >
             {state.hasLyrics
               ? state.nextLine || (state.artist ? `${state.title} · ${state.artist}` : '')
               : state.trackId
                 ? translate(locale, 'lyrics.noLrcHint')
                 : ''}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

@@ -909,6 +909,13 @@ pub fn run() {
                     MenuItem::with_id(handle, "mini-bar", "悬浮字幕小窗 (置顶)", true, None::<&str>)?;
                 let lyrics_item =
                     MenuItem::with_id(handle, "desktop-lyrics", "桌面歌词 (置顶)", true, None::<&str>)?;
+                let unlock_lyrics_item = MenuItem::with_id(
+                    handle,
+                    "unlock-desktop-lyrics",
+                    "解锁桌面歌词 (鼠标穿透)",
+                    true,
+                    None::<&str>,
+                )?;
                 let play_item =
                     MenuItem::with_id(handle, "toggle-play", "播放 / 暂停", true, None::<&str>)?;
                 let prev_item =
@@ -925,6 +932,7 @@ pub fn run() {
                         &show_item,
                         &mini_item,
                         &lyrics_item,
+                        &unlock_lyrics_item,
                         &play_item,
                         &prev_item,
                         &next_item,
@@ -960,6 +968,10 @@ pub fn run() {
                                 .and_then(|w| w.is_visible().ok())
                                 .unwrap_or(false);
                             let _ = toggle_desktop_lyrics(!is_open, app.clone());
+                        }
+                        "unlock-desktop-lyrics" => {
+                            let _ = set_desktop_lyrics_click_through(false, app.clone());
+                            let _ = app.emit("echoshelf://music-action", "unlock-lyrics");
                         }
                         "toggle-play" => {
                             let _ = app.emit("echoshelf://tray-action", "toggle-play");

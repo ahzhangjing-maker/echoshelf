@@ -37,6 +37,8 @@ export interface MusicOnlineSearchBarProps {
   onPlayOnlineTrack: (track: MusicTrack) => void;
   onEnqueueNext: (track: MusicTrack) => void;
   onToggleFavorite: (trackId: string) => void;
+  onDownloadTrack?: (track: MusicTrack) => void;
+  downloadingTrackIdSet?: Set<string>;
 }
 
 export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
@@ -60,6 +62,8 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   onPlayOnlineTrack,
   onEnqueueNext,
   onToggleFavorite,
+  onDownloadTrack,
+  downloadingTrackIdSet,
 }) => {
   const [activeFilter, setActiveFilter] = useState<OnlineResultFilter>({ type: 'all' });
   const [dedupEnabled, setDedupEnabled] = useState(true);
@@ -437,9 +441,12 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
                         ? t('music.onlineAltSourcesBadge', { count: altCount })
                         : undefined
                     }
+                    downloadLabel={t('music.downloadTrack')}
+                    isDownloading={Boolean(downloadingTrackIdSet?.has(tr.id))}
                     onPlay={onPlayOnlineTrack}
                     onEnqueueNext={onEnqueueNext}
                     onToggleFavorite={onToggleFavorite}
+                    onDownload={onDownloadTrack}
                   />
                 );
               })}

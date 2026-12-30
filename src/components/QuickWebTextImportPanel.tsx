@@ -157,7 +157,14 @@ export const QuickWebTextImportPanel: React.FC = () => {
             type="url"
             value={articleUrl}
             onChange={(e) => setArticleUrl(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && articleUrl) {
+                e.stopPropagation();
+                setArticleUrl('');
+              }
+            }}
             placeholder="https://example.com/blog/great-essay..."
+            aria-label={translate(resolvedLocale, 'webtext.webArticleUrlToAudiobook')}
             className="flex-1 px-3.5 py-2.5 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -203,6 +210,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={translate(resolvedLocale, 'webtext.titleOptionalAutoInferredFrom')}
+            aria-label={translate(resolvedLocale, 'webtext.titleOptionalAutoInferredFrom')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -215,6 +223,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
             placeholder={translate(resolvedLocale, 'webtext.authorSourceOptional')}
+            aria-label={translate(resolvedLocale, 'webtext.authorSourceOptional')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -231,6 +240,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
           placeholder={
             translate(resolvedLocale, 'webtext.pasteYourArticleNewsletterOr')
           }
+          aria-label={translate(resolvedLocale, 'webtext.pasteTextMarkdownToListen')}
           className="w-full p-3.5 rounded-2xl border text-sm leading-relaxed outline-none resize-y"
           style={{
             backgroundColor: 'var(--bg-app)',

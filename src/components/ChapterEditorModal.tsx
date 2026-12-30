@@ -231,6 +231,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       disabled={idx === 0}
                       onClick={() => setDraftChapters((prev) => moveBookChapter(prev, idx, 'up'))}
                       title={translate(resolvedLocale, 'chapEd.moveUp')}
+                      aria-label={translate(resolvedLocale, 'chapEd.moveUp')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -241,6 +242,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       disabled={idx === draftChapters.length - 1}
                       onClick={() => setDraftChapters((prev) => moveBookChapter(prev, idx, 'down'))}
                       title={translate(resolvedLocale, 'chapEd.moveDown')}
+                      aria-label={translate(resolvedLocale, 'chapEd.moveDown')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -251,6 +253,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       disabled={idx >= draftChapters.length - 1}
                       onClick={() => void handleMergeNext(idx)}
                       title={translate(resolvedLocale, 'chapEd.mergeWithNextChapter')}
+                      aria-label={translate(resolvedLocale, 'chapEd.mergeWithNextChapter')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
@@ -263,6 +266,8 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                           isEditingText ? setEditingTextIndex(null) : void openTextEditor(idx)
                         }
                         title={translate(resolvedLocale, 'chapEd.editChapterText')}
+                        aria-label={translate(resolvedLocale, 'chapEd.editChapterText')}
+                        aria-pressed={isEditingText}
                         className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                         style={{
                           color: isEditingText ? 'var(--accent)' : 'var(--text-secondary)',
@@ -279,6 +284,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                         if (editingTextIndex === idx) setEditingTextIndex(null);
                       }}
                       title={translate(resolvedLocale, 'chapEd.deleteChapter')}
+                      aria-label={translate(resolvedLocale, 'chapEd.deleteChapter')}
                       className="p-1.5 rounded-lg hover:bg-red-500/10 text-red-600 dark:text-red-400 disabled:opacity-30 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -293,6 +299,13 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
                       disabled={isLoadingText}
                       value={isLoadingText ? (translate(resolvedLocale, 'chapEd.loadingChapterText')) : editingTextValue}
                       onChange={(e) => setEditingTextValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setEditingTextIndex(null);
+                        }
+                      }}
+                      aria-label={translate(resolvedLocale, 'chapEd.editChapterText')}
                       className="w-full px-3 py-2 rounded-xl border text-xs leading-relaxed outline-none resize-y font-serif-editorial"
                       style={{
                         backgroundColor: 'var(--bg-surface)',

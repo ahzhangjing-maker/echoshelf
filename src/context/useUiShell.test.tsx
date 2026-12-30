@@ -182,6 +182,9 @@ describe('useUiShell', () => {
         customAccentHex: undefined,
       })
     );
+    await vi.waitFor(() => {
+      expect(current().t('nav.shelf')).toBe('Bookshelf');
+    });
     const shell = current();
     expect(shell.resolvedLocale).toBe('en');
     expect(shell.t('nav.shelf')).toBe('Bookshelf');

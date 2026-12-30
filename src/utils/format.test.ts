@@ -59,7 +59,8 @@ import { compareSemver } from './updater';
 import { parseM4bBuffer } from '../parsers/m4bParser';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { pickBestNaturalSystemVoice } from '../player/ttsEngine';
-import { EN_DICT, resolveLocale, translate, ZH_DICT } from '../i18n';
+import { ensureLocaleLoaded, resolveLocale, translate, ZH_DICT } from '../i18n';
+import { EN_DICT } from '../i18n/en';
 import { mapAbsItemDetailToBook } from '../sources/audiobookshelfProvider';
 import { parseOpdsFeed } from '../sources/opdsProvider';
 import { CURATED_DESKTOP_NEURAL_VOICES } from '../tts/adapters';
@@ -685,13 +686,14 @@ describe('v2.1.0 M4B embedded chapters, Web Audio DSP, natural voice ranking & c
 });
 
 describe('v2.2.0 i18n, Audiobookshelf NAS, OPDS catalogs, desktop neural TTS & bookshelf sorting', () => {
-  it('maintains 100% key parity between Chinese and English dictionaries', () => {
+  it('maintains 100% key parity between Chinese and English dictionaries', async () => {
     const zhKeys = Object.keys(ZH_DICT).sort();
     const enKeys = Object.keys(EN_DICT).sort();
     expect(enKeys).toEqual(zhKeys);
     for (const k of zhKeys) {
       expect(EN_DICT[k as keyof typeof EN_DICT].trim().length).toBeGreaterThan(0);
     }
+    await ensureLocaleLoaded('en');
     expect(resolveLocale('en')).toBe('en');
     expect(resolveLocale('zh')).toBe('zh');
     expect(translate('en', 'nav.shelf')).toBe('Bookshelf');

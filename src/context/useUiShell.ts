@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActiveTab, PlayerSettings } from '../types/book';
 import type { ToastCenter } from './useToastCenter';
 import type { I18nKey, ResolvedLocale } from '../i18n';
-import { resolveLocale, translate } from '../i18n';
+import { ensureLocaleLoaded, isLocaleLoaded, resolveLocale, translate } from '../i18n';
 import { setRuntimeLocale } from '../i18n/bilingual';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { toggleDesktopMiniBar } from '../utils/desktopBridge';
@@ -68,15 +68,31 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
   const resolvedTheme: 'paper' | 'sepia' | 'vinyl' =
     settings.theme === 'system' ? (systemPrefersDark ? 'vinyl' : 'paper') : settings.theme;
 
+  const [dictVersion, setDictVersion] = useState(0);
   const resolvedLocale: ResolvedLocale = useMemo(
     () => resolveLocale(settings.locale),
     [settings.locale]
   );
 
+  useEffect(() => {
+    if (isLocaleLoaded(resolvedLocale)) return;
+    let cancelled = false;
+    void ensureLocaleLoaded(resolvedLocale).then((loaded) => {
+      if (!cancelled && loaded) {
+        setDictVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedLocale]);
+
   const t = useCallback(
-    (key: I18nKey, params?: Record<string, string | number>) =>
-      translate(resolvedLocale, key, params),
-    [resolvedLocale]
+    (key: I18nKey, params?: Record<string, string | number>) => {
+      void dictVersion;
+      return translate(resolvedLocale, key, params);
+    },
+    [resolvedLocale, dictVersion]
   );
 
   useEffect(() => {

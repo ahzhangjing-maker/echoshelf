@@ -1,9 +1,13 @@
 import type { AppLocale } from '../types/book';
-import { EN_DICT } from './en';
-import { EXTRA_LOCALE_DICTS, SUPPORTED_LOCALES, type ResolvedLocale } from './locales';
+import {
+  SUPPORTED_LOCALES,
+  type LocaleOption,
+  type PartialLocaleDict,
+  type ResolvedLocale,
+} from './meta';
 import { ZH_DICT, type I18nKey } from './zh';
 
-export { EN_DICT, SUPPORTED_LOCALES, ZH_DICT, type I18nKey, type ResolvedLocale };
+export { SUPPORTED_LOCALES, ZH_DICT, type I18nKey, type LocaleOption, type ResolvedLocale };
 
 const VALID_RESOLVED_LOCALES = new Set<ResolvedLocale>([
   'zh',
@@ -19,6 +23,64 @@ const VALID_RESOLVED_LOCALES = new Set<ResolvedLocale>([
   'ar',
   'it',
 ]);
+
+let enDict: Record<I18nKey, string> | null = null;
+let extraLocaleDicts: Record<Exclude<ResolvedLocale, 'zh' | 'en'>, PartialLocaleDict> | null = null;
+let enLoadPromise: Promise<void> | null = null;
+let extraLoadPromise: Promise<void> | null = null;
+
+function loadEnDict(): Promise<void> {
+  if (enDict) return Promise.resolve();
+  if (!enLoadPromise) {
+    enLoadPromise = import('./en')
+      .then((mod) => {
+        enDict = mod.EN_DICT;
+      })
+      .finally(() => {
+        enLoadPromise = null;
+      });
+  }
+  return enLoadPromise;
+}
+
+function loadExtraLocaleDicts(): Promise<void> {
+  if (extraLocaleDicts) return Promise.resolve();
+  if (!extraLoadPromise) {
+    extraLoadPromise = import('./locales')
+      .then((mod) => {
+        extraLocaleDicts = mod.EXTRA_LOCALE_DICTS;
+      })
+      .finally(() => {
+        extraLoadPromise = null;
+      });
+  }
+  return extraLoadPromise;
+}
+
+export function isLocaleLoaded(locale: ResolvedLocale): boolean {
+  if (locale === 'zh') return true;
+  if (locale === 'en') return enDict !== null;
+  if (locale === 'zh-TW') return extraLocaleDicts !== null;
+  return enDict !== null && extraLocaleDicts !== null;
+}
+
+/**
+ * Lazily loads the dictionary chunk(s) required for `locale`.
+ * Returns `true` when new dictionary data was loaded into memory.
+ */
+export async function ensureLocaleLoaded(locale: ResolvedLocale): Promise<boolean> {
+  if (isLocaleLoaded(locale)) return false;
+  if (locale === 'en') {
+    await loadEnDict();
+    return true;
+  }
+  if (locale === 'zh-TW') {
+    await loadExtraLocaleDicts();
+    return true;
+  }
+  await Promise.all([loadEnDict(), loadExtraLocaleDicts()]);
+  return true;
+}
 
 export function resolveLocale(setting?: AppLocale): ResolvedLocale {
   if (setting && setting !== 'auto' && VALID_RESOLVED_LOCALES.has(setting)) {
@@ -55,11 +117,11 @@ export function translate(
   if (locale === 'zh') {
     text = ZH_DICT[key];
   } else if (locale === 'en') {
-    text = EN_DICT[key] ?? ZH_DICT[key];
+    text = enDict?.[key] ?? ZH_DICT[key];
   } else if (locale === 'zh-TW') {
-    text = EXTRA_LOCALE_DICTS['zh-TW'][key] ?? ZH_DICT[key];
+    text = extraLocaleDicts?.['zh-TW']?.[key] ?? ZH_DICT[key];
   } else {
-    text = EXTRA_LOCALE_DICTS[locale]?.[key] ?? EN_DICT[key] ?? ZH_DICT[key];
+    text = extraLocaleDicts?.[locale]?.[key] ?? enDict?.[key] ?? ZH_DICT[key];
   }
   if (params) {
     text = text.replace(I18N_PARAM_RE, (match, name: string) =>

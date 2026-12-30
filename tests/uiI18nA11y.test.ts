@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { EN_DICT, ZH_DICT, translate } from '../src/i18n';
+import { ZH_DICT, ensureLocaleLoaded, translate } from '../src/i18n';
+import { EN_DICT } from '../src/i18n/en';
 
 const root = process.cwd();
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -32,8 +33,9 @@ describe('P2-11 English mode has no hardcoded Chinese residuals', () => {
     }
   });
 
-  it('ZH_DICT and EN_DICT share the same key set and support {param} interpolation', () => {
+  it('ZH_DICT and EN_DICT share the same key set and support {param} interpolation', async () => {
     expect(Object.keys(EN_DICT).sort()).toEqual(Object.keys(ZH_DICT).sort());
+    await ensureLocaleLoaded('en');
     expect(translate('en', 'player.chapterOf', { current: 2, total: 9 })).toBe('Ch 2 / 9');
     expect(translate('zh', 'player.chapterOf', { current: 2, total: 9 })).toBe('第 2 / 9 章');
     expect(translate('en', 'player.voiceBound', { name: 'Xiaoxiao' })).toContain('Xiaoxiao');

@@ -10,7 +10,15 @@ import {
   type EchoShelfBackupPayload,
 } from '../storage/libraryStore';
 import { restoreBookSpeedMap } from './bookSpeedHelpers';
-import { cachedAudioKey, deleteAudioBlob, saveAudioBlob } from '../storage/mediaDb';
+import {
+  cachedAudioKey,
+  chapterTextKey,
+  deleteAudioBlob,
+  saveAudioBlob,
+  saveChapterTexts,
+} from '../storage/mediaDb';
+import type { SingleBookBundlePayload } from '../storage/singleBookBundle';
+import { upsertParagraphHighlight } from '../reader/readerPrefs';
 import {
   applyBookChapterEdits,
   chapterPlaybackContentChanged,
@@ -520,6 +528,53 @@ export function useLibraryActions(
     [openBookReader, playBook]
   );
 
+  const importSingleBookBundle = useCallback(
+    async (bundle: SingleBookBundlePayload) => {
+      const textEntries: Array<[string, string]> = [];
+      for (const [chId, text] of Object.entries(bundle.chapterTexts)) {
+        if (text) textEntries.push([chapterTextKey(bundle.book.id, chId), text]);
+      }
+      if (textEntries.length > 0) {
+        await saveChapterTexts(textEntries);
+      }
+      for (const hl of bundle.highlights) {
+        upsertParagraphHighlight({
+          bookId: bundle.book.id,
+          chapterIndex: hl.chapterIndex,
+          paragraphIndex: hl.paragraphIndex,
+          text: hl.text,
+          color: hl.color,
+          note: hl.note,
+        });
+      }
+      if (bundle.notes.length > 0) {
+        setNotes((prev) => {
+          const existingIds = new Set(prev.map((n) => n.id));
+          const incoming = bundle.notes.filter((n) => !existingIds.has(n.id));
+          return incoming.length > 0 ? [...incoming, ...prev] : prev;
+        });
+      }
+      if (bundle.pronunciationRules.length > 0) {
+        setSettings((prev) => {
+          const existing = prev.pronunciationRules ?? [];
+          const existingKeys = new Set(
+            existing.map((r) => `${r.scope ?? ''}::${r.pattern}`)
+          );
+          const incoming = bundle.pronunciationRules.filter(
+            (r) => !existingKeys.has(`${r.scope ?? ''}::${r.pattern}`)
+          );
+          if (incoming.length === 0) return prev;
+          return {
+            ...prev,
+            pronunciationRules: [...existing, ...incoming],
+          };
+        });
+      }
+      addBook(bundle.book, false);
+    },
+    [addBook, setNotes, setSettings]
+  );
+
   return {
     updateBookChapters,
     attachChapterAudioBlob,
@@ -528,6 +583,7 @@ export function useLibraryActions(
     addBook,
     playQueueItem,
     restoreBackupPayload,
+    importSingleBookBundle,
     removeBook,
     addNote,
     jumpToNote,

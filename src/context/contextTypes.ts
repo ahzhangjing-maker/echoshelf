@@ -12,6 +12,7 @@ import type {
 } from '../types/book';
 import type { TTSVoiceOption } from '../player/ttsEngine';
 import type { EchoShelfBackupPayload } from '../storage/libraryStore';
+import type { SingleBookBundlePayload } from '../storage/singleBookBundle';
 import type { I18nKey, ResolvedLocale } from '../i18n';
 
 export interface AbLoopState {
@@ -115,6 +116,7 @@ export interface EchoShelfContextValue {
     includeStoredText?: boolean;
   }) => Promise<EchoShelfBackupPayload>;
   restoreBackupPayload: (payload: EchoShelfBackupPayload, strategy: 'merge' | 'replace') => Promise<void>;
+  importSingleBookBundle: (bundle: SingleBookBundlePayload) => Promise<void>;
 
   // Play Queue
   enqueueBook: (bookId: string, chapterIndex?: number) => void;

@@ -133,7 +133,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             accept={
               Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
                 ? '*/*'
-                : '.txt,.epub,.pdf,.docx,.mobi,.prc'
+                : '.txt,.epub,.pdf,.docx,.mobi,.prc,.json'
             }
             onChange={(e) => {
               if (e.target.files) onProcessFiles(e.target.files);

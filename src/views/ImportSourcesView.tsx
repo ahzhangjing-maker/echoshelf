@@ -23,6 +23,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { importEpubFile, importTxtFile } from '../parsers/localImport';
 import { importDocxFile, importMobiFile, importPdfFile } from '../parsers/ebookParsers';
+import { parseSingleBookBundle } from '../storage/singleBookBundle';
 import { pickAndImportDesktopFolder } from '../parsers/desktopFolderImport';
 import {
   downloadOpdsAcquisitionToBook,
@@ -58,7 +59,7 @@ const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
 };
 
 export const ImportSourcesView: React.FC = () => {
-  const { addBook, showToast, setActiveTab, t } = useEchoShelf();
+  const { addBook, importSingleBookBundle, showToast, setActiveTab, t } = useEchoShelf();
   const [tab, setTab] = useState<ImportMode>('smart');
 
   // Smart single-URL & saved book sources state (pure book sources only; RSS podcasts live in Podcasts pillar)
@@ -413,6 +414,7 @@ export const ImportSourcesView: React.FC = () => {
       const pdfFiles = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
       const docxFiles = files.filter((f) => f.name.toLowerCase().endsWith('.docx'));
       const mobiFiles = files.filter((f) => /\.(mobi|prc)$/i.test(f.name));
+      const bundleFiles = files.filter((f) => f.name.toLowerCase().endsWith('.echoshelf.json'));
 
       let importedCount = 0;
 
@@ -471,6 +473,21 @@ export const ImportSourcesView: React.FC = () => {
         });
         addBook(book, false);
         importedCount++;
+      }
+
+      for (const bf of bundleFiles) {
+        setImportProgressText(`正在还原单书迁移包：${bf.name}...`);
+        const bundle = parseSingleBookBundle(await bf.text());
+        await importSingleBookBundle(bundle);
+        importedCount++;
+        showToast(
+          t('book.importedSingleBundle', {
+            title: bundle.book.title,
+            notes: bundle.notes.length,
+            highlights: bundle.highlights.length,
+          }),
+          'success'
+        );
       }
 
       if (importedCount === 0) {

@@ -114,7 +114,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       );
       if (result !== 'cancelled') {
         showToast(
-          translate(resolvedLocale, 'book.exportedSingleBundle', { p0: book.title }),
+          translate(resolvedLocale, 'book.exportedSingleBundle', { title: book.title }),
           'success'
         );
       }

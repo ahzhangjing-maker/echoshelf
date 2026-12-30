@@ -7,14 +7,12 @@ import { BrandLogo } from './BrandLogo';
 import type { Book } from '../types/book';
 import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
 import { parseSingleBookBundle } from '../storage/singleBookBundle';
-import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
-import { upsertParagraphHighlight } from '../reader/readerPrefs';
 
 const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac'];
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
-  const { activeTab, addBook, showToast, resolvedLocale } = useEchoShelf();
+  const { activeTab, addBook, importSingleBookBundle, showToast, resolvedLocale } = useEchoShelf();
   const [isDragging, setIsDragging] = useState(false);
   const [busyText, setBusyText] = useState<string | null>(null);
   const dragCounterRef = useRef(0);
@@ -117,24 +115,7 @@ export const GlobalDropOverlay: React.FC = () => {
         for (const bf of bundleFiles) {
           setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: bf.name }));
           const bundle = parseSingleBookBundle(await bf.text());
-          const textEntries: Array<[string, string]> = [];
-          for (const [chId, text] of Object.entries(bundle.chapterTexts)) {
-            if (text) textEntries.push([chapterTextKey(bundle.book.id, chId), text]);
-          }
-          if (textEntries.length > 0) {
-            await saveChapterTexts(textEntries);
-          }
-          for (const hl of bundle.highlights) {
-            upsertParagraphHighlight({
-              bookId: bundle.book.id,
-              chapterIndex: hl.chapterIndex,
-              paragraphIndex: hl.paragraphIndex,
-              text: hl.text,
-              color: hl.color,
-              note: hl.note,
-            });
-          }
-          addBook(bundle.book, false);
+          await importSingleBookBundle(bundle);
           importedCount++;
           showToast(
             translate(resolvedLocale, 'book.importedSingleBundle', {
@@ -192,7 +173,7 @@ export const GlobalDropOverlay: React.FC = () => {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [activeTab, addBook, resolvedLocale, showToast]);
+  }, [activeTab, addBook, importSingleBookBundle, resolvedLocale, showToast]);
 
   if (!isDragging && !busyText) return null;
 

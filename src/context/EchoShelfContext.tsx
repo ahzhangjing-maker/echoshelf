@@ -132,6 +132,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     addNote,
     jumpToNote,
     restoreBackupPayload,
+    importSingleBookBundle,
     playQueueItem,
   } = actions;
   const {
@@ -202,6 +203,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       jumpToNote,
       exportBackupPayload,
       restoreBackupPayload,
+      importSingleBookBundle,
       // Play queue
       enqueueBook,
       playNextInQueue,
@@ -298,6 +300,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       jumpToNote,
       exportBackupPayload,
       restoreBackupPayload,
+      importSingleBookBundle,
       enqueueBook,
       playNextInQueue,
       removeFromQueue,

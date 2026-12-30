@@ -417,4 +417,31 @@ describe('readerPrefs uncovered edge cases', () => {
     expect(md).toContain('unknown-book');
     expect(md).toContain('> Orphan highlight');
   });
+
+  it('persists and restores eink theme, readingRuler, focusDimming, bionicReading, and customFontId', () => {
+    saveReaderPrefs({
+      theme: 'eink',
+      fontFamily: 'serif',
+      fontSize: 20,
+      lineHeight: 1.9,
+      width: 'medium',
+      viewMode: 'scroll',
+      focusDimming: true,
+      bionicReading: true,
+      readingRuler: true,
+      customFontId: 'custom-font-1',
+    });
+    expect(loadReaderPrefs()).toMatchObject({
+      theme: 'eink',
+      fontFamily: 'serif',
+      fontSize: 20,
+      lineHeight: 1.9,
+      width: 'medium',
+      viewMode: 'scroll',
+      focusDimming: true,
+      bionicReading: true,
+      readingRuler: true,
+      customFontId: 'custom-font-1',
+    });
+  });
 });

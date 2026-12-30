@@ -10,8 +10,10 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  FileText,
   Globe,
   Heart,
+  Inbox,
   ListPlus,
   Loader2,
   Play,
@@ -30,6 +32,8 @@ import { translate } from '../i18n/index';
 import { BookCover } from '../components/BookCover';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
+import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
+import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
 import { exportTextFile } from '../utils/exportHelper';
 import {
   fetchAndParseRssBooks,
@@ -57,6 +61,7 @@ export const PodcastsView: React.FC = () => {
     playNextInQueue,
     toggleChapterCompleted,
     markAllChaptersCompleted,
+    seekAudio,
     showToast,
   } = useEchoShelf();
 
@@ -69,6 +74,13 @@ export const PodcastsView: React.FC = () => {
   );
 
   const [showImportPanel, setShowImportPanel] = useState(() => podcastBooks.length === 0);
+  const [viewMode, setViewMode] = useState<'shows' | 'inbox'>('shows');
+  const [inboxUnplayedOnly, setInboxUnplayedOnly] = useState(true);
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const [directorySearching, setDirectorySearching] = useState(false);
+  const [directorySearched, setDirectorySearched] = useState(false);
+  const [directoryResults, setDirectoryResults] = useState<PodcastSearchResult[]>([]);
+  const [expandedNotesKey, setExpandedNotesKey] = useState<string | null>(null);
   const [feedUrl, setFeedUrl] = useState('');
   const [xmlPayload, setXmlPayload] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -89,6 +101,67 @@ export const PodcastsView: React.FC = () => {
   const confirmTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
   const [importingOpml, setImportingOpml] = useState(false);
+
+  const subscribedFeedUrlSet = useMemo(
+    () =>
+      new Set(
+        podcastBooks
+          .map((b) => b.sourceUrl?.trim())
+          .filter((u): u is string => Boolean(u))
+      ),
+    [podcastBooks]
+  );
+
+  const inboxItems = useMemo(
+    () =>
+      buildPodcastInbox(podcastBooks, {
+        unplayedOnly: inboxUnplayedOnly,
+        query: searchQuery,
+        activeBookId: activeBook?.id,
+        activeChapterIndex: activeBook?.progress.chapterIndex,
+        perShowLimit: 6,
+        maxTotal: 80,
+      }),
+    [activeBook?.id, activeBook?.progress.chapterIndex, inboxUnplayedOnly, podcastBooks, searchQuery]
+  );
+
+  const handleSearchDirectory = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const q = directoryQuery.trim();
+    if (!q || directorySearching) return;
+    setDirectorySearching(true);
+    setDirectorySearched(true);
+    setImportError(null);
+    try {
+      const results = await searchPodcastsByName(q, { limit: 8 });
+      setDirectoryResults(results);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '播客搜索失败，请稍后重试。';
+      setImportError(msg);
+      setDirectoryResults([]);
+    } finally {
+      setDirectorySearching(false);
+    }
+  };
+
+  const handleJumpTimestamp = (showId: string, chapterIndex: number, seconds: number, label: string) => {
+    playBook(showId, {
+      chapterIndex,
+      autoPlay: true,
+      expandPlayer: false,
+    });
+    const isSame = activeBook?.id === showId && activeBook.progress.chapterIndex === chapterIndex;
+    window.setTimeout(
+      () => {
+        seekAudio(seconds);
+      },
+      isSame ? 40 : 280
+    );
+    showToast(
+      translate(resolvedLocale, 'podcasts.jumpTimestampToast', { time: label }),
+      'success'
+    );
+  };
 
   useEffect(() => {
     return () => {
@@ -641,6 +714,138 @@ export const PodcastsView: React.FC = () => {
             )}
           </form>
 
+          {/* Search Podcasts by Name (Apple Podcasts Directory -> RSS Feed) */}
+          <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <Search className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+              <span>{translate(resolvedLocale, 'podcasts.searchByNameLabel')}</span>
+            </div>
+            <form onSubmit={(e) => void handleSearchDirectory(e)} className="flex flex-col sm:flex-row gap-2">
+              <div
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  value={directoryQuery}
+                  onChange={(e) => setDirectoryQuery(e.target.value)}
+                  placeholder={translate(resolvedLocale, 'podcasts.searchByNamePlaceholder')}
+                  aria-label={translate(resolvedLocale, 'podcasts.searchByNameLabel')}
+                  className="bg-transparent text-xs outline-none w-full min-w-0 py-0.5"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                {directoryQuery && (
+                  <button
+                    type="button"
+                    aria-label="清空"
+                    onClick={() => {
+                      setDirectoryQuery('');
+                      setDirectoryResults([]);
+                      setDirectorySearched(false);
+                    }}
+                    className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={directorySearching || !directoryQuery.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border hover:border-[var(--accent)] cursor-pointer disabled:opacity-50 shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {directorySearching ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {translate(
+                    resolvedLocale,
+                    directorySearching ? 'podcasts.searchingShows' : 'podcasts.searchByNameBtn'
+                  )}
+                </span>
+              </button>
+            </form>
+            {directorySearched && !directorySearching && directoryResults.length === 0 && (
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                {translate(resolvedLocale, 'podcasts.searchEmpty')}
+              </p>
+            )}
+            {directoryResults.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {directoryResults.map((item) => {
+                  const isSubbed = subscribedFeedUrlSet.has(item.feedUrl.trim());
+                  const isSubLoading = activePresetUrl === item.feedUrl;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: isSubLoading ? 'var(--accent)' : 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold truncate">{item.title}</div>
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {item.author || item.genre || 'Podcast'}
+                          {typeof item.episodeCount === 'number' && item.episodeCount > 0
+                            ? ` · ${translate(resolvedLocale, 'podcasts.episodeCountShort', { count: item.episodeCount })}`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={importing || isSubbed}
+                        onClick={() => void handleQuickSubscribePreset(item.feedUrl, item.title)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-60 shrink-0"
+                        style={
+                          isSubbed
+                            ? {
+                                backgroundColor: 'var(--bg-elevated)',
+                                color: 'var(--text-muted)',
+                              }
+                            : {
+                                backgroundColor: 'var(--accent)',
+                                color: '#fff',
+                              }
+                        }
+                      >
+                        {isSubLoading ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : isSubbed ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Plus className="w-3 h-3" />
+                        )}
+                        <span>
+                          {translate(
+                            resolvedLocale,
+                            isSubbed ? 'podcasts.subscribedTag' : 'podcasts.subscribeBtn'
+                          )}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Curated Chinese & Public Podcast RSS Presets */}
           <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex items-center justify-between text-xs">
@@ -718,11 +923,65 @@ export const PodcastsView: React.FC = () => {
         </section>
       )}
 
-      {/* Search & Count Strip */}
+      {/* Search, View Switcher & Count Strip */}
       {podcastBooks.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-            已订阅 <span className="font-semibold font-tabular">{podcastBooks.length}</span> 档节目
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              className="inline-flex items-center p-0.5 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'shows'}
+                onClick={() => setViewMode('shows')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                style={
+                  viewMode === 'shows'
+                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <Rss className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'podcasts.viewShows')}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'inbox'}
+                onClick={() => setViewMode('inbox')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                style={
+                  viewMode === 'inbox'
+                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <Inbox className="w-3.5 h-3.5" />
+                <span>{translate(resolvedLocale, 'podcasts.viewInbox')}</span>
+              </button>
+            </div>
+            {viewMode === 'shows' ? (
+              <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                已订阅 <span className="font-semibold font-tabular">{podcastBooks.length}</span> 档节目
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-pressed={inboxUnplayedOnly}
+                onClick={() => setInboxUnplayedOnly((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-medium cursor-pointer transition-colors"
+                style={{
+                  borderColor: inboxUnplayedOnly ? 'var(--accent)' : 'var(--border-subtle)',
+                  backgroundColor: inboxUnplayedOnly ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  color: inboxUnplayedOnly ? 'var(--accent-text)' : 'var(--text-secondary)',
+                }}
+              >
+                <span>{translate(resolvedLocale, 'podcasts.unplayedOnly')}</span>
+              </button>
+            )}
           </div>
           <div
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl border w-full sm:w-64 focus-within:border-[var(--accent)]"
@@ -762,6 +1021,122 @@ export const PodcastsView: React.FC = () => {
         </div>
       )}
 
+      {/* Podcast Inbox View */}
+      {podcastBooks.length > 0 && viewMode === 'inbox' ? (
+        inboxItems.length === 0 ? (
+          <div className="echo-empty-state">
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+            >
+              <Inbox className="w-5 h-5" />
+            </div>
+            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+              {translate(resolvedLocale, 'podcasts.inboxEmpty')}
+            </p>
+          </div>
+        ) : (
+          <div
+            className="rounded-2xl border divide-y overflow-hidden"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            {inboxItems.map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)] transition-colors"
+                style={item.isCurrent ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    playBook(item.bookId, {
+                      chapterIndex: item.chapterIndex,
+                      autoPlay: true,
+                      expandPlayer: false,
+                    })
+                  }
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <div className="shrink-0">
+                    <BookCover
+                      title={item.showTitle}
+                      author={item.author}
+                      coverUrl={item.coverUrl}
+                      palette={item.coverPalette}
+                      size="sm"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="text-xs sm:text-sm font-semibold truncate"
+                      style={{
+                        color: item.isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
+                      }}
+                    >
+                      {item.episodeTitle}
+                    </div>
+                    <div
+                      className="text-[11px] truncate mt-0.5"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {item.showTitle} · {item.author}
+                    </div>
+                  </div>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleChapterCompleted(item.bookId, item.chapterIndex)}
+                    title={translate(
+                      resolvedLocale,
+                      item.isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                    )}
+                    aria-label={translate(
+                      resolvedLocale,
+                      item.isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                    )}
+                    aria-pressed={item.isCompleted}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                    style={{
+                      color: item.isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
+                    }}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playNextInQueue(item.bookId, item.chapterIndex);
+                      showToast(
+                        translate(resolvedLocale, 'podcasts.queuedNext', {
+                          title: item.episodeTitle,
+                        }),
+                        'success'
+                      );
+                    }}
+                    title={translate(resolvedLocale, 'podcasts.playNext')}
+                    aria-label={translate(resolvedLocale, 'podcasts.playNext')}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <ListPlus className="w-3.5 h-3.5" />
+                  </button>
+                  <span
+                    className="text-xs font-tabular"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {item.durationSec ? formatTime(item.durationSec) : '--:--'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+      <>
       {/* Podcast Shows List */}
       {filteredShows.length === 0 ? (
         <div className="echo-empty-state">
@@ -1099,161 +1474,239 @@ export const PodcastsView: React.FC = () => {
                           );
                           const isCachedEp = Boolean(ch.cachedAudioKey);
                           const isCachingEp = cachingChapterKey === `${show.id}:${idx}`;
+                          const noteKey = `${show.id}:${ch.id}`;
+                          const isNoteOpen = expandedNotesKey === noteKey;
                           return (
                             <div
                               key={ch.id}
-                              className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
                               style={
                                 isActiveEp ? { backgroundColor: 'var(--accent-soft)' } : undefined
                               }
                             >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  playBook(show.id, {
-                                    chapterIndex: idx,
-                                    autoPlay: true,
-                                    expandPlayer: false,
-                                  })
-                                }
-                                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                              >
-                                <span
-                                  className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
-                                  style={{
-                                    color: isActiveEp ? 'var(--accent-text)' : 'var(--text-muted)',
-                                  }}
+                              <div className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    playBook(show.id, {
+                                      chapterIndex: idx,
+                                      autoPlay: true,
+                                      expandPlayer: false,
+                                    })
+                                  }
+                                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                                 >
-                                  {idx + 1}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className="text-xs sm:text-sm font-medium truncate"
-                                      style={{
-                                        color: isActiveEp
-                                          ? 'var(--accent-text)'
-                                          : 'var(--text-primary)',
-                                      }}
-                                    >
-                                      {ch.title}
-                                    </span>
-                                    {isCompleted && (
+                                  <span
+                                    className="w-6 text-xs font-tabular shrink-0 text-center font-semibold"
+                                    style={{
+                                      color: isActiveEp ? 'var(--accent-text)' : 'var(--text-muted)',
+                                    }}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
                                       <span
-                                        className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                                        className="text-xs sm:text-sm font-medium truncate"
                                         style={{
-                                          backgroundColor: 'var(--bg-elevated)',
-                                          color: 'var(--text-muted)',
+                                          color: isActiveEp
+                                            ? 'var(--accent-text)'
+                                            : 'var(--text-primary)',
                                         }}
                                       >
-                                        已听
+                                        {ch.title}
                                       </span>
+                                      {isCompleted && (
+                                        <span
+                                          className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                                          style={{
+                                            backgroundColor: 'var(--bg-elevated)',
+                                            color: 'var(--text-muted)',
+                                          }}
+                                        >
+                                          已听
+                                        </span>
+                                      )}
+                                    </div>
+                                    {ch.textContent && !isNoteOpen && (
+                                      <div
+                                        className="text-[11px] truncate mt-0.5"
+                                        style={{ color: 'var(--text-muted)' }}
+                                      >
+                                        {ch.textContent}
+                                      </div>
                                     )}
                                   </div>
+                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                   {ch.textContent && (
-                                    <div
-                                      className="text-[11px] truncate mt-0.5"
-                                      style={{ color: 'var(--text-muted)' }}
-                                    >
-                                      {ch.textContent}
-                                    </div>
-                                  )}
-                                </div>
-                              </button>
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                {isRemoteEp && (
-                                  isCachedEp ? (
-                                    <span
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold"
-                                      style={{
-                                        backgroundColor: 'var(--accent-soft)',
-                                        color: 'var(--accent-text)',
-                                      }}
-                                    >
-                                      <Check className="w-3 h-3" />
-                                      <span>
-                                        {translate(resolvedLocale, 'audiobooks.offlineCachedTag')}
-                                      </span>
-                                    </span>
-                                  ) : cacheChapterAudio ? (
                                     <button
                                       type="button"
-                                      disabled={isCachingEp}
-                                      onClick={() => void cacheChapterAudio(show.id, idx)}
-                                      title={translate(resolvedLocale, 'audiobooks.offlineCacheBtn')}
-                                      aria-label={translate(
+                                      onClick={() =>
+                                        setExpandedNotesKey(isNoteOpen ? null : noteKey)
+                                      }
+                                      aria-expanded={isNoteOpen}
+                                      title={translate(
                                         resolvedLocale,
-                                        isCachingEp
-                                          ? 'audiobooks.offlineCachingBtn'
-                                          : 'audiobooks.offlineCacheBtn'
+                                        isNoteOpen
+                                          ? 'podcasts.shownotesHide'
+                                          : 'podcasts.shownotesToggle'
                                       )}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer transition-colors"
                                       style={{
-                                        backgroundColor: 'var(--bg-surface)',
-                                        borderColor: 'var(--border-subtle)',
-                                        color: 'var(--text-secondary)',
+                                        backgroundColor: isNoteOpen
+                                          ? 'var(--accent-soft)'
+                                          : 'var(--bg-surface)',
+                                        borderColor: isNoteOpen
+                                          ? 'var(--accent)'
+                                          : 'var(--border-subtle)',
+                                        color: isNoteOpen
+                                          ? 'var(--accent-text)'
+                                          : 'var(--text-secondary)',
                                       }}
                                     >
-                                      {isCachingEp ? (
-                                        <Loader2 className="w-3 h-3 animate-spin" />
-                                      ) : (
-                                        <Download className="w-3 h-3" />
-                                      )}
-                                      <span>
+                                      <FileText className="w-3 h-3" />
+                                      <span className="hidden sm:inline">
                                         {translate(
+                                          resolvedLocale,
+                                          isNoteOpen
+                                            ? 'podcasts.shownotesHide'
+                                            : 'podcasts.shownotesToggle'
+                                        )}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {isRemoteEp && (
+                                    isCachedEp ? (
+                                      <span
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold"
+                                        style={{
+                                          backgroundColor: 'var(--accent-soft)',
+                                          color: 'var(--accent-text)',
+                                        }}
+                                      >
+                                        <Check className="w-3 h-3" />
+                                        <span>
+                                          {translate(resolvedLocale, 'audiobooks.offlineCachedTag')}
+                                        </span>
+                                      </span>
+                                    ) : cacheChapterAudio ? (
+                                      <button
+                                        type="button"
+                                        disabled={isCachingEp}
+                                        onClick={() => void cacheChapterAudio(show.id, idx)}
+                                        title={translate(resolvedLocale, 'audiobooks.offlineCacheBtn')}
+                                        aria-label={translate(
                                           resolvedLocale,
                                           isCachingEp
                                             ? 'audiobooks.offlineCachingBtn'
                                             : 'audiobooks.offlineCacheBtn'
                                         )}
-                                      </span>
-                                    </button>
-                                  ) : null
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => toggleChapterCompleted(show.id, idx)}
-                                  title={translate(
-                                    resolvedLocale,
-                                    isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
+                                        style={{
+                                          backgroundColor: 'var(--bg-surface)',
+                                          borderColor: 'var(--border-subtle)',
+                                          color: 'var(--text-secondary)',
+                                        }}
+                                      >
+                                        {isCachingEp ? (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        ) : (
+                                          <Download className="w-3 h-3" />
+                                        )}
+                                        <span>
+                                          {translate(
+                                            resolvedLocale,
+                                            isCachingEp
+                                              ? 'audiobooks.offlineCachingBtn'
+                                              : 'audiobooks.offlineCacheBtn'
+                                          )}
+                                        </span>
+                                      </button>
+                                    ) : null
                                   )}
-                                  aria-label={translate(
-                                    resolvedLocale,
-                                    isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
-                                  )}
-                                  aria-pressed={isCompleted}
-                                  className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                                  style={{
-                                    color: isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
-                                  }}
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    playNextInQueue(show.id, idx);
-                                    showToast(
-                                      translate(resolvedLocale, 'podcasts.queuedNext', {
-                                        title: ch.title,
-                                      }),
-                                      'success'
-                                    );
-                                  }}
-                                  title={translate(resolvedLocale, 'podcasts.playNext')}
-                                  aria-label={translate(resolvedLocale, 'podcasts.playNext')}
-                                  className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  <ListPlus className="w-3.5 h-3.5" />
-                                </button>
-                                <span
-                                  className="text-xs font-tabular"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
-                                </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleChapterCompleted(show.id, idx)}
+                                    title={translate(
+                                      resolvedLocale,
+                                      isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                                    )}
+                                    aria-label={translate(
+                                      resolvedLocale,
+                                      isCompleted ? 'podcasts.markEpUnplayed' : 'podcasts.markEpPlayed'
+                                    )}
+                                    aria-pressed={isCompleted}
+                                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                    style={{
+                                      color: isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
+                                    }}
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      playNextInQueue(show.id, idx);
+                                      showToast(
+                                        translate(resolvedLocale, 'podcasts.queuedNext', {
+                                          title: ch.title,
+                                        }),
+                                        'success'
+                                      );
+                                    }}
+                                    title={translate(resolvedLocale, 'podcasts.playNext')}
+                                    aria-label={translate(resolvedLocale, 'podcasts.playNext')}
+                                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    <ListPlus className="w-3.5 h-3.5" />
+                                  </button>
+                                  <span
+                                    className="text-xs font-tabular"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}
+                                  </span>
+                                </div>
                               </div>
+                              {isNoteOpen && ch.textContent && (
+                                <div
+                                  className="px-4 pb-3 pl-13 text-xs leading-relaxed whitespace-pre-wrap break-words border-t"
+                                  style={{
+                                    borderColor: 'var(--border-subtle)',
+                                    color: 'var(--text-secondary)',
+                                    backgroundColor: 'var(--bg-surface)',
+                                  }}
+                                >
+                                  <div className="pt-2.5">
+                                    {parseShownotesSegments(ch.textContent).map((seg, segIdx) =>
+                                      seg.type === 'timestamp' && typeof seg.seconds === 'number' ? (
+                                        <button
+                                          key={`${seg.value}-${segIdx}`}
+                                          type="button"
+                                          onClick={() =>
+                                            handleJumpTimestamp(
+                                              show.id,
+                                              idx,
+                                              seg.seconds!,
+                                              seg.value
+                                            )
+                                          }
+                                          className="inline px-1 py-0.25 mx-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                                          style={{
+                                            backgroundColor: 'var(--accent-soft)',
+                                            color: 'var(--accent-text)',
+                                          }}
+                                        >
+                                          {seg.value}
+                                        </button>
+                                      ) : (
+                                        <span key={`txt-${segIdx}`}>{seg.value}</span>
+                                      )
+                                    )}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1305,6 +1758,8 @@ export const PodcastsView: React.FC = () => {
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

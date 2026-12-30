@@ -27,12 +27,18 @@ interface ReaderSettingsPopoverProps {
 
 const THEME_OPTIONS: {
   id: ReaderTheme;
-  labelKey: 'reader.themePaper' | 'reader.themeSepia' | 'reader.themeSage' | 'reader.themeNight';
+  labelKey:
+    | 'reader.themePaper'
+    | 'reader.themeSepia'
+    | 'reader.themeSage'
+    | 'reader.themeNight'
+    | 'reader.themeEink';
 }[] = [
   { id: 'paper', labelKey: 'reader.themePaper' },
   { id: 'sepia', labelKey: 'reader.themeSepia' },
   { id: 'sage', labelKey: 'reader.themeSage' },
   { id: 'night', labelKey: 'reader.themeNight' },
+  { id: 'eink', labelKey: 'reader.themeEink' },
 ];
 
 const LINE_HEIGHT_OPTIONS: {
@@ -180,7 +186,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
           {t('reader.themeLabel')}
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-5 gap-1">
           {THEME_OPTIONS.map((opt) => {
             const active = prefs.theme === opt.id;
             const swatch = READER_THEME_TOKENS[opt.id].swatch;
@@ -190,7 +196,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onUpdatePrefs({ theme: opt.id })}
-                className="flex flex-col items-center gap-1 p-1.5 rounded-xl border text-[11px] cursor-pointer transition-all"
+                className="flex flex-col items-center gap-1 p-1.5 rounded-xl border text-[10px] cursor-pointer transition-all"
                 style={{
                   borderColor: active ? 'var(--accent)' : tokens.border,
                   backgroundColor: active ? tokens.accentSoft : 'transparent',
@@ -204,7 +210,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                     borderColor: active ? 'var(--accent)' : tokens.border,
                   }}
                 />
-                <span>{t(opt.labelKey)}</span>
+                <span className="truncate max-w-full">{t(opt.labelKey)}</span>
               </button>
             );
           })}
@@ -368,12 +374,12 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
           {t('reader.assistLabel')}
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             aria-pressed={Boolean(prefs.focusDimming)}
             onClick={() => onUpdatePrefs({ focusDimming: !prefs.focusDimming })}
-            className="py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors"
+            className="py-1.5 px-1.5 rounded-xl border text-[10px] font-medium cursor-pointer transition-colors"
             style={
               prefs.focusDimming
                 ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
@@ -386,7 +392,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             type="button"
             aria-pressed={Boolean(prefs.bionicReading)}
             onClick={() => onUpdatePrefs({ bionicReading: !prefs.bionicReading })}
-            className="py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors"
+            className="py-1.5 px-1.5 rounded-xl border text-[10px] font-medium cursor-pointer transition-colors"
             style={
               prefs.bionicReading
                 ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
@@ -394,6 +400,19 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
             }
           >
             {t('reader.bionicReading')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(prefs.readingRuler)}
+            onClick={() => onUpdatePrefs({ readingRuler: !prefs.readingRuler })}
+            className="py-1.5 px-1.5 rounded-xl border text-[10px] font-medium cursor-pointer transition-colors"
+            style={
+              prefs.readingRuler
+                ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
+                : { backgroundColor: tokens.bg, borderColor: tokens.border, color: tokens.text }
+            }
+          >
+            {t('reader.readingRuler')}
           </button>
         </div>
       </div>

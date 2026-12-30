@@ -17,7 +17,7 @@ export {
   type ReaderHighlight,
 };
 
-export type ReaderTheme = 'paper' | 'sepia' | 'sage' | 'night';
+export type ReaderTheme = 'paper' | 'sepia' | 'sage' | 'night' | 'eink';
 export type ReaderFontFamily = 'serif' | 'sans';
 export type ReaderWidth = 'narrow' | 'medium' | 'wide';
 export type ReaderViewMode = 'scroll' | 'paged';
@@ -34,6 +34,7 @@ export interface ReaderPrefs {
   scriptMode?: ReaderScriptMode;
   focusDimming?: boolean;
   bionicReading?: boolean;
+  readingRuler?: boolean;
   customFontId?: string;
 }
 
@@ -119,6 +120,15 @@ export const READER_THEME_TOKENS: Record<ReaderTheme, ReaderThemeTokens> = {
     accentSoft: 'rgba(255, 98, 46, 0.14)',
     swatch: '#1B1E24',
   },
+  eink: {
+    bg: '#FFFFFF',
+    surface: '#FFFFFF',
+    text: '#000000',
+    muted: '#4A4A4A',
+    border: '#1F1F1F',
+    accentSoft: 'rgba(0, 0, 0, 0.08)',
+    swatch: '#F3F3F3',
+  },
 };
 
 export const HIGHLIGHT_PALETTE: Record<
@@ -177,7 +187,8 @@ export function loadReaderPrefs(): ReaderPrefs {
       parsed.theme === 'paper' ||
       parsed.theme === 'sepia' ||
       parsed.theme === 'sage' ||
-      parsed.theme === 'night'
+      parsed.theme === 'night' ||
+      parsed.theme === 'eink'
         ? parsed.theme
         : DEFAULT_READER_PREFS.theme;
     const fontFamily: ReaderFontFamily =
@@ -207,6 +218,18 @@ export function loadReaderPrefs(): ReaderPrefs {
       scriptMode,
       ...(typeof parsed.followAppTheme === 'boolean'
         ? { followAppTheme: parsed.followAppTheme }
+        : {}),
+      ...(typeof parsed.focusDimming === 'boolean'
+        ? { focusDimming: parsed.focusDimming }
+        : {}),
+      ...(typeof parsed.bionicReading === 'boolean'
+        ? { bionicReading: parsed.bionicReading }
+        : {}),
+      ...(typeof parsed.readingRuler === 'boolean'
+        ? { readingRuler: parsed.readingRuler }
+        : {}),
+      ...(typeof parsed.customFontId === 'string' && parsed.customFontId.trim()
+        ? { customFontId: parsed.customFontId.trim() }
         : {}),
     };
   } catch {

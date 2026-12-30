@@ -37,6 +37,7 @@ import { ReaderParagraphRow } from './reader/ReaderParagraphRow';
 import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderTopBar } from './reader/ReaderTopBar';
 import { convertChineseScript } from '../reader/chineseScript';
+import { searchBookChapters } from '../reader/bookSearch';
 import {
   loadChapterTranslations,
   removeParagraphTranslation,
@@ -146,6 +147,7 @@ export const BookReaderModal: React.FC = () => {
   const [paraTranslations, setParaTranslations] = useState<Record<number, string>>({});
   const [translatingParaIdx, setTranslatingParaIdx] = useState<number | null>(null);
   const [autoScrollLevel, setAutoScrollLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [rulerY, setRulerY] = useState<number | null>(null);
   const [activeCustomFontFamily, setActiveCustomFontFamily] = useState<string | null>(null);
 
   useEffect(() => {
@@ -521,7 +523,7 @@ export const BookReaderModal: React.FC = () => {
 
   const runBookSearch = useCallback(async () => {
     if (!book) return;
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) {
       setSearchHits([]);
       setSearchRan(false);
@@ -530,27 +532,24 @@ export const BookReaderModal: React.FC = () => {
     const runId = ++searchRunIdRef.current;
     setSearching(true);
     setSearchRan(true);
-    const hits: ReaderSearchHit[] = [];
     const chapterTexts = await loadBookChapterTexts(book.id, book.chapters);
     if (searchRunIdRef.current !== runId) return;
-    for (let i = 0; i < book.chapters.length; i++) {
-      const text = chapterTexts[i];
-      if (!text || !text.toLowerCase().includes(q)) continue;
-      const ch = book.chapters[i];
-      const paras = splitChapterParagraphs(text);
-      for (let pIdx = 0; pIdx < paras.length; pIdx++) {
-        if (paras[pIdx].toLowerCase().includes(q)) {
-          hits.push({
-            chapterIndex: i,
-            chapterTitle: ch.title,
-            paragraphIndex: pIdx,
-            text: paras[pIdx],
-          });
-          if (hits.length >= 150) break;
-        }
-      }
-      if (hits.length >= 150) break;
-    }
+    const matches = searchBookChapters(
+      {
+        chapters: book.chapters.map((ch, idx) => ({
+          ...ch,
+          textContent: chapterTexts[idx] ?? '',
+        })),
+      },
+      q,
+      { maxResults: 150, contextRadius: 48 }
+    );
+    const hits: ReaderSearchHit[] = matches.map((m) => ({
+      chapterIndex: m.chapterIndex,
+      chapterTitle: m.chapterTitle,
+      paragraphIndex: m.paragraphIndex,
+      text: m.snippet,
+    }));
     if (searchRunIdRef.current === runId) {
       setSearchHits(hits);
       setSearching(false);
@@ -1473,10 +1472,40 @@ export const BookReaderModal: React.FC = () => {
           </>
         )}
 
+        {/* Reading Ruler Horizontal Guide Band */}
+        {prefs.readingRuler && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 right-0 z-[5] transition-[top] duration-75"
+            style={{
+              top: rulerY !== null ? `${rulerY}px` : '42%',
+              transform: 'translateY(-50%)',
+              height: `${Math.round(prefs.fontSize * prefs.lineHeight * 1.35)}px`,
+              backgroundColor:
+                effectiveTheme === 'eink'
+                  ? 'rgba(0, 0, 0, 0.06)'
+                  : effectiveTheme === 'night'
+                    ? 'rgba(255, 255, 255, 0.06)'
+                    : 'rgba(245, 158, 11, 0.08)',
+              borderTop: `1px solid ${tokens.border}`,
+              borderBottom: `1px solid ${tokens.border}`,
+            }}
+          />
+        )}
+
         {/* Paper Canvas */}
         <div
           ref={scrollContainerRef}
           onScroll={prefs.viewMode === 'scroll' ? handleScroll : undefined}
+          onMouseMove={
+            prefs.readingRuler
+              ? (e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const y = Math.max(24, Math.min(rect.height - 24, e.clientY - rect.top));
+                  setRulerY(y);
+                }
+              : undefined
+          }
           onMouseUp={handleTextSelectionCapture}
           onTouchStart={(e) => {
             if (prefs.viewMode !== 'paged' || e.touches.length !== 1) return;

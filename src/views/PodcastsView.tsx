@@ -8,6 +8,7 @@ import {
   ChevronUp,
   ClipboardPaste,
   Copy,
+  Download,
   Globe,
   Heart,
   Loader2,
@@ -19,11 +20,14 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
+import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
+import { exportTextFile } from '../utils/exportHelper';
 import {
   fetchAndParseRssBooks,
   parseRssXmlToBook,
@@ -73,6 +77,8 @@ export const PodcastsView: React.FC = () => {
   const [episodeDescByShow, setEpisodeDescByShow] = useState<Record<string, boolean>>({});
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
+  const opmlInputRef = useRef<HTMLInputElement | null>(null);
+  const [importingOpml, setImportingOpml] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -246,6 +252,62 @@ export const PodcastsView: React.FC = () => {
     }
   };
 
+  const handleExportOpml = () => {
+    const opml = exportPodcastsToOpml(podcastBooks);
+    exportTextFile(opml, 'echoshelf-podcasts.opml', 'application/xml;charset=utf-8');
+    const count = podcastBooks.filter((b) => Boolean(b.sourceUrl?.trim())).length;
+    showToast(`已导出 ${count} 档播客订阅为 OPML 文件`, 'success');
+  };
+
+  const handleImportOpmlFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    setImportingOpml(true);
+    try {
+      const text = await file.text();
+      const feeds = parseOpmlFeeds(text);
+      if (feeds.length === 0) {
+        setImportError('未在 OPML 文件中识别到有效的播客 RSS 订阅链接。');
+        return;
+      }
+      const existingUrls = new Set(
+        podcastBooks.map((b) => b.sourceUrl?.trim()).filter((u): u is string => Boolean(u))
+      );
+      const pending = feeds.filter((f) => !existingUrls.has(f.xmlUrl));
+      const skipped = feeds.length - pending.length;
+      if (pending.length === 0) {
+        showToast(`OPML 中的 ${feeds.length} 档播客均已在订阅列表中`, 'info');
+        return;
+      }
+      let addedCount = 0;
+      let failedCount = 0;
+      for (const feed of pending) {
+        try {
+          const imported = await fetchAndParseRssBooks(feed.xmlUrl);
+          for (const b of imported) {
+            addBook(b);
+            addedCount++;
+          }
+        } catch {
+          failedCount++;
+        }
+      }
+      setShowImportPanel(false);
+      showToast(
+        `OPML 导入完成：新增 ${addedCount} 档${skipped > 0 ? `，跳过已有 ${skipped} 档` : ''}${failedCount > 0 ? `，失败 ${failedCount} 档` : ''}`,
+        failedCount > 0 ? 'warning' : 'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OPML 文件解析失败';
+      setImportError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setImportingOpml(false);
+    }
+  };
+
   const handleRequestRemove = (show: Book) => {
     if (confirmRemoveId === show.id) {
       if (confirmTimerRef.current !== null) {
@@ -312,6 +374,38 @@ export const PodcastsView: React.FC = () => {
               <span>刷新全部</span>
             </button>
           )}
+          {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
+            <button
+              type="button"
+              onClick={handleExportOpml}
+              className="echo-btn-secondary"
+              title="导出当前所有播客订阅为标准 OPML 2.0 文件"
+            >
+              <Download className="w-4 h-4" />
+              <span>导出 OPML</span>
+            </button>
+          )}
+          <input
+            ref={opmlInputRef}
+            type="file"
+            accept=".opml,.xml,text/xml,application/xml"
+            className="hidden"
+            onChange={(e) => void handleImportOpmlFile(e)}
+          />
+          <button
+            type="button"
+            onClick={() => opmlInputRef.current?.click()}
+            disabled={importingOpml}
+            className="echo-btn-secondary"
+            title="从 Apple Podcasts / Pocket Casts / AntennaPod 导出的 OPML 文件批量导入"
+          >
+            {importingOpml ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+            <span>{importingOpml ? '导入 OPML...' : '导入 OPML'}</span>
+          </button>
           <button
             type="button"
             onClick={() => {

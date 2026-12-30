@@ -5,6 +5,7 @@ import { FolderUp, Loader2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BrandLogo } from './BrandLogo';
 import type { Book } from '../types/book';
+import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
 
 const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac'];
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
@@ -41,13 +42,7 @@ export const GlobalDropOverlay: React.FC = () => {
       }
     };
 
-    const onDrop = async (e: DragEvent) => {
-      if (isTabSelfHandled() || !hasFiles(e)) return;
-      e.preventDefault();
-      dragCounterRef.current = 0;
-      setIsDragging(false);
-
-      const files = Array.from(e.dataTransfer?.files ?? []);
+    const processFiles = async (files: File[]) => {
       if (files.length === 0) return;
 
       const audioFiles: File[] = [];
@@ -129,6 +124,24 @@ export const GlobalDropOverlay: React.FC = () => {
       } finally {
         setBusyText(null);
       }
+    };
+
+    registerPwaFileLaunchConsumer((launchedFiles) => {
+      if (launchedFiles[0]) {
+        showToast(
+          translate(resolvedLocale, 'pwa.fileOpening', { name: launchedFiles[0].name }),
+          'info'
+        );
+      }
+      void processFiles(launchedFiles);
+    });
+
+    const onDrop = async (e: DragEvent) => {
+      if (isTabSelfHandled() || !hasFiles(e)) return;
+      e.preventDefault();
+      dragCounterRef.current = 0;
+      setIsDragging(false);
+      await processFiles(Array.from(e.dataTransfer?.files ?? []));
     };
 
     window.addEventListener('dragenter', onDragEnter);

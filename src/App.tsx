@@ -52,6 +52,7 @@ const DesktopLyricsSyncBridge = lazy(() =>
   import('./components/DesktopLyricsBar').then((m) => ({ default: m.DesktopLyricsSyncBridge }))
 );
 import { isTauriDesktop } from './utils/nativeFetch';
+import { parsePwaLaunchParams } from './utils/pwaLaunch';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type { I18nKey } from './i18n';
 
@@ -247,6 +248,7 @@ const AppShell: React.FC = () => {
     storageQuotaExceeded,
     storageErrorDismissed,
     dismissStorageError,
+    showToast,
   } = useEchoShelf();
   const {
     currentTrack: currentMusicTrack,
@@ -319,6 +321,37 @@ const AppShell: React.FC = () => {
     };
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // Handle PWA Shortcuts (`?tab=...`) & Web Share Target (`?share_url=...&share_text=...`)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search) return;
+    const parsed = parsePwaLaunchParams(window.location.search);
+    if (!parsed.tab && !parsed.sharedUrl && !parsed.sharedText) return;
+    if (parsed.tab) setActiveTab(parsed.tab);
+    if (parsed.sharedUrl || parsed.sharedText) {
+      try {
+        sessionStorage.setItem(
+          'echoshelf_pending_share_v1',
+          JSON.stringify({
+            url: parsed.sharedUrl ?? '',
+            text: parsed.sharedText ?? '',
+            title: parsed.sharedTitle ?? '',
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      showToast(t('pwa.sharedReceived'), 'info');
+    }
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+    } catch {
+      // ignore history errors
+    }
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

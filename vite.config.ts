@@ -132,6 +132,57 @@ export default defineConfig(({ mode }) => {
           scope: './',
           lang: 'zh-CN',
           categories: ['books', 'entertainment', 'education'],
+          shortcuts: [
+            {
+              name: '继续听书 · Player',
+              short_name: '听书',
+              url: './?tab=player',
+              icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: '导入书籍 · Import',
+              short_name: '导入',
+              url: './?tab=import',
+              icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: '播客订阅 · Podcasts',
+              short_name: '播客',
+              url: './?tab=podcasts',
+              icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: '专注音乐 · Music',
+              short_name: '音乐',
+              url: './?tab=music',
+              icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
+          file_handlers: [
+            {
+              action: './',
+              accept: {
+                'application/epub+zip': ['.epub'],
+                'text/plain': ['.txt', '.md'],
+                'application/pdf': ['.pdf'],
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+                'audio/mpeg': ['.mp3'],
+                'audio/mp4': ['.m4b', '.m4a'],
+                'audio/wav': ['.wav'],
+                'audio/ogg': ['.ogg'],
+                'audio/flac': ['.flac'],
+              },
+            },
+          ],
+          share_target: {
+            action: './',
+            method: 'GET',
+            params: {
+              title: 'share_title',
+              text: 'share_text',
+              url: 'share_url',
+            },
+          },
           icons: [
             {
               src: 'icons/icon-192.png',

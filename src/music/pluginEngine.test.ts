@@ -5,7 +5,9 @@ import { ensureLocaleLoaded } from '../i18n';
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
+  findFallbackTrackStream,
   formatPluginSandboxError,
+  getQualityFallbackChain,
   importSingleUrlSource,
   inspectJsPlugin,
   mapQualityForPluginFormat,
@@ -14,6 +16,7 @@ import {
   parsePluginSubscriptionBundle,
   resolveDynamicTrackLyric,
   resolveDynamicTrackStream,
+  scoreTrackMatchSimilarity,
   searchDynamicSource,
 } from './pluginEngine';
 import * as nativeFetchMod from '../utils/nativeFetch';
@@ -486,5 +489,128 @@ send(EVENT_NAMES.inited, { sources: { kw: { actions: ['musicUrl'] } } });`;
     expect(viteConfigText).toContain(`"object-src 'none'"`);
     expect(viteConfigText).toContain(`"base-uri 'self'"`);
     expect(viteConfigText).toContain(`"form-action 'self'"`);
+  });
+
+  it('automatically downgrades lossless -> high -> standard when higher qualities fail', async () => {
+    expect(getQualityFallbackChain('lossless')).toEqual(['lossless', 'high', 'standard']);
+    expect(getQualityFallbackChain('high')).toEqual(['high', 'standard']);
+    expect(getQualityFallbackChain('standard')).toEqual(['standard']);
+
+    const script = `module.exports = {
+      platform: 'DowngradePlugin',
+      search: async () => ({ data: [] }),
+      getMediaSource: async (item, quality) => {
+        if (quality === 'super' || quality === 'high') {
+          throw new Error('Quality ' + quality + ' unavailable');
+        }
+        return { url: 'https://cdn.example.invalid/' + item.id + '-' + quality + '.mp3' };
+      }
+    };`;
+
+    const imported = await importSingleUrlSource({ rawContent: script, name: 'DowngradeTest' });
+    const src = imported.sources[0];
+    const downgradedCalls: Array<[string, string]> = [];
+
+    const url = await resolveDynamicTrackStream(
+      src,
+      {
+        id: 't-dg',
+        title: '晴天',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: src.id,
+        sourceName: src.name,
+        rawTrack: { id: 'q1' },
+        lazyResolve: true,
+      },
+      'lossless',
+      {
+        onDowngrade: (from, to) => downgradedCalls.push([from, to]),
+      }
+    );
+
+    expect(url).toBe('https://cdn.example.invalid/q1-standard.mp3');
+    expect(downgradedCalls).toEqual([['lossless', 'standard']]);
+  });
+
+  it('auto-switches to prioritized fallback source on failure and caps attempts to prevent infinite loops', async () => {
+    expect(
+      scoreTrackMatchSimilarity(
+        { title: '晴天', artist: '周杰伦' },
+        { title: '晴天 (Live)', artist: '周杰伦' }
+      )
+    ).toBeGreaterThan(0.8);
+    expect(
+      scoreTrackMatchSimilarity(
+        { title: '晴天', artist: '周杰伦' },
+        { title: 'Completely Unrelated Song', artist: 'Someone Else' }
+      )
+    ).toBeLessThan(0.3);
+
+    const makeFailingSrc = async (name: string) => {
+      const code = `module.exports = {
+        platform: ${JSON.stringify(name)},
+        search: async () => ({ data: [{ id: 'f1', title: '晴天', artist: '周杰伦' }] }),
+        getMediaSource: async () => { throw new Error('403 Forbidden'); }
+      };`;
+      return (await importSingleUrlSource({ rawContent: code, name })).sources[0];
+    };
+
+    const makeWorkingSrc = async (name: string) => {
+      const code = `module.exports = {
+        platform: ${JSON.stringify(name)},
+        search: async () => ({ data: [{ id: 'ok1', title: '晴天', artist: '周杰伦' }] }),
+        getMediaSource: async (item) => ({ url: 'https://ok.example.invalid/' + item.id + '.mp3' })
+      };`;
+      return (await importSingleUrlSource({ rawContent: code, name })).sources[0];
+    };
+
+    const primary = await makeFailingSrc('PrimarySrc');
+    const bad1 = await makeFailingSrc('Backup1');
+    const bad2 = await makeFailingSrc('Backup2');
+    const bad3 = await makeFailingSrc('Backup3');
+    const good4 = await makeWorkingSrc('Backup4');
+
+    // Cap at 3 attempts: good4 is 4th backup so it must NOT be tried (anti-loop guard)
+    const failedSet1 = new Set<string>([primary.id]);
+    const cappedOutcome = await findFallbackTrackStream({
+      track: {
+        id: 'tr-1',
+        title: '晴天',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: primary.id,
+        sourceName: primary.name,
+      },
+      sources: [primary, bad1, bad2, bad3, good4],
+      quality: 'high',
+      failedSourceIds: failedSet1,
+      maxAttempts: 3,
+    });
+    expect(cappedOutcome.hit).toBeNull();
+    expect(cappedOutcome.attemptedSourceIds).toEqual([bad1.id, bad2.id, bad3.id]);
+    expect(failedSet1.has(bad3.id)).toBe(true);
+    expect(failedSet1.has(good4.id)).toBe(false);
+
+    // When working source is within top 3 backups, auto-switch succeeds seamlessly
+    const failedSet2 = new Set<string>([primary.id]);
+    const successOutcome = await findFallbackTrackStream({
+      track: {
+        id: 'tr-1',
+        title: '晴天',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: primary.id,
+        sourceName: primary.name,
+      },
+      sources: [primary, bad1, good4, bad2],
+      quality: 'high',
+      failedSourceIds: failedSet2,
+      maxAttempts: 3,
+    });
+    expect(successOutcome.hit).not.toBeNull();
+    expect(successOutcome.hit?.source.id).toBe(good4.id);
+    expect(successOutcome.hit?.streamUrl).toBe('https://ok.example.invalid/ok1.mp3');
+    expect(successOutcome.attemptedSourceIds).toEqual([bad1.id, good4.id]);
   });
 });

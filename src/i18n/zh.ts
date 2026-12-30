@@ -1081,6 +1081,9 @@ export const ZH_DICT = {
     '已导入音源「{name}」（仅支持解析播放，不含搜索接口）。请再搭配一个支持搜索的 MusicFree / OpenAPI 音源，或导入 M3U / JSON / 本地音乐。',
   'music.pluginsResolveOnlyAddedMulti':
     '已导入 {count} 个音源插件（均仅支持解析播放，不含搜索接口）。建议搭配支持搜索的音源或导入 M3U / 本地音乐。',
+  'music.autoSwitchedSource': '已自动切换至音源 {name}',
+  'music.qualityDowngraded': '当前音质暂不可用，已自动降级为{quality}播放',
+  'music.autoFallbackExhausted': '当前曲目及备选音源均无法解析播放，请检查音源或网络',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

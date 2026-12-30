@@ -29,6 +29,8 @@ import {
 import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
+  findFallbackTrackStream,
+  MAX_AUTO_FALLBACK_SOURCES,
   resolveDynamicTrackStream,
 } from '../music/pluginEngine';
 import {
@@ -151,6 +153,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [matchingLyricsTrackId, setMatchingLyricsTrackId] = useState<string | null>(null);
   const lyricRequestIdRef = useRef(0);
   const playRequestIdRef = useRef(0);
+  const failedSourcesForPlayRef = useRef<Set<string>>(new Set());
+  const fallbackAttemptsForPlayRef = useRef<number>(0);
+  const fallbackInFlightRef = useRef<boolean>(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadSavedFavoriteIds());
   const [playlists, setPlaylists] = useState<MusicPlaylist[]>(() => loadSavedPlaylists());
   const playlistsRef = useRef<MusicPlaylist[]>(playlists);
@@ -359,18 +364,21 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     });
   }, [showToast, t]);
 
+  const getQualityLabel = useCallback(
+    (q: MusicQuality): string => {
+      if (q === 'lossless') return t('music.qualityLossless');
+      if (q === 'high') return t('music.qualityHigh');
+      return t('music.qualityStandard');
+    },
+    [t]
+  );
+
   const applyAudioQuality = useCallback(
     (nextQuality: MusicQuality) => {
       if (nextQuality === audioQualityRef.current) return;
       audioQualityRef.current = nextQuality;
       setAudioQualityState(nextQuality);
-      const labelKey =
-        nextQuality === 'lossless'
-          ? 'music.qualityLossless'
-          : nextQuality === 'high'
-            ? 'music.qualityHigh'
-            : 'music.qualityStandard';
-      showToast(t('music.qualityToast', { quality: t(labelKey) }), 'info');
+      showToast(t('music.qualityToast', { quality: getQualityLabel(nextQuality) }), 'info');
 
       const activeId = currentTrackIdRef.current;
       if (!activeId) return;
@@ -385,7 +393,13 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
       const reqId = ++playRequestIdRef.current;
       setResolvingTrackId(activeTrack.id);
-      void resolveDynamicTrackStream(source, activeTrack, nextQuality)
+      void resolveDynamicTrackStream(source, activeTrack, nextQuality, {
+        onDowngrade: (_from, to) => {
+          if (playRequestIdRef.current === reqId) {
+            showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
+          }
+        },
+      })
         .then((resolvedUrl) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
@@ -428,7 +442,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           );
         });
     },
-    [showToast, t, updateQueue]
+    [getQualityLabel, showToast, t, updateQueue]
   );
 
   const cycleAudioQuality = useCallback(() => {
@@ -668,6 +682,93 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => window.clearInterval(timer);
   }, [isPlaying, sleepTimerActive, showToast, t]);
 
+  const tryAutoSwitchSource = useCallback(
+    async (
+      track: MusicTrack,
+      reqId: number,
+      opts?: { failedSourceId?: string; resumeSec?: number; silentSwitchToast?: boolean }
+    ): Promise<boolean> => {
+      const el = audioRef.current;
+      if (!el || playRequestIdRef.current !== reqId) return false;
+      if (fallbackInFlightRef.current) return false;
+      if (track.streamUrl?.startsWith('blob:')) return false;
+
+      if (opts?.failedSourceId) {
+        failedSourcesForPlayRef.current.add(opts.failedSourceId);
+      } else if (track.sourceId) {
+        failedSourcesForPlayRef.current.add(track.sourceId);
+      }
+
+      const remaining = MAX_AUTO_FALLBACK_SOURCES - fallbackAttemptsForPlayRef.current;
+      if (remaining <= 0) return false;
+
+      fallbackInFlightRef.current = true;
+      setResolvingTrackId(track.id);
+      try {
+        const outcome = await findFallbackTrackStream({
+          track,
+          sources: sourcesRef.current,
+          quality: audioQualityRef.current,
+          failedSourceIds: failedSourcesForPlayRef.current,
+          maxAttempts: remaining,
+        });
+        fallbackAttemptsForPlayRef.current += outcome.attemptedSourceIds.length;
+
+        if (playRequestIdRef.current !== reqId) return false;
+        if (!outcome.hit) return false;
+
+        const { hit } = outcome;
+        const patchTrack = (tr: MusicTrack): MusicTrack =>
+          tr.id === track.id
+            ? {
+                ...tr,
+                streamUrl: hit.streamUrl,
+                sourceId: hit.source.id,
+                sourceName: hit.source.name,
+                rawTrack: hit.matchedTrack.rawTrack,
+                platform: hit.matchedTrack.platform,
+                coverUrl: tr.coverUrl || hit.matchedTrack.coverUrl,
+                lazyResolve: true,
+              }
+            : tr;
+
+        tracksRef.current = tracksRef.current.map(patchTrack);
+        setTracks(tracksRef.current);
+        updateQueue(queueRef.current.map(patchTrack));
+
+        if (opts?.resumeSec && opts.resumeSec > 1) {
+          pendingRestoreTimeRef.current = opts.resumeSec;
+        }
+        if (el.src !== hit.streamUrl) {
+          el.src = hit.streamUrl;
+        }
+        el.volume = volumeRef.current;
+        el.muted = mutedRef.current;
+        try {
+          await el.play();
+          if (playRequestIdRef.current === reqId) {
+            setIsPlaying(true);
+            if (!opts?.silentSwitchToast) {
+              showToast(t('music.autoSwitchedSource', { name: hit.source.name }), 'info');
+            }
+          }
+          return true;
+        } catch {
+          if (playRequestIdRef.current === reqId) {
+            setIsPlaying(false);
+          }
+          return false;
+        }
+      } finally {
+        fallbackInFlightRef.current = false;
+        if (playRequestIdRef.current === reqId) {
+          setResolvingTrackId(null);
+        }
+      }
+    },
+    [showToast, t, updateQueue]
+  );
+
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
       // Ensure dynamic search tracks are present in the active library so MiniPlayer & lyrics see them
@@ -710,12 +811,16 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (!el) return;
 
       const reqId = ++playRequestIdRef.current;
+      failedSourcesForPlayRef.current = new Set<string>();
+      fallbackAttemptsForPlayRef.current = 0;
+      fallbackInFlightRef.current = false;
+
       const source = sourcesRef.current.find((s) => s.id === track.sourceId);
-      const needsResolve = Boolean(
-        source &&
-          (source.type === 'plugin-js' || source.type === 'api-manifest') &&
-          (track.lazyResolve || !track.streamUrl)
+      const isDynamicSource = Boolean(
+        source && (source.type === 'plugin-js' || source.type === 'api-manifest')
       );
+      const needsResolve = Boolean(isDynamicSource && (track.lazyResolve || !track.streamUrl));
+      const needsSearchMatch = !isDynamicSource && !track.streamUrl;
 
       const startAudioPlayback = (streamUrl: string) => {
         if (playRequestIdRef.current !== reqId) return;
@@ -729,17 +834,39 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .then(() => {
             if (playRequestIdRef.current === reqId) setIsPlaying(true);
           })
-          .catch(() => {
-            if (playRequestIdRef.current === reqId) {
-              setIsPlaying(false);
-              showToast(t('music.playError'), 'error');
-            }
+          .catch((playErr) => {
+            if (playRequestIdRef.current !== reqId) return;
+            const errName =
+              playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
+            if (errName === 'AbortError') return;
+            setIsPlaying(false);
+            void tryAutoSwitchSource(track, reqId, { failedSourceId: track.sourceId }).then(
+              (switched) => {
+                if (!switched && playRequestIdRef.current === reqId) {
+                  showToast(t('music.playError'), 'error');
+                }
+              }
+            );
           });
       };
 
       // Auto-match synced .lrc lyrics in the background (plugin -> LRCLIB -> cache)
       if (!track.lrcContent && !isLikelyLiveRadioStream(track)) {
         void autoMatchLyrics(track, { silent: true });
+      }
+
+      // Metadata-only track (e.g. imported "Title - Artist" playlist entry): match via enabled searchable sources
+      if (needsSearchMatch) {
+        el.pause();
+        setIsPlaying(false);
+        void tryAutoSwitchSource(track, reqId, { failedSourceId: track.sourceId }).then(
+          (matched) => {
+            if (!matched && playRequestIdRef.current === reqId) {
+              showToast(t('music.autoFallbackExhausted'), 'error');
+            }
+          }
+        );
+        return;
       }
 
       if (!needsResolve) {
@@ -751,7 +878,13 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       el.pause();
       setIsPlaying(false);
       setResolvingTrackId(track.id);
-      void resolveDynamicTrackStream(source!, track, audioQualityRef.current)
+      void resolveDynamicTrackStream(source!, track, audioQualityRef.current, {
+        onDowngrade: (_from, to) => {
+          if (playRequestIdRef.current === reqId) {
+            showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
+          }
+        },
+      })
         .then((resolvedUrl) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
@@ -769,15 +902,31 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
           setIsPlaying(false);
-          showToast(
-            t('music.resolveStreamError', {
-              msg: err instanceof Error ? err.message : t('music.playError'),
-            }),
-            'error'
+          void tryAutoSwitchSource(track, reqId, { failedSourceId: source!.id }).then(
+            (switched) => {
+              if (!switched && playRequestIdRef.current === reqId) {
+                showToast(
+                  t('music.resolveStreamError', {
+                    msg: err instanceof Error ? err.message : t('music.playError'),
+                  }),
+                  'error'
+                );
+              }
+            }
           );
         });
     },
-    [autoMatchLyrics, isBookPlaying, pauseBook, persistSessionNow, showToast, t, updateQueue]
+    [
+      autoMatchLyrics,
+      getQualityLabel,
+      isBookPlaying,
+      pauseBook,
+      persistSessionNow,
+      showToast,
+      t,
+      tryAutoSwitchSource,
+      updateQueue,
+    ]
   );
 
   const enqueueNext = useCallback(
@@ -1270,9 +1419,23 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           }}
           onError={(e) => {
             setIsPlaying(false);
-            if (currentTrackIdRef.current && e.currentTarget.getAttribute('src')) {
-              showToast(t('music.streamLoadError'), 'warning');
+            const activeId = currentTrackIdRef.current;
+            const srcAttr = e.currentTarget.getAttribute('src');
+            if (!activeId || !srcAttr) return;
+            const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
+            const reqId = playRequestIdRef.current;
+            if (activeTrack && !srcAttr.startsWith('blob:')) {
+              void tryAutoSwitchSource(activeTrack, reqId, {
+                failedSourceId: activeTrack.sourceId,
+                resumeSec: currentTimeRef.current,
+              }).then((switched) => {
+                if (!switched && playRequestIdRef.current === reqId) {
+                  showToast(t('music.streamLoadError'), 'warning');
+                }
+              });
+              return;
             }
+            showToast(t('music.streamLoadError'), 'warning');
           }}
         />
         {children}

@@ -731,6 +731,7 @@ function extractUrlFromResolved(res: unknown, fieldPath?: string): string {
 }
 
 export const MUSIC_QUALITIES: readonly MusicQuality[] = ['standard', 'high', 'lossless'] as const;
+export const MAX_AUTO_FALLBACK_SOURCES = 3;
 
 export function isMusicQuality(val: unknown): val is MusicQuality {
   return val === 'standard' || val === 'high' || val === 'lossless';
@@ -740,6 +741,16 @@ export function cycleMusicQuality(current: MusicQuality): MusicQuality {
   if (current === 'standard') return 'high';
   if (current === 'high') return 'lossless';
   return 'standard';
+}
+
+/**
+ * Returns the ordered quality downgrade chain starting at `requested`:
+ * `lossless -> high -> standard`, `high -> standard`, `standard`.
+ */
+export function getQualityFallbackChain(requested: MusicQuality): MusicQuality[] {
+  if (requested === 'lossless') return ['lossless', 'high', 'standard'];
+  if (requested === 'high') return ['high', 'standard'];
+  return ['standard'];
 }
 
 export function mapQualityForPluginFormat(
@@ -762,10 +773,20 @@ export function mapQualityForPluginFormat(
   return 'standard';
 }
 
-export async function resolveDynamicTrackStream(
+export interface ResolveStreamOptions {
+  /** Automatically downgrade lossless -> high -> standard when higher quality fails (default: true). */
+  allowDowngrade?: boolean;
+  /** Invoked when a lower quality tier succeeded after the requested tier failed. */
+  onDowngrade?: (from: MusicQuality, to: MusicQuality) => void;
+}
+
+const NON_RETRYABLE_QUALITY_ERROR_RE =
+  /does not support stream url resolution|has no streamurl configured|resolved stream endpoint url is invalid|内容安全策略|content security policy|unsafe-eval/i;
+
+async function resolveDynamicTrackStreamOnce(
   source: MusicSourceConfig,
   track: MusicTrack,
-  quality: MusicQuality | string = 'standard'
+  quality: MusicQuality | string
 ): Promise<string> {
   if (source.type === 'api-manifest') {
     const manifest = source.manifest;
@@ -900,6 +921,222 @@ export async function resolveDynamicTrackStream(
 
   if (track.streamUrl) return track.streamUrl;
   throw new Error('Track has no playable stream URL.');
+}
+
+export async function resolveDynamicTrackStream(
+  source: MusicSourceConfig,
+  track: MusicTrack,
+  quality: MusicQuality | string = 'standard',
+  opts?: ResolveStreamOptions
+): Promise<string> {
+  const allowDowngrade = opts?.allowDowngrade !== false;
+  const isDynamic = source.type === 'plugin-js' || source.type === 'api-manifest';
+
+  if (!isDynamic || !allowDowngrade || !isMusicQuality(quality)) {
+    return resolveDynamicTrackStreamOnce(source, track, quality);
+  }
+
+  const chain = getQualityFallbackChain(quality);
+  let lastErr: unknown = null;
+
+  for (const tier of chain) {
+    try {
+      const resolvedUrl = await resolveDynamicTrackStreamOnce(source, track, tier);
+      if (tier !== quality) {
+        opts?.onDowngrade?.(quality, tier);
+      }
+      return resolvedUrl;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err ?? '');
+      if (NON_RETRYABLE_QUALITY_ERROR_RE.test(msg)) {
+        throw err;
+      }
+    }
+  }
+
+  if (lastErr instanceof Error) {
+    throw lastErr;
+  }
+  throw new Error(String(lastErr || 'Stream resolution failed across all quality levels.'));
+}
+
+// ─── Track Similarity & Automatic Fallback Source Resolution ─────────────────
+
+const EDITION_SUFFIX_RE =
+  /[([（【](?:live|remix|dj|伴奏|纯音乐|instrumental|feat\.?[^)\]）】]*|ft\.?[^)\]）】]*|ver\.?[^)\]）】]*|版)[)\]）】]/gi;
+const MATCH_PUNCT_RE = /[\s\-_·.,，。!?！？'"“”‘’/\\|&:：;；()（）[\]【】]+/g;
+
+export function normalizeTrackMatchKey(value: string): string {
+  return value
+    .normalize('NFKC')
+    .replace(EDITION_SUFFIX_RE, ' ')
+    .replace(MATCH_PUNCT_RE, '')
+    .toLowerCase()
+    .trim();
+}
+
+function diceSimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.length < 2 || b.length < 2) {
+    return a.includes(b) || b.includes(a) ? 0.75 : 0;
+  }
+  const bigrams = new Map<string, number>();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    bigrams.set(bg, (bigrams.get(bg) ?? 0) + 1);
+  }
+  let overlap = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const count = bigrams.get(bg) ?? 0;
+    if (count > 0) {
+      overlap += 1;
+      bigrams.set(bg, count - 1);
+    }
+  }
+  return (2 * overlap) / (a.length - 1 + (b.length - 1));
+}
+
+const UNKNOWN_ARTIST_RE = /^(unknown|unknown artist|未知|未知歌手|群星|various artists)$/i;
+
+/**
+ * Scores similarity between a target track and a search candidate in `[0, 1]`.
+ * Title accounts for 65% and artist accounts for 35%.
+ */
+export function scoreTrackMatchSimilarity(
+  target: Pick<MusicTrack, 'title' | 'artist'>,
+  candidate: Pick<MusicTrack, 'title' | 'artist'>
+): number {
+  const tTitle = normalizeTrackMatchKey(target.title);
+  const cTitle = normalizeTrackMatchKey(candidate.title);
+  if (!tTitle || !cTitle) return 0;
+
+  let titleScore: number;
+  if (tTitle === cTitle) {
+    titleScore = 1;
+  } else if (cTitle.includes(tTitle) || tTitle.includes(cTitle)) {
+    const ratio = Math.min(tTitle.length, cTitle.length) / Math.max(tTitle.length, cTitle.length);
+    titleScore = 0.72 + ratio * 0.25;
+  } else {
+    titleScore = diceSimilarity(tTitle, cTitle);
+  }
+
+  const rawTargetArtist = target.artist.trim();
+  const tArtist = normalizeTrackMatchKey(rawTargetArtist);
+  const cArtist = normalizeTrackMatchKey(candidate.artist);
+
+  let artistScore: number;
+  if (!tArtist || UNKNOWN_ARTIST_RE.test(rawTargetArtist)) {
+    artistScore = 0.6;
+  } else if (!cArtist) {
+    artistScore = 0.25;
+  } else if (tArtist === cArtist || cArtist.includes(tArtist) || tArtist.includes(cArtist)) {
+    artistScore = 1;
+  } else {
+    artistScore = diceSimilarity(tArtist, cArtist);
+  }
+
+  return Number((titleScore * 0.65 + artistScore * 0.35).toFixed(4));
+}
+
+export interface AutoFallbackResolveHit {
+  streamUrl: string;
+  source: MusicSourceConfig;
+  matchedTrack: MusicTrack;
+  similarity: number;
+  downgradedTo?: MusicQuality;
+}
+
+export interface AutoFallbackResolveOutcome {
+  hit: AutoFallbackResolveHit | null;
+  attemptedSourceIds: string[];
+}
+
+export async function findFallbackTrackStream(params: {
+  track: MusicTrack;
+  sources: MusicSourceConfig[];
+  quality: MusicQuality;
+  failedSourceIds: Set<string>;
+  maxAttempts?: number;
+  minSimilarity?: number;
+}): Promise<AutoFallbackResolveOutcome> {
+  const {
+    track,
+    sources,
+    quality,
+    failedSourceIds,
+    maxAttempts = MAX_AUTO_FALLBACK_SOURCES,
+    minSimilarity = 0.55,
+  } = params;
+
+  const cap = Math.max(0, maxAttempts);
+  if (cap === 0) return { hit: null, attemptedSourceIds: [] };
+
+  const candidates = sources
+    .filter(
+      (src) =>
+        !failedSourceIds.has(src.id) &&
+        isDynamicSearchableSource(src) &&
+        Boolean(src.capabilities?.resolveStream)
+    )
+    .slice(0, cap);
+
+  if (candidates.length === 0) {
+    return { hit: null, attemptedSourceIds: [] };
+  }
+
+  const artistClean = UNKNOWN_ARTIST_RE.test(track.artist.trim()) ? '' : track.artist.trim();
+  const query = `${track.title.trim()} ${artistClean}`.trim();
+  if (!query) return { hit: null, attemptedSourceIds: [] };
+
+  const attemptedSourceIds: string[] = [];
+
+  for (const candidateSource of candidates) {
+    attemptedSourceIds.push(candidateSource.id);
+    failedSourceIds.add(candidateSource.id);
+
+    try {
+      const results = await searchDynamicSource(candidateSource, query, 1, 8);
+      if (results.length === 0) continue;
+
+      let bestTrack: MusicTrack | null = null;
+      let bestScore = -1;
+      for (const cand of results) {
+        const score = scoreTrackMatchSimilarity(track, cand);
+        if (score > bestScore) {
+          bestScore = score;
+          bestTrack = cand;
+        }
+      }
+
+      if (!bestTrack || bestScore < minSimilarity) continue;
+
+      let downgradedTo: MusicQuality | undefined;
+      const streamUrl = await resolveDynamicTrackStream(candidateSource, bestTrack, quality, {
+        allowDowngrade: true,
+        onDowngrade: (_from, to) => {
+          downgradedTo = to;
+        },
+      });
+
+      return {
+        hit: {
+          streamUrl,
+          source: candidateSource,
+          matchedTrack: bestTrack,
+          similarity: bestScore,
+          downgradedTo,
+        },
+        attemptedSourceIds,
+      };
+    } catch {
+      // Try next prioritized candidate source
+    }
+  }
+
+  return { hit: null, attemptedSourceIds };
 }
 
 function extractLrcFromResolved(res: unknown, fieldPath?: string): string | undefined {

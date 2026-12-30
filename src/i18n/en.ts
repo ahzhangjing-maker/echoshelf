@@ -1086,4 +1086,7 @@ export const EN_DICT: Record<I18nKey, string> = {
     'Imported "{name}" (stream resolution only, no search API). Pair it with a searchable MusicFree / OpenAPI source, or import M3U / JSON / local music.',
   'music.pluginsResolveOnlyAddedMulti':
     'Imported {count} plugins (stream resolution only, no search API). Pair them with a searchable source or import M3U / local music.',
+  'music.autoSwitchedSource': 'Automatically switched to source {name}',
+  'music.qualityDowngraded': 'Requested quality unavailable; automatically downgraded to {quality}',
+  'music.autoFallbackExhausted': 'Unable to play track across primary and fallback sources',
 };

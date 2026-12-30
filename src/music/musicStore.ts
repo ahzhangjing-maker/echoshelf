@@ -105,3 +105,42 @@ export function insertTrackNextInQueue(
   const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
   return [...filtered.slice(0, insertAt), track, ...filtered.slice(insertAt)];
 }
+
+/**
+ * Reorder a music source one position up or down to adjust priority for
+ * auto-fallback playback and multi-source search.
+ */
+export function moveMusicSourceOrder(
+  sources: MusicSourceConfig[],
+  sourceId: string,
+  direction: 'up' | 'down'
+): MusicSourceConfig[] {
+  const idx = sources.findIndex((s) => s.id === sourceId);
+  if (idx < 0) return sources;
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= sources.length) return sources;
+  const next = [...sources];
+  const [moved] = next.splice(idx, 1);
+  next.splice(targetIdx, 0, moved);
+  return next;
+}
+
+export function reorderMusicSources(
+  sources: MusicSourceConfig[],
+  fromIndex: number,
+  toIndex: number
+): MusicSourceConfig[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= sources.length ||
+    toIndex >= sources.length ||
+    fromIndex === toIndex
+  ) {
+    return sources;
+  }
+  const next = [...sources];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}

@@ -32,7 +32,16 @@ import {
 import { isTauriDesktop } from '../utils/nativeFetch';
 import type { ReaderBackupSlice } from '../reader/readerPrefs';
 import type { BookSpeedOverride } from '../context/bookSpeedHelpers';
-import { clampLyricsOffsetSec } from '../music/musicStore';
+import type { MusicPlaylist, MusicSourceConfig, MusicTrack } from '../types/music';
+import {
+  clampLyricsOffsetSec,
+  loadSavedMusicSources,
+  loadSavedMusicTracks,
+  saveMusicSources,
+  saveMusicTracks,
+} from '../music/musicStore';
+import { loadSavedPlaylists, savePlaylists } from '../music/playlistStore';
+import { loadSavedFavoriteIds, saveFavoriteIds } from '../context/musicPlayerStorage';
 import {
   applySettingsSecrets,
   emptySecretMap,
@@ -183,6 +192,13 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   },
 };
 
+export interface MusicBackupSlice {
+  sources: MusicSourceConfig[];
+  playlists: MusicPlaylist[];
+  tracks: MusicTrack[];
+  favoriteIds: string[];
+}
+
 export interface EchoShelfBackupPayload {
   app: 'EchoShelf';
   schemaVersion: 1 | 2;
@@ -198,6 +214,130 @@ export interface EchoShelfBackupPayload {
   readerState?: ReaderBackupSlice;
   bookSpeeds?: Record<string, BookSpeedOverride>;
   lyricsOffsets?: Record<string, number>;
+  /** Music sources (LX/MusicFree metadata + platforms/priority), custom playlists, remote tracks & favorites */
+  musicSync?: MusicBackupSlice;
+}
+
+export const MUSIC_SYNC_RESTORED_EVENT = 'echoshelf:music-sync-restored';
+
+export function exportMusicBackupSlice(opts?: { includeSecrets?: boolean }): MusicBackupSlice {
+  if (typeof window === 'undefined') {
+    return { sources: [], playlists: [], tracks: [], favoriteIds: [] };
+  }
+  const includeSecrets = Boolean(opts?.includeSecrets);
+  const sources = loadSavedMusicSources().map((src) =>
+    includeSecrets
+      ? src
+      : {
+          ...src,
+          username: src.username ? '' : src.username,
+          password: src.password ? '' : src.password,
+        }
+  );
+  const playlists = loadSavedPlaylists();
+  const tracks = loadSavedMusicTracks().filter((tr) => !tr.streamUrl?.startsWith('blob:'));
+  const favoriteIds = loadSavedFavoriteIds();
+  return { sources, playlists, tracks, favoriteIds };
+}
+
+export function mergeMusicBackupSlices(
+  local: MusicBackupSlice,
+  remote: MusicBackupSlice
+): MusicBackupSlice {
+  // 1) Music sources: preserve local priority order, merge by recency (lastSyncedAt / addedAt), keep local secrets
+  const remoteSrcMap = new Map(remote.sources.map((s) => [s.id, s]));
+  const mergedSources: MusicSourceConfig[] = local.sources.map((loc) => {
+    const rem = remoteSrcMap.get(loc.id);
+    if (!rem) return loc;
+    const locTs = loc.lastSyncedAt ?? loc.addedAt ?? 0;
+    const remTs = rem.lastSyncedAt ?? rem.addedAt ?? 0;
+    const winner = remTs > locTs ? rem : loc;
+    return {
+      ...winner,
+      username: winner.username || loc.username || rem.username,
+      password: winner.password || loc.password || rem.password,
+    };
+  });
+  const localSrcIds = new Set(local.sources.map((s) => s.id));
+  for (const rem of remote.sources) {
+    if (!localSrcIds.has(rem.id)) mergedSources.push(rem);
+  }
+
+  // 2) Playlists: merge by updatedAt, union trackIds so stale devices never drop songs
+  const remotePlMap = new Map(remote.playlists.map((p) => [p.id, p]));
+  const mergedPlaylists: MusicPlaylist[] = local.playlists.map((loc) => {
+    const rem = remotePlMap.get(loc.id);
+    if (!rem) return loc;
+    const remNewer = (rem.updatedAt ?? 0) > (loc.updatedAt ?? 0);
+    const primary = remNewer ? rem : loc;
+    const secondary = remNewer ? loc : rem;
+    const trackIds = Array.from(new Set([...primary.trackIds, ...secondary.trackIds])).slice(0, 500);
+    return {
+      ...primary,
+      sourceUrl: primary.sourceUrl || secondary.sourceUrl,
+      lastSyncedAt: Math.max(loc.lastSyncedAt ?? 0, rem.lastSyncedAt ?? 0) || undefined,
+      updatedAt: Math.max(loc.updatedAt ?? 0, rem.updatedAt ?? 0),
+      trackIds,
+    };
+  });
+  const localPlIds = new Set(local.playlists.map((p) => p.id));
+  for (const rem of remote.playlists) {
+    if (!localPlIds.has(rem.id)) mergedPlaylists.push(rem);
+  }
+
+  // 3) Tracks: dedupe by id (prefer entry with streamUrl)
+  const trackMap = new Map<string, MusicTrack>();
+  for (const tr of local.tracks) trackMap.set(tr.id, tr);
+  for (const tr of remote.tracks) {
+    const prev = trackMap.get(tr.id);
+    if (!prev || (!prev.streamUrl && tr.streamUrl)) {
+      trackMap.set(tr.id, tr);
+    }
+  }
+
+  // 4) Favorites: union
+  const favoriteIds = Array.from(new Set([...local.favoriteIds, ...remote.favoriteIds]));
+
+  return {
+    sources: mergedSources,
+    playlists: mergedPlaylists,
+    tracks: Array.from(trackMap.values()),
+    favoriteIds,
+  };
+}
+
+export function restoreMusicBackupSlice(
+  incoming: MusicBackupSlice | undefined,
+  strategy: 'merge' | 'replace'
+): void {
+  if (typeof window === 'undefined' || !incoming) return;
+  const current = exportMusicBackupSlice({ includeSecrets: true });
+  const next: MusicBackupSlice =
+    strategy === 'replace'
+      ? {
+          sources: incoming.sources.map((src) => {
+            const localMatch = current.sources.find((c) => c.id === src.id);
+            return {
+              ...src,
+              username: src.username || localMatch?.username,
+              password: src.password || localMatch?.password,
+            };
+          }),
+          playlists: incoming.playlists,
+          tracks: incoming.tracks,
+          favoriteIds: incoming.favoriteIds,
+        }
+      : mergeMusicBackupSlices(current, incoming);
+
+  saveMusicSources(next.sources);
+  savePlaylists(next.playlists);
+  saveMusicTracks(next.tracks);
+  saveFavoriteIds(next.favoriteIds);
+  try {
+    window.dispatchEvent(new CustomEvent(MUSIC_SYNC_RESTORED_EVENT));
+  } catch {
+    // ignore in non-browser test envs
+  }
 }
 
 const LYRICS_OFFSETS_BACKUP_KEY = 'echoshelf_music_lyrics_offsets_v1';

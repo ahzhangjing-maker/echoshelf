@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { probeAudioDuration } from './localImport';
+import {
+  normalizeImportedText,
+  probeAudioDuration,
+  splitTextIntoChapters,
+} from './localImport';
 
 const originalCreate = URL.createObjectURL;
 const originalRevoke = URL.revokeObjectURL;
@@ -59,5 +63,35 @@ describe('probeAudioDuration timeout guard', () => {
 
     await expect(probeAudioDuration(new Blob(['x']), 6000)).resolves.toBe(123);
     expect(revoke).toHaveBeenCalledWith('blob:ok');
+  });
+});
+
+describe('normalizeImportedText & Chinese chapter detection', () => {
+  it('strips invisible control/zero-width chars and collapses excessive blank lines', () => {
+    const raw = '\uFEFF第一段\u200B内容\u0007\r\n\r\n\r\n\r\n第二段\u00AD文字   \n\n\n第三段';
+    expect(normalizeImportedText(raw)).toBe('第一段内容\n\n第二段文字\n\n第三段');
+  });
+
+  it('recognizes indented Chinese chapter titles, 卷/番外/后记 headings', () => {
+    const raw = [
+      '　　楔子 江南夜雨',
+      '开篇段落。',
+      '',
+      '',
+      '',
+      '　　第 1 章 初入长安',
+      '第一章正文。',
+      '卷二 风起云涌',
+      '卷二正文。',
+      '番外 故人归',
+      '番外正文。',
+    ].join('\n');
+    const chapters = splitTextIntoChapters(raw, '测试小说', { normalizeText: true });
+    expect(chapters.map((c) => c.title)).toEqual([
+      '楔子 江南夜雨',
+      '第 1 章 初入长安',
+      '卷二 风起云涌',
+      '番外 故人归',
+    ]);
   });
 });

@@ -1288,4 +1288,33 @@ export const EN_DICT: Record<I18nKey, string> = {
   'music.shortcutsHintBar': 'Shortcuts: Space Play/Pause · Shift+←/→ Prev/Next · L Desktop Lyrics',
   'music.shortcutsEnabled': 'Shortcuts On',
   'music.shortcutsDisabled': 'Shortcuts Off',
+  'webdav.syncScopeTitle': 'Cross-Device Sync Contents',
+  'webdav.syncScopeItems':
+    'Includes: {books} books & podcasts (intro/outro skip, progress, per-book voice), {notes} notes, {musicSources} music sources (LX platforms & priority), {playlists} playlists, and reader preferences',
+  'webdav.includeSecretsLabel':
+    'Include sensitive credentials in sync (API keys / source passwords; off by default)',
+  'webdav.syncNowBtn': 'Sync Now (Smart Merge)',
+  'webdav.pullOverwriteBtn': 'Pull & Overwrite Local',
+  'webdav.pushOverwriteBtn': 'Push & Overwrite Remote',
+  'webdav.actionsExplain':
+    '"Sync Now" merges newer progress, notes, playlists, and music sources by timestamp across devices; use Pull/Push Overwrite only for forced one-way replacement.',
+  'webdav.conflictMergedNotice':
+    'Detected cross-device changes ({remoteBooks} newer remote, {localBooks} newer local, {remotePlaylists} new remote playlists) — merged automatically by timestamp.',
+  'webdav.syncNowDone':
+    'Smart sync complete ({books} books/podcasts · {musicSources} music sources · {playlists} playlists)',
+  'webdav.pushOverwriteDone':
+    'Pushed and overwrote remote snapshot ({books} books/podcasts · {musicSources} music sources · {playlists} playlists)',
+  'webdav.pullOverwriteDone': 'Pulled from WebDAV and overwrote local data',
+  'podcasts.skipIntroOutroTitle': 'Skip Intro / Outro',
+  'podcasts.skipIntroLabel': 'Skip intro',
+  'podcasts.skipOutroLabel': 'Skip outro',
+  'podcasts.skipCustomPlaceholder': 'Custom s',
+  'podcasts.skipSavedToast': 'Saved "{title}" skip settings: intro {intro}s / outro {outro}s',
+  'podcasts.sleepTimerBtn': 'Sleep Timer',
+  'podcasts.sleepEndOfEpisode': 'End of episode',
+  'podcasts.sleepFadeHint': 'Smooth 5s fade-out before stopping',
+  'podcasts.sleepEndOfEpisodeToast': 'Sleep timer set to end of episode (with 5s fade-out)',
+  'reader.bookVoiceRemembered': 'Remembered voice for this book: {voice}',
+  'import.normalizeTextLabel':
+    'Auto-normalize imported text (collapse blank lines, strip control chars, improve Chinese chapter detection)',
 };

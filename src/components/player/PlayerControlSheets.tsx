@@ -27,6 +27,7 @@ interface PlayerControlSheetsProps {
   sleepPresets: number[];
   sleepTimer: SleepTimerMode;
   settings: PlayerSettings;
+  bookBoundVoiceId?: string;
   availableVoices: TTSVoiceOption[];
   groupedVoices: GroupedSystemVoices;
   isCurrentAudioCorsSafe: boolean;
@@ -34,6 +35,7 @@ interface PlayerControlSheetsProps {
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onSetRate: (rate: number) => void;
   onResetBookRate?: () => void;
+  onRememberBookVoice?: (voiceId: string) => void;
   onUpdateSettings: (patch: Partial<PlayerSettings>) => void;
   onSetSleepTimer: (timer: SleepTimerMode) => void;
   onSetLoopPointA: () => void;
@@ -53,6 +55,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
   sleepPresets,
   sleepTimer,
   settings,
+  bookBoundVoiceId,
   availableVoices,
   groupedVoices,
   isCurrentAudioCorsSafe,
@@ -60,6 +63,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
   t,
   onSetRate,
   onResetBookRate,
+  onRememberBookVoice,
   onUpdateSettings,
   onSetSleepTimer,
   onSetLoopPointA,
@@ -268,9 +272,13 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
             {t('player.voicePickTitle', { n: availableVoices.length })}
           </div>
           <select
-            value={settings.ttsVoiceURI}
-            onChange={(e) => onUpdateSettings({ ttsVoiceURI: e.target.value })}
-            className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+            value={bookBoundVoiceId ?? settings.ttsVoiceURI}
+            onChange={(e) => {
+              const nextVoice = e.target.value;
+              onUpdateSettings({ ttsVoiceURI: nextVoice });
+              onRememberBookVoice?.(nextVoice);
+            }}
+            className="w-full min-w-0 max-w-full px-3 py-2 rounded-xl text-xs border outline-none"
             style={{
               backgroundColor: 'var(--bg-elevated)',
               borderColor: 'var(--border-subtle)',

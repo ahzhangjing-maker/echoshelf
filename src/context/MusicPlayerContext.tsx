@@ -49,6 +49,7 @@ import {
   saveMusicSources,
   saveMusicTracks,
 } from '../music/musicStore';
+import { MUSIC_SYNC_RESTORED_EVENT } from '../storage/libraryStore';
 import { schedulePersist } from '../storage/persistScheduler';
 import type {
   MusicPlaylist,
@@ -321,6 +322,25 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const updateQueue = useCallback((nextQueue: MusicTrack[]) => {
     queueRef.current = nextQueue;
     setQueue(nextQueue);
+  }, []);
+
+  // Reload in-memory music state immediately whenever WebDAV/backup restores musicSync
+  useEffect(() => {
+    const onMusicRestored = () => {
+      const nextSources = loadSavedMusicSources();
+      const nextTracks = loadSavedMusicTracks();
+      const nextPlaylists = loadSavedPlaylists();
+      const nextFavs = loadSavedFavoriteIds();
+      sourcesRef.current = nextSources;
+      setSources(nextSources);
+      tracksRef.current = nextTracks;
+      setTracks(nextTracks);
+      playlistsRef.current = nextPlaylists;
+      setPlaylists(nextPlaylists);
+      setFavoriteIds(nextFavs);
+    };
+    window.addEventListener(MUSIC_SYNC_RESTORED_EVENT, onMusicRestored);
+    return () => window.removeEventListener(MUSIC_SYNC_RESTORED_EVENT, onMusicRestored);
   }, []);
 
   // Skip redundant localStorage serialization on initial mount and coalesce rapid writes

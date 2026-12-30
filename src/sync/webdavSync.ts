@@ -3,7 +3,11 @@ import {
   type EchoShelfBackupPayload,
   parseLibraryBackup,
 } from '../storage/libraryStore';
-import { mergeWebDavBackups } from '../context/backupHelpers';
+import {
+  detectWebDavSyncConflicts,
+  mergeWebDavBackups,
+  type WebDavConflictSummary,
+} from '../context/backupHelpers';
 import { nativeFetch } from '../utils/nativeFetch';
 
 export function isPrivateNetworkHost(hostname: string): boolean {
@@ -150,8 +154,13 @@ export async function testWebDavConnection(config: WebDAVConfig): Promise<{
 export async function uploadBackupToWebDav(
   config: WebDAVConfig,
   payload: EchoShelfBackupPayload,
-  options?: { keepalive?: boolean }
-): Promise<{ merged: boolean; synced: boolean }> {
+  options?: { keepalive?: boolean; forceOverwrite?: boolean }
+): Promise<{
+  merged: boolean;
+  synced: boolean;
+  mergedPayload: EchoShelfBackupPayload;
+  conflictSummary?: WebDavConflictSummary;
+}> {
   const url = buildWebDavFileUrl(config.endpointUrl, config.remotePath);
   const headers = {
     ...buildAuthHeaders(config),
@@ -159,7 +168,7 @@ export async function uploadBackupToWebDav(
   };
 
   // 1) Pull the remote snapshot (if any) and capture its ETag for a conditional PUT.
-  //    A blind overwrite here is exactly what caused multi-device data loss (P0-03).
+  //    A blind overwrite here is avoided unless the user explicitly requested forceOverwrite.
   let remote: EchoShelfBackupPayload | null = null;
   let etag: string | undefined;
   let remoteExists = false;
@@ -167,22 +176,25 @@ export async function uploadBackupToWebDav(
     if (!v) return undefined;
     return v.startsWith('W/') ? v.slice(2) : v;
   };
-  const getRes = await nativeFetch(url, { method: 'GET', headers }).catch(() => null);
-  if (getRes && getRes.ok) {
-    remoteExists = true;
-    etag = normEtag(getRes.headers.get('etag'));
-    try {
-      remote = parseLibraryBackup(await getRes.text());
-    } catch {
-      remote = null; // corrupt remote -> fall back to plain push of ours
+  if (!options?.forceOverwrite) {
+    const getRes = await nativeFetch(url, { method: 'GET', headers }).catch(() => null);
+    if (getRes && getRes.ok) {
+      remoteExists = true;
+      etag = normEtag(getRes.headers.get('etag'));
+      try {
+        remote = parseLibraryBackup(await getRes.text());
+      } catch {
+        remote = null; // corrupt remote -> fall back to plain push of ours
+      }
     }
   }
 
-  // 2) Field-level merge so a stale device never wipes newer remote progress / notes.
-  //    mergeWebDavBackups preserves local media pointers (blob / cache / zero-copy paths).
+  // 2) Field-level merge so a stale device never wipes newer remote progress / notes / playlists.
   let outgoing = payload;
   let merged = false;
-  if (remoteExists && remote) {
+  let conflictSummary: WebDavConflictSummary | undefined;
+  if (!options?.forceOverwrite && remoteExists && remote) {
+    conflictSummary = detectWebDavSyncConflicts(payload, remote);
     outgoing = mergeWebDavBackups(payload, remote);
     merged = true;
   }
@@ -234,7 +246,7 @@ export async function uploadBackupToWebDav(
       `上传至 WebDAV 失败（HTTP ${putRes?.status ?? 'network'}），请检查目录是否存在及写权限。`
     );
   }
-  return { merged, synced: true };
+  return { merged, synced: true, mergedPayload: outgoing, conflictSummary };
 }
 
 export async function downloadBackupFromWebDav(

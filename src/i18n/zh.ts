@@ -1275,6 +1275,35 @@ export const ZH_DICT = {
   'music.shortcutsHintBar': '快捷键：Space 播放/暂停 · Shift+←/→ 切歌 · L 桌面歌词',
   'music.shortcutsEnabled': '快捷键已开启',
   'music.shortcutsDisabled': '快捷键已关闭',
+  'webdav.syncScopeTitle': '跨端同步内容明细',
+  'webdav.syncScopeItems':
+    '包含：{books} 本书与播客（含跳过片头/片尾、进度与独立音色）、{notes} 条高亮笔记、{musicSources} 个音乐音源（含洛雪平台与优先级）、{playlists} 个歌单、阅读偏好',
+  'webdav.includeSecretsLabel':
+    '随同步包含敏感凭据（API Key / 音源密码，默认关闭以防明文泄露）',
+  'webdav.syncNowBtn': '立即智能同步',
+  'webdav.pullOverwriteBtn': '拉取覆盖本地',
+  'webdav.pushOverwriteBtn': '推送覆盖云端',
+  'webdav.actionsExplain':
+    '「立即智能同步」会按时间戳双向合并两端较新的进度、笔记、歌单与音源；「拉取覆盖 / 推送覆盖」仅在需要单向强制覆盖时使用。',
+  'webdav.conflictMergedNotice':
+    '检测到两端存在更新差异（云端较新 {remoteBooks} 项 / 本地较新 {localBooks} 项 / 云端新增歌单 {remotePlaylists} 个），已按时间戳自动合并避免覆盖丢失。',
+  'webdav.syncNowDone':
+    '双向智能同步完成（{books} 本书/播客 · {musicSources} 个音源 · {playlists} 个歌单）',
+  'webdav.pushOverwriteDone':
+    '已推送覆盖云端快照（{books} 本书/播客 · {musicSources} 个音源 · {playlists} 个歌单）',
+  'webdav.pullOverwriteDone': '已从 WebDAV 拉取并覆盖恢复本地数据',
+  'podcasts.skipIntroOutroTitle': '跳过片头 / 片尾',
+  'podcasts.skipIntroLabel': '跳过片头',
+  'podcasts.skipOutroLabel': '跳过片尾',
+  'podcasts.skipCustomPlaceholder': '自定义秒',
+  'podcasts.skipSavedToast': '已保存「{title}」片头 {intro}s / 片尾 {outro}s 设置',
+  'podcasts.sleepTimerBtn': '睡眠定时',
+  'podcasts.sleepEndOfEpisode': '播完本集结束',
+  'podcasts.sleepFadeHint': '最后 5 秒音量平滑渐弱',
+  'podcasts.sleepEndOfEpisodeToast': '已设为「播完本集结束」（最后 5 秒平滑渐弱）',
+  'reader.bookVoiceRemembered': '已为本书记住音色：{voice}',
+  'import.normalizeTextLabel':
+    '导入时自动规范化文本（合并多余空行、清理不可见控制字符、优化中文章节识别）',
 } as const;
 
 export type I18nKey = keyof typeof ZH_DICT;

@@ -831,7 +831,7 @@ const AppShell: React.FC = () => {
 
       {/* Mobile Header */}
       <header
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-2.5 pt-safe border-b backdrop-blur-md"
+        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 pb-2.5 pt-safe border-b backdrop-blur-md min-w-0 max-w-full"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -906,7 +906,7 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 ${mainBottomPad}`}
+        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
       >
         <div
           className={`w-full min-w-0 mx-auto ${
@@ -1043,7 +1043,7 @@ const AppShell: React.FC = () => {
       {/* Mobile Bottom Tab Bar — 5 Primary Pillars */}
       <nav
         aria-label={t('app.mobileNavAria')}
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 border-t grid grid-cols-5 pt-1.5 pb-safe px-1 backdrop-blur-md max-w-full overflow-hidden"
         style={{
           backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
           borderColor: 'var(--border-subtle)',
@@ -1058,7 +1058,7 @@ const AppShell: React.FC = () => {
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => setActiveTab(pillar.id)}
-              className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors"
+              className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors min-w-0"
               style={{ color: isActive ? 'var(--accent-text)' : 'var(--text-muted)' }}
             >
               {isActive && (
@@ -1078,7 +1078,7 @@ const AppShell: React.FC = () => {
                   />
                 )}
               </span>
-              <span>{t(pillar.shortKey)}</span>
+              <span className="truncate max-w-full">{t(pillar.shortKey)}</span>
             </button>
           );
         })}

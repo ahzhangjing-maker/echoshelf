@@ -13,8 +13,10 @@ import { exportReaderBackupSlice } from '../reader/readerPrefs';
 import { loadBookSpeedMap } from '../context/bookSpeedHelpers';
 import {
   DEFAULT_SETTINGS,
+  exportMusicBackupSlice,
   loadLyricsOffsetsForBackup,
   type EchoShelfBackupPayload,
+  type MusicBackupSlice,
 } from './libraryStore';
 
 export function createLibraryBackup(params: {
@@ -26,21 +28,28 @@ export function createLibraryBackup(params: {
   playQueue?: PlayQueueItem[];
   voicePresets?: VoicePreset[];
   collections?: string[];
+  includeSecrets?: boolean;
+  musicSync?: MusicBackupSlice;
 }): EchoShelfBackupPayload {
-  // Never export sensitive remote API keys or WebDAV passwords inside plaintext shareable backups unless explicitly kept
-  const sanitizedSettings: PlayerSettings = {
-    ...params.settings,
-    ttsConfig: { ...params.settings.ttsConfig, compatApiKey: '' },
-    aiConfig: { ...params.settings.aiConfig, apiKey: '' },
-    webdavConfig: { ...params.settings.webdavConfig, password: '' },
-    audiobookshelfConfig: {
-      ...(params.settings.audiobookshelfConfig ?? DEFAULT_SETTINGS.audiobookshelfConfig),
-      apiToken: '',
-    },
-  };
+  const includeSecrets = Boolean(params.includeSecrets);
+  // Never export sensitive remote API keys or WebDAV passwords inside plaintext shareable backups unless explicitly opted in
+  const sanitizedSettings: PlayerSettings = includeSecrets
+    ? { ...params.settings }
+    : {
+        ...params.settings,
+        ttsConfig: { ...params.settings.ttsConfig, compatApiKey: '' },
+        aiConfig: { ...params.settings.aiConfig, apiKey: '' },
+        webdavConfig: { ...params.settings.webdavConfig, password: '' },
+        audiobookshelfConfig: {
+          ...(params.settings.audiobookshelfConfig ?? DEFAULT_SETTINGS.audiobookshelfConfig),
+          apiToken: '',
+        },
+      };
   // Sanitize credential-bearing URLs baked into books (e.g. Audiobookshelf ?token=...) so a
-  // shareable/exported/WebDAV snapshot never carries a live remote API token.
-  const sanitizedBooks = params.books.map((b) => sanitizeBookForExport(b));
+  // shareable/exported/WebDAV snapshot never carries a live remote API token unless opted in.
+  const sanitizedBooks = includeSecrets
+    ? params.books
+    : params.books.map((b) => sanitizeBookForExport(b));
   return {
     app: 'EchoShelf',
     schemaVersion: 2,
@@ -56,6 +65,7 @@ export function createLibraryBackup(params: {
     readerState: exportReaderBackupSlice(),
     bookSpeeds: loadBookSpeedMap(),
     lyricsOffsets: loadLyricsOffsetsForBackup(),
+    musicSync: params.musicSync ?? exportMusicBackupSlice({ includeSecrets }),
   };
 }
 
@@ -105,6 +115,15 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
       typeof obj.lyricsOffsets === 'object' &&
       !Array.isArray(obj.lyricsOffsets)
         ? obj.lyricsOffsets
+        : undefined,
+    musicSync:
+      obj.musicSync && typeof obj.musicSync === 'object' && !Array.isArray(obj.musicSync)
+        ? {
+            sources: Array.isArray(obj.musicSync.sources) ? obj.musicSync.sources : [],
+            playlists: Array.isArray(obj.musicSync.playlists) ? obj.musicSync.playlists : [],
+            tracks: Array.isArray(obj.musicSync.tracks) ? obj.musicSync.tracks : [],
+            favoriteIds: Array.isArray(obj.musicSync.favoriteIds) ? obj.musicSync.favoriteIds : [],
+          }
         : undefined,
   };
 }

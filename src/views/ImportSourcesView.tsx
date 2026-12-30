@@ -79,6 +79,7 @@ export const ImportSourcesView: React.FC = () => {
   const [importProgressText, setImportProgressText] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [customAuthor, setCustomAuthor] = useState('');
+  const [normalizeText, setNormalizeText] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
 
   // OPDS Catalog state (shared between Smart Link auto-detect & Private NAS OPDS)
@@ -423,6 +424,7 @@ export const ImportSourcesView: React.FC = () => {
         const book = await importEpubFile(epub, {
           title: epubFiles.length === 1 && customTitle ? customTitle : undefined,
           author: epubFiles.length === 1 && customAuthor ? customAuthor : undefined,
+          normalizeText,
         });
         book.copyrightStatus = 'personal-local';
         addBook(book, false);
@@ -434,6 +436,7 @@ export const ImportSourcesView: React.FC = () => {
         const book = await importTxtFile(txt, {
           title: txtFiles.length === 1 && customTitle ? customTitle : undefined,
           author: txtFiles.length === 1 && customAuthor ? customAuthor : undefined,
+          normalizeText,
         });
         book.copyrightStatus = 'personal-local';
         addBook(book, false);
@@ -1173,12 +1176,14 @@ export const ImportSourcesView: React.FC = () => {
           importProgressText={importProgressText}
           customTitle={customTitle}
           customAuthor={customAuthor}
+          normalizeText={normalizeText}
           fileInputRef={fileInputRef}
           onDesktopFolderScan={() => void handleDesktopFolderScan()}
           onSetDragging={setIsDragging}
           onProcessFiles={(files) => void processFiles(files)}
           onChangeCustomTitle={setCustomTitle}
           onChangeCustomAuthor={setCustomAuthor}
+          onChangeNormalizeText={setNormalizeText}
         />
       )}
 

@@ -8,7 +8,10 @@ import type {
   VoicePreset,
   WebDAVConfig,
 } from '../types/book';
-import type { EchoShelfBackupPayload } from '../storage/libraryStore';
+import {
+  mergeMusicBackupSlices,
+  type EchoShelfBackupPayload,
+} from '../storage/libraryStore';
 
 function pickProgressSource(current: Book, incoming: Book): Book {
   const curTime = current.lastPlayedAt ?? 0;
@@ -321,6 +324,60 @@ function preserveLocalMediaBook(current: Book, incoming: Book): Book {
   };
 }
 
+export interface WebDavConflictSummary {
+  hasConflicts: boolean;
+  newerRemoteBooks: number;
+  newerLocalBooks: number;
+  remoteOnlyPlaylists: number;
+  remoteOnlyMusicSources: number;
+}
+
+/**
+ * Inspects local vs remote WebDAV snapshots so the UI can warn when both sides have diverged
+ * and explain how timestamp-based merging resolved them without data loss.
+ */
+export function detectWebDavSyncConflicts(
+  local: EchoShelfBackupPayload,
+  remote: EchoShelfBackupPayload
+): WebDavConflictSummary {
+  const localById = new Map(local.books.map((b) => [b.id, b]));
+  let newerRemoteBooks = 0;
+  let newerLocalBooks = 0;
+  for (const r of remote.books) {
+    const l = localById.get(r.id);
+    if (!l) {
+      newerRemoteBooks += 1;
+      continue;
+    }
+    const rTs = Math.max(r.lastPlayedAt ?? 0, r.updatedAt ?? 0);
+    const lTs = Math.max(l.lastPlayedAt ?? 0, l.updatedAt ?? 0);
+    if (rTs > lTs) newerRemoteBooks += 1;
+    else if (lTs > rTs) newerLocalBooks += 1;
+  }
+
+  const localPlIds = new Set((local.musicSync?.playlists ?? []).map((p) => p.id));
+  const remoteOnlyPlaylists = (remote.musicSync?.playlists ?? []).filter(
+    (p) => !localPlIds.has(p.id)
+  ).length;
+
+  const localSrcIds = new Set((local.musicSync?.sources ?? []).map((s) => s.id));
+  const remoteOnlyMusicSources = (remote.musicSync?.sources ?? []).filter(
+    (s) => !localSrcIds.has(s.id)
+  ).length;
+
+  return {
+    hasConflicts:
+      (newerRemoteBooks > 0 && newerLocalBooks > 0) ||
+      newerRemoteBooks > 0 ||
+      remoteOnlyPlaylists > 0 ||
+      remoteOnlyMusicSources > 0,
+    newerRemoteBooks,
+    newerLocalBooks,
+    remoteOnlyPlaylists,
+    remoteOnlyMusicSources,
+  };
+}
+
 /**
  * Field-level merge of a remote backup into local state, protecting this device's
  * local media pointers and never allowing the remote to wipe newer local progress.
@@ -341,6 +398,14 @@ export function mergeWebDavBackups(
     ...remote.books.filter((b) => !localIds.has(b.id)),
   ];
 
+  const mergedMusicSync =
+    local.musicSync || remote.musicSync
+      ? mergeMusicBackupSlices(
+          local.musicSync ?? { sources: [], playlists: [], tracks: [], favoriteIds: [] },
+          remote.musicSync ?? { sources: [], playlists: [], tracks: [], favoriteIds: [] }
+        )
+      : undefined;
+
   return {
     ...local,
     books: mergedBooks,
@@ -352,6 +417,9 @@ export function mergeWebDavBackups(
     collections: Array.from(
       new Set([...(local.collections ?? []), ...(remote.collections ?? [])])
     ),
+    bookSpeeds: { ...(remote.bookSpeeds ?? {}), ...(local.bookSpeeds ?? {}) },
+    lyricsOffsets: { ...(remote.lyricsOffsets ?? {}), ...(local.lyricsOffsets ?? {}) },
+    musicSync: mergedMusicSync,
   };
 }
 

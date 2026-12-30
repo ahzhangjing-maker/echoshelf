@@ -110,6 +110,8 @@ export interface Book {
   updatedAt?: number;
   /** Bound voice preset ID from AI Voice Workshop */
   boundVoicePresetId?: string;
+  /** Per-book remembered TTS voice URI / neural voice ID (independent across books) */
+  boundVoiceId?: string;
   /** Per-book skip intro duration in seconds (applied to audio chapters) */
   skipIntroSec?: number;
   /** Per-book skip outro duration in seconds before auto-advancing */

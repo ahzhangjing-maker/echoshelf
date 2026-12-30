@@ -242,6 +242,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     setLoopPointB,
     clearAbLoop,
     updateSettings,
+    updateBookMeta,
+    showToast,
     toggleFavorite,
     addNote,
     deleteNote,
@@ -1008,6 +1010,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               sleepPresets={SLEEP_PRESETS}
               sleepTimer={sleepTimer}
               settings={settings}
+              bookBoundVoiceId={activeBook?.boundVoiceId}
               availableVoices={availableVoices}
               groupedVoices={groupedVoices}
               isCurrentAudioCorsSafe={isCurrentAudioCorsSafe}
@@ -1015,6 +1018,17 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               t={t}
               onSetRate={handleSetRate}
               onResetBookRate={handleResetBookRate}
+              onRememberBookVoice={(nextVoice) => {
+                if (!activeBook) return;
+                updateBookMeta(activeBook.id, { boundVoiceId: nextVoice || undefined });
+                if (nextVoice) {
+                  const matched = availableVoices.find((v) => v.voiceURI === nextVoice);
+                  showToast(
+                    t('reader.bookVoiceRemembered', { voice: matched?.name || nextVoice }),
+                    'info'
+                  );
+                }
+              }}
               onUpdateSettings={updateSettings}
               onSetSleepTimer={setSleepTimer}
               onSetLoopPointA={setLoopPointA}

@@ -18,11 +18,13 @@ import {
   Inbox,
   ListPlus,
   Loader2,
+  Moon,
   Play,
   Plus,
   Radio,
   RefreshCw,
   Rss,
+  Scissors,
   Search,
   Sparkles,
   Trash2,
@@ -84,6 +86,7 @@ export const PodcastsView: React.FC = () => {
     cacheChapterAudio,
     addBook,
     addNote,
+    updateBookMeta,
     updateBookChapters,
     removeBook,
     toggleFavorite,
@@ -92,6 +95,8 @@ export const PodcastsView: React.FC = () => {
     toggleChapterCompleted,
     markAllChaptersCompleted,
     seekAudio,
+    sleepTimer = { type: 'off' as const },
+    setSleepTimer,
     showToast,
   } = useEchoShelf();
 
@@ -530,6 +535,34 @@ export const PodcastsView: React.FC = () => {
                 <Activity className="w-4 h-4" />
               )}
               <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+            </button>
+          )}
+          {podcastBooks.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={sleepTimer.type === 'end-of-chapter'}
+              onClick={() => {
+                if (sleepTimer.type === 'end-of-chapter') {
+                  setSleepTimer({ type: 'off' });
+                } else {
+                  setSleepTimer({ type: 'end-of-chapter' });
+                  showToast(translate(resolvedLocale, 'podcasts.sleepEndOfEpisodeToast'), 'info');
+                }
+              }}
+              title={translate(resolvedLocale, 'podcasts.sleepFadeHint')}
+              className="echo-btn-secondary"
+              style={
+                sleepTimer.type === 'end-of-chapter'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'var(--accent)',
+                      color: 'var(--accent-text)',
+                    }
+                  : undefined
+              }
+            >
+              <Moon className="w-4 h-4" />
+              <span>{translate(resolvedLocale, 'podcasts.sleepEndOfEpisode')}</span>
             </button>
           )}
           {podcastBooks.length > 0 && (
@@ -1440,6 +1473,108 @@ export const PodcastsView: React.FC = () => {
                         backgroundColor: 'var(--bg-app)',
                       }}
                     >
+                      {/* Per-Show Skip Intro / Outro Quick Presets & Custom Seconds */}
+                      <div
+                        className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 border-b text-[11px] min-w-0"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          backgroundColor: 'color-mix(in srgb, var(--bg-surface) 72%, var(--bg-app))',
+                        }}
+                      >
+                        <div className="inline-flex items-center gap-1 font-semibold shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                          <Scissors className="w-3 h-3" style={{ color: 'var(--accent-text)' }} />
+                          <span>{translate(resolvedLocale, 'podcasts.skipIntroOutroTitle')}</span>
+                        </div>
+                        {(['intro', 'outro'] as const).map((edge) => {
+                          const currentSec =
+                            edge === 'intro' ? (show.skipIntroSec ?? 0) : (show.skipOutroSec ?? 0);
+                          const applySkip = (sec: number) => {
+                            const clamped = Math.max(0, Math.min(600, Math.round(sec)));
+                            const nextIntro = edge === 'intro' ? clamped : (show.skipIntroSec ?? 0);
+                            const nextOutro = edge === 'outro' ? clamped : (show.skipOutroSec ?? 0);
+                            updateBookMeta(show.id, {
+                              skipIntroSec: nextIntro,
+                              skipOutroSec: nextOutro,
+                            });
+                            showToast(
+                              translate(resolvedLocale, 'podcasts.skipSavedToast', {
+                                title: show.title,
+                                intro: nextIntro,
+                                outro: nextOutro,
+                              }),
+                              'success'
+                            );
+                          };
+                          return (
+                            <div key={edge} className="inline-flex flex-wrap items-center gap-1 min-w-0">
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {translate(
+                                  resolvedLocale,
+                                  edge === 'intro'
+                                    ? 'podcasts.skipIntroLabel'
+                                    : 'podcasts.skipOutroLabel'
+                                )}
+                                :
+                              </span>
+                              {[0, 15, 30, 60].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  aria-pressed={currentSec === preset}
+                                  onClick={() => applySkip(preset)}
+                                  className="px-1.5 py-0.5 rounded-md border font-tabular cursor-pointer transition-colors"
+                                  style={
+                                    currentSec === preset
+                                      ? {
+                                          backgroundColor: 'var(--accent)',
+                                          borderColor: 'var(--accent)',
+                                          color: '#fff',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--bg-surface)',
+                                          borderColor: 'var(--border-subtle)',
+                                          color: 'var(--text-secondary)',
+                                        }
+                                  }
+                                >
+                                  {preset}s
+                                </button>
+                              ))}
+                              <input
+                                type="number"
+                                min={0}
+                                max={600}
+                                step={5}
+                                value={currentSec}
+                                aria-label={translate(
+                                  resolvedLocale,
+                                  edge === 'intro'
+                                    ? 'podcasts.skipIntroLabel'
+                                    : 'podcasts.skipOutroLabel'
+                                )}
+                                placeholder={translate(resolvedLocale, 'podcasts.skipCustomPlaceholder')}
+                                onChange={(e) => {
+                                  const num = Number(e.target.value);
+                                  if (Number.isFinite(num)) {
+                                    updateBookMeta(show.id, {
+                                      ...(edge === 'intro'
+                                        ? { skipIntroSec: Math.max(0, Math.min(600, Math.round(num))) }
+                                        : { skipOutroSec: Math.max(0, Math.min(600, Math.round(num))) }),
+                                    });
+                                  }
+                                }}
+                                className="w-14 px-1.5 py-0.5 rounded-md border font-tabular text-[11px] outline-none"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  borderColor: 'var(--border-subtle)',
+                                  color: 'var(--text-primary)',
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+
                       <div
                         className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
                         style={{

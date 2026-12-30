@@ -113,4 +113,109 @@ describe('libraryBackup', () => {
     expect(parsed.bookSpeeds).toBeUndefined();
     expect(parsed.lyricsOffsets).toBeUndefined();
   });
+
+  it('merges music sources, playlists, podcast skip settings, and detects cross-device conflicts', async () => {
+    const { detectWebDavSyncConflicts, mergeWebDavBackups } = await import(
+      '../context/backupHelpers'
+    );
+    const local = createLibraryBackup({
+      books: [
+        makeBook({
+          id: 'pod-1',
+          sourceKind: 'rss',
+          skipIntroSec: 30,
+          skipOutroSec: 15,
+          lastPlayedAt: 1000,
+        }),
+      ],
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: DEFAULT_SETTINGS,
+      musicSync: {
+        sources: [
+          {
+            id: 'lx-1',
+            name: '落雪主力',
+            type: 'plugin-js',
+            pluginFormat: 'lx',
+            supportedPlatforms: ['tx', 'wy'],
+            platformPriority: ['tx', 'wy'],
+            addedAt: 1000,
+            trackCount: 0,
+          },
+        ],
+        playlists: [
+          {
+            id: 'pl-1',
+            name: '通勤歌单',
+            trackIds: ['t1'],
+            createdAt: 1000,
+            updatedAt: 1000,
+          },
+        ],
+        tracks: [],
+        favoriteIds: ['t1'],
+      },
+    });
+    const remote = createLibraryBackup({
+      books: [
+        makeBook({
+          id: 'pod-1',
+          sourceKind: 'rss',
+          skipIntroSec: 30,
+          skipOutroSec: 15,
+          lastPlayedAt: 2000,
+        }),
+      ],
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: DEFAULT_SETTINGS,
+      musicSync: {
+        sources: [
+          {
+            id: 'lx-2',
+            name: '备用音源',
+            type: 'plugin-js',
+            pluginFormat: 'lx',
+            supportedPlatforms: ['kw'],
+            addedAt: 2000,
+            trackCount: 0,
+          },
+        ],
+        playlists: [
+          {
+            id: 'pl-1',
+            name: '通勤歌单（新）',
+            trackIds: ['t2'],
+            createdAt: 1000,
+            updatedAt: 2000,
+          },
+          {
+            id: 'pl-2',
+            name: '睡前纯音乐',
+            trackIds: ['t3'],
+            createdAt: 2000,
+            updatedAt: 2000,
+          },
+        ],
+        tracks: [],
+        favoriteIds: ['t2'],
+      },
+    });
+
+    const conflicts = detectWebDavSyncConflicts(local, remote);
+    expect(conflicts.hasConflicts).toBe(true);
+    expect(conflicts.newerRemoteBooks).toBe(1);
+    expect(conflicts.remoteOnlyPlaylists).toBe(1);
+    expect(conflicts.remoteOnlyMusicSources).toBe(1);
+
+    const merged = mergeWebDavBackups(local, remote);
+    expect(merged.musicSync?.sources.map((s) => s.id)).toEqual(['lx-1', 'lx-2']);
+    expect(merged.musicSync?.playlists.map((p) => p.id)).toEqual(['pl-1', 'pl-2']);
+    expect(merged.musicSync?.playlists[0].name).toBe('通勤歌单（新）');
+    expect(merged.musicSync?.playlists[0].trackIds).toEqual(['t2', 't1']);
+    expect(merged.musicSync?.favoriteIds).toEqual(['t1', 't2']);
+  });
 });

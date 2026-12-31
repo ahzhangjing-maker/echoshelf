@@ -93,4 +93,95 @@ describe('musicDownloadQueue', () => {
       })
     ).rejects.toThrow(/cancelled/i);
   });
+
+  it('resolves native-open lazy tracks, refreshes expired streams, and forwards stream headers', async () => {
+    const audioBytes = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x00, 0x00]);
+    const fetchSpy = vi
+      .spyOn(nativeFetchMod, 'nativeFetch')
+      .mockImplementation(async (url, init) => {
+        if (String(url).includes('/metadata/arch_symphony')) {
+          return new Response(
+            JSON.stringify({ files: [{ name: 'symphony.flac' }] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(audioBytes, {
+          status: 200,
+          headers: {
+            'Content-Type': 'audio/flac',
+            'Content-Length': String(audioBytes.byteLength),
+            'X-Saw-Referer':
+              (init?.headers as Record<string, string> | undefined)?.Referer ?? '',
+          },
+        });
+      });
+    vi.spyOn(exportHelperMod, 'exportBinaryFile').mockResolvedValue('downloaded');
+
+    const { createNativeOpenSourceConfig } = await import('./adapters/openMusicAdapters');
+    const archiveSource = createNativeOpenSourceConfig('internet-archive');
+
+    const openOutcome = await downloadTrackToLocal({
+      track: {
+        id: `${archiveSource.id}:arch_symphony`,
+        title: 'Symphony',
+        artist: 'Orchestra',
+        streamUrl: '',
+        lazyResolve: true,
+        sourceId: archiveSource.id,
+        sourceName: archiveSource.name,
+        rawTrack: { archiveIdentifier: 'arch_symphony' },
+      },
+      sources: [archiveSource],
+      quality: 'lossless',
+      includeLrc: false,
+    });
+    expect(openOutcome.filename).toBe('Orchestra - Symphony.flac');
+
+    const musicServiceMod = await import('./core/MusicService');
+    const resolveSpy = vi
+      .spyOn(musicServiceMod, 'resolvePlayableResourceUnified')
+      .mockResolvedValueOnce({
+        url: 'https://cdn.example.invalid/fresh-stream.mp3',
+        quality: 'high',
+        headers: { Referer: 'https://origin.example.invalid/' },
+      });
+
+    const pluginSource = {
+      id: 'plug-1',
+      name: 'Demo Plugin',
+      type: 'plugin-js' as const,
+      enabled: true,
+      addedAt: 1000,
+      trackCount: 0,
+    };
+
+    const refreshedOutcome = await downloadTrackToLocal({
+      track: {
+        id: 'dl-expired',
+        title: '夜曲',
+        artist: '周杰伦',
+        streamUrl: 'https://cdn.example.invalid/expired-stream.mp3',
+        expiresAt: Date.now() - 10_000,
+        sourceId: pluginSource.id,
+        sourceName: pluginSource.name,
+      },
+      sources: [pluginSource],
+      quality: 'high',
+      includeLrc: false,
+    });
+
+    expect(resolveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'dl-expired' }),
+      pluginSource,
+      'high',
+      expect.objectContaining({ forceRefresh: true })
+    );
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      'https://cdn.example.invalid/fresh-stream.mp3',
+      expect.objectContaining({
+        headers: { Referer: 'https://origin.example.invalid/' },
+      })
+    );
+    expect(refreshedOutcome.filename).toBe('周杰伦 - 夜曲.flac');
+  });
 });

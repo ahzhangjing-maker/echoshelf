@@ -38,7 +38,9 @@ export function cleanTrackTitleForLyrics(rawTitle: string): string {
 
 export function cleanArtistForLyrics(rawArtist: string): string {
   const cleaned = rawArtist.replace(/\s{2,}/g, ' ').trim();
-  if (/^(unknown|未知歌手|local|本地音乐)$/i.test(cleaned)) return '';
+  if (/^(unknown|unknown artist|未知|未知歌手|local|本地音乐|群星|various artists)$/i.test(cleaned)) {
+    return '';
+  }
   return cleaned;
 }
 
@@ -153,7 +155,10 @@ function pickBestSyncedLrc(records: LrclibRecord[], targetDurationSec?: number):
   return sorted[0].syncedLyrics?.trim() ?? null;
 }
 
-type FetchLike = (url: string, opts?: { timeoutMs?: number }) => Promise<{
+type FetchLike = (
+  url: string,
+  opts?: { timeoutMs?: number; signal?: AbortSignal }
+) => Promise<{
   ok: boolean;
   status: number;
   json: () => Promise<unknown>;
@@ -165,8 +170,10 @@ type FetchLike = (url: string, opts?: { timeoutMs?: number }) => Promise<{
  */
 export async function fetchLrclibLyrics(
   track: MusicTrack,
-  fetchFn: FetchLike = nativeFetch
+  fetchFn: FetchLike = nativeFetch,
+  signal?: AbortSignal
 ): Promise<string | null> {
+  if (signal?.aborted) return null;
   const cleanTitle = cleanTrackTitleForLyrics(track.title);
   if (!cleanTitle) return null;
   const cleanArtist = cleanArtistForLyrics(track.artist);
@@ -184,16 +191,21 @@ export async function fetchLrclibLyrics(
       }
       const res = await fetchFn(`${LRCLIB_API_BASE}/get?${params.toString()}`, {
         timeoutMs: 10_000,
+        signal,
       });
+      if (signal?.aborted) return null;
       if (res.ok) {
         const data = (await res.json()) as LrclibRecord;
         const synced = pickBestSyncedLrc([data], track.durationSec);
         if (synced) return synced;
       }
     } catch {
+      if (signal?.aborted) return null;
       // Fall through to search endpoint
     }
   }
+
+  if (signal?.aborted) return null;
 
   // 2. Fuzzy search via /api/search
   try {
@@ -201,8 +213,9 @@ export async function fetchLrclibLyrics(
     params.set('q', cleanArtist ? `${cleanArtist} ${cleanTitle}` : cleanTitle);
     const res = await fetchFn(`${LRCLIB_API_BASE}/search?${params.toString()}`, {
       timeoutMs: 10_000,
+      signal,
     });
-    if (!res.ok) return null;
+    if (signal?.aborted || !res.ok) return null;
     const list = (await res.json()) as unknown;
     if (!Array.isArray(list)) return null;
     return pickBestSyncedLrc(list as LrclibRecord[], track.durationSec);
@@ -220,8 +233,10 @@ export async function fetchLrclibLyrics(
 export async function resolveAutoLyrics(
   track: MusicTrack,
   source?: MusicSourceConfig,
-  opts?: { skipCache?: boolean; fetchFn?: FetchLike }
+  opts?: { skipCache?: boolean; fetchFn?: FetchLike; signal?: AbortSignal }
 ): Promise<AutoLyricsResult | null> {
+  if (opts?.signal?.aborted) return null;
+
   if (!opts?.skipCache) {
     const cached = getCachedLrc(track.title, track.artist);
     if (cached && parseLrc(cached).length > 0) {
@@ -230,14 +245,23 @@ export async function resolveAutoLyrics(
   }
 
   if (source && (source.type === 'plugin-js' || source.type === 'api-manifest')) {
-    const pluginLrc = await resolveDynamicTrackLyric(source, track);
-    if (pluginLrc && parseLrc(pluginLrc).length > 0) {
-      setCachedLrc(track.title, track.artist, pluginLrc);
-      return { lrc: pluginLrc, provider: 'plugin' };
+    try {
+      const pluginLrc = await resolveDynamicTrackLyric(source, track);
+      if (opts?.signal?.aborted) return null;
+      if (pluginLrc && parseLrc(pluginLrc).length > 0) {
+        setCachedLrc(track.title, track.artist, pluginLrc);
+        return { lrc: pluginLrc, provider: 'plugin' };
+      }
+    } catch {
+      if (opts?.signal?.aborted) return null;
+      // Plugin lyric failure should fall back to LRCLIB
     }
   }
 
-  const lrclibLrc = await fetchLrclibLyrics(track, opts?.fetchFn);
+  if (opts?.signal?.aborted) return null;
+
+  const lrclibLrc = await fetchLrclibLyrics(track, opts?.fetchFn, opts?.signal);
+  if (opts?.signal?.aborted) return null;
   if (lrclibLrc) {
     setCachedLrc(track.title, track.artist, lrclibLrc);
     return { lrc: lrclibLrc, provider: 'lrclib' };

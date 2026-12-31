@@ -12,6 +12,14 @@ import type {
 import { generateId } from '../utils/format';
 import { nativeFetch } from '../utils/nativeFetch';
 import { sanitizeRemoteHttpUrl, sanitizeUrlFromFeed } from '../utils/remoteUrlSafety';
+import { createNativeOpenAdapter } from './adapters/openMusicAdapters';
+import {
+  type EchoAlbum,
+  type EchoArtist,
+  type EchoPlaylist,
+  echoSongToMusicTrack,
+  musicTrackToEchoSong,
+} from './core/MusicTypes';
 import { parseCustomMusicJson, parseM3uPlaylist } from './musicSources';
 import {
   base64ToBytes,
@@ -43,21 +51,49 @@ import {
   formatPluginSandboxError,
   isLikelyObfuscatedScript,
 } from './pluginDiagnostics';
+import {
+  checkPluginSize,
+  computeSha256Hex,
+  DEFAULT_PLUGIN_MAX_SIZE_BYTES,
+  DEFAULT_PLUGIN_WARN_SIZE_BYTES,
+  formatPluginSize,
+  getPluginSecurityPolicy,
+  getUtf8ByteLength,
+  PLUGIN_SIZE_PRESET_MB,
+  type PluginIsolationMode,
+  type PluginSecurityPolicy,
+  type PluginSizeWarning,
+  resetPluginSecurityPolicy,
+  savePluginSecurityPolicy,
+  verifyPluginInWorkerSandbox,
+  verifyPluginSha256Sync,
+} from './pluginSecurity';
 
 export {
+  checkPluginSize,
+  computeSha256Hex,
+  DEFAULT_PLUGIN_MAX_SIZE_BYTES,
+  DEFAULT_PLUGIN_WARN_SIZE_BYTES,
   diagnoseMusicSourceError,
   formatPluginSandboxError,
+  formatPluginSize,
+  getPluginSecurityPolicy,
+  getUtf8ByteLength,
   isLikelyObfuscatedScript,
   type ParsedPluginMetadata,
   parseLxMetadata,
   parseOpenApiManifest,
   parsePluginSubscriptionBundle,
+  PLUGIN_SIZE_PRESET_MB,
+  type PluginIsolationMode,
+  type PluginSecurityPolicy,
+  type PluginSizeWarning,
+  resetPluginSecurityPolicy,
   SAMPLE_API_MANIFEST_JSON,
   SAMPLE_PLUGIN_JS,
+  savePluginSecurityPolicy,
   type SubscriptionPluginEntry,
 };
-
-const MAX_PLUGIN_CODE_BYTES = 512 * 1024;
 const AUDIO_EXT_URL_RE = /\.(mp3|m4a|flac|wav|ogg|opus|aac|webm|m3u8)(\?|#|$)/i;
 
 // ─── Isolated JS Plugin Sandbox (MusicFree / LX Music / EchoShelf) ────────────
@@ -86,17 +122,42 @@ interface LoadedPluginRuntime {
   supportedPlatforms: string[];
   exported: Record<string, unknown>;
   lxRequestHandler?: LxRequestHandler;
+  sha256: string;
+  sizeBytes: number;
+  sizeWarning?: PluginSizeWarning;
 }
 
 function executeSandboxedPlugin(
   code: string,
-  opts?: { sourceUrl?: string; fallbackName?: string }
+  opts?: {
+    sourceUrl?: string;
+    fallbackName?: string;
+    maxSizeBytes?: number;
+    warnSizeBytes?: number;
+    expectedSha256?: string;
+  }
 ): LoadedPluginRuntime {
   if (!code || !code.trim()) {
-    throw new Error('Plugin script is empty.');
+    throw new Error('插件脚本内容为空。');
   }
-  if (code.length > MAX_PLUGIN_CODE_BYTES) {
-    throw new Error('Plugin script exceeds 512 KB size limit.');
+
+  const sizeBytes = getUtf8ByteLength(code);
+  const sizeCheck = checkPluginSize(sizeBytes, 'decoded', {
+    policy: {
+      ...(opts?.maxSizeBytes !== undefined ? { maxSizeBytes: opts.maxSizeBytes } : {}),
+      ...(opts?.warnSizeBytes !== undefined ? { warnSizeBytes: opts.warnSizeBytes } : {}),
+    },
+    sourceName: opts?.fallbackName,
+  });
+  if (!sizeCheck.ok) {
+    throw new Error(sizeCheck.errorMessage || 'Plugin script exceeds configured size limit.');
+  }
+
+  const integrity = verifyPluginSha256Sync(code, opts?.expectedSha256);
+  if (!integrity.valid) {
+    throw new Error(
+      `Plugin SHA-256 integrity verification failed for "${opts?.fallbackName || 'plugin'}".`
+    );
   }
 
   const headerMeta = parseLxMetadata(code);
@@ -247,14 +308,19 @@ function executeSandboxedPlugin(
       'Buffer',
       'globalThis',
       'global',
+      'self',
       'window',
       'document',
       'localStorage',
       'sessionStorage',
       'indexedDB',
+      'caches',
       'fetch',
       'XMLHttpRequest',
       'WebSocket',
+      'importScripts',
+      'navigator',
+      'location',
       '__TAURI__',
       '__TAURI_INTERNALS__',
       `"use strict";\n${code}`
@@ -268,6 +334,11 @@ function executeSandboxedPlugin(
       bufferShim,
       sandboxGlobal,
       sandboxGlobal,
+      sandboxGlobal,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -293,6 +364,11 @@ function executeSandboxedPlugin(
   const hasGetMediaSource = typeof exported.getMediaSource === 'function';
   const hasGetStreamUrl = typeof exported.getStreamUrl === 'function';
   const hasGetLyric = typeof exported.getLyric === 'function';
+  const hasGetAlbumInfo = typeof exported.getAlbumInfo === 'function';
+  const hasGetArtistWorks = typeof exported.getArtistWorks === 'function';
+  const hasGetPlaylistInfo =
+    typeof exported.getMusicSheetInfo === 'function' ||
+    typeof exported.importMusicSheet === 'function';
 
   let format: MusicPluginFormat;
   if (lxDetected || lxRequestHandler) {
@@ -317,11 +393,17 @@ function executeSandboxedPlugin(
           search: hasSearchFn || lxActions.has('search'),
           resolveStream: Boolean(lxRequestHandler) && (lxActions.size === 0 || lxActions.has('musicUrl')),
           lyrics: hasGetLyric || lxActions.has('lyric'),
+          album: hasGetAlbumInfo || undefined,
+          artist: hasGetArtistWorks || undefined,
+          playlist: hasGetPlaylistInfo || undefined,
         }
       : {
           search: hasSearchFn,
           resolveStream: hasGetMediaSource || hasGetStreamUrl,
           lyrics: hasGetLyric,
+          album: hasGetAlbumInfo || undefined,
+          artist: hasGetArtistWorks || undefined,
+          playlist: hasGetPlaylistInfo || undefined,
         };
 
   if (
@@ -369,25 +451,31 @@ function executeSandboxedPlugin(
     supportedPlatforms,
     exported,
     lxRequestHandler,
+    sha256: integrity.sha256,
+    sizeBytes,
+    sizeWarning: sizeCheck.warning
+      ? { ...sizeCheck.warning, sourceName: pickName }
+      : undefined,
   };
 }
 
-// Runtime cache keyed by sourceId + code length/hash so we don't re-eval on every search
-const runtimeCache = new Map<string, { code: string; runtime: LoadedPluginRuntime }>();
+// Runtime cache keyed by sourceId + code + sha256 so we don't re-eval on every search
+const runtimeCache = new Map<string, { code: string; sha256?: string; runtime: LoadedPluginRuntime }>();
 
 function getOrLoadPluginRuntime(source: MusicSourceConfig): LoadedPluginRuntime {
   if (!source.pluginCode) {
     throw new Error(`Plugin source "${source.name}" has no script code stored.`);
   }
   const cached = runtimeCache.get(source.id);
-  if (cached && cached.code === source.pluginCode) {
+  if (cached && cached.code === source.pluginCode && cached.sha256 === source.pluginSha256) {
     return cached.runtime;
   }
   const runtime = executeSandboxedPlugin(source.pluginCode, {
     sourceUrl: source.url,
     fallbackName: source.name,
+    expectedSha256: source.pluginSha256,
   });
-  runtimeCache.set(source.id, { code: source.pluginCode, runtime });
+  runtimeCache.set(source.id, { code: source.pluginCode, sha256: source.pluginSha256, runtime });
   return runtime;
 }
 
@@ -398,7 +486,13 @@ export function clearPluginRuntimeCache(sourceId?: string): void {
 
 export function inspectJsPlugin(
   code: string,
-  opts?: { sourceUrl?: string; fallbackName?: string }
+  opts?: {
+    sourceUrl?: string;
+    fallbackName?: string;
+    maxSizeBytes?: number;
+    warnSizeBytes?: number;
+    expectedSha256?: string;
+  }
 ): {
   name: string;
   version?: string;
@@ -407,6 +501,9 @@ export function inspectJsPlugin(
   pluginFormat: MusicPluginFormat;
   supportedPlatforms: string[];
   capabilities: MusicSourceCapabilities;
+  sha256: string;
+  sizeBytes: number;
+  sizeWarning?: PluginSizeWarning;
 } {
   const runtime = executeSandboxedPlugin(code, opts);
   return {
@@ -417,6 +514,9 @@ export function inspectJsPlugin(
     pluginFormat: runtime.format,
     supportedPlatforms: runtime.supportedPlatforms,
     capabilities: runtime.capabilities,
+    sha256: runtime.sha256,
+    sizeBytes: runtime.sizeBytes,
+    sizeWarning: runtime.sizeWarning,
   };
 }
 
@@ -432,6 +532,25 @@ export interface SingleUrlImportResult {
   sources: MusicSourceConfig[];
   tracks: MusicTrack[];
   skipped?: SkippedPluginEntry[];
+  warnings?: PluginSizeWarning[];
+}
+
+function checkRemoteContentLength(
+  res: Response,
+  policyOverride: Partial<PluginSecurityPolicy>,
+  sourceName?: string
+): void {
+  const rawHeader = res.headers?.get?.('content-length');
+  if (!rawHeader) return;
+  const declaredBytes = Number.parseInt(rawHeader, 10);
+  if (!Number.isFinite(declaredBytes) || declaredBytes <= 0) return;
+  const check = checkPluginSize(declaredBytes, 'pre-download', {
+    policy: policyOverride,
+    sourceName,
+  });
+  if (!check.ok) {
+    throw new Error(check.errorMessage || 'Remote plugin file exceeds configured size limit.');
+  }
 }
 
 export async function importSingleUrlSource(input: {
@@ -439,15 +558,39 @@ export async function importSingleUrlSource(input: {
   rawContent?: string;
   name?: string;
   idGenerator?: () => string;
+  /** Optional local File.size in bytes checked before decoding */
+  fileSizeBytes?: number;
+  /** Optional per-call override for configured max plugin size */
+  maxSizeBytes?: number;
+  /** Optional per-call override for advisory warning threshold (default 512 KB) */
+  warnSizeBytes?: number;
+  /** Optional per-call timeout for isolated sandbox initialization */
+  initTimeoutMs?: number;
 }): Promise<SingleUrlImportResult> {
   const nextId = input.idGenerator ?? (() => generateId('msrc'));
+  const policyOverride: Partial<PluginSecurityPolicy> = {
+    ...(input.maxSizeBytes !== undefined ? { maxSizeBytes: input.maxSizeBytes } : {}),
+    ...(input.warnSizeBytes !== undefined ? { warnSizeBytes: input.warnSizeBytes } : {}),
+    ...(input.initTimeoutMs !== undefined ? { initTimeoutMs: input.initTimeoutMs } : {}),
+  };
+
+  if (typeof input.fileSizeBytes === 'number' && input.fileSizeBytes > 0) {
+    const fileCheck = checkPluginSize(input.fileSizeBytes, 'file', {
+      policy: policyOverride,
+      sourceName: input.name?.trim() || undefined,
+    });
+    if (!fileCheck.ok) {
+      throw new Error(fileCheck.errorMessage || 'Local plugin file exceeds configured size limit.');
+    }
+  }
+
   let safeUrl: string | undefined;
   let body = (input.rawContent ?? '').trim();
 
   if (input.url && input.url.trim()) {
     safeUrl = sanitizeRemoteHttpUrl(input.url.trim(), { allowLocal: true });
     if (!safeUrl) {
-      throw new Error('Please enter a valid http(s):// source URL.');
+      throw new Error('请输入有效的 http:// 或 https:// 音源地址。');
     }
     let res: Response;
     try {
@@ -458,11 +601,12 @@ export async function importSingleUrlSource(input: {
     if (!res.ok) {
       throw new Error(`Failed to fetch source URL (HTTP ${res.status}).`);
     }
+    checkRemoteContentLength(res, policyOverride, input.name?.trim() || undefined);
     body = (await res.text()).trim();
   }
 
   if (!body) {
-    throw new Error('Source content is empty.');
+    throw new Error('音源内容为空。');
   }
 
   // Friendly diagnostic when a user pastes a webpage URL (e.g. GitHub blob page) instead of raw JS/JSON
@@ -478,6 +622,7 @@ export async function importSingleUrlSource(input: {
     if (bundle) {
       const importedSources: MusicSourceConfig[] = [];
       const skipped: SkippedPluginEntry[] = [];
+      const warnings: PluginSizeWarning[] = [];
       const settled = await Promise.allSettled(
         bundle.map(async (entry) => {
           let res: Response;
@@ -487,13 +632,29 @@ export async function importSingleUrlSource(input: {
             throw new Error(diagnoseMusicSourceError(err));
           }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          checkRemoteContentLength(res, policyOverride, entry.name);
           const code = (await res.text()).trim();
           if (/^<!doctype\s+html|^<html[\s>]/i.test(code)) {
             throw new Error(translate(getRuntimeLocale(), 'music.errHtmlWebpage'));
           }
+          const sizeCheck = checkPluginSize(getUtf8ByteLength(code), 'decoded', {
+            policy: policyOverride,
+            sourceName: entry.name,
+          });
+          if (!sizeCheck.ok) {
+            throw new Error(sizeCheck.errorMessage || 'Plugin exceeds configured size limit.');
+          }
+          const workerCheck = await verifyPluginInWorkerSandbox(code, {
+            timeoutMs: policyOverride.initTimeoutMs,
+            fallbackName: entry.name,
+          });
+          const sha256 = await computeSha256Hex(code);
           const info = inspectJsPlugin(code, {
             sourceUrl: entry.url,
             fallbackName: entry.name,
+            maxSizeBytes: policyOverride.maxSizeBytes,
+            warnSizeBytes: policyOverride.warnSizeBytes,
+            expectedSha256: sha256,
           });
           const cfg: MusicSourceConfig = {
             id: nextId(),
@@ -501,6 +662,9 @@ export async function importSingleUrlSource(input: {
             type: 'plugin-js',
             url: entry.url,
             pluginCode: code,
+            pluginSha256: sha256,
+            pluginSizeBytes: info.sizeBytes,
+            pluginIsolationMode: workerCheck.isolationMode,
             version: info.version || entry.version,
             author: info.author,
             description: info.description,
@@ -511,12 +675,13 @@ export async function importSingleUrlSource(input: {
             lastSyncedAt: now,
             trackCount: 0,
           };
-          return cfg;
+          return { cfg, warning: info.sizeWarning };
         })
       );
       settled.forEach((item, idx) => {
         if (item.status === 'fulfilled') {
-          importedSources.push(item.value);
+          importedSources.push(item.value.cfg);
+          if (item.value.warning) warnings.push(item.value.warning);
         } else {
           const reason = diagnoseMusicSourceError(item.reason);
           skipped.push({
@@ -538,6 +703,7 @@ export async function importSingleUrlSource(input: {
         sources: importedSources,
         tracks: [],
         ...(skipped.length > 0 ? { skipped } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
       };
     }
 
@@ -602,7 +768,7 @@ export async function importSingleUrlSource(input: {
       feedUrl: safeUrl,
     });
     if (tracks.length === 0) {
-      throw new Error('No playable streams found in M3U playlist.');
+      throw new Error('M3U 歌单中未找到可播放的音频流。');
     }
     const cfg: MusicSourceConfig = {
       id: sourceId,
@@ -617,9 +783,24 @@ export async function importSingleUrlSource(input: {
   }
 
   // 3. Treat as JS Plugin (MusicFree / LX Music / EchoShelf)
+  const sizeCheck = checkPluginSize(getUtf8ByteLength(body), 'decoded', {
+    policy: policyOverride,
+    sourceName: input.name?.trim() || undefined,
+  });
+  if (!sizeCheck.ok) {
+    throw new Error(sizeCheck.errorMessage || 'Plugin script exceeds configured size limit.');
+  }
+  const workerCheck = await verifyPluginInWorkerSandbox(body, {
+    timeoutMs: policyOverride.initTimeoutMs,
+    fallbackName: input.name?.trim() || undefined,
+  });
+  const sha256 = await computeSha256Hex(body);
   const info = inspectJsPlugin(body, {
     sourceUrl: safeUrl,
     fallbackName: input.name?.trim() || undefined,
+    maxSizeBytes: policyOverride.maxSizeBytes,
+    warnSizeBytes: policyOverride.warnSizeBytes,
+    expectedSha256: sha256,
   });
   const cfg: MusicSourceConfig = {
     id: nextId(),
@@ -627,6 +808,9 @@ export async function importSingleUrlSource(input: {
     type: 'plugin-js',
     url: safeUrl,
     pluginCode: body,
+    pluginSha256: sha256,
+    pluginSizeBytes: info.sizeBytes,
+    pluginIsolationMode: workerCheck.isolationMode,
     version: info.version,
     author: info.author,
     description: info.description,
@@ -637,18 +821,25 @@ export async function importSingleUrlSource(input: {
     lastSyncedAt: now,
     trackCount: 0,
   };
-  return { sources: [cfg], tracks: [] };
+  return {
+    sources: [cfg],
+    tracks: [],
+    ...(info.sizeWarning ? { warnings: [info.sizeWarning] } : {}),
+  };
 }
 
 // ─── Dynamic Search, On-Demand Stream & Lyric Resolution ──────────────────────
 
 export function isDynamicSearchableSource(src: MusicSourceConfig): boolean {
+  if (src.enabled === false) return false;
+  if (src.type === 'native-open') return Boolean(src.capabilities?.search);
   if (src.type === 'api-manifest') return Boolean(src.manifest?.searchUrl);
   if (src.type === 'plugin-js') return Boolean(src.capabilities?.search && src.pluginCode);
   return false;
 }
 
 export function isResolveOnlyDynamicSource(src: MusicSourceConfig): boolean {
+  if (src.enabled === false) return false;
   if (src.type !== 'plugin-js' && src.type !== 'api-manifest') return false;
   return Boolean(src.capabilities?.resolveStream && !isDynamicSearchableSource(src));
 }
@@ -748,6 +939,13 @@ export async function searchDynamicSource(
   const q = query.trim();
   if (!q) return [];
 
+  if (source.type === 'native-open') {
+    const adapter = createNativeOpenAdapter(source);
+    if (!adapter?.searchSongs) return [];
+    const res = await adapter.searchSongs({ query: q, page, limit });
+    return res.songs.map(echoSongToMusicTrack);
+  }
+
   if (source.type === 'api-manifest') {
     const manifest = source.manifest;
     if (!manifest?.searchUrl) return [];
@@ -757,7 +955,7 @@ export async function searchDynamicSource(
       source.url
     );
     if (!targetUrl) {
-      throw new Error('Invalid search URL in API manifest.');
+      throw new Error('API 清单中的搜索地址无效。');
     }
     const res = await nativeFetch(targetUrl, {
       method: manifest.searchMethod || 'GET',
@@ -786,6 +984,7 @@ export async function searchDynamicSource(
     const runtime = getOrLoadPluginRuntime(source);
     let rawResult: unknown;
 
+    const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
     if (typeof runtime.exported.search === 'function') {
       const searchFn = runtime.exported.search as (
         query: string,
@@ -794,7 +993,7 @@ export async function searchDynamicSource(
       ) => Promise<unknown> | unknown;
       rawResult = await withPluginTimeout(
         Promise.resolve(searchFn(q, page, 'music')),
-        25_000,
+        execTimeoutMs,
         `Search (${source.name})`
       );
     } else if (runtime.lxRequestHandler && runtime.capabilities.search) {
@@ -807,7 +1006,7 @@ export async function searchDynamicSource(
             info: { query: q, page, limit },
           })
         ),
-        25_000,
+        execTimeoutMs,
         `Search (${source.name})`
       );
     } else {
@@ -972,7 +1171,7 @@ async function resolveDynamicTrackStreamOnce(
     const manifest = source.manifest;
     if (!manifest?.streamUrl) {
       if (track.streamUrl) return track.streamUrl;
-      throw new Error('API manifest has no streamUrl configured.');
+      throw new Error('API 清单未配置音频解析地址（streamUrl）。');
     }
     const mappedQuality = isMusicQuality(quality)
       ? mapQualityForPluginFormat(quality, 'api-manifest')
@@ -991,7 +1190,7 @@ async function resolveDynamicTrackStreamOnce(
       source.url
     );
     if (!targetUrl) {
-      throw new Error('Resolved stream endpoint URL is invalid.');
+      throw new Error('解析出的音频接口地址无效。');
     }
 
     // If streamUrl already looks like a direct audio file and no streamField is declared, return it directly
@@ -1023,7 +1222,7 @@ async function resolveDynamicTrackStreamOnce(
       ? sanitizeUrlFromFeed(extracted, source.url)
       : sanitizeRemoteHttpUrl(extracted, { allowLocal: true });
     if (!safeAudio) {
-      throw new Error('API manifest returned an invalid or unsafe audio stream URL.');
+      throw new Error('API 清单返回的音频流地址无效或不安全。');
     }
     return safeAudio;
   }
@@ -1039,6 +1238,7 @@ async function resolveDynamicTrackStreamOnce(
       album: track.album,
     };
 
+    const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
     let resolved: unknown;
     if (typeof runtime.exported.getMediaSource === 'function') {
       const mappedQuality = isMusicQuality(quality)
@@ -1050,7 +1250,7 @@ async function resolveDynamicTrackStreamOnce(
       ) => Promise<unknown> | unknown;
       resolved = await withPluginTimeout(
         Promise.resolve(fn(payload, mappedQuality)),
-        25_000,
+        execTimeoutMs,
         `Stream resolution (${source.name})`
       );
     } else if (typeof runtime.exported.getStreamUrl === 'function') {
@@ -1063,7 +1263,7 @@ async function resolveDynamicTrackStreamOnce(
       ) => Promise<unknown> | unknown;
       resolved = await withPluginTimeout(
         Promise.resolve(fn(payload, mappedQuality)),
-        25_000,
+        execTimeoutMs,
         `Stream resolution (${source.name})`
       );
     } else if (runtime.lxRequestHandler) {
@@ -1082,11 +1282,11 @@ async function resolveDynamicTrackStreamOnce(
             },
           })
         ),
-        25_000,
+        execTimeoutMs,
         `Stream resolution (${source.name})`
       );
     } else {
-      throw new Error('Plugin does not support stream URL resolution.');
+      throw new Error('该插件不支持解析播放地址。');
     }
 
     const extracted = extractUrlFromResolved(resolved);
@@ -1094,13 +1294,24 @@ async function resolveDynamicTrackStreamOnce(
       ? sanitizeUrlFromFeed(extracted, source.url)
       : sanitizeRemoteHttpUrl(extracted, { allowLocal: true });
     if (!safeAudio) {
-      throw new Error('Plugin returned an empty or unsafe audio stream URL.');
+      throw new Error('插件返回了空或不安全的音频流地址。');
     }
     return safeAudio;
   }
 
+  if (source.type === 'native-open') {
+    const adapter = createNativeOpenAdapter(source);
+    if (adapter?.resolvePlayableResource) {
+      const resolved = await adapter.resolvePlayableResource(
+        musicTrackToEchoSong(track),
+        isMusicQuality(quality) ? quality : 'high'
+      );
+      if (resolved?.url) return resolved.url;
+    }
+  }
+
   if (track.streamUrl) return track.streamUrl;
-  throw new Error('Track has no playable stream URL.');
+  throw new Error('当前曲目暂无可播放的音频地址。');
 }
 
 export async function resolveDynamicTrackStream(
@@ -1249,6 +1460,7 @@ export interface AutoFallbackResolveHit {
   matchedTrack: MusicTrack;
   similarity: number;
   downgradedTo?: MusicQuality;
+  expiresAt?: number;
 }
 
 export interface AutoFallbackResolveOutcome {
@@ -1280,20 +1492,39 @@ export async function findFallbackTrackStream(params: {
     const declared = getOrderedSourcePlatforms(src);
     return declared.length === 0 || getEnabledSourcePlatforms(src).length > 0;
   };
+  const altBySourceId = new Map(
+    (track.alternateSources ?? []).map((alt) => [alt.sourceId, alt.track])
+  );
+  const preMatchedCandidates = sources.filter(
+    (src) =>
+      src.enabled !== false &&
+      !failedSourceIds.has(src.id) &&
+      hasEnabledPlatform(src) &&
+      altBySourceId.has(src.id)
+  );
+  const preMatchedIds = new Set(preMatchedCandidates.map((s) => s.id));
   const searchableCandidates = sources.filter(
     (src) =>
+      src.enabled !== false &&
       !failedSourceIds.has(src.id) &&
+      !preMatchedIds.has(src.id) &&
       hasEnabledPlatform(src) &&
       isDynamicSearchableSource(src) &&
       Boolean(src.capabilities?.resolveStream)
   );
   const resolveOnlyCandidates = sources.filter(
     (src) =>
+      src.enabled !== false &&
       !failedSourceIds.has(src.id) &&
+      !preMatchedIds.has(src.id) &&
       hasEnabledPlatform(src) &&
       isResolveOnlyDynamicSource(src)
   );
-  const candidates = [...searchableCandidates, ...resolveOnlyCandidates].slice(0, cap);
+  const candidates = [
+    ...preMatchedCandidates,
+    ...searchableCandidates,
+    ...resolveOnlyCandidates,
+  ].slice(0, cap);
 
   if (candidates.length === 0) {
     return { hit: null, attemptedSourceIds: [] };
@@ -1310,10 +1541,10 @@ export async function findFallbackTrackStream(params: {
     failedSourceIds.add(candidateSource.id);
 
     try {
-      let bestTrack: MusicTrack | null = null;
+      let bestTrack: MusicTrack | null = altBySourceId.get(candidateSource.id) ?? null;
       let bestScore = 1;
 
-      if (isDynamicSearchableSource(candidateSource)) {
+      if (!bestTrack && isDynamicSearchableSource(candidateSource)) {
         const results = await searchDynamicSource(candidateSource, query, 1, 8);
         if (results.length === 0) continue;
 
@@ -1326,7 +1557,7 @@ export async function findFallbackTrackStream(params: {
           }
         }
         if (!bestTrack || bestScore < minSimilarity) continue;
-      } else {
+      } else if (!bestTrack) {
         // Resolve-only LX source: directly pass track metadata with an enabled platform in priority order
         const enabledPlats = getEnabledSourcePlatforms(candidateSource);
         const prefPlat = track.platform?.trim().toLowerCase();
@@ -1345,12 +1576,25 @@ export async function findFallbackTrackStream(params: {
       }
 
       let downgradedTo: MusicQuality | undefined;
-      const streamUrl = await resolveDynamicTrackStream(candidateSource, bestTrack, quality, {
-        allowDowngrade: true,
-        onDowngrade: (_from, to) => {
-          downgradedTo = to;
-        },
-      });
+      let streamUrl = '';
+      let expiresAt: number | undefined;
+      if (candidateSource.type === 'native-open') {
+        const adapter = createNativeOpenAdapter(candidateSource);
+        const resolved = adapter?.resolvePlayableResource
+          ? await adapter.resolvePlayableResource(musicTrackToEchoSong(bestTrack), quality)
+          : null;
+        streamUrl = resolved?.url || bestTrack.streamUrl || '';
+        expiresAt = resolved?.expiresAt;
+      } else {
+        streamUrl = await resolveDynamicTrackStream(candidateSource, bestTrack, quality, {
+          allowDowngrade: true,
+          onDowngrade: (_from, to) => {
+            downgradedTo = to;
+          },
+        });
+        expiresAt = Date.now() + 15 * 60 * 1000;
+      }
+      if (!streamUrl) continue;
 
       return {
         hit: {
@@ -1359,6 +1603,7 @@ export async function findFallbackTrackStream(params: {
           matchedTrack: bestTrack,
           similarity: bestScore,
           downgradedTo,
+          expiresAt,
         },
         attemptedSourceIds,
       };
@@ -1408,7 +1653,7 @@ export async function checkMusicSourceUpdate(
   source: MusicSourceConfig
 ): Promise<MusicSourceUpdateInfo> {
   if (!source.url) {
-    throw new Error('This music source has no remote URL to check for updates.');
+    throw new Error('该音源未关联远程地址，无法检查更新。');
   }
   const refreshed = await importSingleUrlSource({
     url: source.url,
@@ -1418,7 +1663,7 @@ export async function checkMusicSourceUpdate(
   const latestSource =
     refreshed.sources.find((s) => s.name === source.name) ?? refreshed.sources[0];
   if (!latestSource) {
-    throw new Error('Remote URL did not return a valid music source.');
+    throw new Error('远程地址未返回有效的音源配置。');
   }
 
   const currentVersion = (source.version || '').trim();
@@ -1456,8 +1701,9 @@ export async function checkMusicSourceUpdate(
  */
 export async function probeMusicSourceLive(
   source: MusicSourceConfig,
-  sampleQuery = '晴天'
+  sampleQuery?: string
 ): Promise<MusicSourceProbeStatus> {
+  const effectiveQuery = sampleQuery ?? (source.type === 'native-open' ? 'piano' : '晴天');
   let urlReachable: boolean | undefined;
   let urlLatencyMs: number | undefined;
 
@@ -1473,7 +1719,11 @@ export async function probeMusicSourceLive(
     }
   }
 
-  if (source.type !== 'plugin-js' && source.type !== 'api-manifest') {
+  if (
+    source.type !== 'plugin-js' &&
+    source.type !== 'api-manifest' &&
+    source.type !== 'native-open'
+  ) {
     return {
       urlReachable,
       urlLatencyMs,
@@ -1485,14 +1735,14 @@ export async function probeMusicSourceLive(
   const r0 = Date.now();
   try {
     if (isDynamicSearchableSource(source)) {
-      const tracks = await searchDynamicSource(source, sampleQuery, 1, 3);
+      const tracks = await searchDynamicSource(source, effectiveQuery, 1, 3);
       if (tracks.length === 0) {
         return {
           urlReachable,
           urlLatencyMs,
           resolveStatus: 'fail',
           resolveLatencyMs: Date.now() - r0,
-          resolveDetail: 'Search returned 0 results',
+          resolveDetail: '搜索返回 0 条结果',
           probedAt: Date.now(),
         };
       }
@@ -1502,7 +1752,7 @@ export async function probeMusicSourceLive(
           urlLatencyMs,
           resolveStatus: 'search-only',
           resolveLatencyMs: Date.now() - r0,
-          resolveDetail: `Search OK (${tracks.length} hits)`,
+          resolveDetail: `搜索通过（命中 ${tracks.length} 首）`,
           probedAt: Date.now(),
         };
       }
@@ -1514,7 +1764,7 @@ export async function probeMusicSourceLive(
         urlLatencyMs,
         resolveStatus: streamUrl ? 'ok' : 'fail',
         resolveLatencyMs: Date.now() - r0,
-        resolveDetail: `${tracks[0].title} -> OK`,
+        resolveDetail: `${tracks[0].title} → 解析通过`,
         probedAt: Date.now(),
       };
     }
@@ -1522,7 +1772,7 @@ export async function probeMusicSourceLive(
     if (source.capabilities?.resolveStream) {
       const probeTrack: MusicTrack = {
         id: 'probe_track',
-        title: sampleQuery,
+        title: effectiveQuery,
         artist: '周杰伦',
         streamUrl: '',
         sourceId: source.id,
@@ -1532,8 +1782,8 @@ export async function probeMusicSourceLive(
           id: '0',
           songmid: '0',
           hash: '0',
-          name: sampleQuery,
-          title: sampleQuery,
+          name: effectiveQuery,
+          title: effectiveQuery,
           singer: '周杰伦',
           artist: '周杰伦',
         },
@@ -1547,7 +1797,7 @@ export async function probeMusicSourceLive(
         urlLatencyMs,
         resolveStatus: streamUrl ? 'ok' : 'fail',
         resolveLatencyMs: Date.now() - r0,
-        resolveDetail: 'Direct stream resolve OK',
+        resolveDetail: '音频直链解析通过',
         probedAt: Date.now(),
       };
     }
@@ -1557,7 +1807,7 @@ export async function probeMusicSourceLive(
       urlLatencyMs,
       resolveStatus: 'fail',
       resolveLatencyMs: Date.now() - r0,
-      resolveDetail: 'No search or resolveStream capability',
+      resolveDetail: '未声明搜索或解析播放能力',
       probedAt: Date.now(),
     };
   } catch (err) {
@@ -1607,7 +1857,11 @@ export async function probeAllMusicSourcesConcurrent(
   sources: MusicSourceConfig[],
   onProgress?: (sourceId: string, status: MusicSourceProbeStatus) => void
 ): Promise<Record<string, MusicSourceProbeStatus>> {
-  const dynamic = sources.filter((s) => s.type === 'plugin-js' || s.type === 'api-manifest');
+  const dynamic = sources.filter(
+    (s) =>
+      s.enabled !== false &&
+      (s.type === 'plugin-js' || s.type === 'api-manifest' || s.type === 'native-open')
+  );
   const results: Record<string, MusicSourceProbeStatus> = {};
   await Promise.allSettled(
     dynamic.map(async (src) => {
@@ -1635,11 +1889,30 @@ export function formatMusicPlatformLabel(platform?: string): string {
   return code.toUpperCase();
 }
 
+const DEDUP_VARIANT_RULES: ReadonlyArray<{ tag: string; re: RegExp }> = [
+  { tag: 'live', re: /\b(live|concert|unplugged)\b|现场|演唱会/i },
+  { tag: 'cover', re: /\b(cover|tribute)\b|翻唱/i },
+  { tag: 'remix', re: /\b(remix|dj|club\s*mix|mashup|bootleg|edit)\b|混音|电音版/i },
+  { tag: 'instrumental', re: /\b(instrumental|karaoke|off\s*vocal|inst\.?)\b|伴奏|纯音乐|无人声/i },
+  { tag: 'acoustic', re: /\b(acoustic|piano\s*ver)\b|不插电|钢琴版|吉他版/i },
+  { tag: 'demo', re: /\b(demo|draft)\b|小样/i },
+  { tag: 'sped', re: /\b(sped\s*up|nightcore|slowed|reverb)\b|加速版|降调/i },
+];
+
+function extractTrackVariantTag(title: string, album?: string): string {
+  const combined = `${title} ${album ?? ''}`;
+  const tags: string[] = [];
+  for (const rule of DEDUP_VARIANT_RULES) {
+    if (rule.re.test(combined)) tags.push(rule.tag);
+  }
+  return tags.length > 0 ? tags.sort().join('+') : 'studio';
+}
+
 /**
  * Groups and deduplicates aggregated search tracks across multiple music sources
- * using normalized `title + artist`. Higher-priority sources (earlier in
- * `preferredSourceOrder`) win as the primary displayed track while alternatives
- * are retained for badge display and fallback awareness.
+ * using ISRC (when available) or normalized `title + artist` PLUS recording-version
+ * signature so Live / Cover / Remix / Instrumental editions are never collapsed with
+ * studio originals. Higher-priority sources win as the primary displayed track.
  */
 export function deduplicateSearchTracks(
   tracks: MusicTrack[],
@@ -1655,9 +1928,16 @@ export function deduplicateSearchTracks(
   const byKey = new Map<string, DeduplicatedTrackGroup>();
 
   for (const track of tracks) {
-    const titleKey = normalizeTrackMatchKey(track.title);
-    const artistKey = normalizeTrackMatchKey(track.artist);
-    const key = titleKey ? `${titleKey}::${artistKey}` : track.id;
+    const variantTag = extractTrackVariantTag(track.title, track.album);
+    const cleanIsrc = track.isrc?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    let key: string;
+    if (cleanIsrc && cleanIsrc.length >= 10) {
+      key = `isrc:${cleanIsrc}::${variantTag}`;
+    } else {
+      const titleKey = normalizeTrackMatchKey(track.title);
+      const artistKey = normalizeTrackMatchKey(track.artist);
+      key = titleKey ? `${titleKey}::${artistKey}::${variantTag}` : track.id;
+    }
     const existing = byKey.get(key);
 
     if (!existing) {
@@ -1772,19 +2052,31 @@ export async function resolveDynamicTrackLyric(
         name: track.title,
         artist: track.artist,
       };
+      const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
       if (typeof runtime.exported.getLyric === 'function') {
         const fn = runtime.exported.getLyric as (
           item: Record<string, unknown>
         ) => Promise<unknown> | unknown;
-        return extractLrcFromResolved(await fn(payload));
+        const res = await withPluginTimeout(
+          Promise.resolve(fn(payload)),
+          execTimeoutMs,
+          `Lyric (${source.name})`
+        );
+        return extractLrcFromResolved(res);
       }
       if (runtime.lxRequestHandler && runtime.capabilities.lyrics) {
         const platform = track.platform || runtime.supportedPlatforms[0] || 'kw';
-        const res = await runtime.lxRequestHandler({
-          source: platform,
-          action: 'lyric',
-          info: { musicInfo: payload },
-        });
+        const res = await withPluginTimeout(
+          Promise.resolve(
+            runtime.lxRequestHandler({
+              source: platform,
+              action: 'lyric',
+              info: { musicInfo: payload },
+            })
+          ),
+          execTimeoutMs,
+          `Lyric (${source.name})`
+        );
         return extractLrcFromResolved(res);
       }
     } catch {
@@ -1793,4 +2085,219 @@ export async function resolveDynamicTrackLyric(
   }
 
   return undefined;
+}
+
+// ─── MusicFree / EchoShelf Extended Detail Adapters (Album / Artist / Playlist) ─
+
+function normalizePluginTrackListToEchoSongs(
+  rawList: unknown,
+  source: MusicSourceConfig,
+  runtime: LoadedPluginRuntime
+) {
+  const items = autoExtractTrackList(rawList);
+  const songs = [];
+  for (let i = 0; i < items.length; i++) {
+    const tr = normalizePluginTrack(items[i], i, {
+      sourceId: source.id,
+      sourceName: source.name,
+      sourceUrl: source.url,
+      canResolveStream: Boolean(runtime.capabilities.resolveStream),
+      defaultPlatform: runtime.supportedPlatforms[0],
+    });
+    if (tr) songs.push(musicTrackToEchoSong(tr));
+  }
+  return songs;
+}
+
+/**
+ * Fetches album details via MusicFree `getAlbumInfo(albumItem, page)` and normalizes
+ * into `EchoAlbum`. Returns `null` when the plugin does not implement `getAlbumInfo`.
+ */
+export async function fetchDynamicAlbumDetail(
+  source: MusicSourceConfig,
+  albumItem: { id: string; title?: string; artist?: string; cover?: string; raw?: Record<string, unknown> },
+  page = 1
+): Promise<EchoAlbum | null> {
+  if (source.type !== 'plugin-js' || !source.pluginCode || source.enabled === false) return null;
+  const runtime = getOrLoadPluginRuntime(source);
+  if (typeof runtime.exported.getAlbumInfo !== 'function') return null;
+
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  const fn = runtime.exported.getAlbumInfo as (
+    item: Record<string, unknown>,
+    page: number
+  ) => Promise<unknown> | unknown;
+  const payload = albumItem.raw ?? {
+    id: albumItem.id,
+    title: albumItem.title ?? '',
+    artist: albumItem.artist ?? '',
+    artwork: albumItem.cover,
+  };
+  const raw = await withPluginTimeout(
+    Promise.resolve(fn(payload, page)),
+    execTimeoutMs,
+    `Album (${source.name})`
+  );
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const meta =
+    obj.albumItem && typeof obj.albumItem === 'object'
+      ? (obj.albumItem as Record<string, unknown>)
+      : obj;
+  const songs = normalizePluginTrackListToEchoSongs(
+    obj.musicList ?? obj.songs ?? obj.tracks ?? obj.data ?? [],
+    source,
+    runtime
+  );
+  const title =
+    (typeof meta.title === 'string' && meta.title.trim()) ||
+    (typeof meta.name === 'string' && meta.name.trim()) ||
+    albumItem.title ||
+    'Untitled Album';
+  const artist =
+    (typeof meta.artist === 'string' && meta.artist.trim()) ||
+    (typeof meta.singer === 'string' && meta.singer.trim()) ||
+    albumItem.artist ||
+    songs[0]?.artist ||
+    'Unknown Artist';
+  const cover =
+    (typeof meta.artwork === 'string' && meta.artwork.trim()) ||
+    (typeof meta.coverImg === 'string' && meta.coverImg.trim()) ||
+    (typeof meta.cover === 'string' && meta.cover.trim()) ||
+    albumItem.cover ||
+    songs[0]?.cover;
+
+  return {
+    id: String(meta.id ?? albumItem.id),
+    sourceId: source.id,
+    title,
+    artist,
+    cover,
+    songCount: songs.length,
+    songs,
+  };
+}
+
+/**
+ * Fetches artist works via MusicFree `getArtistWorks(artistItem, page, type)` and normalizes
+ * into `EchoArtist`. Returns `null` when the plugin does not implement `getArtistWorks`.
+ */
+export async function fetchDynamicArtistWorks(
+  source: MusicSourceConfig,
+  artistItem: { id: string; name?: string; avatar?: string; raw?: Record<string, unknown> },
+  page = 1
+): Promise<EchoArtist | null> {
+  if (source.type !== 'plugin-js' || !source.pluginCode || source.enabled === false) return null;
+  const runtime = getOrLoadPluginRuntime(source);
+  if (typeof runtime.exported.getArtistWorks !== 'function') return null;
+
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  const fn = runtime.exported.getArtistWorks as (
+    item: Record<string, unknown>,
+    page: number,
+    type: string
+  ) => Promise<unknown> | unknown;
+  const payload = artistItem.raw ?? {
+    id: artistItem.id,
+    name: artistItem.name ?? '',
+    avatar: artistItem.avatar,
+  };
+  const raw = await withPluginTimeout(
+    Promise.resolve(fn(payload, page, 'music')),
+    execTimeoutMs,
+    `Artist (${source.name})`
+  );
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const songs = normalizePluginTrackListToEchoSongs(
+    obj.data ?? obj.musicList ?? obj.songs ?? obj.tracks ?? [],
+    source,
+    runtime
+  );
+
+  return {
+    id: String(artistItem.id),
+    sourceId: source.id,
+    name:
+      (typeof obj.name === 'string' && obj.name.trim()) ||
+      artistItem.name ||
+      songs[0]?.artist ||
+      'Unknown Artist',
+    avatar:
+      (typeof obj.avatar === 'string' && obj.avatar.trim()) ||
+      artistItem.avatar ||
+      songs[0]?.cover,
+    description: typeof obj.description === 'string' ? obj.description.trim() : undefined,
+    songs,
+  };
+}
+
+/**
+ * Fetches playlist details via MusicFree `getMusicSheetInfo` or `importMusicSheet` and normalizes
+ * into `EchoPlaylist`. Returns `null` when neither method is implemented.
+ */
+export async function fetchDynamicPlaylistDetail(
+  source: MusicSourceConfig,
+  playlistItem: { id: string; title?: string; url?: string; cover?: string; raw?: Record<string, unknown> },
+  page = 1
+): Promise<EchoPlaylist | null> {
+  if (source.type !== 'plugin-js' || !source.pluginCode || source.enabled === false) return null;
+  const runtime = getOrLoadPluginRuntime(source);
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+
+  let raw: unknown = null;
+  if (typeof runtime.exported.getMusicSheetInfo === 'function') {
+    const fn = runtime.exported.getMusicSheetInfo as (
+      item: Record<string, unknown>,
+      page: number
+    ) => Promise<unknown> | unknown;
+    const payload = playlistItem.raw ?? {
+      id: playlistItem.id,
+      title: playlistItem.title ?? '',
+      artwork: playlistItem.cover,
+    };
+    raw = await withPluginTimeout(
+      Promise.resolve(fn(payload, page)),
+      execTimeoutMs,
+      `Playlist (${source.name})`
+    );
+  } else if (typeof runtime.exported.importMusicSheet === 'function') {
+    const fn = runtime.exported.importMusicSheet as (urlLike: string) => Promise<unknown> | unknown;
+    raw = await withPluginTimeout(
+      Promise.resolve(fn(playlistItem.url || playlistItem.id)),
+      execTimeoutMs,
+      `Playlist (${source.name})`
+    );
+  } else {
+    return null;
+  }
+
+  if (!raw) return null;
+  const obj = typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const meta =
+    obj.sheetItem && typeof obj.sheetItem === 'object'
+      ? (obj.sheetItem as Record<string, unknown>)
+      : obj;
+  const tracks = normalizePluginTrackListToEchoSongs(
+    Array.isArray(raw) ? raw : (obj.musicList ?? obj.tracks ?? obj.songs ?? obj.data ?? []),
+    source,
+    runtime
+  );
+
+  return {
+    id: String(meta.id ?? playlistItem.id),
+    sourceId: source.id,
+    title:
+      (typeof meta.title === 'string' && meta.title.trim()) ||
+      (typeof meta.name === 'string' && meta.name.trim()) ||
+      playlistItem.title ||
+      'Untitled Playlist',
+    cover:
+      (typeof meta.artwork === 'string' && meta.artwork.trim()) ||
+      (typeof meta.coverImg === 'string' && meta.coverImg.trim()) ||
+      playlistItem.cover ||
+      tracks[0]?.cover,
+    description: typeof meta.description === 'string' ? meta.description.trim() : undefined,
+    tracks,
+  };
 }

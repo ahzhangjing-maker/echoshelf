@@ -1,8 +1,10 @@
 import type { MusicQuality, MusicSourceConfig, MusicTrack } from '../types/music';
 import { exportBinaryFile, exportTextFile } from '../utils/exportHelper';
 import { nativeFetch } from '../utils/nativeFetch';
+import { isTrackStreamExpired, resolvePlayableResourceUnified } from './core/MusicService';
+import { musicTrackToEchoSong } from './core/MusicTypes';
 import { resolveAutoLyrics } from './lyricsFetcher';
-import { findFallbackTrackStream, resolveDynamicTrackStream } from './pluginEngine';
+import { findFallbackTrackStream } from './pluginEngine';
 
 export type MusicDownloadStatus =
   | 'queued'
@@ -99,18 +101,44 @@ export async function downloadTrackToLocal(params: {
   onStatus?.('resolving', 5);
 
   let streamUrl = track.streamUrl?.trim() || '';
+  let streamHeaders: Record<string, string> | undefined = track.headers
+    ? { ...track.headers }
+    : undefined;
   const source = sources.find((s) => s.id === track.sourceId);
+  const expired = Boolean(streamUrl) && isTrackStreamExpired(track);
+  const needsResolve = !streamUrl || Boolean(track.lazyResolve) || expired;
 
   if (
-    (!streamUrl || track.lazyResolve) &&
+    needsResolve &&
     source &&
-    (source.type === 'plugin-js' || source.type === 'api-manifest')
+    (source.type === 'native-open' ||
+      source.type === 'plugin-js' ||
+      source.type === 'api-manifest')
   ) {
     try {
-      streamUrl = await resolveDynamicTrackStream(source, track, quality, {
-        allowDowngrade: true,
-      });
+      const resource = await resolvePlayableResourceUnified(
+        musicTrackToEchoSong(track),
+        source,
+        quality,
+        {
+          forceRefresh: expired,
+          signal,
+        }
+      );
+      if (resource?.url) {
+        streamUrl = resource.url;
+        if (resource.headers) {
+          streamHeaders = { ...streamHeaders, ...resource.headers };
+        }
+      } else {
+        streamUrl = '';
+      }
     } catch {
+      ensureNotAborted();
+      streamUrl = '';
+    }
+    if (!streamUrl) {
+      ensureNotAborted();
       const fallback = await findFallbackTrackStream({
         track,
         sources,
@@ -119,9 +147,12 @@ export async function downloadTrackToLocal(params: {
       });
       if (fallback.hit) {
         streamUrl = fallback.hit.streamUrl;
+        streamHeaders = fallback.hit.matchedTrack.headers
+          ? { ...fallback.hit.matchedTrack.headers }
+          : undefined;
       }
     }
-  } else if (!streamUrl) {
+  } else if (!streamUrl || expired) {
     const fallback = await findFallbackTrackStream({
       track,
       sources,
@@ -130,6 +161,9 @@ export async function downloadTrackToLocal(params: {
     });
     if (fallback.hit) {
       streamUrl = fallback.hit.streamUrl;
+      streamHeaders = fallback.hit.matchedTrack.headers
+        ? { ...fallback.hit.matchedTrack.headers }
+        : undefined;
     }
   }
 
@@ -142,6 +176,9 @@ export async function downloadTrackToLocal(params: {
 
   const res = await nativeFetch(streamUrl, {
     method: 'GET',
+    ...(streamHeaders && Object.keys(streamHeaders).length > 0
+      ? { headers: streamHeaders }
+      : {}),
     signal,
     timeoutMs: 60_000,
   });
@@ -159,18 +196,27 @@ export async function downloadTrackToLocal(params: {
 
   if (res.body && typeof res.body.getReader === 'function' && totalBytesHeader > 0) {
     const reader = res.body.getReader();
+    const onAbort = () => {
+      reader.cancel().catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     const chunks: Uint8Array[] = [];
     let received = 0;
-    while (true) {
-      ensureNotAborted();
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        chunks.push(value);
-        received += value.byteLength;
-        const pct = Math.min(95, 20 + Math.round((received / totalBytesHeader) * 75));
-        onStatus?.('downloading', pct, filename);
+    try {
+      while (true) {
+        ensureNotAborted();
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          received += value.byteLength;
+          const pct = Math.min(95, 20 + Math.round((received / totalBytesHeader) * 75));
+          onStatus?.('downloading', pct, filename);
+        }
       }
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      reader.releaseLock();
     }
     const merged = new Uint8Array(received);
     let offset = 0;
@@ -199,7 +245,7 @@ export async function downloadTrackToLocal(params: {
     try {
       let lrcText = track.lrcContent?.trim() || '';
       if (!lrcText) {
-        const matched = await resolveAutoLyrics(track, source);
+        const matched = await resolveAutoLyrics(track, source, { signal });
         lrcText = matched?.lrc?.trim() || '';
       }
       if (lrcText) {

@@ -106,6 +106,7 @@ export function cycleMusicEqPreset(current: MusicEqPreset): MusicEqPreset {
 export class MusicEqProcessor {
   private audioEl: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
   private filters: BiquadFilterNode[] = [];
   private attached = false;
 
@@ -152,6 +153,7 @@ export class MusicEqProcessor {
       prev.connect(ctx.destination);
 
       this.ctx = ctx;
+      this.sourceNode = source;
       this.filters = filters;
       this.attached = true;
       return true;
@@ -191,11 +193,16 @@ export class MusicEqProcessor {
 
   dispose(): void {
     try {
-      void this.ctx?.close();
+      this.sourceNode?.disconnect();
+      for (const filter of this.filters) {
+        filter.disconnect();
+      }
+      void this.ctx?.close().catch(() => {});
     } catch {
-      // Ignore close errors
+      // Ignore disconnect/close errors
     }
     this.ctx = null;
+    this.sourceNode = null;
     this.filters = [];
     this.attached = false;
   }

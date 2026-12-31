@@ -1894,7 +1894,7 @@ export const MusicView: React.FC = () => {
                 <div
                   role="menu"
                   aria-label={t('music.playbackSettingsBtn')}
-                  className="absolute right-0 top-full mt-2 w-64 rounded-2xl border p-3 shadow-xl z-40 space-y-2 text-xs"
+                  className="absolute left-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border p-3 shadow-xl z-40 space-y-2 text-xs"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
@@ -1986,13 +1986,14 @@ export const MusicView: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setShowPlaybackPopover(false);
               setShowSourceCenter((v) => {
                 const next = !v;
                 if (next) setShowAddPanel(false);
                 return next;
-              })
-            }
+              });
+            }}
             className="echo-btn-secondary"
             style={
               showSourceCenter
@@ -2009,7 +2010,10 @@ export const MusicView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => localFileInputRef.current?.click()}
+            onClick={() => {
+              setShowPlaybackPopover(false);
+              localFileInputRef.current?.click();
+            }}
             disabled={busy}
             className="echo-btn-secondary"
           >
@@ -2018,13 +2022,14 @@ export const MusicView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setShowPlaybackPopover(false);
               setShowAddPanel((v) => {
                 const next = !v;
                 if (next) setShowSourceCenter(false);
                 return next;
-              })
-            }
+              });
+            }}
             className="echo-btn-primary"
           >
             <Plus className="w-4 h-4" />

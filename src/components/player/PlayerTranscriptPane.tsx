@@ -207,13 +207,13 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
         <span>
           {translate(locale, 'pTranscript.clickAnySentenceToJump')}
         </span>
-        <div className="flex items-center gap-2 font-tabular">
+        <div className="flex flex-wrap items-center gap-2 font-tabular">
           <button
             type="button"
             onClick={toggleFocusMode}
             aria-pressed={focusMode}
             title={translate(locale, 'pTranscript.focusModeTitle')}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             style={
               focusMode
                 ? {
@@ -228,14 +228,14 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
                   }
             }
           >
-            <Eye className="w-3 h-3" />
+            <Eye className="w-3 h-3 shrink-0" />
             <span>{translate(locale, 'pTranscript.focusMode')}</span>
           </button>
           {isWindowed ? (
             <button
               type="button"
               onClick={onShowFull}
-              className="text-[11px] font-medium hover:underline cursor-pointer"
+              className="text-[11px] font-medium hover:underline cursor-pointer text-left"
               style={{ color: 'var(--accent-text)' }}
             >
               {translate(locale, 'pTranscript.windowedExpandAll', { p0: winStart + 1, p1: winEnd, p2: sentences.length })}

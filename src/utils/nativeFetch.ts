@@ -2,9 +2,10 @@
  * CORS-free cross-platform HTTP client:
  * - Inside Tauri Desktop: routes requests through Rust `native_http_request` (completely bypasses browser CORS
  *   for WebDAV, Ollama/LM Studio, RSS podcast feeds, local/remote TTS engines, and Open Library).
- * - Inside the iOS Capacitor app: routes http(s) requests through the native `CapacitorHttp` plugin, because
- *   WKWebView blocks cross-origin fetches (`Load failed`) for third-party music sources, plugins.json and RSS.
- * - On Web / PWA / Android: transparently uses standard browser `fetch`.
+ * - Inside iOS & Android Capacitor apps: routes http(s) requests through the native `CapacitorHttp` plugin,
+ *   because WKWebView (`Load failed`) and Android WebView (`Failed to fetch`) block cross-origin fetches for
+ *   third-party music sources, plugins.json and RSS.
+ * - On Web / PWA: transparently uses standard browser `fetch` (with same-origin `/__proxy` fallback when hosted).
  *
  * All paths honor `timeoutMs` (default 25s) and an external `AbortSignal`.
  */
@@ -16,6 +17,15 @@ export function isTauriDesktop(): boolean {
     typeof window !== 'undefined' &&
     ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
   );
+}
+
+export function isCapacitorNative(): boolean {
+  try {
+    const platform = Capacitor.getPlatform();
+    return Capacitor.isNativePlatform() && (platform === 'ios' || platform === 'android');
+  } catch {
+    return false;
+  }
 }
 
 export function isCapacitorIosNative(): boolean {
@@ -290,7 +300,7 @@ function capacitorHeadersToResponse(headers: Record<string, string> | undefined)
   return out;
 }
 
-async function capacitorIosFetch(
+async function capacitorNativeFetch(
   url: string,
   init: NativeFetchInit | undefined,
   timeoutMs: number
@@ -349,8 +359,8 @@ export async function nativeFetch(url: string, init?: NativeFetchInit): Promise<
     return tauriFetch(url, init, timeoutMs);
   }
 
-  if (isCapacitorIosNative()) {
-    return capacitorIosFetch(url, init, timeoutMs);
+  if (isCapacitorNative()) {
+    return capacitorNativeFetch(url, init, timeoutMs);
   }
 
   return fetchWithTimeout(url, init, timeoutMs);

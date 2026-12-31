@@ -37,6 +37,7 @@ import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
 import type { LrcLine, MusicQuality } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
+import { triggerHaptic } from '../utils/haptics';
 import { DriveModeModal } from './DriveModeModal';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
@@ -1096,7 +1097,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           <div className="flex items-center justify-center gap-6 sm:gap-8 my-2 shrink-0">
             <button
               type="button"
-              onClick={playPrev}
+              onClick={() => {
+                triggerHaptic('light');
+                playPrev();
+              }}
               title={`${t('music.prevTrack')} (Shift+←)`}
               aria-label={t('music.prevTrack')}
               className="flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
@@ -1106,7 +1110,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             </button>
             <button
               type="button"
-              onClick={() => togglePlayPause()}
+              onClick={() => {
+                triggerHaptic('medium');
+                togglePlayPause();
+              }}
               title={`${isPlaying ? t('mini.pause') : t('mini.play')} (Space)`}
               aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center text-white shadow-lg cursor-pointer hover:scale-105 active:scale-95 transition-transform"
@@ -1120,7 +1127,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             </button>
             <button
               type="button"
-              onClick={playNext}
+              onClick={() => {
+                triggerHaptic('light');
+                playNext();
+              }}
               title={`${t('music.nextTrack')} (Shift+→)`}
               aria-label={t('music.nextTrack')}
               className="flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
@@ -1190,7 +1200,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             {/* Slot 2: Repeat / Shuffle */}
             <button
               type="button"
-              onClick={cycleRepeatMode}
+              onClick={() => {
+                triggerHaptic('selection');
+                cycleRepeatMode();
+              }}
               title={`${t('music.repeatMode')} (R)`}
               aria-label={t('music.repeatMode')}
               className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
@@ -1222,7 +1235,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             {/* Slot 4: Favorite */}
             <button
               type="button"
-              onClick={() => toggleFavorite(currentTrack.id)}
+              onClick={() => {
+                triggerHaptic(fav ? 'light' : 'success');
+                toggleFavorite(currentTrack.id);
+              }}
               title={`${fav ? t('music.favoriteRemove') : t('music.favoriteAdd')} (L)`}
               aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
               className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl text-[10px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"

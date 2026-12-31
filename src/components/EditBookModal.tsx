@@ -210,7 +210,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={t('editBook.dialogAria')}
@@ -219,8 +219,14 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="echo-modal-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="echo-modal-panel w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe sm:pb-6 space-y-4"
       >
+        <div className="sm:hidden flex justify-center -mt-2 pb-1" aria-hidden="true">
+          <span
+            className="w-10 h-1 rounded-full opacity-35"
+            style={{ backgroundColor: 'var(--text-muted)' }}
+          />
+        </div>
         <div className="flex items-center justify-between">
           <h3 className="font-serif-editorial text-lg font-bold">
             {t('editBook.editBookDetailsCoverVoice')}

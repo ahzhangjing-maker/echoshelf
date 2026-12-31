@@ -544,7 +544,7 @@ const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip flex flex-col md:flex-row"
+      className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip flex flex-col md:flex-row"
       style={{
         backgroundColor: 'var(--bg-app)',
         color: 'var(--text-primary)',
@@ -938,7 +938,7 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
+        className={`flex-1 min-w-0 echo-main-offset px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
       >
         <div
           className={`w-full min-w-0 mx-auto ${
@@ -978,7 +978,10 @@ const AppShell: React.FC = () => {
                   key={sub.id}
                   type="button"
                   aria-current={isSubActive ? 'page' : undefined}
-                  onClick={() => setActiveTab(sub.id)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setActiveTab(sub.id);
+                  }}
                   className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer hover:bg-[var(--bg-elevated)]"
                   style={
                     isSubActive

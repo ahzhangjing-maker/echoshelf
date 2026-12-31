@@ -406,7 +406,7 @@ export const SourceManagementCenter: React.FC<{
 
   return (
     <div
-      className="rounded-xl border p-4 space-y-3"
+      className="rounded-xl border p-3.5 sm:p-4 space-y-3 min-w-0 max-w-full overflow-hidden"
       style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

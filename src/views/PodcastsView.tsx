@@ -1204,7 +1204,7 @@ export const PodcastsView: React.FC = () => {
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <details
-                  className="flex-1 min-w-[200px] rounded-xl border px-3.5 py-2"
+                  className="flex-1 min-w-0 w-full sm:min-w-[200px] rounded-xl border px-3.5 py-2"
                   style={{
                     backgroundColor: 'var(--bg-app)',
                     borderColor: 'var(--border-subtle)',

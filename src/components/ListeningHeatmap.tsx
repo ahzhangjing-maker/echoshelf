@@ -110,7 +110,7 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
 
   return (
     <section
-      className="rounded-3xl border p-5 sm:p-6 space-y-4"
+      className="rounded-3xl border p-3.5 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-subtle)',

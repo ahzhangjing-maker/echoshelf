@@ -55,7 +55,7 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-xs"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={t('music.eqPanelTitle')}
@@ -63,12 +63,18 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
+        className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border shadow-2xl pb-safe sm:pb-0"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
         }}
       >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5" aria-hidden="true">
+          <span
+            className="w-10 h-1 rounded-full opacity-35"
+            style={{ backgroundColor: 'var(--text-muted)' }}
+          />
+        </div>
         <div
           className="flex items-center justify-between gap-3 px-4 py-3.5 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
@@ -145,7 +151,7 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
             })}
           </div>
 
-          <div className="overflow-x-auto pb-1">
+          <div className="overflow-x-auto -mx-1 px-1 pb-1">
             <div className="grid grid-cols-10 gap-1.5 min-w-[310px] pt-2">
               {EQ_BAND_LABELS.map((label, idx) => {
                 const gain = activeBands[idx] ?? 0;

@@ -28,11 +28,13 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { loadDesktopLyricsPrefs, saveDesktopLyricsPrefs } from '../music/desktopLyrics';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
+import { triggerHaptic } from '../utils/haptics';
 import { captureSharedExpandOrigin } from '../utils/sharedExpandRect';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
@@ -363,6 +365,18 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const [showMusicQueue, setShowMusicQueue] = useState(false);
   const queuePopoverRef = useRef<HTMLDivElement | null>(null);
 
+  const musicSwipe = useHorizontalSwipeTrack({
+    enabled: Boolean(currentMusicTrack),
+    onPrev: playPrevMusic,
+    onNext: playNextMusic,
+  });
+
+  const bookSwipe = useHorizontalSwipeTrack({
+    enabled: Boolean(activeBook && activeBook.chapters.length > 1),
+    onPrev: prevChapter,
+    onNext: nextChapter,
+  });
+
   useEffect(() => {
     if (isPlaying || isMusicPlaying) {
       setManualMode('auto');
@@ -612,11 +626,14 @@ export const MiniPlayer: React.FC = React.memo(() => {
         >
           <MusicMiniProgressBar onSeek={seekMusicTo} ariaLabel={t('mini.seekAria')} />
 
-          <div className="h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
-          {/* Left Zone: Click Cover or Title/Lyrics to Expand Full-Screen Player */}
+          <div className="h-[62px] md:h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+          {/* Left Zone: Click Cover or Title/Lyrics to Expand Full-Screen Player; Swipe Left/Right to Switch Track */}
           <button
             type="button"
+            {...musicSwipe.handlers}
             onClick={(e) => {
+              if (musicSwipe.consumeSuppressClick()) return;
+              triggerHaptic('light');
               captureSharedExpandOrigin(e.currentTarget);
               setShowMusicQueue(false);
               openMusicImmersive();
@@ -628,7 +645,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
             }}
             title={t('mini.expandMusicHint')}
             aria-label={t('mini.expandModal')}
-            className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+            style={musicSwipe.swipeTransformStyle}
+            className="flex items-center gap-3 min-w-0 text-left group cursor-pointer touch-pan-y select-none"
           >
             <div className="relative shrink-0">
               {isMusicPlaying && (
@@ -713,7 +731,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
           <div className="flex items-center justify-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={cycleMusicRepeatMode}
+              onClick={() => {
+                triggerHaptic('selection');
+                cycleMusicRepeatMode();
+              }}
               title={t('music.repeatMode')}
               aria-label={t('music.repeatMode')}
               className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -727,7 +748,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
             <button
               type="button"
-              onClick={playPrevMusic}
+              onClick={() => {
+                triggerHaptic('light');
+                playPrevMusic();
+              }}
               aria-label={t('music.prevTrack')}
               className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
@@ -737,7 +761,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
             <button
               type="button"
-              onClick={() => toggleMusicPlayPause()}
+              onClick={() => {
+                triggerHaptic('medium');
+                toggleMusicPlayPause();
+              }}
               aria-label={isMusicPlaying ? t('mini.pause') : t('mini.play')}
               className="flex items-center justify-center w-11 h-11 md:w-10 md:h-10 rounded-full text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               style={{
@@ -756,7 +783,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
             <button
               type="button"
-              onClick={playNextMusic}
+              onClick={() => {
+                triggerHaptic('light');
+                playNextMusic();
+              }}
               aria-label={t('music.nextTrack')}
               className="flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
@@ -766,7 +796,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
             <button
               type="button"
-              onClick={() => toggleMusicFavorite(currentMusicTrack.id)}
+              onClick={() => {
+                triggerHaptic(musicFav ? 'light' : 'success');
+                toggleMusicFavorite(currentMusicTrack.id);
+              }}
               aria-label={musicFav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
               className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: musicFav ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
@@ -955,11 +988,14 @@ export const MiniPlayer: React.FC = React.memo(() => {
         ariaLabel={t('mini.seekAria')}
       />
 
-      <div className="h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
-        {/* Left Zone: Click Cover or Title to Expand Full-Screen Overlay (QQ/Kugou style) */}
+      <div className="h-[62px] md:h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+        {/* Left Zone: Click Cover or Title to Expand Full-Screen Overlay; Swipe Left/Right to Switch Chapter */}
         <button
           type="button"
+          {...bookSwipe.handlers}
           onClick={(e) => {
+            if (bookSwipe.consumeSuppressClick()) return;
+            triggerHaptic('light');
             captureSharedExpandOrigin(e.currentTarget);
             setIsPlayerExpanded(true);
           }}
@@ -973,7 +1009,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
           }}
           title={t('mini.expandSourceHint')}
           aria-label={t('mini.expandModal')}
-          className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+          style={bookSwipe.swipeTransformStyle}
+          className="flex items-center gap-3 min-w-0 text-left group cursor-pointer touch-pan-y select-none"
         >
           <div className="relative shrink-0">
             {isPlaying && (
@@ -1062,7 +1099,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
           {activeBook.chapters.length > 1 && (
             <button
               type="button"
-              onClick={prevChapter}
+              onClick={() => {
+                triggerHaptic('light');
+                prevChapter();
+              }}
               title={t('player.prevChapter')}
               aria-label={t('player.prevChapter')}
               className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -1074,7 +1114,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           <button
             type="button"
-            onClick={() => skipBy(-settings.skipBackSec)}
+            onClick={() => {
+              triggerHaptic('light');
+              skipBy(-settings.skipBackSec);
+            }}
             title={
               mode === 'audio'
                 ? t('player.rewindSec', { sec: settings.skipBackSec })
@@ -1093,7 +1136,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           <button
             type="button"
-            onClick={togglePlay}
+            onClick={() => {
+              triggerHaptic('medium');
+              togglePlay();
+            }}
             aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
             className="flex items-center justify-center w-11 h-11 md:w-10 md:h-10 rounded-full text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             style={{
@@ -1112,7 +1158,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           <button
             type="button"
-            onClick={() => skipBy(settings.skipForwardSec)}
+            onClick={() => {
+              triggerHaptic('light');
+              skipBy(settings.skipForwardSec);
+            }}
             title={
               mode === 'audio'
                 ? t('player.forwardSec', { sec: settings.skipForwardSec })
@@ -1132,7 +1181,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
           {activeBook.chapters.length > 1 && (
             <button
               type="button"
-              onClick={nextChapter}
+              onClick={() => {
+                triggerHaptic('light');
+                nextChapter();
+              }}
               title={t('player.nextChapter')}
               aria-label={t('player.nextChapter')}
               className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"

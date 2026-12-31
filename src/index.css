@@ -700,47 +700,55 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   gap: 0.5rem;
 }
 
-.echo-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  height: var(--control-h-md);
-  padding: 0 0.95rem;
-  border-radius: var(--radius-md);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #ffffff;
-  background-color: var(--accent);
-  cursor: pointer;
-  transition: opacity 0.15s var(--ease-standard);
-}
+  .echo-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: var(--control-h-md);
+    padding: 0 0.95rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #ffffff;
+    background-color: var(--accent);
+    cursor: pointer;
+    transition: opacity 0.15s var(--ease-standard), transform 0.12s var(--ease-standard);
+  }
 
-.echo-btn-primary:hover {
-  opacity: 0.94;
-}
+  .echo-btn-primary:hover {
+    opacity: 0.94;
+  }
 
-.echo-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  height: var(--control-h-md);
-  padding: 0 0.85rem;
-  border-radius: var(--radius-md);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text-primary);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard);
-}
+  .echo-btn-primary:active {
+    transform: scale(0.97);
+  }
 
-.echo-btn-secondary:hover {
-  background-color: var(--bg-elevated);
-  border-color: var(--border-strong);
-}
+  .echo-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: var(--control-h-md);
+    padding: 0 0.85rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard), transform 0.12s var(--ease-standard);
+  }
+
+  .echo-btn-secondary:hover {
+    background-color: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+
+  .echo-btn-secondary:active {
+    transform: scale(0.97);
+  }
 
 .echo-input-wrap {
   display: flex;
@@ -763,6 +771,93 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
+}
+
+/* ==========================================================================
+   Mobile Ergonomics, Overflow Guard & Coarse Pointer Slider Polish
+   ========================================================================== */
+html,
+body,
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .echo-page,
+  .echo-card,
+  .echo-page-header,
+  .echo-modal-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .echo-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .echo-scroll-fade-x {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+  }
+}
+
+@media (pointer: coarse) {
+  input[type="range"].echo-slider,
+  input[type="range"].echo-reader-slider {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-webkit-slider-runnable-track,
+  input[type="range"].echo-reader-slider::-webkit-slider-runnable-track {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-moz-range-track,
+  input[type="range"].echo-reader-slider::-moz-range-track {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-webkit-slider-thumb,
+  input[type="range"].echo-reader-slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -7px;
+  }
+
+  input[type="range"].echo-slider::-moz-range-thumb,
+  input[type="range"].echo-reader-slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 /* Editorial Hardcover & Frosted Surface Polish */

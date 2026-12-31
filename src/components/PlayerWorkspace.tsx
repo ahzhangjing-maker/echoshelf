@@ -1010,7 +1010,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <button
                 type="button"
                 disabled={activeChapterIndex <= 0}
-                onClick={() => selectChapter(Math.max(0, activeChapterIndex - 1), isPlaying)}
+                onClick={() => {
+                  triggerHaptic('light');
+                  selectChapter(Math.max(0, activeChapterIndex - 1), isPlaying);
+                }}
                 title={t('player.prevChapter')}
                 aria-label={t('player.prevChapter')}
                 className="hidden lg:flex items-center justify-center w-10 h-10 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
@@ -1022,7 +1025,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
             <button
               type="button"
-              onClick={() => skipBy(-skipBackSec)}
+              onClick={() => {
+                triggerHaptic('light');
+                skipBy(-skipBackSec);
+              }}
               title={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
               aria-label={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
               className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -1037,7 +1043,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <button
               type="button"
               disabled={isLoadingChapter}
-              onClick={togglePlay}
+              onClick={() => {
+                triggerHaptic('medium');
+                togglePlay();
+              }}
               className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor: isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)',
@@ -1055,7 +1064,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
             <button
               type="button"
-              onClick={() => skipBy(skipForwardSec)}
+              onClick={() => {
+                triggerHaptic('light');
+                skipBy(skipForwardSec);
+              }}
               title={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
               aria-label={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
               className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -1071,12 +1083,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <button
                 type="button"
                 disabled={activeChapterIndex >= activeBook.chapters.length - 1}
-                onClick={() =>
+                onClick={() => {
+                  triggerHaptic('light');
                   selectChapter(
                     Math.min(activeBook.chapters.length - 1, activeChapterIndex + 1),
                     isPlaying
-                  )
-                }
+                  );
+                }}
                 title={t('player.nextChapter')}
                 aria-label={t('player.nextChapter')}
                 className="hidden lg:flex items-center justify-center w-10 h-10 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"

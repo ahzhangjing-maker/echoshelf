@@ -1894,7 +1894,7 @@ export const MusicView: React.FC = () => {
                 <div
                   role="menu"
                   aria-label={t('music.playbackSettingsBtn')}
-                  className="absolute left-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border p-3 shadow-xl z-40 space-y-2 text-xs"
+                  className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:w-72 max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-2rem)] rounded-2xl border p-3 shadow-xl z-40 space-y-2 text-xs"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',

@@ -30,6 +30,7 @@ import {
   HOT_SEARCH_KEYWORDS,
 } from '../../music/searchHistory';
 import type { MusicPlaylist, MusicQuality, MusicTrack } from '../../types/music';
+import { triggerHaptic } from '../../utils/haptics';
 import { MusicTrackRow } from './MusicTrackRow';
 
 type OnlineResultFilter =
@@ -405,7 +406,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
         <div
           role="group"
           aria-label={t('music.qualityLabel')}
-          className="inline-flex items-center gap-0.5 p-1 rounded-xl border shrink-0 self-end sm:self-auto"
+          className="inline-flex items-center gap-0.5 p-1 rounded-xl border shrink-0 self-start sm:self-auto w-full sm:w-auto justify-start overflow-x-auto no-scrollbar"
           style={{
             backgroundColor: 'var(--bg-app)',
             borderColor: 'var(--border-subtle)',
@@ -423,7 +424,10 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
               <button
                 key={q}
                 type="button"
-                onClick={() => onAudioQualityChange(q)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  onAudioQualityChange(q);
+                }}
                 aria-pressed={active}
                 className="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors"
                 style={

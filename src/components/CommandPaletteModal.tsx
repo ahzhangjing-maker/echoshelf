@@ -528,7 +528,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center pt-[10vh] p-4 bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-[80] flex items-end sm:items-start justify-center sm:pt-[10vh] p-0 sm:p-4 bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={t('pal.commandPalette')}
@@ -536,8 +536,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="echo-modal-panel relative w-full max-w-xl overflow-hidden"
+        className="echo-modal-panel relative w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl pb-safe sm:pb-0 flex flex-col"
       >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+          <span
+            className="w-10 h-1 rounded-full opacity-35"
+            style={{ backgroundColor: 'var(--text-muted)' }}
+          />
+        </div>
         <div
           className="flex items-center gap-3 px-4 py-3.5 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}

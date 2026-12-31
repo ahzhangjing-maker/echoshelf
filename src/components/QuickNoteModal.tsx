@@ -74,14 +74,20 @@ export const QuickNoteModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={t('quickNote.title')}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => setOpenQuickNoteModal(false)}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="echo-modal-panel w-full max-w-lg p-5 sm:p-6 space-y-4"
+        className="echo-modal-panel w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe sm:pb-6 space-y-4"
       >
+        <div className="sm:hidden flex justify-center -mt-2 pb-1" aria-hidden="true">
+          <span
+            className="w-10 h-1 rounded-full opacity-35"
+            style={{ backgroundColor: 'var(--text-muted)' }}
+          />
+        </div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-base">
             <BookmarkPlus className="w-5 h-5 text-[var(--accent-text)]" />

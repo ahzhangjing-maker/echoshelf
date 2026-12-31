@@ -538,7 +538,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="echo-input-wrap !h-8 flex-1 min-w-[180px] sm:max-w-[260px]">
+            <div className="echo-input-wrap !h-8 flex-1 min-w-0 w-full sm:min-w-[180px] sm:max-w-[260px]">
               <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"

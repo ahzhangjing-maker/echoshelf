@@ -549,7 +549,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Left Navigation Column (LX Music Style) */}
         <aside
           aria-label={t('settings.navAria')}
-          className="w-full min-w-0 max-w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar overscroll-x-contain"
+          className="w-full min-w-0 max-w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar overscroll-x-contain echo-scroll-fade-x"
           style={{
             backgroundColor: 'var(--bg-app)',
             borderColor: 'var(--border-subtle)',
@@ -563,8 +563,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={item.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => setActiveSection(item.id)}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setActiveSection(item.id);
+                }}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left"
                 style={
                   active
                     ? {
@@ -627,7 +630,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => updateSettings({ theme: opt.id })}
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            updateSettings({ theme: opt.id });
+                          }}
                           aria-pressed={active}
                           title={t(opt.labelKey)}
                           className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2.5 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
@@ -672,12 +678,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            triggerHaptic('selection');
                             updateSettings({
                               accentPreset: preset.id as AccentPresetId,
                               customAccentHex: undefined,
-                            })
-                          }
+                            });
+                          }}
                           aria-pressed={active}
                           className="inline-flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
                           style={{
@@ -791,7 +798,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         role="switch"
                         aria-checked={settings.closeToTray}
                         aria-label={t('settings.closeToTrayDesc')}
-                        onClick={() => updateSettings({ closeToTray: !settings.closeToTray })}
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          updateSettings({ closeToTray: !settings.closeToTray });
+                        }}
                         className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
                         style={{
                           backgroundColor: settings.closeToTray

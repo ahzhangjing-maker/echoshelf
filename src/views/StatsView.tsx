@@ -209,7 +209,7 @@ const StatsLiveDashboard: React.FC = () => {
     <>
       {/* Daily Listening & Reading Goal Card */}
       <section
-        className="rounded-3xl border p-4 sm:p-5 space-y-3"
+        className="rounded-3xl border p-3.5 sm:p-5 space-y-3 min-w-0 max-w-full overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: goalReached ? 'var(--success)' : 'var(--border-subtle)',
@@ -311,7 +311,7 @@ const StatsLiveDashboard: React.FC = () => {
       {/* Reading / Audiobook & Podcast / Music Duration Share */}
       {durationBreakdown.totalSeconds > 0 && (
         <section
-          className="rounded-3xl border p-5 space-y-3"
+          className="rounded-3xl border p-3.5 sm:p-5 space-y-3 min-w-0 max-w-full overflow-hidden"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -404,7 +404,7 @@ const StatsLiveDashboard: React.FC = () => {
 
       {/* Recent Listening History */}
       <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        className="rounded-3xl border p-3.5 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -832,7 +832,7 @@ export const StatsView: React.FC = () => {
 
       {/* Local Data Backup & Restore */}
       <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        className="rounded-3xl border p-3.5 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -1022,7 +1022,7 @@ export const StatsView: React.FC = () => {
 
       {/* Optional Privacy-First WebDAV Sync */}
       <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-4"
+        className="rounded-3xl border p-3.5 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -1346,7 +1346,7 @@ export const StatsView: React.FC = () => {
 
       {/* Local Storage Health & Schema Migration / Rollback */}
       <section
-        className="rounded-3xl border p-5 sm:p-6 space-y-3"
+        className="rounded-3xl border p-3.5 sm:p-6 space-y-3 min-w-0 max-w-full overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',

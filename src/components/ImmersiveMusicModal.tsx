@@ -4,6 +4,7 @@ import {
   Car,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Disc3,
   FileText,
@@ -24,6 +25,8 @@ import {
   SkipForward,
   Sliders,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -109,23 +112,30 @@ const ImmersiveMusicLyricPreview: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className="w-full my-2 px-3.5 py-2 rounded-xl border text-center cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0 min-h-[44px] flex flex-col items-center justify-center"
+      className="group/preview w-full my-2 px-3.5 py-2 rounded-xl border text-center cursor-pointer hover:bg-[var(--bg-elevated)] hover:border-[var(--brand-coral)] transition-colors shrink-0 min-h-[44px] flex items-center justify-between gap-2"
       style={{
         backgroundColor: 'color-mix(in srgb, var(--bg-surface) 75%, transparent)',
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <span
-        className="text-xs leading-relaxed line-clamp-2"
-        style={{ color: text ? 'var(--text-primary)' : 'var(--text-muted)' }}
-      >
-        {text || fallbackText}
-      </span>
-      {translation && (
-        <span className="text-[11px] truncate max-w-full mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          {translation}
+      <div className="min-w-0 flex-1 flex flex-col items-center justify-center">
+        <span
+          className="text-xs leading-relaxed line-clamp-2"
+          style={{ color: text ? 'var(--text-primary)' : 'var(--text-muted)' }}
+        >
+          {text || fallbackText}
         </span>
-      )}
+        {translation && (
+          <span className="text-[11px] truncate max-w-full mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            {translation}
+          </span>
+        )}
+      </div>
+      <ChevronRight
+        aria-hidden="true"
+        className="w-4 h-4 shrink-0 opacity-55 group-hover/preview:opacity-100 group-hover/preview:translate-x-0.5 transition-all"
+        style={{ color: 'var(--text-muted)' }}
+      />
     </button>
   );
 };
@@ -822,7 +832,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           onClick={stageView !== 'cover' ? () => setStageView('cover') : onClose}
           title={`${t('player.collapse')} (Esc)`}
           aria-label={stageView !== 'cover' ? t('player.backToCover') : t('player.collapse')}
-          className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+          className="inline-flex lg:hidden items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
           style={{ color: 'var(--text-secondary)' }}
         >
           <ChevronDown className="w-5 h-5" />
@@ -831,10 +841,10 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           )}
         </button>
 
-        <div className="flex flex-col items-center min-w-0 flex-1">
+        <div className="flex flex-col items-center lg:items-start min-w-0 flex-1">
           <span
             aria-hidden="true"
-            className="w-8 h-1 rounded-full mb-1 opacity-35"
+            className="lg:hidden w-8 h-1 rounded-full mb-1 opacity-35"
             style={{ backgroundColor: 'var(--text-muted)' }}
           />
           <div className="flex items-center gap-1.5 min-w-0">
@@ -848,7 +858,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
               <Music className="w-2.5 h-2.5" />
               <span>{t('mini.channelMusic')}</span>
             </span>
-            <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+            <span className="lg:hidden text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
               {t('player.swipeDownHint')}
             </span>
           </div>
@@ -931,7 +941,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             onClick={() => setDriveModeOpen(true)}
             aria-label={t('drive.enterBtn')}
             title={t('drive.enterBtn')}
-            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+            className="inline-flex lg:hidden items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
             style={{ color: 'var(--text-secondary)' }}
           >
             <Car className="w-4 h-4" />
@@ -949,9 +959,14 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         </div>
       </header>
 
-      {/* Unified Single-Screen Stage: Cover ↔ Full-Screen Lyrics ↔ Queue */}
-      {stageView === 'cover' ? (
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-3 sm:py-5 max-w-lg w-full mx-auto overflow-hidden">
+      {/* Unified Responsive Stage: Mobile Single-Column Toggle ↔ Desktop Widescreen Two-Column Split */}
+      <div className="flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5 lg:py-6 grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden">
+        {/* Left Column: Cover + Metadata + Scrubber + Transport + Desktop Volume + Toolbar */}
+        <div
+          className={`${
+            stageView === 'cover' ? 'flex' : 'hidden lg:flex'
+          } flex-col items-center justify-between h-full min-h-0 w-full max-w-lg mx-auto overflow-hidden`}
+        >
           {/* 1. Centered Adaptive Square Cover (Pause Scale + Horizontal Swipe Track Switch + Tap to Lyrics) */}
           <div className="relative flex-1 min-h-0 flex items-center justify-center w-full py-1 touch-pan-y">
             {horizontalSwipe.directionHint && (
@@ -981,7 +996,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                   setStageView('lyrics');
                 }}
                 aria-label={t('player.tapToViewLyrics')}
-                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
+                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 lg:w-64 lg:h-64 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] lg:max-h-[36dvh] lg:max-w-[36dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
                 style={{
                   borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
                   backgroundColor: 'var(--bg-surface)',
@@ -1115,6 +1130,43 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             </button>
           </div>
 
+          {/* Desktop Volume Slider */}
+          <div className="hidden lg:flex items-center gap-2.5 w-full max-w-[240px] mx-auto mb-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={t('music.muteToggle')}
+              aria-label={t('music.muteToggle')}
+              className="flex items-center justify-center w-7 h-7 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {muted || volume === 0 ? (
+                <VolumeX className="w-3.5 h-3.5" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                if (muted) toggleMute();
+                setVolume(Number(e.target.value));
+              }}
+              aria-label={t('player.volumeAria')}
+              className="flex-1 echo-slider cursor-pointer"
+            />
+            <span
+              className="text-[11px] font-tabular w-8 text-right shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {Math.round((muted ? 0 : volume) * 100)}%
+            </span>
+          </div>
+
           {/* 6. Unified Bottom Single-Row 5-Icon Toolbar (Quality · Repeat · Lyrics · Favorite · Queue) */}
           <div
             className="w-full grid grid-cols-5 gap-1 pt-2 border-t shrink-0"
@@ -1192,99 +1244,145 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             </button>
           </div>
         </div>
-      ) : stageView === 'lyrics' ? (
-        <div className="flex-1 min-h-0 flex flex-col px-4 sm:px-8 py-3 max-w-3xl w-full mx-auto gap-3 overflow-hidden">
-          <ImmersiveLyricsPanel
-            open={open}
-            lrcContent={currentTrack.lrcContent}
-            lyricsOffsetSec={lyricsOffsetSec}
-            isMatchingLyrics={matchingLyricsTrackId === currentTrack.id}
-            onSeek={seekTo}
-            onNudgeOffset={nudgeLyricsOffset}
-            onResetOffset={resetLyricsOffset}
-            onAttachLrc={attachLrcToCurrent}
-            onAutoMatchLyrics={() => void autoMatchLyrics(currentTrack, { skipCache: true })}
-            onCopyLyrics={(plainText) => {
-              void copyTextToClipboard(plainText).then((ok) => {
-                if (ok) showToast(t('music.copiedLyrics'), 'success');
-              });
+
+        {/* Right Column: Persistent Switchable Lyrics / Queue / Source Panel on lg+, Full-stage on <lg */}
+        <div
+          className={`${
+            stageView !== 'cover' ? 'flex' : 'hidden lg:flex'
+          } flex-col h-full min-h-0 w-full gap-3 overflow-hidden`}
+        >
+          {/* Desktop Widescreen Right-Column Tab Switcher */}
+          <div
+            className="hidden lg:flex items-center gap-1 p-1 rounded-2xl border shrink-0 self-start"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--bg-surface) 80%, transparent)',
+              borderColor: 'var(--border-subtle)',
             }}
-            onShareLyricsPoster={(selectedText) => {
-              setLyricPosterPayload({
-                excerpt: selectedText,
-                bookTitle: currentTrack.title,
-                author: currentTrack.artist,
-                chapterTitle: currentTrack.album || currentTrack.sourceName,
-              });
-            }}
-            labels={lyricsLabels}
-          />
-          <div className="flex items-center justify-between gap-3 shrink-0 pt-1">
-            <button
-              type="button"
-              onClick={() => setStageView('cover')}
-              className="px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {t('player.backToCover')}
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={playPrev}
-                aria-label={t('music.prevTrack')}
-                className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              >
-                <SkipBack className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePlayPause()}
-                aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
-                className="flex items-center justify-center w-11 h-11 rounded-full text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--brand-coral)' }}
-              >
-                {isPlaying ? (
-                  <Pause className="w-5 h-5 fill-current" />
-                ) : (
-                  <Play className="w-5 h-5 fill-current ml-0.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={playNext}
-                aria-label={t('music.nextTrack')}
-                className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              >
-                <SkipForward className="w-4 h-4" />
-              </button>
-            </div>
+            role="tablist"
+          >
+            {(
+              [
+                { id: 'lyrics', label: t('player.toolLyrics'), icon: FileText },
+                { id: 'queue', label: `${t('music.queueTitle')} (${queue.length})`, icon: ListMusic },
+                { id: 'source', label: t('music.switchSourceTitle'), icon: ArrowLeftRight },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = (stageView === 'cover' ? 'lyrics' : stageView) === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStageView(tab.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)', fontWeight: 600 }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
-      ) : stageView === 'source' ? (
-        <div className="flex-1 min-h-0 flex flex-col px-4 sm:px-8 py-3 max-w-2xl w-full mx-auto gap-3 overflow-hidden">
-          <div className="flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <ArrowLeftRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <span>{t('music.switchSourceTitle')}</span>
+
+          {(stageView === 'cover' || stageView === 'lyrics') ? (
+            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <ImmersiveLyricsPanel
+                open={open}
+                lrcContent={currentTrack.lrcContent}
+                lyricsOffsetSec={lyricsOffsetSec}
+                isMatchingLyrics={matchingLyricsTrackId === currentTrack.id}
+                onSeek={seekTo}
+                onNudgeOffset={nudgeLyricsOffset}
+                onResetOffset={resetLyricsOffset}
+                onAttachLrc={attachLrcToCurrent}
+                onAutoMatchLyrics={() => void autoMatchLyrics(currentTrack, { skipCache: true })}
+                onCopyLyrics={(plainText) => {
+                  void copyTextToClipboard(plainText).then((ok) => {
+                    if (ok) showToast(t('music.copiedLyrics'), 'success');
+                  });
+                }}
+                onShareLyricsPoster={(selectedText) => {
+                  setLyricPosterPayload({
+                    excerpt: selectedText,
+                    bookTitle: currentTrack.title,
+                    author: currentTrack.artist,
+                    chapterTitle: currentTrack.album || currentTrack.sourceName,
+                  });
+                }}
+                labels={lyricsLabels}
+              />
+              <div className="flex lg:hidden items-center justify-between gap-3 shrink-0 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStageView('cover')}
+                  className="px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {t('player.backToCover')}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={playPrev}
+                    aria-label={t('music.prevTrack')}
+                    className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    <SkipBack className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => togglePlayPause()}
+                    aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
+                    className="flex items-center justify-center w-11 h-11 rounded-full text-white cursor-pointer"
+                    style={{ backgroundColor: 'var(--brand-coral)' }}
+                  >
+                    {isPlaying ? (
+                      <Pause className="w-5 h-5 fill-current" />
+                    ) : (
+                      <Play className="w-5 h-5 fill-current ml-0.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={playNext}
+                    aria-label={t('music.nextTrack')}
+                    className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    <SkipForward className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setStageView('cover')}
-              className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {t('player.backToCover')}
-            </button>
-          </div>
+          ) : stageView === 'source' ? (
+            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <div className="flex lg:hidden items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <ArrowLeftRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <span>{t('music.switchSourceTitle')}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStageView('cover')}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {t('player.backToCover')}
+                </button>
+              </div>
 
           {/* Active Source Status & Quick Actions */}
           <div
@@ -1468,28 +1566,28 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             )}
           </div>
         </div>
-      ) : (
-        <div className="flex-1 min-h-0 flex flex-col px-4 sm:px-8 py-3 max-w-2xl w-full mx-auto gap-3 overflow-hidden">
-          <div className="flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <ListMusic className="w-4 h-4" style={{ color: 'var(--brand-coral)' }} />
-              <span>
-                {t('music.queueTitle')} ({queue.length})
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStageView('cover')}
-              className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {t('player.backToCover')}
-            </button>
-          </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <div className="flex lg:hidden items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <ListMusic className="w-4 h-4" style={{ color: 'var(--brand-coral)' }} />
+                  <span>
+                    {t('music.queueTitle')} ({queue.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStageView('cover')}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {t('player.backToCover')}
+                </button>
+              </div>
           <div
             className="flex-1 min-h-0 overflow-y-auto rounded-2xl border divide-y px-3"
             style={{
@@ -1550,9 +1648,11 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 );
               })
             )}
-          </div>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       <QuoteCardModal
         payload={lyricPosterPayload}
         onClose={() => setLyricPosterPayload(null)}

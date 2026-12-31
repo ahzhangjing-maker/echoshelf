@@ -102,7 +102,7 @@ const MusicMiniProgressBar: React.FC<{
         className="h-full transition-all duration-200 relative"
         style={{
           width: `${progress}%`,
-          background: 'linear-gradient(90deg, var(--brand-coral) 0%, var(--accent) 100%)',
+          backgroundColor: 'var(--brand-coral)',
         }}
       >
         <span
@@ -233,9 +233,7 @@ const BookMiniProgressBar: React.FC<{
         className="h-full transition-all duration-200 relative"
         style={{
           width: `${progressRatio}%`,
-          background: isPodcast
-            ? 'linear-gradient(90deg, var(--brand-terracotta) 0%, var(--brand-coral) 100%)'
-            : 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+          backgroundColor: barColor,
         }}
       >
         <span
@@ -743,8 +741,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
               aria-label={isMusicPlaying ? t('mini.pause') : t('mini.play')}
               className="flex items-center justify-center w-11 h-11 md:w-10 md:h-10 rounded-full text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               style={{
-                background: 'linear-gradient(135deg, var(--accent) 0%, var(--brand-coral) 100%)',
-                boxShadow: '0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent)',
+                backgroundColor: 'var(--brand-coral)',
+                boxShadow: '0 4px 14px color-mix(in srgb, var(--brand-coral) 34%, transparent)',
               }}
             >
               {isMusicResolving ? (
@@ -860,7 +858,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
               title={t('mini.volumeWheelHint', {
                 pct: Math.round((musicMuted ? 0 : musicVolume) * 100),
               })}
-              className="hidden xl:flex items-center gap-1 pl-0.5"
+              className="hidden lg:flex items-center gap-1 pl-0.5"
             >
               <button
                 type="button"
@@ -1110,9 +1108,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
             className="flex items-center justify-center w-11 h-11 md:w-10 md:h-10 rounded-full text-white hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             style={{
-              background: isBookPodcast
-                ? 'linear-gradient(135deg, var(--brand-terracotta) 0%, var(--brand-coral) 100%)'
-                : 'linear-gradient(135deg, var(--accent) 0%, var(--brand-indigo) 100%)',
+              backgroundColor: isBookPodcast ? 'var(--brand-terracotta)' : 'var(--accent)',
               boxShadow: isBookPodcast
                 ? '0 4px 14px color-mix(in srgb, var(--brand-terracotta) 36%, transparent)'
                 : '0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent)',
@@ -1230,7 +1226,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             title={t('mini.volumeWheelHint', {
               pct: Math.round(settings.volume * 100),
             })}
-            className="hidden xl:flex items-center gap-1 pl-0.5"
+            className="hidden lg:flex items-center gap-1 pl-0.5"
           >
             <button
               type="button"
@@ -1265,7 +1261,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             setIsPlayerExpanded(true);
           }}
               title={t('mini.openQueue')}
-              className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium font-tabular hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+              className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium font-tabular hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
               <ListOrdered className="w-3 h-3" />
@@ -1289,7 +1285,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             onClick={() => void toggleFloatingMiniBar()}
             title={t('player.miniBar')}
             aria-label={t('player.miniBar')}
-            className="hidden xl:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="hidden lg:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
             <PictureInPicture2 className="w-4 h-4" />

@@ -87,11 +87,13 @@ const PUBLIC_KINDS = new Set([
 export interface BookshelfViewProps {
   onOpenSearch?: () => void;
   onOpenPreferences?: () => void;
+  hideContinueCard?: boolean;
 }
 
 export const BookshelfView: React.FC<BookshelfViewProps> = ({
   onOpenSearch,
   onOpenPreferences,
+  hideContinueCard = false,
 }) => {
   const {
     books,
@@ -247,7 +249,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   }, [shelfBooks]);
 
   const readingActiveBook =
-    activeBook && !EXCLUDED_FROM_READING_KINDS.has(activeBook.sourceKind) ? activeBook : null;
+    !hideContinueCard && activeBook && !EXCLUDED_FROM_READING_KINDS.has(activeBook.sourceKind)
+      ? activeBook
+      : null;
 
   const activeBookReadable = useMemo(
     () => (readingActiveBook ? hasReadableText(readingActiveBook) : false),
@@ -279,7 +283,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
           boxShadow: 'var(--shadow-card)',
         }}
       >
-        {/* Subtle Cover-Palette Editorial Ambient Wash */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-65"
@@ -298,7 +301,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 size="sm"
               />
             </div>
-
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-2 text-[11px] font-medium">
                 <span className="inline-flex items-center gap-1.5 text-[var(--accent-text)]">
@@ -311,11 +313,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     readingActiveBook.author}
                 </span>
               </div>
-
               <h2 className="font-serif-editorial text-base sm:text-lg font-bold leading-snug truncate">
                 {readingActiveBook.title}
               </h2>
-
               <div className="flex items-center gap-2.5 max-w-md pt-0.5">
                 <div
                   role="progressbar"
@@ -330,7 +330,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     className="h-full rounded-full transition-all duration-300"
                     style={{
                       width: `${Math.max(2, readingActiveBook.progress.percent)}%`,
-                      background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+                      backgroundColor: 'var(--accent)',
                     }}
                   />
                 </div>
@@ -343,7 +343,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               </div>
             </div>
           </div>
-
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -437,7 +436,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         </div>
       </header>
 
-      {/* 2. Continue Last Reading */}
+      {/* 2. Continue Last Reading (suppressed when App renders CrossPillarResumeStrip above) */}
       {bookContinueCard && (
         <section aria-label={t('shelf.continueAria')} className="space-y-2.5">
           {bookContinueCard}

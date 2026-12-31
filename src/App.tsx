@@ -579,11 +579,11 @@ const AppShell: React.FC = () => {
             >
               <BrandLogo size={sidebarCollapsed ? 32 : 36} className="drop-shadow-xs shrink-0" decorative />
               {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <h1 className="font-brand font-bold text-[17px] leading-none tracking-tight">
+                <div className="min-w-0 flex-1 pr-1">
+                  <h1 className="font-brand font-bold text-[16px] leading-none tracking-tight">
                     EchoShelf
                   </h1>
-                  <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-[10px] mt-1 leading-tight truncate" style={{ color: 'var(--text-muted)' }}>
                     {t('app.subtitle')}
                   </p>
                 </div>
@@ -943,11 +943,6 @@ const AppShell: React.FC = () => {
               <span>{t('app.offlineHint')}</span>
             </div>
           )}
-        {activeTab === 'shelf' && (
-          <div className="mb-4">
-            <CrossPillarResumeStrip />
-          </div>
-        )}
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
@@ -1004,6 +999,11 @@ const AppShell: React.FC = () => {
             })}
           </nav>
         )}
+        {activeTab === 'shelf' && (
+          <div className="mb-4">
+            <CrossPillarResumeStrip />
+          </div>
+        )}
 
         <ErrorBoundary onReset={() => setActiveTab('shelf')}>
           <Suspense
@@ -1022,6 +1022,7 @@ const AppShell: React.FC = () => {
             {activeTab === 'shelf' && (
               <div key="shelf" className="animate-view-fade">
                 <BookshelfView
+                  hideContinueCard
                   onOpenSearch={() => setShowCommandPalette(true)}
                   onOpenPreferences={() => setActiveTab('settings')}
                 />

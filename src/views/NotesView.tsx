@@ -2,6 +2,7 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Highlighter,
@@ -122,7 +123,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={() => onCopy(note)}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-70 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={t('notes.copyNoteBtn')}
             aria-label={t('notes.copyNoteBtn')}
@@ -132,7 +133,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={startEdit}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-70 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={t('notes.editNoteBtn')}
             aria-label={t('notes.editNoteBtn')}
@@ -142,7 +143,7 @@ const NoteCard = React.memo<{
           <button
             type="button"
             onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-70 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
             title={t('pNotes.delete')}
             aria-label={t('pNotes.delete')}
@@ -349,7 +350,7 @@ const HighlightCard = React.memo<{
             <button
               type="button"
               onClick={startEdit}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-70 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
               title={t('notes.editAnnotationBtn')}
               aria-label={t('notes.editAnnotationBtn')}
@@ -359,7 +360,7 @@ const HighlightCard = React.memo<{
             <button
               type="button"
               onClick={() => onDelete(hl)}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-70 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
               title={t('pNotes.delete')}
               aria-label={t('pNotes.delete')}
@@ -455,6 +456,7 @@ export const NotesView: React.FC = () => {
   const [quoteCard, setQuoteCard] = useState<QuoteCardPayload | null>(null);
   const [allHighlights, setAllHighlights] = useState<ReaderHighlight[]>(() => loadAllHighlights());
   const [isExporting, setIsExporting] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   useEffect(() => {
     setAllHighlights(loadAllHighlights());
@@ -738,36 +740,73 @@ export const NotesView: React.FC = () => {
           <p className="echo-page-desc">{t('notes.jumpStraightBackToAny')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleExportObsidian()}
-            className="echo-btn-secondary disabled:opacity-60"
-            title={t('notes.exportObsidianTitle')}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Obsidian</span>
-          </button>
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleExportAnki()}
-            className="echo-btn-secondary disabled:opacity-60"
-            title={t('notes.exportAnkiTitle')}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Anki</span>
-          </button>
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleCopyMarkdown()}
-            className="echo-btn-secondary disabled:opacity-60"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>{t('notes.copyMarkdown')}</span>
-          </button>
+        <div className="relative flex flex-wrap items-center gap-2 shrink-0">
+          <div className="relative">
+            <button
+              type="button"
+              disabled={isExporting}
+              aria-expanded={showExportMenu}
+              aria-haspopup="menu"
+              onClick={() => setShowExportMenu((v) => !v)}
+              className="echo-btn-secondary disabled:opacity-60"
+            >
+              <span>{t('notes.exportMoreMenu')}</span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            {showExportMenu && (
+              <div
+                role="menu"
+                aria-label={t('notes.exportMoreMenu')}
+                className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border p-1 shadow-xl z-30 space-y-0.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    void handleCopyMarkdown();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('notes.copyMarkdown')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    void handleExportObsidian();
+                  }}
+                  title={t('notes.exportObsidianTitle')}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Obsidian (.md)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    void handleExportAnki();
+                  }}
+                  title={t('notes.exportAnkiTitle')}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Anki (.tsv)</span>
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             disabled={isExporting}

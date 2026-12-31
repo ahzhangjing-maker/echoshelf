@@ -238,7 +238,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         title: t('pal.openPreferencesShortcuts'),
         keywords: 'settings preferences shortcuts language 设置 偏好 快捷键',
         icon: SlidersHorizontal,
-        run: closeAnd(onOpenPreferences),
+        run: closeAnd(() => setActiveTab('settings')),
       },
       {
         id: 'act:update',
@@ -626,75 +626,77 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               const Icon = item.icon;
               const isSelected = idx === selectedIdx;
               const isMusicItem = item.group === 'music';
+              const showGroupHeader = idx === 0 || filtered[idx - 1].group !== item.group;
               return (
-                <button
-                  key={item.id}
-                  id={`pal-opt-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  data-selected={isSelected ? 'true' : undefined}
-                  onMouseEnter={() => setSelectedIdx(idx)}
-                  onClick={item.run}
-                  className="relative w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
-                  style={
-                    isSelected
-                      ? isMusicItem
-                        ? {
-                            backgroundColor: 'var(--brand-coral-soft)',
-                            color: 'var(--brand-coral)',
-                          }
-                        : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
-                      : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
-                  }
-                >
-                  {isSelected && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
+                <div key={item.id}>
+                  {showGroupHeader && (
+                    <div
+                      className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider ${
+                        idx === 0 ? 'pt-1' : 'pt-2.5 mt-1 border-t'
+                      }`}
                       style={{
-                        backgroundColor: isMusicItem ? 'var(--brand-coral)' : 'var(--accent)',
+                        color: 'var(--text-muted)',
+                        borderColor: 'var(--border-subtle)',
                       }}
-                    />
-                  )}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium truncate">{item.title}</div>
-                      {item.subtitle && (
-                        <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                          {item.subtitle}
-                        </div>
-                      )}
+                    >
+                      {groupLabel[item.group]}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className="text-[10px] px-2 py-0.5 rounded-md"
-                      style={
-                        isMusicItem
+                  )}
+                  <button
+                    id={`pal-opt-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    data-selected={isSelected ? 'true' : undefined}
+                    onMouseEnter={() => setSelectedIdx(idx)}
+                    onClick={item.run}
+                    className="relative w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
+                    style={
+                      isSelected
+                        ? isMusicItem
                           ? {
                               backgroundColor: 'var(--brand-coral-soft)',
                               color: 'var(--brand-coral)',
                             }
-                          : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }
-                      }
-                    >
-                      {groupLabel[item.group]}
-                    </span>
+                          : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
+                        : { backgroundColor: 'transparent', color: 'var(--text-primary)' }
+                    }
+                  >
                     {isSelected && (
-                      <kbd
-                        className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono"
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
                         style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          color: 'var(--text-muted)',
+                          backgroundColor: isMusicItem ? 'var(--brand-coral)' : 'var(--accent)',
                         }}
-                      >
-                        ↵
-                      </kbd>
+                      />
                     )}
-                  </div>
-                </button>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">{item.title}</div>
+                        {item.subtitle && (
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                            {item.subtitle}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isSelected && (
+                        <kbd
+                          className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          ↵
+                        </kbd>
+                      )}
+                    </div>
+                  </button>
+                </div>
               );
             })
           )}

@@ -537,23 +537,47 @@ export const StudioView: React.FC = () => {
                     { key: 'normalizePunctuation', label: t('studio.ruleNormalizePunctuation') },
                     { key: 'removeFootnoteMarkers', label: t('studio.ruleRemoveFootnoteMarkers') },
                   ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer"
-                    style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={cleaningRules[item.key]}
-                      onChange={(e) =>
-                        setCleaningRules((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                ).map((item) => {
+                  const enabled = cleaningRules[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() =>
+                        setCleaningRules((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
                       }
-                      className="accent-[var(--accent)]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
+                      className="flex items-center justify-between gap-2.5 p-3 rounded-xl border cursor-pointer text-left hover:border-[var(--accent)] transition-colors"
+                      style={{
+                        backgroundColor: enabled ? 'var(--accent-soft)' : 'var(--bg-app)',
+                        borderColor: enabled
+                          ? 'color-mix(in srgb, var(--accent) 40%, transparent)'
+                          : 'var(--border-subtle)',
+                      }}
+                    >
+                      <span
+                        className="text-xs font-medium"
+                        style={{ color: enabled ? 'var(--accent-text)' : 'var(--text-primary)' }}
+                      >
+                        {item.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors"
+                        style={{
+                          backgroundColor: enabled ? 'var(--accent)' : 'var(--bg-subtle)',
+                        }}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 rounded-full bg-white shadow transition-transform ${
+                            enabled ? 'translate-x-3.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Cleaning Metrics */}

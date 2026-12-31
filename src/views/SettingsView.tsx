@@ -552,10 +552,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         >
                           <span
                             aria-hidden="true"
-                            className="w-5 h-5 rounded-full shrink-0 border shadow-inner"
+                            className="w-5 h-5 rounded-full shrink-0 border border-black/20 dark:border-white/25 shadow-inner"
                             style={{
                               background: opt.bg,
-                              borderColor: 'var(--border-strong)',
                             }}
                           />
                           <span className="min-w-0 truncate">{t(opt.shortLabelKey)}</span>
@@ -693,27 +692,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {isDesktop && (
                   <div
-                    className="pt-2 space-y-3 border-t"
+                    className="pt-4 space-y-4 border-t"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
-                    <label className="flex items-start gap-2.5 text-xs cursor-pointer min-w-0 max-w-full">
-                      <input
-                        type="checkbox"
-                        checked={settings.closeToTray}
-                        onChange={(e) => updateSettings({ closeToTray: e.target.checked })}
-                        className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span>{t('settings.closeToTrayDesc')}</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => void quitDesktopApp()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-red-500/10"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-coral)' }}
+                    <div className="flex items-center justify-between gap-3 min-w-0 max-w-full">
+                      <span className="text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                        {t('settings.closeToTrayDesc')}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.closeToTray}
+                        aria-label={t('settings.closeToTrayDesc')}
+                        onClick={() => updateSettings({ closeToTray: !settings.closeToTray })}
+                        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: settings.closeToTray
+                            ? 'var(--accent)'
+                            : 'var(--bg-subtle)',
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                            settings.closeToTray ? 'translate-x-[18px]' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div
+                      className="pt-4 mt-2 border-t space-y-2.5"
+                      style={{ borderColor: 'color-mix(in srgb, var(--danger) 24%, var(--border-subtle))' }}
                     >
-                      <Power className="w-3.5 h-3.5" />
-                      <span>{t('settings.quitCompletely')}</span>
-                    </button>
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--danger)' }}
+                      >
+                        {t('settings.dangerZoneTitle')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void quitDesktopApp()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-rose-500/10 transition-colors"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)',
+                          color: 'var(--danger)',
+                        }}
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                        <span>{t('settings.quitCompletely')}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

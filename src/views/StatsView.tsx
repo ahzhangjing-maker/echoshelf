@@ -12,6 +12,8 @@ import {
   Database,
   DatabaseBackup,
   Download,
+  Eye,
+  EyeOff,
   Flame,
   History,
   Loader2,
@@ -276,7 +278,7 @@ const StatsLiveDashboard: React.FC = () => {
               width: `${Math.max(goalPct, todayMinutes > 0 ? 4 : 0)}%`,
               background: goalReached
                 ? 'var(--success)'
-                : 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+                : 'var(--accent)',
             }}
           />
         </div>
@@ -434,6 +436,7 @@ export const StatsView: React.FC = () => {
   const [cacheBreakdown, setCacheBreakdown] = useState<BookCacheUsage[]>([]);
   const [clearingBookId, setClearingBookId] = useState<string | null>(null);
   const [clearingAllCache, setClearingAllCache] = useState(false);
+  const [showWebdavPass, setShowWebdavPass] = useState(false);
 
   const bookTitleById = useMemo(() => new Map(books.map((b) => [b.id, b.title])), [books]);
 
@@ -940,15 +943,29 @@ export const StatsView: React.FC = () => {
               {t('stats.webdavDesc')}
             </p>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={settings.webdavConfig.enabled}
-              onChange={(e) => updateWebdav({ enabled: e.target.checked })}
-              className="w-4 h-4 accent-[var(--accent)]"
-            />
+          <div className="inline-flex items-center gap-2 text-xs font-medium shrink-0">
             <span>{t('stats.webdavEnableLabel')}</span>
-          </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.webdavConfig.enabled}
+              aria-label={t('stats.webdavEnableLabel')}
+              onClick={() => updateWebdav({ enabled: !settings.webdavConfig.enabled })}
+              className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+              style={{
+                backgroundColor: settings.webdavConfig.enabled
+                  ? 'var(--accent)'
+                  : 'var(--bg-subtle)',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  settings.webdavConfig.enabled ? 'translate-x-[18px]' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
         {settings.webdavConfig.enabled && (
@@ -1027,18 +1044,35 @@ export const StatsView: React.FC = () => {
                 >
                   {t('stats.webdavPasswordLabel')}
                 </label>
-                <input
-                  id="webdav-password"
-                  type="password"
-                  value={settings.webdavConfig.password}
-                  onChange={(e) => updateWebdav({ password: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border outline-none"
+                <div
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-xl border focus-within:border-[var(--accent)]"
                   style={{
                     backgroundColor: 'var(--bg-app)',
                     borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
                   }}
-                />
+                >
+                  <input
+                    id="webdav-password"
+                    type={showWebdavPass ? 'text' : 'password'}
+                    value={settings.webdavConfig.password}
+                    onChange={(e) => updateWebdav({ password: e.target.value })}
+                    className="flex-1 bg-transparent outline-none min-w-0 py-1"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowWebdavPass((v) => !v)}
+                    aria-label={t('music.togglePasswordVisibility')}
+                    className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {showWebdavPass ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1047,13 +1081,31 @@ export const StatsView: React.FC = () => {
               className="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(settings.webdavConfig.autoSyncEnabled)}
-                  onChange={(e) => updateWebdav({ autoSyncEnabled: e.target.checked })}
-                  className="mt-0.5 accent-[var(--accent)] cursor-pointer"
-                />
+              <div className="flex items-start gap-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings.webdavConfig.autoSyncEnabled)}
+                  aria-label={t('stats.silentBackgroundAutoSync')}
+                  onClick={() =>
+                    updateWebdav({ autoSyncEnabled: !settings.webdavConfig.autoSyncEnabled })
+                  }
+                  className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: settings.webdavConfig.autoSyncEnabled
+                      ? 'var(--accent)'
+                      : 'var(--bg-subtle)',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      settings.webdavConfig.autoSyncEnabled
+                        ? 'translate-x-[18px]'
+                        : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
                 <span>
                   <strong className="block font-semibold">
                     {t('stats.silentBackgroundAutoSync')}
@@ -1062,7 +1114,7 @@ export const StatsView: React.FC = () => {
                     {t('stats.automaticallyPushesSanitizedProgressNotes')}
                   </span>
                 </span>
-              </label>
+              </div>
 
               {settings.webdavConfig.autoSyncEnabled && (
                 <div className="inline-flex items-center gap-1 shrink-0">

@@ -1843,6 +1843,8 @@ export const EN_DICT: Record<I18nKey, string> = {
   'settings.accentCustom': 'Custom Hex...',
   'settings.customAccentAria': 'Custom accent color',
   'settings.goCheckUpdate': 'Check for Updates',
+  'settings.dangerZoneTitle': 'Danger Zone',
+  'notes.exportMoreMenu': 'More Exports',
   'music.playbackSettingsBtn': 'Playback Settings',
   'music.advancedSecuritySummary': 'Advanced Options & Security Policy',
   'music.localDropzoneHint': 'Click or drop .js / .json source files here to import',

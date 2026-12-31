@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   GitBranch,
   Loader2,
   Send,
@@ -71,6 +73,7 @@ export const CompanionView: React.FC = () => {
   );
   const [tab, setTab] = useState<CompanionTab>(initialPrompt ? 'qa' : 'summary');
   const [showModelConfig, setShowModelConfig] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
 
   const [chapterRecords, setChapterRecords] = useState<ChapterTextRecord[]>([]);
   const [isLoadingBookText, setIsLoadingBookText] = useState(false);
@@ -552,19 +555,36 @@ export const CompanionView: React.FC = () => {
                   <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
                     {t('companion.apiKeyLabel')}
                   </label>
-                  <input
-                    type="password"
-                    aria-label={t('companion.apiKeyLabel')}
-                    value={settings.aiConfig.apiKey}
-                    onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
-                    placeholder={t('companion.apiKeyPlaceholder')}
-                    className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
+                  <div
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-xl border focus-within:border-[var(--accent)]"
                     style={{
                       backgroundColor: 'var(--bg-app)',
                       borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
                     }}
-                  />
+                  >
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      aria-label={t('companion.apiKeyLabel')}
+                      value={settings.aiConfig.apiKey}
+                      onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
+                      placeholder={t('companion.apiKeyPlaceholder')}
+                      className="flex-1 bg-transparent font-mono outline-none min-w-0 py-1"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={t('music.togglePasswordVisibility')}
+                      className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {showApiKey ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 

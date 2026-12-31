@@ -1822,6 +1822,8 @@ export const ZH_DICT = {
   'settings.accentCustom': '自定义色值…',
   'settings.customAccentAria': '自定义主题色',
   'settings.goCheckUpdate': '前往检查更新',
+  'settings.dangerZoneTitle': '危险操作',
+  'notes.exportMoreMenu': '更多导出',
   'music.playbackSettingsBtn': '播放设置',
   'music.advancedSecuritySummary': '高级选项与安全说明',
   'music.localDropzoneHint': '点击或拖拽 .js / .json 音源文件到此处导入',

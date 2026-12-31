@@ -4,6 +4,20 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-31
+
+### 移动端 360px–430px 全站防溢出、原生触感反馈打通与单手触控手感升级
+
+- **移动端防溢出与安全区**：
+  - 全局引入移动端 `16px` 输入框防 iOS 自动放大保护、`min-h-[100dvh]` 视口适配、`touch-action: manipulation` 与 `-webkit-tap-highlight-color: transparent`，彻底消除点击延迟与双击误缩放。
+  - 重构音乐页移动端音源胶囊为全宽双行紧凑卡片、「播放设置」弹出层改为安全区底部浮层、音质切换组独立左对齐不挤压搜索键；清理书架、播客、歌单条、统计图表与 52 周热力图及 10 段均衡器窄屏溢出点，Playwright 实测 `375×812` 六大核心页面零横向溢出。
+- **原生触感反馈（Haptics）全链路打通**：
+  - Android 补充 `android.permission.VIBRATE` 权限并同步 `@capacitor/haptics` 至 Android / iOS 原生工程；升级 `src/utils/haptics.ts` 支持启动预热 `warmupHaptics()`、Capacitor 调用失败自动回退 `navigator.vibrate()` 与 `selection` 25ms 节流。
+  - 覆盖导航切换、设置主题/强调色/Switch、音质切换、迷你播放器与全屏播放器主控（播放/暂停、切歌/快进快退、收藏）的分级触感。
+- **触控手感与底部抽屉**：
+  - 粗指针触控设备（`@media (pointer: coarse)`）自动放大进度滑块拇指至 `20px`、轨道增高至 `6px`；按钮增加轻量按压微缩放反馈。
+  - 命令面板、10 段均衡器、速记笔记与编辑书籍弹窗在移动端升级为贴底圆角抽屉（Bottom Sheet + 拖拽横条 + `pb-safe`）；移动端 MiniPlayer 增高至 `62px` 并支持左右轻滑切歌/切集。
+
 ## [3.4.0] - 2026-12-31
 
 ### 全站 UI/UX 精细化重构、统一源管理、桌面端系统集成与核心稳定性升级

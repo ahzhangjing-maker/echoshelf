@@ -103,21 +103,26 @@ describe('nativeFetch timeout & abort (browser path)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('keeps Android Capacitor on the browser fetch path', async () => {
+  it('routes Android Capacitor cross-origin requests through CapacitorHttp', async () => {
     capacitorState.native = true;
     capacitorState.platform = 'android';
-    const fetchMock = vi.fn(async () => new Response('android', { status: 200 }));
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    capacitorHttpMock.mockResolvedValue({
+      status: 200,
+      headers: { 'content-type': 'application/xml' },
+      data: btoa('<rss />'),
+    });
 
     const res = await nativeFetch('https://example.com/feed.xml');
-    expect(await res.text()).toBe('android');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(capacitorHttpMock).not.toHaveBeenCalled();
+    expect(await res.text()).toBe('<rss />');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(capacitorHttpMock).toHaveBeenCalledTimes(1);
   });
 
-  it('uses browser fetch for relative URLs even on iOS Capacitor', async () => {
+  it('uses browser fetch for relative URLs even on iOS/Android Capacitor', async () => {
     capacitorState.native = true;
-    capacitorState.platform = 'ios';
+    capacitorState.platform = 'android';
     const fetchMock = vi.fn(async () => new Response('local', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 

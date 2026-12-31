@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
+import { updateMediaChannelState } from './activeMediaChannel';
 import { MusicProgressContext, type MusicProgressValue } from './MusicProgressContext';
 import {
   loadDesktopLyricsPrefs,
@@ -1926,6 +1927,62 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     },
     [currentTrack?.sourceId, persistSessionNow, tracks, updateQueue]
   );
+
+  // Register music channel into unified active media channel (tray, OS media hotkeys & global Space)
+  const musicChannelHandlersRef = useRef({
+    togglePlay: () => {
+      togglePlayPause();
+    },
+    play: () => {
+      if (!isPlayingRef.current) togglePlayPause();
+    },
+    pause: () => {
+      pauseMusic();
+    },
+    prev: () => {
+      playPrev();
+    },
+    next: () => {
+      playNext();
+    },
+  });
+  musicChannelHandlersRef.current = {
+    togglePlay: () => {
+      togglePlayPause();
+    },
+    play: () => {
+      if (!isPlayingRef.current) togglePlayPause();
+    },
+    pause: () => {
+      pauseMusic();
+    },
+    prev: () => {
+      playPrev();
+    },
+    next: () => {
+      playNext();
+    },
+  };
+
+  useEffect(() => {
+    updateMediaChannelState('music', {
+      hasItem: Boolean(currentTrack),
+      isPlaying,
+      handlers: {
+        togglePlay: () => musicChannelHandlersRef.current.togglePlay(),
+        play: () => musicChannelHandlersRef.current.play(),
+        pause: () => musicChannelHandlersRef.current.pause(),
+        prev: () => musicChannelHandlersRef.current.prev(),
+        next: () => musicChannelHandlersRef.current.next(),
+      },
+    });
+  }, [currentTrack?.id, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      updateMediaChannelState('music', { isPlaying: false, handlers: null });
+    };
+  }, []);
 
   // Keyboard shortcuts when viewing the Music workspace
   // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Desktop Lyrics

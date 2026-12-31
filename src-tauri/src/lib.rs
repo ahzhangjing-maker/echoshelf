@@ -43,6 +43,7 @@ struct NativeHttpResponse {
     ok: bool,
     content_type: String,
     body_base64: String,
+    headers: HashMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -458,6 +459,27 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
         .unwrap_or("")
         .to_string();
 
+    const SAFE_RESPONSE_HEADERS: &[&str] = &[
+        "content-type",
+        "etag",
+        "last-modified",
+        "content-length",
+        "content-disposition",
+        "retry-after",
+        "cache-control",
+        "accept-ranges",
+        "content-range",
+    ];
+    let mut headers: HashMap<String, String> = HashMap::new();
+    for (k, v) in resp.headers() {
+        let lower = k.as_str().to_ascii_lowercase();
+        if SAFE_RESPONSE_HEADERS.contains(&lower.as_str()) {
+            if let Ok(val) = v.to_str() {
+                headers.insert(lower, val.to_string());
+            }
+        }
+    }
+
     if let Some(declared_len) = resp.content_length() {
         if declared_len > MAX_NATIVE_HTTP_RESPONSE_BYTES as u64 {
             return Err(format!(
@@ -487,6 +509,7 @@ async fn native_http_request(req: NativeHttpRequest) -> Result<NativeHttpRespons
         ok,
         content_type,
         body_base64,
+        headers,
     })
 }
 
@@ -919,9 +942,9 @@ pub fn run() {
                 let play_item =
                     MenuItem::with_id(handle, "toggle-play", "播放 / 暂停", true, None::<&str>)?;
                 let prev_item =
-                    MenuItem::with_id(handle, "prev-chapter", "上一章", true, None::<&str>)?;
+                    MenuItem::with_id(handle, "prev-chapter", "上一曲 / 上一章", true, None::<&str>)?;
                 let next_item =
-                    MenuItem::with_id(handle, "next-chapter", "下一章", true, None::<&str>)?;
+                    MenuItem::with_id(handle, "next-chapter", "下一曲 / 下一章", true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(handle)?;
                 let quit_item =
                     MenuItem::with_id(handle, "quit", "完全退出 EchoShelf", true, None::<&str>)?;

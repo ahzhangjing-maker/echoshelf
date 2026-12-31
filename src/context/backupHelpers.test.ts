@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Book, BookChapter, BookProgress } from '../types/book';
-import { computeWebDavBackoffMs, mergeBooksByRecency } from './backupHelpers';
+import { computeWebDavBackoffMs, mergeBooksByRecency, mergeWebDavBackups } from './backupHelpers';
+import type { EchoShelfBackupPayload } from '../storage/libraryStore';
 
 function mkBook(params: {
   id: string;
@@ -161,5 +162,123 @@ describe('computeWebDavBackoffMs (P1-05)', () => {
     expect(computeWebDavBackoffMs(3)).toBe(900_000);
     expect(computeWebDavBackoffMs(4)).toBe(3_600_000);
     expect(computeWebDavBackoffMs(12)).toBe(3_600_000);
+  });
+});
+
+describe('mergeWebDavBackups (R3 P0)', () => {
+  it('preserves local media pointers while adopting newer remote progress and merging readerState highlights', () => {
+    const localBook = mkBook({
+      id: 'b-sync',
+      title: 'Old Local Title',
+      updatedAt: 100,
+      lastPlayedAt: 1000,
+      chapters: [
+        {
+          id: 'ch1',
+          index: 0,
+          title: 'Ch 1',
+          localBlobKey: 'blob-local-1',
+          cachedAudioKey: 'cache-local-1',
+          localFilePath: '/nas/ch1.mp3',
+          hasStoredText: true,
+          durationSec: 100,
+        },
+        { id: 'ch2', index: 1, title: 'Ch 2', durationSec: 100 },
+      ],
+      progress: { chapterIndex: 0, positionSec: 20, completedChapters: [], percent: 10 },
+    });
+
+    const remoteBook = mkBook({
+      id: 'b-sync',
+      title: 'Updated Remote Title',
+      updatedAt: 500,
+      lastPlayedAt: 5000,
+      chapters: [
+        { id: 'ch1', index: 0, title: 'Ch 1', durationSec: 100 },
+        { id: 'ch2', index: 1, title: 'Ch 2', durationSec: 100 },
+      ],
+      progress: { chapterIndex: 1, positionSec: 65, completedChapters: [0], percent: 75 },
+    });
+
+    const basePayload = {
+      app: 'EchoShelf' as const,
+      schemaVersion: 2 as const,
+      exportedAt: '2026-12-31T00:00:00.000Z',
+      notes: [],
+      dailyStats: [],
+      history: [],
+      settings: {} as EchoShelfBackupPayload['settings'],
+      playQueue: [],
+    };
+
+    const local: EchoShelfBackupPayload = {
+      ...basePayload,
+      books: [localBook],
+      readerState: {
+        positions: {
+          'b-sync': { chapterIndex: 0, scrollRatio: 0.2, updatedAt: 1000 },
+        },
+        highlights: {
+          'b-sync': [
+            {
+              id: 'hl-local',
+              bookId: 'b-sync',
+              chapterIndex: 0,
+              paragraphIndex: 2,
+              text: 'Local quote',
+              color: 'yellow',
+              createdAt: 1000,
+            },
+          ],
+        },
+      },
+    };
+
+    const remote: EchoShelfBackupPayload = {
+      ...basePayload,
+      books: [remoteBook],
+      readerState: {
+        positions: {
+          'b-sync': { chapterIndex: 1, scrollRatio: 0.65, updatedAt: 5000 },
+        },
+        highlights: {
+          'b-sync': [
+            {
+              id: 'hl-remote',
+              bookId: 'b-sync',
+              chapterIndex: 1,
+              paragraphIndex: 4,
+              text: 'Remote quote',
+              note: 'Great insight',
+              color: 'green',
+              createdAt: 4000,
+            },
+          ],
+        },
+      },
+    };
+
+    const merged = mergeWebDavBackups(local, remote);
+    const mergedBook = merged.books[0];
+
+    // Local device media pointers must survive
+    expect(mergedBook.chapters[0].localBlobKey).toBe('blob-local-1');
+    expect(mergedBook.chapters[0].cachedAudioKey).toBe('cache-local-1');
+    expect(mergedBook.chapters[0].localFilePath).toBe('/nas/ch1.mp3');
+    expect(mergedBook.chapters[0].hasStoredText).toBe(true);
+
+    // Newer remote progress, completedChapters & metadata must be adopted
+    expect(mergedBook.title).toBe('Updated Remote Title');
+    expect(mergedBook.lastPlayedAt).toBe(5000);
+    expect(mergedBook.progress.chapterIndex).toBe(1);
+    expect(mergedBook.progress.positionSec).toBe(65);
+    expect(mergedBook.progress.completedChapters).toEqual([0]);
+
+    // Reader state positions & highlights must be merged
+    expect(merged.readerState?.positions?.['b-sync']?.chapterIndex).toBe(1);
+    expect(merged.readerState?.positions?.['b-sync']?.scrollRatio).toBe(0.65);
+    const hlIds = (merged.readerState?.highlights?.['b-sync'] ?? []).map((h) => h.id);
+    expect(hlIds).toContain('hl-local');
+    expect(hlIds).toContain('hl-remote');
   });
 });

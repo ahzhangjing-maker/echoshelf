@@ -1042,17 +1042,6 @@ export const MiniPlayer: React.FC = React.memo(() => {
                   {isBookPodcast ? t('mini.channelPodcast') : t('mini.channelAudiobook')}
                 </span>
               </span>
-              <span
-                className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 font-tabular"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {mode === 'audio'
-                  ? `${effectivePlaybackRate ?? settings.playbackRate}x`
-                  : `${effectiveTtsRate ?? settings.ttsRate}x TTS`}
-              </span>
               <BookMiniSleepBadge
                 sleepType={sleepTimer.type}
                 endOfChapterLabel={t('mini.endOfChapterShort')}
@@ -1184,7 +1173,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 updateSettings(mode === 'audio' ? { playbackRate: next } : { ttsRate: next });
               }
             }}
-            title={t('reader.speedTitle')}
+            title={mode === 'tts' ? `${t('reader.speedTitle')} (TTS)` : t('reader.speedTitle')}
             aria-label={t('reader.speedTitle')}
             className="hidden sm:inline-flex items-center px-2 py-1 rounded-full border text-[11px] font-mono font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors shrink-0"
             style={{
@@ -1195,7 +1184,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
           >
             {mode === 'audio'
               ? `${effectivePlaybackRate ?? settings.playbackRate}x`
-              : `${effectiveTtsRate ?? settings.ttsRate}x`}
+              : `${effectiveTtsRate ?? settings.ttsRate}x TTS`}
           </button>
 
           {canSwitchMode && (

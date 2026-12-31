@@ -640,9 +640,19 @@ const AppShell: React.FC = () => {
               const Icon = pillar.icon;
               const isActive = activePillar === pillar.id;
               const label = t(pillar.labelKey);
+              const isPlayingPodcast = isPlaying && activeBook?.sourceKind === 'rss';
+              const isPlayingAudiobook = isPlaying && activeBook?.sourceKind !== 'rss';
+              const readingBookCount = books.filter(
+                (b) =>
+                  b.sourceKind !== 'rss' &&
+                  b.sourceKind !== 'local-audio' &&
+                  b.sourceKind !== 'audiobookshelf' &&
+                  b.sourceKind !== 'librivox' &&
+                  b.sourceKind !== 'studio-synthesized'
+              ).length;
               const badge =
                 pillar.id === 'shelf'
-                  ? books.length
+                  ? readingBookCount
                   : pillar.id === 'podcasts' && podcastCount > 0
                     ? podcastCount
                     : null;
@@ -678,16 +688,26 @@ const AppShell: React.FC = () => {
                     {!sidebarCollapsed && <span>{label}</span>}
                   </span>
                   {sidebarCollapsed ? (
-                    pillar.id === 'audiobooks' && isPlaying ? (
+                    pillar.id === 'audiobooks' && isPlayingAudiobook ? (
                       <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+                    ) : pillar.id === 'podcasts' && isPlayingPodcast ? (
+                      <span
+                        className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
+                        style={{ backgroundColor: 'var(--brand-terracotta)' }}
+                      />
                     ) : pillar.id === 'music' && isMusicPlaying ? (
                       <span
                         className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
                         style={{ backgroundColor: 'var(--brand-coral)' }}
                       />
                     ) : null
-                  ) : pillar.id === 'audiobooks' && isPlaying ? (
+                  ) : pillar.id === 'audiobooks' && isPlayingAudiobook ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  ) : pillar.id === 'podcasts' && isPlayingPodcast ? (
+                    <span
+                      className="w-2 h-2 rounded-full animate-pulse"
+                      style={{ backgroundColor: 'var(--brand-terracotta)' }}
+                    />
                   ) : pillar.id === 'music' && isMusicPlaying ? (
                     <span
                       className="w-2 h-2 rounded-full animate-pulse"

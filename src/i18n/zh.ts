@@ -1,6 +1,6 @@
 export const ZH_DICT = {
   // Brand & Navigation
-  'app.subtitle': '回声 · 阅读 · 聆听 · 音乐',
+  'app.subtitle': '阅读 · 聆听 · 音乐',
   'nav.about': '关于回声',
   'brand.tagline': '让每一本书，都被听见。',
   'nav.shelf': '我的书架',

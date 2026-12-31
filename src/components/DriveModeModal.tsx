@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { formatTime } from '../utils/format';
+import { triggerHaptic } from '../utils/haptics';
 
 export interface DriveModeModalProps {
   open: boolean;
@@ -185,7 +186,10 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
       <div className="flex items-center justify-center gap-6 sm:gap-10 py-6 shrink-0">
         <button
           type="button"
-          onClick={onPrevOrRewind}
+          onClick={() => {
+            triggerHaptic('light');
+            onPrevOrRewind();
+          }}
           aria-label={isMusic ? t('music.prevTrack') : t('player.rewindSec', { sec: skipBackSec })}
           className="flex flex-col items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full cursor-pointer active:scale-95 transition-transform"
           style={{ backgroundColor: 'rgba(255,255,255,0.14)', color: '#FFFFFF' }}
@@ -202,7 +206,10 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
 
         <button
           type="button"
-          onClick={onTogglePlay}
+          onClick={() => {
+            triggerHaptic('medium');
+            onTogglePlay();
+          }}
           aria-label={isPlaying ? t('mini.pause') : t('mini.play')}
           className="flex items-center justify-center w-28 h-28 sm:w-32 sm:h-32 rounded-full text-white shadow-2xl cursor-pointer active:scale-95 transition-transform"
           style={{ backgroundColor: isMusic ? '#FF622E' : '#4F46E5' }}
@@ -216,7 +223,10 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
 
         <button
           type="button"
-          onClick={onNextOrForward}
+          onClick={() => {
+            triggerHaptic('light');
+            onNextOrForward();
+          }}
           aria-label={isMusic ? t('music.nextTrack') : t('player.forwardSec', { sec: skipForwardSec })}
           className="flex flex-col items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full cursor-pointer active:scale-95 transition-transform"
           style={{ backgroundColor: 'rgba(255,255,255,0.14)', color: '#FFFFFF' }}

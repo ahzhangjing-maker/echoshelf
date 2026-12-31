@@ -1,3 +1,5 @@
+import { triggerHaptic } from '../utils/haptics';
+
 export interface MotionSample {
   x: number | null;
   y: number | null;
@@ -72,13 +74,7 @@ export function attachShakeToExtendListener(
     });
 
     if (triggered) {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(60);
-        } catch {
-          // ignore vibration restrictions
-        }
-      }
+      triggerHaptic('medium');
       onShake();
     }
   };

@@ -15,10 +15,15 @@ import {
   saveDesktopLyricsPrefs,
 } from '../music/desktopLyrics';
 import {
+  clampEqGainDb,
   cycleMusicEqPreset,
+  getMusicEqBandGains,
   MusicEqProcessor,
   type MusicEqPreset,
+  normalizeEqBands,
 } from '../music/musicEq';
+import { deduplicateMusicTracks } from '../music/trackDeduplicator';
+import { triggerHaptic } from '../utils/haptics';
 import { isLikelyLiveRadioStream, resolveAutoLyrics } from '../music/lyricsFetcher';
 import {
   addTrackIdToPlaylist,
@@ -134,6 +139,9 @@ export interface MusicPlayerContextValue {
   closeDesktopLyrics: () => Promise<void>;
   cycleSleepTimer: () => void;
   setSleepMinutes: (minutes: number | null) => void;
+  sleepAfterCurrentTrack: boolean;
+  toggleSleepAfterTrack: () => void;
+  deduplicateTracks: () => number;
   playTrack: (track: MusicTrack, queue?: MusicTrack[]) => void;
   enqueueNext: (track: MusicTrack) => void;
   removeFromQueue: (trackId: string) => void;
@@ -142,6 +150,10 @@ export interface MusicPlayerContextValue {
   nudgeLyricsOffset: (deltaSec: number) => void;
   resetLyricsOffset: () => void;
   eqPreset: MusicEqPreset;
+  eqCustomBands: number[];
+  setEqPreset: (preset: MusicEqPreset) => void;
+  setEqBandGain: (bandIndex: number, gainDb: number) => void;
+  resetEqBands: () => void;
   cycleEqPreset: () => void;
   audioQuality: MusicQuality;
   setAudioQuality: (quality: MusicQuality) => void;
@@ -252,12 +264,16 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
-  const [eqPreset, setEqPreset] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const [eqPreset, setEqPresetState] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const [eqCustomBands, setEqCustomBands] = useState<number[]>(initialPrefs.eqCustomBands);
   const [audioQuality, setAudioQualityState] = useState<MusicQuality>(initialPrefs.audioQuality);
   const audioQualityRef = useRef<MusicQuality>(audioQuality);
   audioQualityRef.current = audioQuality;
   const eqProcessorRef = useRef<MusicEqProcessor | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [sleepAfterCurrentTrack, setSleepAfterCurrentTrack] = useState(false);
+  const sleepAfterCurrentTrackRef = useRef(false);
+  sleepAfterCurrentTrackRef.current = sleepAfterCurrentTrack;
   const sleepRemainingSecRef = useRef<number | null>(null);
   sleepRemainingSecRef.current = sleepRemainingSec;
   const [immersiveOpen, setImmersiveOpen] = useState(false);
@@ -461,10 +477,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
     schedulePersist(
       'music_prefs',
-      () => savePrefs({ volume, repeatMode, eqPreset, audioQuality }),
+      () => savePrefs({ volume, repeatMode, eqPreset, eqCustomBands, audioQuality }),
       400
     );
-  }, [volume, repeatMode, eqPreset, audioQuality]);
+  }, [volume, repeatMode, eqPreset, eqCustomBands, audioQuality]);
 
   useEffect(() => {
     const eq = new MusicEqProcessor();
@@ -479,25 +495,66 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     if (audioRef.current && eqProcessorRef.current) {
       eqProcessorRef.current.attach(audioRef.current);
-      eqProcessorRef.current.applyPreset(eqPreset);
+      eqProcessorRef.current.applyPreset(eqPreset, eqCustomBands);
     }
-  }, [eqPreset, currentTrackId, isPlaying]);
+  }, [eqPreset, eqCustomBands, currentTrackId, isPlaying]);
+
+  const getEqLabelKey = useCallback((preset: MusicEqPreset) => {
+    switch (preset) {
+      case 'bass':
+        return 'music.eqBass' as const;
+      case 'vocal':
+        return 'music.eqVocal' as const;
+      case 'theater':
+        return 'music.eqTheater' as const;
+      case 'night':
+        return 'music.eqNight' as const;
+      case 'pop':
+        return 'music.eqPop' as const;
+      case 'classical':
+        return 'music.eqClassical' as const;
+      case 'custom':
+        return 'music.eqCustom' as const;
+      default:
+        return 'music.eqFlat' as const;
+    }
+  }, []);
+
+  const setEqPreset = useCallback(
+    (next: MusicEqPreset) => {
+      setEqPresetState(next);
+      showToast(t('music.eqToast', { preset: t(getEqLabelKey(next)) }), 'info');
+    },
+    [getEqLabelKey, showToast, t]
+  );
+
+  const setEqBandGain = useCallback(
+    (bandIndex: number, gainDb: number) => {
+      setEqCustomBands((prev) => {
+        const base = eqPreset === 'custom' ? normalizeEqBands(prev) : getMusicEqBandGains(eqPreset);
+        if (bandIndex >= 0 && bandIndex < base.length) {
+          base[bandIndex] = clampEqGainDb(gainDb);
+        }
+        return base;
+      });
+      setEqPresetState('custom');
+    },
+    [eqPreset]
+  );
+
+  const resetEqBands = useCallback(() => {
+    setEqCustomBands(normalizeEqBands());
+    setEqPresetState('flat');
+    showToast(t('music.eqToast', { preset: t('music.eqFlat') }), 'info');
+  }, [showToast, t]);
 
   const cycleEqPreset = useCallback(() => {
-    setEqPreset((prev) => {
+    setEqPresetState((prev) => {
       const next = cycleMusicEqPreset(prev);
-      const labelKey =
-        next === 'bass'
-          ? 'music.eqBass'
-          : next === 'vocal'
-            ? 'music.eqVocal'
-            : next === 'theater'
-              ? 'music.eqTheater'
-              : 'music.eqFlat';
-      showToast(t('music.eqToast', { preset: t(labelKey) }), 'info');
+      showToast(t('music.eqToast', { preset: t(getEqLabelKey(next)) }), 'info');
       return next;
     });
-  }, [showToast, t]);
+  }, [getEqLabelKey, showToast, t]);
 
   const getQualityLabel = useCallback(
     (q: MusicQuality): string => {
@@ -595,9 +652,11 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const isFavorite = useCallback((trackId: string) => favoriteSet.has(trackId), [favoriteSet]);
 
   const toggleFavorite = useCallback((trackId: string) => {
-    setFavoriteIds((prev) =>
-      prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [trackId, ...prev]
-    );
+    setFavoriteIds((prev) => {
+      const removing = prev.includes(trackId);
+      triggerHaptic(removing ? 'light' : 'success');
+      return removing ? prev.filter((id) => id !== trackId) : [trackId, ...prev];
+    });
   }, []);
 
   const createPlaylist = useCallback(
@@ -873,6 +932,39 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const next = SLEEP_PRESET_MINUTES.find((m) => m > curMin);
     setSleepMinutes(next ?? null);
   }, [setSleepMinutes]);
+
+  const toggleSleepAfterTrack = useCallback(() => {
+    setSleepAfterCurrentTrack((prev) => {
+      const next = !prev;
+      showToast(
+        next ? t('music.sleepAfterTrackOn') : t('music.sleepAfterTrackOff'),
+        'info'
+      );
+      return next;
+    });
+  }, [showToast, t]);
+
+  const deduplicateTracks = useCallback((): number => {
+    const { dedupedTracks, removedCount, idRemap } = deduplicateMusicTracks(
+      tracksRef.current,
+      favoriteIds
+    );
+    if (removedCount === 0) return 0;
+    setTracks(dedupedTracks);
+    setFavoriteIds((prev) => {
+      const remapped = prev.map((id) => idRemap[id] ?? id);
+      return Array.from(new Set(remapped));
+    });
+    setPlaylists((prev) =>
+      prev.map((pl) => ({
+        ...pl,
+        trackIds: Array.from(new Set(pl.trackIds.map((id) => idRemap[id] ?? id))),
+        updatedAt: Date.now(),
+      }))
+    );
+    showToast(t('music.dedupDone', { count: removedCount }), 'success');
+    return removedCount;
+  }, [favoriteIds, showToast, t]);
 
   const sleepTimerActive = sleepRemainingSec !== null;
 
@@ -1260,6 +1352,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const togglePlayPause = useCallback(
     (fallbackQueue?: MusicTrack[]) => {
+      triggerHaptic('medium');
       const el = audioRef.current;
       if (!el) return;
       if (!currentTrack) {
@@ -1343,6 +1436,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [currentTrackId]);
 
   const playNext = useCallback(() => {
+    triggerHaptic('light');
     const list = getActiveQueue();
     if (list.length === 0) return;
     const idx = list.findIndex((tr) => tr.id === currentTrackId);
@@ -1354,6 +1448,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [currentTrackId, getActiveQueue, playTrack, repeatMode]);
 
   const playPrev = useCallback(() => {
+    triggerHaptic('light');
     const list = getActiveQueue();
     if (list.length === 0) return;
     const idx = list.findIndex((tr) => tr.id === currentTrackId);
@@ -1618,6 +1713,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
+      sleepAfterCurrentTrack,
+      toggleSleepAfterTrack,
+      deduplicateTracks,
       playTrack,
       enqueueNext,
       removeFromQueue,
@@ -1626,6 +1724,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       nudgeLyricsOffset,
       resetLyricsOffset,
       eqPreset,
+      eqCustomBands,
+      setEqPreset,
+      setEqBandGain,
+      resetEqBands,
       cycleEqPreset,
       audioQuality,
       setAudioQuality: applyAudioQuality,
@@ -1673,6 +1775,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       muted,
       repeatMode,
       eqPreset,
+      eqCustomBands,
+      setEqPreset,
+      setEqBandGain,
+      resetEqBands,
       cycleEqPreset,
       audioQuality,
       applyAudioQuality,
@@ -1685,6 +1791,9 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       closeDesktopLyrics,
       cycleSleepTimer,
       setSleepMinutes,
+      sleepAfterCurrentTrack,
+      toggleSleepAfterTrack,
+      deduplicateTracks,
       playTrack,
       enqueueNext,
       removeFromQueue,
@@ -1751,6 +1860,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             }
           }}
           onEnded={() => {
+            if (sleepAfterCurrentTrackRef.current) {
+              setSleepAfterCurrentTrack(false);
+              setIsPlaying(false);
+              showToast(t('music.sleepAfterTrackDone'), 'info');
+              return;
+            }
             if (repeatMode === 'one' && audioRef.current) {
               audioRef.current.currentTime = 0;
               void audioRef.current.play().catch(() => {

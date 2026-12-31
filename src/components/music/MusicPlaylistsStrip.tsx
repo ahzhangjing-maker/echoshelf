@@ -49,6 +49,7 @@ export interface MusicPlaylistsStripProps {
   onRequestDelete: (playlist: MusicPlaylist) => void;
   onPlayAll: (tracks: MusicTrack[]) => void;
   onShufflePlay?: (tracks: MusicTrack[]) => void;
+  onExportPlaylistM3u?: (name: string, tracks: MusicTrack[]) => void;
   onSyncPlaylist?: (playlist: MusicPlaylist) => void;
   onRepairPlaylist?: (playlist: MusicPlaylist, tracks: MusicTrack[]) => void;
   onDownloadPlaylist?: (tracks: MusicTrack[]) => void;
@@ -84,6 +85,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
   onRequestDelete,
   onPlayAll,
   onShufflePlay,
+  onExportPlaylistM3u,
   onSyncPlaylist,
   onRepairPlaylist,
   onDownloadPlaylist,
@@ -402,6 +404,21 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
               <span>{t('music.likedPlaylistShuffle')}</span>
             </button>
           )}
+          {onExportPlaylistM3u && (
+            <button
+              type="button"
+              onClick={() => onExportPlaylistM3u(t('music.likedPlaylistTitle'), favoriteTracks)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="w-3 h-3" />
+              <span>{t('music.exportPlaylistM3u')}</span>
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -513,6 +530,21 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             >
               <Play className="w-3 h-3 fill-current" />
               <span>{t('playlist.playAll')}</span>
+            </button>
+          )}
+          {filteredTracks.length > 0 && onExportPlaylistM3u && (
+            <button
+              type="button"
+              onClick={() => onExportPlaylistM3u(activePlaylist.name, filteredTracks)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="w-3 h-3" />
+              <span>{t('music.exportPlaylistM3u')}</span>
             </button>
           )}
           {activePlaylist.sourceUrl && onSyncPlaylist && (

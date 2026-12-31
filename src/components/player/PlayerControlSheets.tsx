@@ -352,7 +352,12 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => onUpdateSettings({ voiceBoost: !settings.voiceBoost })}
+                  onClick={() =>
+                    onUpdateSettings({
+                      voiceBoost: !settings.voiceBoost,
+                      voiceProfile: !settings.voiceBoost ? 'clear' : 'off',
+                    })
+                  }
                   className="px-3 py-2 rounded-xl border text-left cursor-pointer transition-all"
                   style={{
                     backgroundColor: settings.voiceBoost
@@ -408,6 +413,51 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                     )}
                   </div>
                 </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {t('player.voiceProfileLabel')}:
+                </span>
+                {(
+                  [
+                    { id: 'off', label: t('player.voiceProfileOff') },
+                    { id: 'clear', label: t('player.voiceProfileClear') },
+                    { id: 'night', label: t('player.voiceProfileNight') },
+                    { id: 'commute', label: t('player.voiceProfileCommute') },
+                  ] as const
+                ).map((prof) => {
+                  const activeProfile =
+                    settings.voiceProfile ?? (settings.voiceBoost ? 'clear' : 'off');
+                  const isActive = activeProfile === prof.id;
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          voiceProfile: prof.id,
+                          voiceBoost: prof.id !== 'off',
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors"
+                      style={
+                        isActive
+                          ? {
+                              backgroundColor: 'var(--accent-soft)',
+                              borderColor: 'var(--accent)',
+                              color: 'var(--accent-text)',
+                            }
+                          : {
+                              backgroundColor: 'var(--bg-app)',
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-secondary)',
+                            }
+                      }
+                    >
+                      {prof.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

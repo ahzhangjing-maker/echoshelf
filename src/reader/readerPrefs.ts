@@ -35,6 +35,8 @@ export interface ReaderPrefs {
   focusDimming?: boolean;
   bionicReading?: boolean;
   readingRuler?: boolean;
+  paragraphIndent?: boolean;
+  cjkSpacing?: boolean;
   customFontId?: string;
 }
 
@@ -224,6 +226,12 @@ export function loadReaderPrefs(): ReaderPrefs {
         : {}),
       ...(typeof parsed.bionicReading === 'boolean'
         ? { bionicReading: parsed.bionicReading }
+        : {}),
+      ...(typeof parsed.paragraphIndent === 'boolean'
+        ? { paragraphIndent: parsed.paragraphIndent }
+        : {}),
+      ...(typeof parsed.cjkSpacing === 'boolean'
+        ? { cjkSpacing: parsed.cjkSpacing }
         : {}),
       ...(typeof parsed.readingRuler === 'boolean'
         ? { readingRuler: parsed.readingRuler }

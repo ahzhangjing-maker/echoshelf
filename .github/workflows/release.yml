@@ -533,7 +533,7 @@ jobs:
             )
             MISSING=()
             for f in "${EXPECTED[@]}"; do
-              if [[ " ${INSTALLERS[*]} " != *" $f "* ]]; then
+              if [ ! -f "$f" ]; then
                 MISSING+=("$f")
               fi
             done

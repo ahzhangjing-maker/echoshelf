@@ -31,6 +31,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { StatsOverview } from './stats/StatsOverview';
+import { CrossPillarAnalyticsCard } from './stats/CrossPillarAnalyticsCard';
 import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -38,6 +39,7 @@ import {
   rollbackStorageToV1,
 } from '../storage/migrations';
 import {
+  clearAllCachedAudio,
   clearBookCachedAudio,
   getCachedAudioBreakdown,
   getMediaDbSummary,
@@ -427,6 +429,7 @@ export const StatsView: React.FC = () => {
   }, [davStatusMsg]);
   const [cacheBreakdown, setCacheBreakdown] = useState<BookCacheUsage[]>([]);
   const [clearingBookId, setClearingBookId] = useState<string | null>(null);
+  const [clearingAllCache, setClearingAllCache] = useState(false);
 
   const bookTitleById = useMemo(
     () => new Map(books.map((b) => [b.id, b.title])),
@@ -470,6 +473,30 @@ export const StatsView: React.FC = () => {
       showToast('清理离线缓存失败，请稍后重试', 'error');
     } finally {
       setClearingBookId(null);
+    }
+  };
+
+  const handleClearAllCache = async () => {
+    setClearingAllCache(true);
+    try {
+      const res = await clearAllCachedAudio();
+      const [summary, breakdown] = await Promise.all([
+        getMediaDbSummary(),
+        getCachedAudioBreakdown(),
+      ]);
+      setMediaSummary(summary);
+      setCacheBreakdown(breakdown);
+      showToast(
+        translate(resolvedLocale, 'stats.clearAllCacheSuccess', {
+          count: res.deletedCount,
+          size: formatCacheBytes(res.freedBytes),
+        }),
+        'success'
+      );
+    } catch {
+      showToast('清理离线缓存失败，请稍后重试', 'error');
+    } finally {
+      setClearingAllCache(false);
     }
   };
 
@@ -641,6 +668,7 @@ export const StatsView: React.FC = () => {
       </header>
 
       <StatsLiveDashboard />
+      <CrossPillarAnalyticsCard />
 
       {/* Local Data Backup & Restore */}
       <section
@@ -1113,6 +1141,40 @@ export const StatsView: React.FC = () => {
           </div>
         </div>
 
+        {mediaSummary?.estimatedUsageBytes !== undefined &&
+          mediaSummary?.estimatedQuotaBytes !== undefined &&
+          mediaSummary.estimatedQuotaBytes > 0 && (() => {
+            const pct = Math.min(
+              100,
+              Math.max(
+                1,
+                Math.round((mediaSummary.estimatedUsageBytes / mediaSummary.estimatedQuotaBytes) * 100)
+              )
+            );
+            return (
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span>
+                    {translate(resolvedLocale, 'stats.storageQuotaBar', {
+                      used: formatCacheBytes(mediaSummary.estimatedUsageBytes),
+                      quota: formatCacheBytes(mediaSummary.estimatedQuotaBytes),
+                      percent: pct,
+                    })}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-app)' }}>
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: pct >= 85 ? 'var(--danger)' : 'var(--accent)',
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
         {/* Per-book regenerable offline audio cache breakdown (strictly `cache:*` keys only) */}
         {cacheBreakdown.length > 0 && (
           <div
@@ -1125,9 +1187,25 @@ export const StatsView: React.FC = () => {
                   count: cacheBreakdown.length,
                 })}
               </span>
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {translate(resolvedLocale, 'stats.cacheSafeNote')}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {translate(resolvedLocale, 'stats.cacheSafeNote')}
+                </span>
+                <button
+                  type="button"
+                  disabled={clearingAllCache}
+                  onClick={() => void handleClearAllCache()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer disabled:opacity-60"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
+                >
+                  {clearingAllCache ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3 h-3" />
+                  )}
+                  <span>{translate(resolvedLocale, 'stats.clearAllCache')}</span>
+                </button>
+              </div>
             </div>
             <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
               {cacheBreakdown.map((item) => {

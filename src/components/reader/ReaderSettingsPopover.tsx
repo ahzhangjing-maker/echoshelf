@@ -417,6 +417,41 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         </div>
       </div>
 
+      {/* Typography Fine-Tuning: Paragraph Indent & CJK-Latin Spacing */}
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-medium block" style={{ color: tokens.muted }}>
+          {t('reader.typographyLabel')}
+        </span>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            aria-pressed={prefs.paragraphIndent !== false}
+            onClick={() => onUpdatePrefs({ paragraphIndent: prefs.paragraphIndent === false })}
+            className="px-2 py-1.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors"
+            style={{
+              backgroundColor: prefs.paragraphIndent !== false ? tokens.accentSoft : tokens.bg,
+              borderColor: prefs.paragraphIndent !== false ? 'var(--accent)' : tokens.border,
+              color: prefs.paragraphIndent !== false ? 'var(--accent-text)' : tokens.text,
+            }}
+          >
+            {t('reader.paragraphIndent')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(prefs.cjkSpacing)}
+            onClick={() => onUpdatePrefs({ cjkSpacing: !prefs.cjkSpacing })}
+            className="px-2 py-1.5 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors"
+            style={{
+              backgroundColor: prefs.cjkSpacing ? tokens.accentSoft : tokens.bg,
+              borderColor: prefs.cjkSpacing ? 'var(--accent)' : tokens.border,
+              color: prefs.cjkSpacing ? 'var(--accent-text)' : tokens.text,
+            }}
+          >
+            {t('reader.cjkSpacing')}
+          </button>
+        </div>
+      </div>
+
       {/* Custom Local Fonts */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">

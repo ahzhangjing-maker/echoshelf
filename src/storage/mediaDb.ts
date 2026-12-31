@@ -293,6 +293,7 @@ export interface MediaDbSummary {
   audioCount: number;
   textCount: number;
   estimatedUsageBytes?: number;
+  estimatedQuotaBytes?: number;
 }
 
 export async function getMediaDbSummary(): Promise<MediaDbSummary> {
@@ -307,15 +308,17 @@ export async function getMediaDbSummary(): Promise<MediaDbSummary> {
     countStore(STORE_TEXTS),
   ]);
   let estimatedUsageBytes: number | undefined;
+  let estimatedQuotaBytes: number | undefined;
   if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
     try {
       const est = await navigator.storage.estimate();
       estimatedUsageBytes = est.usage;
+      estimatedQuotaBytes = est.quota;
     } catch {
       // ignore
     }
   }
-  return { audioCount, textCount, estimatedUsageBytes };
+  return { audioCount, textCount, estimatedUsageBytes, estimatedQuotaBytes };
 }
 
 export function chapterTextKey(bookId: string, chapterId: string): string {
@@ -433,4 +436,28 @@ export async function clearBookCachedAudio(
   const safeKeys = target.keys.filter((k) => k.startsWith(prefix));
   const deletedCount = await deleteAudioBlobs(safeKeys);
   return { deletedCount, freedBytes: target.bytes };
+}
+
+/**
+ * Safely clear ALL regenerable offline audio caches (`cache:*`) across all books.
+ * Never touches user-imported local audio (`aud:*`), ebook texts, or progress.
+ */
+export async function clearAllCachedAudio(): Promise<{ deletedCount: number; freedBytes: number }> {
+  const breakdown = await getCachedAudioBreakdown();
+  if (breakdown.length === 0) {
+    return { deletedCount: 0, freedBytes: 0 };
+  }
+  const safeKeys: string[] = [];
+  let freedBytes = 0;
+  for (const item of breakdown) {
+    freedBytes += item.bytes;
+    for (const key of item.keys) {
+      if (key.startsWith('cache:')) safeKeys.push(key);
+    }
+  }
+  if (safeKeys.length === 0) {
+    return { deletedCount: 0, freedBytes: 0 };
+  }
+  const deletedCount = await deleteAudioBlobs(safeKeys);
+  return { deletedCount, freedBytes };
 }

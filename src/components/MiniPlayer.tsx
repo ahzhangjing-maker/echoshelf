@@ -33,6 +33,7 @@ import { useMusicProgress } from '../context/MusicProgressContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { loadDesktopLyricsPrefs, saveDesktopLyricsPrefs } from '../music/desktopLyrics';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
+import { captureSharedExpandOrigin } from '../utils/sharedExpandRect';
 import { BookCover } from './BookCover';
 import { formatTime } from '../utils/format';
 
@@ -43,13 +44,17 @@ const MusicMiniProgressBar: React.FC<{
 }> = ({ onSeek, ariaLabel }) => {
   const { currentTime, duration } = useMusicProgress();
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const [hoverInfo, setHoverInfo] = useState<{ pct: number; sec: number } | null>(null);
+
+  const calcRatio = (clientX: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (duration <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    onSeek(ratio * duration);
+    onSeek(calcRatio(e.clientX, e.currentTarget) * duration);
   };
 
   return (
@@ -61,6 +66,12 @@ const MusicMiniProgressBar: React.FC<{
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(currentTime)}
       onClick={handleClick}
+      onPointerMove={(e) => {
+        if (duration <= 0) return;
+        const ratio = calcRatio(e.clientX, e.currentTarget);
+        setHoverInfo({ pct: ratio * 100, sec: ratio * duration });
+      }}
+      onPointerLeave={() => setHoverInfo(null)}
       onKeyDown={(e) => {
         if (duration <= 0) return;
         if (e.key === 'ArrowRight') {
@@ -71,9 +82,22 @@ const MusicMiniProgressBar: React.FC<{
           onSeek(Math.max(0, currentTime - 5));
         }
       }}
-      className="group/prog relative h-[3.5px] hover:h-[6px] w-full overflow-hidden cursor-pointer transition-[height] duration-150"
+      className="group/prog relative h-[3.5px] hover:h-[7px] w-full cursor-pointer transition-[height] duration-150"
       style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
     >
+      {hoverInfo && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-7 z-30 -translate-x-1/2 px-2 py-0.5 rounded-md text-[10px] font-semibold font-tabular shadow-md whitespace-nowrap"
+          style={{
+            left: `${Math.max(8, Math.min(92, hoverInfo.pct))}%`,
+            backgroundColor: 'var(--text-primary)',
+            color: 'var(--bg-app)',
+          }}
+        >
+          {formatTime(hoverInfo.sec)}
+        </div>
+      )}
       <div
         className="h-full transition-all duration-200 relative"
         style={{
@@ -83,7 +107,7 @@ const MusicMiniProgressBar: React.FC<{
       >
         <span
           aria-hidden="true"
-          className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
+          className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
           style={{ backgroundColor: 'var(--brand-coral)' }}
         />
       </div>
@@ -596,7 +620,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
           {/* Left Zone: Click Cover or Title/Lyrics to Expand Full-Screen Player */}
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              captureSharedExpandOrigin(e.currentTarget);
               setShowMusicQueue(false);
               openMusicImmersive();
             }}
@@ -901,7 +926,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
             <button
               type="button"
-              onClick={openMusicImmersive}
+              onClick={(e) => {
+                captureSharedExpandOrigin(e.currentTarget);
+                openMusicImmersive();
+              }}
               title={t('mini.expandModal')}
               aria-label={t('mini.expandModal')}
               className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -941,7 +969,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
         {/* Left Zone: Click Cover or Title to Expand Full-Screen Overlay (QQ/Kugou style) */}
         <button
           type="button"
-          onClick={() => setIsPlayerExpanded(true)}
+          onClick={(e) => {
+            captureSharedExpandOrigin(e.currentTarget);
+            setIsPlayerExpanded(true);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             setActiveTab(isBookPodcast ? 'podcasts' : 'audiobooks');
@@ -1229,7 +1260,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
           {playQueue.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsPlayerExpanded(true)}
+              onClick={(e) => {
+            captureSharedExpandOrigin(e.currentTarget);
+            setIsPlayerExpanded(true);
+          }}
               title={t('mini.openQueue')}
               className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium font-tabular hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
               style={{ color: 'var(--text-secondary)' }}
@@ -1263,7 +1297,10 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
           <button
             type="button"
-            onClick={() => setIsPlayerExpanded(true)}
+            onClick={(e) => {
+            captureSharedExpandOrigin(e.currentTarget);
+            setIsPlayerExpanded(true);
+          }}
             title={t('mini.expandModal')}
             aria-label={t('mini.expandModal')}
             className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"

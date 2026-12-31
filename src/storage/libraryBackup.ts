@@ -123,6 +123,10 @@ export function parseLibraryBackup(rawJson: string): EchoShelfBackupPayload {
             playlists: Array.isArray(obj.musicSync.playlists) ? obj.musicSync.playlists : [],
             tracks: Array.isArray(obj.musicSync.tracks) ? obj.musicSync.tracks : [],
             favoriteIds: Array.isArray(obj.musicSync.favoriteIds) ? obj.musicSync.favoriteIds : [],
+            eqPreset: obj.musicSync.eqPreset,
+            eqCustomBands: Array.isArray(obj.musicSync.eqCustomBands)
+              ? obj.musicSync.eqCustomBands
+              : undefined,
           }
         : undefined,
   };

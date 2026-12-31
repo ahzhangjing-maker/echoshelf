@@ -9,6 +9,7 @@ import {
   Heart,
   ListMusic,
   Loader2,
+  Moon,
   Music,
   Pause,
   Play,
@@ -18,6 +19,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sliders,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -29,6 +31,15 @@ import type { LrcLine } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { DriveModeModal } from './DriveModeModal';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
+import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
+import {
+  buildAmbientMeshBackground,
+  useCoverAmbientPalette,
+} from '../utils/coverPalette';
+import { useSharedExpandStyle } from '../utils/sharedExpandRect';
+import { InteractiveScrubber } from './player/InteractiveScrubber';
+import { MusicEqModal } from './music/MusicEqModal';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 
 const LYRICS_SCALE_KEY = 'echoshelf_music_lyrics_scale_v1';
@@ -56,15 +67,14 @@ const ImmersiveMusicScrubber: React.FC<{ onSeek: (sec: number) => void; ariaLabe
   const { currentTime, duration } = useMusicProgress();
   const maxDur = duration > 0 ? duration : 100;
   return (
-    <div className="w-full space-y-1.5">
-      <input
-        type="range"
-        min={0}
-        max={maxDur}
+    <div className="w-full space-y-1">
+      <InteractiveScrubber
         value={Math.min(currentTime, maxDur)}
-        onChange={(e) => onSeek(Number(e.target.value))}
-        aria-label={ariaLabel}
-        className="w-full echo-slider"
+        max={maxDur}
+        step={0.5}
+        ariaLabel={ariaLabel}
+        accentColor="var(--brand-coral)"
+        onChange={onSeek}
       />
       <div
         className="flex items-center justify-between text-xs font-tabular"
@@ -418,7 +428,23 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
             {lrcLines.map((line, idx) => {
               const active = idx === activeLrcIdx;
               const isSelectedForPoster = selectingPoster && selectedIndices.includes(idx);
-              const near = activeLrcIdx >= 0 && Math.abs(idx - activeLrcIdx) === 1;
+              const dist = activeLrcIdx >= 0 ? Math.abs(idx - activeLrcIdx) : 99;
+              const progressiveOpacity =
+                active || isSelectedForPoster
+                  ? 1
+                  : dist === 1
+                    ? 0.74
+                    : dist === 2
+                      ? 0.52
+                      : 0.34;
+              const progressiveScale =
+                active || isSelectedForPoster
+                  ? 1.02
+                  : dist === 1
+                    ? 0.98
+                    : dist === 2
+                      ? 0.96
+                      : 0.94;
               const activeSizeClass =
                 lyricsScale === 'sm'
                   ? 'text-lg sm:text-xl font-bold'
@@ -443,14 +469,12 @@ const ImmersiveLyricsList = React.memo<ImmersiveLyricsListProps>(
                       ? toggleSelectLyricLine(idx)
                       : onSeek(Math.max(0, line.timeSec - lyricsOffsetSec))
                   }
-                  className={`flex items-start gap-2 w-full text-left cursor-pointer transition-all duration-200 leading-relaxed rounded-xl px-3 py-1.5 -mx-3 ${
-                    active || isSelectedForPoster
-                      ? activeSizeClass
-                      : near
-                        ? `${idleSizeClass} opacity-75 hover:opacity-100`
-                        : `${idleSizeClass} opacity-50 hover:opacity-95`
+                  className={`flex items-start gap-2 w-full text-left cursor-pointer transition-[transform,opacity,background-color,color] duration-300 origin-left leading-relaxed rounded-xl px-3 py-1.5 -mx-3 hover:!opacity-100 ${
+                    active || isSelectedForPoster ? activeSizeClass : idleSizeClass
                   }`}
                   style={{
+                    opacity: progressiveOpacity,
+                    transform: `scale(${progressiveScale})`,
                     color:
                       active || isSelectedForPoster
                         ? 'var(--accent-text)'
@@ -611,12 +635,30 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     setVolume,
     toggleMute,
     cycleRepeatMode,
+    setSleepMinutes,
+    sleepAfterCurrentTrack = false,
+    toggleSleepAfterTrack,
   } = useMusicPlayer();
 
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
   const [driveModeOpen, setDriveModeOpen] = useState(false);
+  const [eqModalOpen, setEqModalOpen] = useState(false);
+  const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: stageView === 'cover',
+    onDismiss: onClose,
+  });
+  const horizontalSwipe = useHorizontalSwipeTrack({
+    enabled: stageView === 'cover',
+    onPrev: playPrev,
+    onNext: playNext,
+  });
+  const sharedExpandStyle = useSharedExpandStyle(open);
+  const ambientPalette = useCoverAmbientPalette(
+    currentTrack?.coverUrl,
+    `${currentTrack?.title ?? ''}-${currentTrack?.artist ?? ''}`
+  );
 
   // Reset sub-view whenever modal re-opens so previous lyrics/queue sheet never leaks across sessions
   useEffect(() => {
@@ -705,17 +747,6 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   if (!open || !currentTrack) return null;
 
   const fav = isFavorite(currentTrack.id);
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (stageView !== 'cover') return;
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-  };
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || stageView !== 'cover') return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = endY - touchStartYRef.current;
-    touchStartYRef.current = null;
-    if (deltaY > 64) onClose();
-  };
 
   const qualityLabel =
     audioQuality === 'lossless'
@@ -730,22 +761,22 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       aria-modal="true"
       data-music-immersive="true"
       aria-label={t('music.immersiveTitle')}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 h-[100dvh] flex flex-col backdrop-blur-2xl animate-player-sheet-up overflow-hidden pb-safe"
+      {...swipeDismiss.handlers}
+      className="fixed inset-0 z-50 h-[100dvh] flex flex-col backdrop-blur-2xl overflow-hidden pb-safe"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-app) 94%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-app) 92%, transparent)',
         color: 'var(--text-primary)',
+        ...sharedExpandStyle,
+        ...swipeDismiss.dragStyle,
       }}
     >
-      {/* Full-bleed Ambient Cover Glow Backdrop */}
+      {/* Full-bleed Dynamic Cover Ambient Color Mesh */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 transition-opacity duration-700"
+        className="pointer-events-none absolute inset-0 -z-10 transition-[opacity,background] duration-700"
         style={{
-          opacity: isPlaying ? 0.9 : 0.45,
-          background:
-            'radial-gradient(ellipse 65% 55% at 24% 32%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%), radial-gradient(ellipse 55% 50% at 78% 68%, color-mix(in srgb, var(--brand-coral) 16%, transparent), transparent 72%)',
+          opacity: isPlaying ? 0.92 : 0.56,
+          background: buildAmbientMeshBackground(ambientPalette),
         }}
       />
 
@@ -791,7 +822,78 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="relative flex items-center gap-0.5 shrink-0">
+          <MusicImmersiveSleepTrigger
+            sleepAfterCurrentTrack={sleepAfterCurrentTrack}
+            menuOpen={sleepMenuOpen}
+            onToggleMenu={() => setSleepMenuOpen((v) => !v)}
+            label={t('music.sleepMenuTitle')}
+          />
+          {sleepMenuOpen && (
+            <div
+              role="menu"
+              aria-label={t('music.sleepMenuTitle')}
+              className="absolute right-0 top-full mt-1.5 w-44 rounded-2xl border p-1.5 shadow-xl z-40 space-y-0.5"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {toggleSleepAfterTrack && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSleepAfterTrack();
+                    setSleepMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    color: sleepAfterCurrentTrack ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: sleepAfterCurrentTrack ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span>{t('music.sleepAfterTrack')}</span>
+                  {sleepAfterCurrentTrack && <Check className="w-3.5 h-3.5" />}
+                </button>
+              )}
+              {[15, 30, 60].map((min) => (
+                <button
+                  key={min}
+                  type="button"
+                  onClick={() => {
+                    setSleepMinutes(min);
+                    setSleepMenuOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {t('music.sleepMinOption', { min })}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setSleepMinutes(null);
+                  if (sleepAfterCurrentTrack) toggleSleepAfterTrack?.();
+                  setSleepMenuOpen(false);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs cursor-pointer hover:bg-[var(--bg-elevated)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('player.toggleOff')}
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setEqModalOpen(true)}
+            aria-label={t('music.eqPanelTitle')}
+            title={t('music.eqTitle')}
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Sliders className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => setDriveModeOpen(true)}
@@ -818,41 +920,72 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       {/* Unified Single-Screen Stage: Cover ↔ Full-Screen Lyrics ↔ Queue */}
       {stageView === 'cover' ? (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-3 sm:py-5 max-w-lg w-full mx-auto overflow-hidden">
-          {/* 1. Centered Adaptive Square Cover (Tap to toggle Full-Screen Lyrics) */}
-          <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
-            <button
-              type="button"
-              onClick={() => setStageView('lyrics')}
-              aria-label={t('player.tapToViewLyrics')}
-              className="group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden shadow-2xl border cursor-pointer transition-transform active:scale-[0.98]"
-              style={{
-                borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-surface)',
-              }}
-            >
-              {currentTrack.coverUrl ? (
-                <img
-                  src={currentTrack.coverUrl}
-                  alt={currentTrack.title}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div
-                  className="w-full h-full flex items-center justify-center"
-                  style={{ color: 'var(--accent-text)' }}
-                >
-                  <Disc3
-                    className={`w-24 h-24 ${isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin animate-vinyl-paused'}`}
-                  />
-                </div>
-              )}
-              <span
+          {/* 1. Centered Adaptive Square Cover (Pause Scale + Horizontal Swipe Track Switch + Tap to Lyrics) */}
+          <div className="relative flex-1 min-h-0 flex items-center justify-center w-full py-1 touch-pan-y">
+            {horizontalSwipe.directionHint && (
+              <div
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 py-1.5 text-[10px] font-medium text-white bg-black/45 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold shadow-md backdrop-blur-md transition-opacity ${
+                  horizontalSwipe.directionHint === 'next' ? 'right-1' : 'left-1'
+                }`}
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--bg-surface) 88%, transparent)',
+                  color: 'var(--accent-text)',
+                  border: '1px solid var(--border-subtle)',
+                }}
               >
-                {t('player.tapToViewLyrics')}
-              </span>
-            </button>
+                {horizontalSwipe.directionHint === 'next' ? t('music.nextTrack') : t('music.prevTrack')}
+              </div>
+            )}
+            <div
+              {...horizontalSwipe.handlers}
+              style={horizontalSwipe.swipeTransformStyle}
+              className="will-change-transform"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (horizontalSwipe.consumeSuppressClick()) return;
+                  setStageView('lyrics');
+                }}
+                aria-label={t('player.tapToViewLyrics')}
+                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
+                style={{
+                  borderColor: isPlaying ? 'var(--brand-coral)' : 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface)',
+                  transform: isPlaying ? 'scale(1)' : 'scale(0.85)',
+                  boxShadow: isPlaying
+                    ? `0 24px 48px -12px color-mix(in srgb, ${ambientPalette[0]} 42%, rgba(0,0,0,0.45))`
+                    : '0 8px 20px -8px rgba(0,0,0,0.22)',
+                  transition:
+                    'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease, border-color 300ms ease',
+                }}
+              >
+                {currentTrack.coverUrl ? (
+                  <img
+                    src={currentTrack.coverUrl}
+                    alt={currentTrack.title}
+                    draggable={false}
+                    className="w-full h-full object-cover select-none"
+                  />
+                ) : (
+                  <div
+                    className="w-full h-full flex items-center justify-center"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    <Disc3
+                      className={`w-24 h-24 ${isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin animate-vinyl-paused'}`}
+                    />
+                  </div>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 py-1.5 text-[10px] font-medium text-white bg-black/45 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  {t('player.tapToViewLyrics')}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* 2. Title + Artist / Album */}
@@ -1156,6 +1289,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
         payload={lyricPosterPayload}
         onClose={() => setLyricPosterPayload(null)}
       />
+      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
       {driveModeOpen && (
         <MusicDriveModeBridge
           title={currentTrack.title}
@@ -1170,6 +1304,37 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     </div>
   );
 });
+
+const MusicImmersiveSleepTrigger: React.FC<{
+  sleepAfterCurrentTrack: boolean;
+  menuOpen: boolean;
+  onToggleMenu: () => void;
+  label: string;
+}> = ({ sleepAfterCurrentTrack, menuOpen, onToggleMenu, label }) => {
+  const { sleepRemainingSec } = useMusicProgress();
+  const isActive = sleepAfterCurrentTrack || sleepRemainingSec !== null;
+  return (
+    <button
+      type="button"
+      onClick={onToggleMenu}
+      aria-expanded={menuOpen}
+      aria-label={label}
+      title={label}
+      className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors shrink-0"
+      style={{
+        color: isActive ? 'var(--accent-text)' : 'var(--text-secondary)',
+        backgroundColor: isActive ? 'var(--accent-soft)' : undefined,
+      }}
+    >
+      <Moon className="w-4 h-4" />
+      {sleepRemainingSec !== null && (
+        <span className="text-[10px] font-tabular font-semibold">
+          {formatTime(sleepRemainingSec)}
+        </span>
+      )}
+    </button>
+  );
+};
 
 const MusicDriveModeBridge: React.FC<{
   title: string;

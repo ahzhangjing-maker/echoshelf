@@ -296,3 +296,41 @@ test('keeps desktop 1220x840 main content flush right of sidebar with zero right
   });
   await expect(page.locator('.echo-mini-scrim')).toBeAttached();
 });
+
+test('keeps mobile 375x812 and 390x844 viewports free of horizontal overflow with all 5 bottom nav tabs visible', async ({
+  page,
+}) => {
+  for (const vp of [
+    { width: 375, height: 812 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.goto('/');
+
+    const mobileNav = page.locator('nav.fixed.bottom-0');
+    await expect(mobileNav).toBeVisible({ timeout: 10_000 });
+
+    for (const label of ['阅读', '听书', '播客', '音乐', '设置']) {
+      const tabBtn = mobileNav.getByRole('button', { name: label });
+      await expect(tabBtn).toBeVisible();
+      const box = await tabBtn.boundingBox();
+      expect(box, `mobile nav tab ${label} bounding box at ${vp.width}px`).not.toBeNull();
+      expect(
+        (box?.x ?? 0) + (box?.width ?? 0),
+        `mobile nav tab ${label} clipped at ${vp.width}px`
+      ).toBeLessThanOrEqual(vp.width + 1);
+
+      await tabBtn.click();
+      await page.waitForTimeout(150);
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(
+        overflow.scrollWidth,
+        `mobile horizontal overflow on ${label} at ${vp.width}px`
+      ).toBeLessThanOrEqual(overflow.clientWidth + 1);
+    }
+  }
+});

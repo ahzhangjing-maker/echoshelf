@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { BookCover } from '../components/BookCover';
+import { pickRandomBook } from '../utils/randomBookPicker';
 import { BrandLogo } from '../components/BrandLogo';
 import type { Book } from '../types/book';
 import { hasReadableText } from '../reader/readerLight';
@@ -110,6 +111,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
     batchRemoveBooks,
     setActiveTab,
     openBookReader,
+    showToast,
   } = useEchoShelf();
 
 
@@ -497,6 +499,27 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 {st.label}
               </button>
             ))}
+            {shelfBooks.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const picked = pickRandomBook(shelfBooks, activeBook?.id);
+                  if (picked) {
+                    openBookReader(picked.id);
+                    showToast(t('shelf.luckyPicked', { title: picked.title }), 'info');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{t('shelf.luckyPick')}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

@@ -10,14 +10,13 @@ import {
   CloudOff,
   Download,
   FolderOpen,
-  Gauge,
   Globe,
   HardDrive,
   Headphones,
   Loader2,
-  Pause,
   Play,
   Plus,
+  Sparkles,
   Search,
   Server,
   Wrench,
@@ -27,6 +26,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { resolveEffectiveBookRates } from '../context/bookSpeedHelpers';
 import { useModalEscape } from '../hooks/useModalEscape';
 import { BookCover } from '../components/BookCover';
+import { AudiobookContinueHero } from '../components/audiobooks/AudiobookContinueHero';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import {
   AUDIO_EXTENSIONS,
@@ -51,6 +51,7 @@ import {
   isRemoteAudioChapter,
 } from '../utils/audioPlaybackHelpers';
 import { formatTime } from '../utils/format';
+import { pickRandomBook } from '../utils/randomBookPicker';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 
 const LIBRIVOX_HEALTH_URL = RSS_PUBLIC_PRESETS.find((p) => p.id === 'librivox-latest')?.url ?? '';
@@ -1389,158 +1390,20 @@ export const AudiobooksView: React.FC = () => {
 
       {/* Continue Listening Editorial Hero Card (Voice / Ting Reader / Audiobookshelf inspired) */}
       {heroBook && heroMetrics && (
-        <section
-          aria-label={t('audiobooks.heroContinue')}
-          className="relative overflow-hidden rounded-3xl border p-5 sm:p-6 transition-colors"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            backgroundImage: `radial-gradient(ellipse 60% 80% at 10% 20%, ${heroBook.coverPalette[0]}14, transparent 70%)`,
+        <AudiobookContinueHero
+          book={heroBook}
+          metrics={heroMetrics}
+          isCurrentlyPlaying={Boolean(isPlaying && activeBook?.id === heroBook.id)}
+          displayRate={getDisplayRateForBook(heroBook)}
+          onToggleOrPlay={() => {
+            if (activeBook?.id === heroBook.id && isPlaying && togglePlay) {
+              togglePlay();
+            } else {
+              playBook(heroBook.id, { autoPlay: true, expandPlayer: false });
+            }
           }}
-        >
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div className="shrink-0">
-              <BookCover
-                title={heroBook.title}
-                author={heroBook.author}
-                coverUrl={heroBook.coverUrl}
-                palette={heroBook.coverPalette}
-                size="md"
-              />
-            </div>
-
-            <div className="min-w-0 flex-1 w-full space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold"
-                  style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    color: 'var(--accent-text)',
-                  }}
-                >
-                  <Headphones className="w-3 h-3" />
-                  <span>
-                    {isPlaying && activeBook?.id === heroBook.id
-                      ? t('audiobooks.heroNowPlaying')
-                      : t('audiobooks.heroContinue')}
-                  </span>
-                </span>
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium font-tabular"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <Gauge className="w-3 h-3" />
-                  <span>
-                    {t('audiobooks.heroSpeedBadge', { rate: getDisplayRateForBook(heroBook) })}
-                  </span>
-                </span>
-                {heroMetrics.remoteChaptersCount > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium font-tabular"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      color:
-                        heroMetrics.cachedChaptersCount > 0
-                          ? 'var(--accent-text)'
-                          : 'var(--text-muted)',
-                    }}
-                  >
-                    <HardDrive className="w-3 h-3" />
-                    <span>
-                      {t('audiobooks.offlineSummary', {
-                        cached: heroMetrics.cachedChaptersCount,
-                        total: heroMetrics.remoteChaptersCount,
-                      })}
-                    </span>
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-0.5 min-w-0">
-                <h3 className="font-serif-editorial text-lg sm:text-xl font-bold truncate">
-                  {heroBook.title}
-                </h3>
-                <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {heroBook.narrator && heroBook.narrator !== heroBook.author
-                    ? `${heroBook.author} · ${heroBook.narrator}`
-                    : heroBook.author}
-                </p>
-                {heroMetrics.currentChapterTitle && (
-                  <p className="text-xs truncate pt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {t('audiobooks.heroChapterMeta', {
-                      current: heroMetrics.currentChapterIndex + 1,
-                      total: heroBook.chapters.length,
-                      title: heroMetrics.currentChapterTitle,
-                    })}
-                  </p>
-                )}
-              </div>
-
-              {/* Slim progress bar + listened / remaining duration */}
-              <div className="space-y-1.5 pt-0.5 max-w-xl">
-                <div
-                  className="h-1.5 w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: 'var(--bg-elevated)' }}
-                >
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${Math.max(heroMetrics.percent, heroMetrics.listenedSec > 0 ? 2 : 0)}%`,
-                      backgroundColor: 'var(--accent)',
-                    }}
-                  />
-                </div>
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-tabular"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <span>
-                    {heroMetrics.totalSec > 0
-                      ? t('audiobooks.heroListened', { time: formatTime(heroMetrics.listenedSec) })
-                      : `${heroMetrics.percent}%`}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {heroMetrics.totalSec > 0 && (
-                      <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {t('audiobooks.heroRemaining', { time: formatTime(heroMetrics.remainingSec) })}
-                      </span>
-                    )}
-                    <span>{heroMetrics.percent}%</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="shrink-0 w-full sm:w-auto flex sm:flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeBook?.id === heroBook.id && isPlaying && togglePlay) {
-                    togglePlay();
-                  } else {
-                    playBook(heroBook.id, { autoPlay: true, expandPlayer: false });
-                  }
-                }}
-                className="echo-btn-primary w-full sm:w-auto justify-center !px-5 !h-10 shadow-sm"
-              >
-                {activeBook?.id === heroBook.id && isPlaying ? (
-                  <>
-                    <Pause className="w-4 h-4 fill-current" />
-                    <span>{t('audiobooks.heroPauseBtn')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>{t('audiobooks.heroContinueBtn')}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </section>
+          t={t}
+        />
       )}
 
       {/* Filter Pills (Collections & Status) + Search */}
@@ -1592,6 +1455,27 @@ export const AudiobooksView: React.FC = () => {
               </button>
             );
           })}
+          {allNativeAudiobooks.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                const picked = pickRandomBook(allNativeAudiobooks, activeBook?.id);
+                if (picked) {
+                  playBook(picked.id, { autoPlay: true, expandPlayer: false });
+                  showToast(t('shelf.luckyPicked', { title: picked.title }), 'info');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer shrink-0 transition-colors hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{t('shelf.luckyPick')}</span>
+            </button>
+          )}
           {customCollectionNames.map((col) => {
             const active = selectedFilter === col;
             const count = filterCounts.byCollection[col] ?? 0;

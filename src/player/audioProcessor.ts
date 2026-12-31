@@ -5,8 +5,69 @@
  *    and snaps back to user's base playbackRate the instant narration resumes.
  */
 
+export type VoiceEnhancementProfile = 'off' | 'clear' | 'night' | 'commute';
+
+export interface VoiceProfileParams {
+  highPassHz: number;
+  lowPassHz: number;
+  peakHz: number;
+  peakGainDb: number;
+  compRatio: number;
+  compThresholdDb: number;
+}
+
+export const VOICE_PROFILE_ORDER: readonly VoiceEnhancementProfile[] = [
+  'off',
+  'clear',
+  'night',
+  'commute',
+];
+
+export const VOICE_PROFILE_PARAMS: Record<VoiceEnhancementProfile, VoiceProfileParams> = {
+  off: {
+    highPassHz: 20,
+    lowPassHz: 20000,
+    peakHz: 2800,
+    peakGainDb: 0,
+    compRatio: 1.0,
+    compThresholdDb: -1,
+  },
+  clear: {
+    highPassHz: 95,
+    lowPassHz: 18000,
+    peakHz: 2800,
+    peakGainDb: 3.8,
+    compRatio: 4.5,
+    compThresholdDb: -26,
+  },
+  night: {
+    highPassHz: 80,
+    lowPassHz: 5800,
+    peakHz: 2200,
+    peakGainDb: 1.5,
+    compRatio: 7.5,
+    compThresholdDb: -32,
+  },
+  commute: {
+    highPassHz: 145,
+    lowPassHz: 16000,
+    peakHz: 2500,
+    peakGainDb: 5.2,
+    compRatio: 5.5,
+    compThresholdDb: -28,
+  },
+};
+
+export function resolveVoiceProfile(config: Pick<AudioDspConfig, 'voiceBoost' | 'voiceProfile'>): VoiceEnhancementProfile {
+  if (config.voiceProfile && config.voiceProfile in VOICE_PROFILE_PARAMS) {
+    return config.voiceProfile;
+  }
+  return config.voiceBoost ? 'clear' : 'off';
+}
+
 export interface AudioDspConfig {
   voiceBoost: boolean;
+  voiceProfile?: VoiceEnhancementProfile;
   trimSilence: boolean;
   baseRate: number;
   /** Current effective output volume (0..1) used to normalise silence detection */
@@ -98,6 +159,7 @@ export class AudiobookAudioProcessor {
   private ctx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private highPass: BiquadFilterNode | null = null;
+  private lowPass: BiquadFilterNode | null = null;
   private voicePeak: BiquadFilterNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -152,6 +214,10 @@ export class AudiobookAudioProcessor {
       hp.type = 'highpass';
       hp.frequency.value = 85;
 
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 20000;
+
       const peak = ctx.createBiquadFilter();
       peak.type = 'peaking';
       peak.frequency.value = 2800;
@@ -169,7 +235,8 @@ export class AudiobookAudioProcessor {
       analyser.fftSize = 512;
 
       source.connect(hp);
-      hp.connect(peak);
+      hp.connect(lp);
+      lp.connect(peak);
       peak.connect(comp);
       comp.connect(analyser);
       analyser.connect(ctx.destination);
@@ -177,6 +244,7 @@ export class AudiobookAudioProcessor {
       this.ctx = ctx;
       this.sourceNode = source;
       this.highPass = hp;
+      this.lowPass = lp;
       this.voicePeak = peak;
       this.compressor = comp;
       this.analyser = analyser;
@@ -190,9 +258,10 @@ export class AudiobookAudioProcessor {
 
   applyConfig(next: AudioDspConfig): void {
     this.config = { ...next };
+    const profile = resolveVoiceProfile(next);
 
-    // Only instantiate Web Audio graph once the user actually turns on Voice Boost or Trim Silence on a CORS-safe track
-    if ((next.voiceBoost || next.trimSilence) && !this.attached) {
+    // Only instantiate Web Audio graph once the user actually turns on Voice Enhancement or Trim Silence on a CORS-safe track
+    if ((profile !== 'off' || next.trimSilence) && !this.attached) {
       this.ensureGraph();
     }
 
@@ -202,12 +271,15 @@ export class AudiobookAudioProcessor {
       void this.ctx.resume().catch(() => {});
     }
 
-    if (this.voicePeak && this.compressor && this.highPass && this.ctx) {
+    if (this.voicePeak && this.compressor && this.highPass && this.lowPass && this.ctx) {
       const now = this.ctx.currentTime;
-      this.highPass.frequency.setTargetAtTime(next.voiceBoost ? 95 : 20, now, 0.05);
-      this.voicePeak.gain.setTargetAtTime(next.voiceBoost ? 3.8 : 0, now, 0.05);
-      this.compressor.ratio.setTargetAtTime(next.voiceBoost ? 4.5 : 1.0, now, 0.05);
-      this.compressor.threshold.setTargetAtTime(next.voiceBoost ? -26 : -1, now, 0.05);
+      const params = VOICE_PROFILE_PARAMS[profile];
+      this.highPass.frequency.setTargetAtTime(params.highPassHz, now, 0.05);
+      this.lowPass.frequency.setTargetAtTime(params.lowPassHz, now, 0.05);
+      this.voicePeak.frequency.setTargetAtTime(params.peakHz, now, 0.05);
+      this.voicePeak.gain.setTargetAtTime(params.peakGainDb, now, 0.05);
+      this.compressor.ratio.setTargetAtTime(params.compRatio, now, 0.05);
+      this.compressor.threshold.setTargetAtTime(params.compThresholdDb, now, 0.05);
     }
 
     if (next.trimSilence && this.attached) {

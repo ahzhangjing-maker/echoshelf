@@ -4,6 +4,25 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-30
+
+### High-Craft Player Motions, Native Taptic Haptics, 10-Band EQ, 4-Mode Voice DSP & Storage Governance
+
+- **High-Craft Player Micro-Interactions**:
+  - **Dynamic Cover Ambient Color Mesh**: Lightweight 24×24 canvas palette extraction with LRU caching and title-hash CORS fallback driving smooth 700ms multi-layer ambient backdrops across Music, Audiobooks, and Podcasts (`f538e8e`).
+  - **Play/Pause Scale, Swipe-to-Switch & Lyric Focus**: Spring-animated `scale(0.85)` pause artwork contraction, 1:1 horizontal artwork swipe gesture for next/previous track or chapter (with click/drag isolation and rubber-band snap-back), and progressive distance-based opacity/scale focus for active lyrics and expanded transcripts (`f538e8e`).
+  - **Interactive Scrubber Tooltip & Shared-Element Expand**: Press/drag track thickening (`4px → 7px`) with edge-clamped floating time bubble on `MiniPlayer`, `ImmersiveMusicModal`, and `PlayerWorkspace`, plus lightweight FLIP shared-element expansion from `MiniPlayer` (fully respecting `prefers-reduced-motion: reduce`) (`f538e8e`, `7112506`).
+- **Cross-Platform Haptic Feedback**:
+  - Integrated `@capacitor/haptics` for true iOS Taptic Engine feedback on native `.ipa` builds with graceful `navigator.vibrate()` fallback on mobile PWA and a Settings toggle (`f9e339f`).
+- **Audio DSP, Music & Library Efficiency**:
+  - **10-Band Web Audio Graphic EQ**: Upgraded music EQ to 10 bands (`31Hz–16kHz`) with 8 presets, interactive modal, and full WebDAV cross-device sync (`0206a8c`, `91111d2`).
+  - **4-Mode Vocal DSP Profiles**: Added Original / Clear Voice / Late Night / Commute vocal profiles for Audiobooks & Podcasts (`9244a35`).
+  - **Smart Track Deduplication, Sleep Menu, Playlist M3U Export & Lucky Pick**: One-click music library deduplication preserving favorites/playlist refs, full-screen music sleep timer popover (stop after track / 15m / 30m / 60m with live countdown), per-playlist `.m3u` export, and "Surprise Me" random book picker on Reading & Audiobooks shelves (`9244a35`, `91111d2`).
+- **Reader, Storage, Analytics & CI Hardening**:
+  - **PDF Cleaner & Typography Controls**: Automatic repeated running header/footer/page-number removal on PDF import, plus toggleable First-Line Indent and CJK-Latin spacing (`4107ef4`).
+  - **Storage Quota Governance & Cross-Pillar Analytics**: Local storage quota bar, one-click clear all regenerable audio caches, and Cross-Pillar distribution + Top 5 Artists/Podcasts analytics card (`38a1bd2`).
+  - **CI & Mobile Regression Gates**: Fixed `release.yml` `.sig` completeness check, eliminated modal `Escape` race condition, added `375×812` & `390×844` mobile zero-overflow E2E regression tests, and modularized core player/view components (`464cbcf`, `7112506`, `012063a`).
+
 ## [3.2.0] - 2026-12-30
 
 ### Unified Players, LX-Style Music Experience, Native iOS/Docker Networking & Cross-Device WebDAV Sync

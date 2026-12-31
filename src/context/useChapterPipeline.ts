@@ -409,6 +409,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
             audio.playbackRate = playAudioRate;
             audioProcessorRef.current.applyConfig({
               voiceBoost: settingsRef.current.voiceBoost,
+              voiceProfile: settingsRef.current.voiceProfile,
               trimSilence: settingsRef.current.trimSilence,
               baseRate: playAudioRate,
             });

@@ -7,6 +7,7 @@ import {
   Music,
   Play,
   Plus,
+  Sliders,
   Upload,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music
 import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicChartsSection } from '../components/music/MusicChartsSection';
 import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
+import { MusicEqModal } from '../components/music/MusicEqModal';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
@@ -34,6 +36,7 @@ import {
   parseM3uPlaylist,
 } from '../music/musicSources';
 import { moveMusicSourceOrder } from '../music/musicStore';
+import { countDuplicateMusicTracks } from '../music/trackDeduplicator';
 import {
   importExternalPlaylistFromInput,
   mergeIncrementalPlaylistTracks,
@@ -114,8 +117,12 @@ export const MusicView: React.FC = () => {
     toggleMusicShortcuts,
     crossfadeEnabled = true,
     toggleCrossfade,
+    eqPreset = 'flat',
+    deduplicateTracks,
     restoredTimeSec = 0,
   } = useMusicPlayer();
+  const [eqModalOpen, setEqModalOpen] = useState(false);
+  const duplicateTrackCount = useMemo(() => countDuplicateMusicTracks(tracks), [tracks]);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
   const [selectedAlbum, setSelectedAlbum] = useState<string | null>(null);
@@ -1679,10 +1686,42 @@ export const MusicView: React.FC = () => {
                   <span>{crossfadeEnabled ? t('music.crossfadeOn') : t('music.crossfadeOff')}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setEqModalOpen(true)}
+                title={t('music.eqTitle')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                style={{
+                  backgroundColor: eqPreset !== 'flat' ? 'var(--accent-soft)' : 'var(--bg-app)',
+                  borderColor:
+                    eqPreset !== 'flat'
+                      ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                      : 'var(--border-subtle)',
+                  color: eqPreset !== 'flat' ? 'var(--accent-text)' : 'var(--text-muted)',
+                }}
+              >
+                <Sliders className="w-3 h-3" />
+                <span>{t('music.eqButton')}</span>
+              </button>
+              {duplicateTrackCount > 0 && deduplicateTracks && (
+                <button
+                  type="button"
+                  onClick={() => deduplicateTracks()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  <span>{t('music.dedupBtn', { count: duplicateTrackCount })}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
       ) : null}
+      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
 
       {/* Add Music Source Panel */}
       {showAddPanel && (
@@ -1938,6 +1977,16 @@ export const MusicView: React.FC = () => {
         }}
         onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
         onShufflePlay={handleShufflePlayTracks}
+        onExportPlaylistM3u={(name, list) => {
+          if (list.length === 0) return;
+          const safeName = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'playlist';
+          exportTextFile(
+            exportTracksToM3u(list),
+            `echoshelf-${safeName}.m3u`,
+            'audio/x-mpegurl;charset=utf-8'
+          );
+          notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
+        }}
         onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
         onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
         onDownloadPlaylist={handleDownloadPlaylist}

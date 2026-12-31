@@ -32,6 +32,15 @@ import {
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
 import { DriveModeModal } from './DriveModeModal';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
+import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
+import {
+  buildAmbientMeshBackground,
+  useCoverAmbientPalette,
+} from '../utils/coverPalette';
+import { useSharedExpandStyle } from '../utils/sharedExpandRect';
+import { InteractiveScrubber } from './player/InteractiveScrubber';
+import { triggerHaptic } from '../utils/haptics';
 import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
@@ -165,26 +174,23 @@ const PlayerAudioScrubber: React.FC<{
 
   return (
     <>
-      <div className="relative flex items-center">
-        <input
-          type="range"
-          min={0}
-          max={maxDur}
-          step={0.5}
-          value={Math.min(currentTime, maxDur)}
-          onChange={(e) => onSeek(Number(e.target.value))}
-          className="echo-slider w-full"
-          aria-label={ariaLabel}
-        />
-        <ScrubberBookmarkPins
-          pins={pins}
-          onSelectPin={(pin) => onSeek(pin.targetSec)}
-          getPinTitle={getPinTitle}
-          emptyExcerptLabel={emptyExcerptLabel}
-        />
-      </div>
+      <InteractiveScrubber
+        value={Math.min(currentTime, maxDur)}
+        max={maxDur}
+        step={0.5}
+        ariaLabel={ariaLabel}
+        onChange={onSeek}
+        overlay={
+          <ScrubberBookmarkPins
+            pins={pins}
+            onSelectPin={(pin) => onSeek(pin.targetSec)}
+            getPinTitle={getPinTitle}
+            emptyExcerptLabel={emptyExcerptLabel}
+          />
+        }
+      />
       <div
-        className="flex justify-between text-xs mt-1.5 font-mono font-tabular"
+        className="flex justify-between text-xs mt-1 font-mono font-tabular"
         style={{ color: 'var(--text-muted)' }}
       >
         <span>{formatTime(currentTime)}</span>
@@ -261,7 +267,29 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [openPopover, setOpenPopover] = useState<'none' | 'speed' | 'sleep' | 'voice' | 'fx'>('none');
   const [showPodcastSkipSheet, setShowPodcastSkipSheet] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: stageView === 'cover' && variant === 'modal',
+    onDismiss: onBack,
+  });
+  const sharedExpandStyle = useSharedExpandStyle(variant === 'modal');
+  const ambientPalette = useCoverAmbientPalette(
+    activeBook?.coverUrl,
+    activeBook?.title ?? '',
+    activeBook?.coverPalette
+  );
+  const horizontalSwipe = useHorizontalSwipeTrack({
+    enabled: stageView === 'cover' && (activeBook?.chapters.length ?? 0) > 1,
+    onPrev: () => {
+      if (activeBook && activeChapterIndex > 0) {
+        selectChapter(activeChapterIndex - 1, isPlaying);
+      }
+    },
+    onNext: () => {
+      if (activeBook && activeChapterIndex < activeBook.chapters.length - 1) {
+        selectChapter(activeChapterIndex + 1, isPlaying);
+      }
+    },
+  });
   const [chapterQuery, setChapterQuery] = useState('');
   const [chapterDesc, setChapterDesc] = useState(false);
 
@@ -631,20 +659,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       openPanelWithTab(preferredTab);
     }
   };
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (stageView !== 'cover' || variant !== 'modal') return;
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-  };
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartYRef.current === null || stageView !== 'cover' || variant !== 'modal') return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = endY - touchStartYRef.current;
-    touchStartYRef.current = null;
-    if (deltaY > 64) {
-      onBack();
-    }
-  };
   const handleQuickTimestampNote = () => {
+    triggerHaptic('success');
     const excerpt = currentPreviewLine || activeChapter.title;
     addNote(activeChapter.title, isPodcast ? 'podcast' : 'bookmark', excerpt);
     showToast(t('player.bookmarkSaved'), 'success');
@@ -654,8 +670,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
   return (
     <div
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      {...swipeDismiss.handlers}
       className={
         variant === 'modal'
           ? 'fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden pb-safe'
@@ -666,15 +681,17 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         color: 'var(--text-primary)',
         borderColor: variant === 'page' ? 'var(--border-subtle)' : undefined,
         boxShadow: variant === 'page' ? 'var(--shadow-card)' : undefined,
+        ...(variant === 'modal' ? sharedExpandStyle : {}),
+        ...(variant === 'modal' ? swipeDismiss.dragStyle : {}),
       }}
     >
-      {/* Full-bleed Ambient Cover-Palette Lighting Layer */}
+      {/* Full-bleed Dynamic Cover Ambient Color Mesh */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+        className="pointer-events-none absolute inset-0 transition-[opacity,background] duration-700"
         style={{
-          opacity: isPlaying ? 0.92 : 0.45,
-          background: `radial-gradient(ellipse 68% 58% at 24% 32%, ${activeBook.coverPalette[0]}29, transparent 72%), radial-gradient(ellipse 52% 48% at 78% 72%, ${activeBook.coverPalette[1]}20, transparent 72%)`,
+          opacity: isPlaying ? 0.92 : 0.52,
+          background: buildAmbientMeshBackground(ambientPalette),
         }}
       />
 
@@ -775,44 +792,60 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       {/* Unified Single-Screen Stage: Cover View ↔ Full-Screen Transcript / Shownotes / Chapters View */}
       {stageView === 'cover' ? (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-3 sm:py-5 max-w-lg w-full mx-auto overflow-hidden">
-          {/* 1. Centered Adaptive Square Cover (Tap to toggle Transcript/Shownotes) */}
-          <div className="flex-1 min-h-0 flex items-center justify-center w-full py-1">
-            <button
-              type="button"
-              onClick={() => toggleCoverPanel('transcript')}
-              aria-label={isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
-              className="group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden shadow-2xl border cursor-pointer transition-transform active:scale-[0.98]"
-              style={{
-                borderColor: isPlaying
-                  ? isPodcast
-                    ? 'var(--brand-terracotta)'
-                    : 'var(--accent)'
-                  : 'var(--border-subtle)',
-              }}
+          {/* 1. Centered Adaptive Square Cover (Pause Scale + Horizontal Swipe Chapter + Tap to Transcript/Shownotes) */}
+          <div className="relative flex-1 min-h-0 flex items-center justify-center w-full py-1 touch-pan-y">
+            <div
+              {...horizontalSwipe.handlers}
+              style={horizontalSwipe.swipeTransformStyle}
+              className="will-change-transform"
             >
-              {activeBook.coverUrl ? (
-                <img
-                  src={activeBook.coverUrl}
-                  alt={activeBook.title}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <BookCover
-                    title={activeBook.title}
-                    author={activeBook.author}
-                    palette={activeBook.coverPalette}
-                    size="lg"
-                  />
-                </div>
-              )}
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 py-1.5 text-[10px] font-medium text-white bg-black/45 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+              <button
+                type="button"
+                onClick={() => {
+                  if (horizontalSwipe.consumeSuppressClick()) return;
+                  toggleCoverPanel('transcript');
+                }}
+                aria-label={isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
+                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
+                style={{
+                  borderColor: isPlaying
+                    ? isPodcast
+                      ? 'var(--brand-terracotta)'
+                      : 'var(--accent)'
+                    : 'var(--border-subtle)',
+                  transform: isPlaying ? 'scale(1)' : 'scale(0.85)',
+                  boxShadow: isPlaying
+                    ? `0 24px 48px -12px color-mix(in srgb, ${ambientPalette[0]} 40%, rgba(0,0,0,0.42))`
+                    : '0 8px 20px -8px rgba(0,0,0,0.22)',
+                  transition:
+                    'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease, border-color 300ms ease',
+                }}
               >
-                {isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
-              </span>
-            </button>
+                {activeBook.coverUrl ? (
+                  <img
+                    src={activeBook.coverUrl}
+                    alt={activeBook.title}
+                    draggable={false}
+                    className="w-full h-full object-cover select-none"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <BookCover
+                      title={activeBook.title}
+                      author={activeBook.author}
+                      palette={activeBook.coverPalette}
+                      size="lg"
+                    />
+                  </div>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 py-1.5 text-[10px] font-medium text-white bg-black/45 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  {isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* 2. Title + Subtitle / Chapter */}

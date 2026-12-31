@@ -4,6 +4,7 @@ import {
   audioBlobKey,
   cachedAudioKey,
   chapterTextKey,
+  clearAllCachedAudio,
   clearBookCachedAudio,
   deleteAudioBlob,
   deleteAudioBlobs,
@@ -286,5 +287,27 @@ describe('per-book offline audio cache breakdown & safe cleanup', () => {
 
     // Cleanup test fixtures
     await deleteAudioBlobs([localAudioA, cacheB1]);
+  });
+
+  it('clearAllCachedAudio clears all cache:* entries across books while keeping aud:* intact', async () => {
+    const emptyRes = await clearAllCachedAudio();
+    expect(emptyRes).toEqual({ deletedCount: 0, freedBytes: 0 });
+
+    const localKey = audioBlobKey('all-clear-book', 'ch1');
+    const cache1 = cachedAudioKey('all-clear-book', 'ch1');
+    const cache2 = cachedAudioKey('all-clear-book-2', 'ch1');
+    await saveAudioBlobs([
+      [localKey, new Blob(['keep-me'])],
+      [cache1, new Blob(['1234'])],
+      [cache2, new Blob(['56789'])],
+    ]);
+
+    const cleared = await clearAllCachedAudio();
+    expect(cleared).toEqual({ deletedCount: 2, freedBytes: 9 });
+    expect(await getAudioBlob(localKey)).not.toBeNull();
+    expect(await getAudioBlob(cache1)).toBeNull();
+    expect(await getAudioBlob(cache2)).toBeNull();
+
+    await deleteAudioBlobs([localKey]);
   });
 });

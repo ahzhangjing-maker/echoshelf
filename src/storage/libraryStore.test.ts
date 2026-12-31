@@ -5,8 +5,10 @@ import {
   DEFAULT_SETTINGS,
   createLibraryBackup,
   loadInitialSnapshot,
+  mergeMusicBackupSlices,
   onStorageWriteError,
   parseLibraryBackup,
+  restoreMusicBackupSlice,
   saveBooks,
   saveNotes,
   saveSettings,
@@ -214,5 +216,37 @@ describe('libraryStore persistence', () => {
     expect(payload.settings.ttsConfig.compatBaseUrl).toBe('http://localhost:8880/v1');
     expect(payload.dailyStats).toEqual([]);
     expect(payload.history).toEqual([]);
+  });
+
+  it('merges and restores musicSync EQ presets and custom bands safely', () => {
+    const mergedFromRemote = mergeMusicBackupSlices(
+      { sources: [], playlists: [], tracks: [], favoriteIds: [], eqPreset: 'flat' },
+      {
+        sources: [],
+        playlists: [],
+        tracks: [],
+        favoriteIds: ['fav-1'],
+        eqPreset: 'custom',
+        eqCustomBands: [2, 1, 0, 0, 0, 0, 0, 0, 1, 2],
+      }
+    );
+    expect(mergedFromRemote.eqPreset).toBe('custom');
+    expect(mergedFromRemote.eqCustomBands).toHaveLength(10);
+
+    const mergedKeepLocal = mergeMusicBackupSlices(
+      {
+        sources: [],
+        playlists: [],
+        tracks: [],
+        favoriteIds: [],
+        eqPreset: 'bass',
+        eqCustomBands: [5, 4, 3, 0, 0, 0, 0, 0, 0, 0],
+      },
+      { sources: [], playlists: [], tracks: [], favoriteIds: [], eqPreset: 'vocal' }
+    );
+    expect(mergedKeepLocal.eqPreset).toBe('bass');
+
+    restoreMusicBackupSlice(mergedFromRemote, 'replace');
+    restoreMusicBackupSlice(mergedKeepLocal, 'merge');
   });
 });

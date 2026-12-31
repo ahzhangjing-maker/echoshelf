@@ -143,6 +143,7 @@ export function usePlaybackControls(
         audio.playbackRate = effectivePlaybackRateRef.current;
         audioProcessorRef.current.applyConfig({
           voiceBoost: settingsRef.current.voiceBoost,
+          voiceProfile: settingsRef.current.voiceProfile,
           trimSilence: settingsRef.current.trimSilence,
           baseRate: effectivePlaybackRateRef.current,
         });

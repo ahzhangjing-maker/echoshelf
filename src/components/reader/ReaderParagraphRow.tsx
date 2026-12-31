@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import { splitBionicSegments } from '../../reader/bionicReading';
+import { applyCjkSpacing } from '../../reader/typographyHelpers';
 import {
   HIGHLIGHT_PALETTE,
   type HighlightColor,
@@ -61,6 +62,8 @@ export interface ReaderParagraphRowProps {
   onDismissTranslation?: (idx: number) => void;
   focusDimming?: boolean;
   bionicReading?: boolean;
+  paragraphIndent?: boolean;
+  cjkSpacing?: boolean;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
 }
 
@@ -94,8 +97,11 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
     onDismissTranslation,
     focusDimming,
     bionicReading,
+    paragraphIndent = true,
+    cjkSpacing = false,
     t,
   }) => {
+    const displayPara = cjkSpacing ? applyCjkSpacing(para) : para;
     const hlPal = hl ? HIGHLIGHT_PALETTE[hl.color] : null;
     const setRowRef = React.useCallback(
       (el: HTMLDivElement | null) => {
@@ -139,17 +145,17 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
               : hlPal
                 ? `3px solid ${hlPal.border}`
                 : undefined,
-            textIndent: para.length > 40 ? '2em' : undefined,
+            textIndent: paragraphIndent && para.length > 40 ? '2em' : undefined,
           }}
         >
           {bionicReading
-            ? splitBionicSegments(para).map((seg, si) => (
+            ? splitBionicSegments(displayPara).map((seg, si) => (
                 <React.Fragment key={si}>
                   {seg.bold && <strong className="font-bold">{seg.bold}</strong>}
                   {seg.rest}
                 </React.Fragment>
               ))
-            : para}
+            : displayPara}
         </p>
 
         {translation && (

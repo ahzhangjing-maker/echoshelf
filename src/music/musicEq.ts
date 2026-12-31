@@ -1,6 +1,14 @@
 import { isCorsSafeAudioSource } from '../player/audioProcessor';
 
-export type MusicEqPreset = 'flat' | 'bass' | 'vocal' | 'theater';
+export type MusicEqPreset =
+  | 'flat'
+  | 'bass'
+  | 'vocal'
+  | 'theater'
+  | 'night'
+  | 'pop'
+  | 'classical'
+  | 'custom';
 
 export interface MusicEqGains {
   lowDb: number;
@@ -8,39 +16,97 @@ export interface MusicEqGains {
   highDb: number;
 }
 
+export const EQ_BAND_FREQUENCIES = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
+export const EQ_BAND_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'] as const;
+export const EQ_MIN_DB = -12;
+export const EQ_MAX_DB = 12;
+
 export const MUSIC_EQ_ORDER: readonly MusicEqPreset[] = ['flat', 'bass', 'vocal', 'theater'];
+
+export const MUSIC_EQ_ALL_PRESETS: readonly MusicEqPreset[] = [
+  'flat',
+  'bass',
+  'vocal',
+  'theater',
+  'night',
+  'pop',
+  'classical',
+  'custom',
+];
+
+const EQ_BAND_PRESET_MAP: Record<Exclude<MusicEqPreset, 'custom'>, readonly number[]> = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass: [5.5, 5, 3.5, 1.5, 0, -1, -0.5, 0.5, 1, 1],
+  vocal: [-2, -1.5, -0.5, 1, 2.5, 4, 3.5, 2, 1, 0],
+  theater: [4, 3.5, 2, 0, -1.5, -1, 1, 3, 4, 3.5],
+  night: [-4, -3, -1, 1, 2, 2.5, 1.5, -1, -3, -4],
+  pop: [-1, 1.5, 3, 2, 0, -0.5, 1.5, 3, 2.5, 1.5],
+  classical: [2.5, 2, 1, 0, -0.5, 0, 1, 2, 3, 3.5],
+};
 
 const EQ_GAIN_MAP: Record<MusicEqPreset, MusicEqGains> = {
   flat: { lowDb: 0, midDb: 0, highDb: 0 },
   bass: { lowDb: 5, midDb: -1, highDb: 1 },
   vocal: { lowDb: -1.5, midDb: 4, highDb: 2 },
   theater: { lowDb: 3.5, midDb: -1.5, highDb: 4 },
+  night: { lowDb: -3, midDb: 2, highDb: -3 },
+  pop: { lowDb: 2, midDb: 0.5, highDb: 2.5 },
+  classical: { lowDb: 2, midDb: 0, highDb: 3 },
+  custom: { lowDb: 0, midDb: 0, highDb: 0 },
 };
 
+export function clampEqGainDb(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(EQ_MIN_DB, Math.min(EQ_MAX_DB, Math.round(value * 2) / 2));
+}
+
+export function normalizeEqBands(bands?: readonly number[] | null): number[] {
+  return EQ_BAND_FREQUENCIES.map((_, idx) => clampEqGainDb(bands?.[idx] ?? 0));
+}
+
 export function isMusicEqPreset(value: unknown): value is MusicEqPreset {
-  return value === 'flat' || value === 'bass' || value === 'vocal' || value === 'theater';
+  return (
+    value === 'flat' ||
+    value === 'bass' ||
+    value === 'vocal' ||
+    value === 'theater' ||
+    value === 'night' ||
+    value === 'pop' ||
+    value === 'classical' ||
+    value === 'custom'
+  );
 }
 
 export function getMusicEqGains(preset: MusicEqPreset): MusicEqGains {
   return EQ_GAIN_MAP[preset] ?? EQ_GAIN_MAP.flat;
 }
 
+export function getMusicEqBandGains(
+  preset: MusicEqPreset,
+  customBands?: readonly number[] | null
+): number[] {
+  if (preset === 'custom') {
+    return normalizeEqBands(customBands);
+  }
+  const curve = EQ_BAND_PRESET_MAP[preset] ?? EQ_BAND_PRESET_MAP.flat;
+  return [...curve];
+}
+
 export function cycleMusicEqPreset(current: MusicEqPreset): MusicEqPreset {
   const idx = MUSIC_EQ_ORDER.indexOf(current);
+  if (idx === -1) return 'flat';
   return MUSIC_EQ_ORDER[(idx + 1) % MUSIC_EQ_ORDER.length];
 }
 
 /**
- * Lightweight 3-band Web Audio equalizer for EchoShelf's Music Player.
+ * 10-band Web Audio graphic equalizer for EchoShelf's Music Player.
  * Only attaches to CORS-safe audio sources (local blob/asset/same-origin) so
  * remote cross-origin streams without CORS headers are never silently muted.
  */
 export class MusicEqProcessor {
   private audioEl: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
-  private low: BiquadFilterNode | null = null;
-  private mid: BiquadFilterNode | null = null;
-  private high: BiquadFilterNode | null = null;
+  private filters: BiquadFilterNode[] = [];
   private attached = false;
 
   attach(audioEl: HTMLAudioElement): void {
@@ -63,29 +129,30 @@ export class MusicEqProcessor {
     try {
       const ctx = new AudioCtx();
       const source = ctx.createMediaElementSource(this.audioEl);
+      const filters: BiquadFilterNode[] = EQ_BAND_FREQUENCIES.map((freq, idx) => {
+        const filter = ctx.createBiquadFilter();
+        if (idx === 0) {
+          filter.type = 'lowshelf';
+        } else if (idx === EQ_BAND_FREQUENCIES.length - 1) {
+          filter.type = 'highshelf';
+        } else {
+          filter.type = 'peaking';
+          filter.Q.value = 1.4;
+        }
+        filter.frequency.value = freq;
+        filter.gain.value = 0;
+        return filter;
+      });
 
-      const low = ctx.createBiquadFilter();
-      low.type = 'lowshelf';
-      low.frequency.value = 100;
-
-      const mid = ctx.createBiquadFilter();
-      mid.type = 'peaking';
-      mid.frequency.value = 1200;
-      mid.Q.value = 1.0;
-
-      const high = ctx.createBiquadFilter();
-      high.type = 'highshelf';
-      high.frequency.value = 6500;
-
-      source.connect(low);
-      low.connect(mid);
-      mid.connect(high);
-      high.connect(ctx.destination);
+      let prev: AudioNode = source;
+      for (const filter of filters) {
+        prev.connect(filter);
+        prev = filter;
+      }
+      prev.connect(ctx.destination);
 
       this.ctx = ctx;
-      this.low = low;
-      this.mid = mid;
-      this.high = high;
+      this.filters = filters;
       this.attached = true;
       return true;
     } catch {
@@ -94,24 +161,32 @@ export class MusicEqProcessor {
   }
 
   /**
-   * Apply a preset. Returns true if Web Audio EQ is actively applied to the current source.
+   * Apply a 10-band gain array. Returns true if Web Audio EQ is actively applied.
    */
-  applyPreset(preset: MusicEqPreset): boolean {
-    if (preset === 'flat' && !this.attached) {
+  applyBandGains(bands: readonly number[]): boolean {
+    const normalized = normalizeEqBands(bands);
+    const isAllZero = normalized.every((g) => Math.abs(g) < 0.05);
+    if (isAllZero && !this.attached) {
       return true;
     }
-    if (!this.ensureGraph() || !this.ctx || !this.low || !this.mid || !this.high) {
+    if (!this.ensureGraph() || !this.ctx || this.filters.length !== EQ_BAND_FREQUENCIES.length) {
       return false;
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
-    const { lowDb, midDb, highDb } = getMusicEqGains(preset);
     const now = this.ctx.currentTime;
-    this.low.gain.setTargetAtTime(lowDb, now, 0.04);
-    this.mid.gain.setTargetAtTime(midDb, now, 0.04);
-    this.high.gain.setTargetAtTime(highDb, now, 0.04);
+    for (let i = 0; i < this.filters.length; i++) {
+      this.filters[i].gain.setTargetAtTime(normalized[i], now, 0.04);
+    }
     return true;
+  }
+
+  /**
+   * Apply a preset (with optional custom 10-band gains).
+   */
+  applyPreset(preset: MusicEqPreset, customBands?: readonly number[] | null): boolean {
+    return this.applyBandGains(getMusicEqBandGains(preset, customBands));
   }
 
   dispose(): void {
@@ -121,9 +196,7 @@ export class MusicEqProcessor {
       // Ignore close errors
     }
     this.ctx = null;
-    this.low = null;
-    this.mid = null;
-    this.high = null;
+    this.filters = [];
     this.attached = false;
   }
 }

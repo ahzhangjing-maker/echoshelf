@@ -85,9 +85,9 @@ test('opens book reader and switches night theme on 390x844 mobile portrait clea
   await expect(dialog).toBeHidden({ timeout: 5_000 });
 
   await mobileNav.getByRole('button', { name: '设置', exact: true }).click();
-  const themeSelect = page.locator('select[aria-label="外观主题"]');
-  await expect(themeSelect).toBeVisible();
-  await themeSelect.selectOption('vinyl');
+  const themeGroup = page.locator('[role="group"][aria-label="外观主题"]');
+  await expect(themeGroup).toBeVisible();
+  await themeGroup.getByRole('button', { name: /夜读/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'vinyl');
   await assertNoHorizontalOverflow(page, 'mobile settings vinyl');
 

@@ -61,6 +61,7 @@ import {
   saveMusicSources,
   saveMusicTracks,
 } from '../music/musicStore';
+import { hydrateLargePluginSources } from '../music/runtime/PluginRuntime';
 import { MUSIC_SYNC_RESTORED_EVENT } from '../storage/libraryStore';
 import { schedulePersist } from '../storage/persistScheduler';
 import type {
@@ -201,6 +202,20 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const initialSession = useMemo(() => loadSavedMusicSession(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
+
+  // Hydrate large (>180 KB) JS plugin scripts stored independently in IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateLargePluginSources(sourcesRef.current).then((hydrated) => {
+      if (!cancelled && hydrated !== sourcesRef.current) {
+        sourcesRef.current = hydrated;
+        setSources(hydrated);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const sourcesRef = useRef<MusicSourceConfig[]>(sources);
   sourcesRef.current = sources;
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());

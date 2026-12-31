@@ -9,6 +9,7 @@ interface CacheEntry<T> {
 
 const DEFAULT_SEARCH_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const DEFAULT_METADATA_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const DEFAULT_LYRICS_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const DEFAULT_STREAM_TTL_MS = 15 * 60 * 1000; // 15 minutes fallback if source omits expiry
 const STREAM_EXPIRY_SAFETY_BUFFER_MS = 20 * 1000; // refresh 20s before expiration
 
@@ -64,6 +65,7 @@ export class MusicCacheStore {
   private readonly streamCache = new BoundedTtlCache<PlayableResource>(200);
   private readonly searchCache = new BoundedTtlCache<EchoSong[]>(120);
   private readonly metadataCache = new BoundedTtlCache<EchoSong>(400);
+  private readonly lyricsCache = new BoundedTtlCache<string>(240);
 
   private streamKey(sourceId: string, songId: string, quality: MusicQuality): string {
     return `${sourceId}::${songId}::${quality}`;
@@ -143,16 +145,33 @@ export class MusicCacheStore {
     this.metadataCache.set(song.id, song, now + ttlMs, song.sourceId);
   }
 
+  getLyrics(sourceId: string, songId: string, now = Date.now()): string | undefined {
+    return this.lyricsCache.get(`${sourceId}::${songId}`, now);
+  }
+
+  setLyrics(
+    sourceId: string,
+    songId: string,
+    lrc: string,
+    ttlMs = DEFAULT_LYRICS_TTL_MS,
+    now = Date.now()
+  ): void {
+    if (!lrc.trim()) return;
+    this.lyricsCache.set(`${sourceId}::${songId}`, lrc, now + ttlMs, sourceId);
+  }
+
   invalidateSource(sourceId: string): void {
     this.streamCache.invalidateSource(sourceId);
     this.searchCache.invalidateSource(sourceId);
     this.metadataCache.invalidateSource(sourceId);
+    this.lyricsCache.invalidateSource(sourceId);
   }
 
   clearAll(): void {
     this.streamCache.clear();
     this.searchCache.clear();
     this.metadataCache.clear();
+    this.lyricsCache.clear();
   }
 }
 

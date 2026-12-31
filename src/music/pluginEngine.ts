@@ -323,6 +323,8 @@ function executeSandboxedPlugin(
       'location',
       '__TAURI__',
       '__TAURI_INTERNALS__',
+      'Capacitor',
+      'process',
       `"use strict";\n${code}`
     );
 
@@ -2300,4 +2302,191 @@ export async function fetchDynamicPlaylistDetail(
     description: typeof meta.description === 'string' ? meta.description.trim() : undefined,
     tracks,
   };
+}
+
+/**
+ * Resolves cover artwork URL via LX Music `request({ action: 'pic' })`.
+ */
+export async function resolveDynamicTrackCover(
+  source: MusicSourceConfig,
+  track: MusicTrack
+): Promise<string | undefined> {
+  if (source.type !== 'plugin-js') return undefined;
+  const runtime = getOrLoadPluginRuntime(source);
+  if (!runtime?.lxRequestHandler) return undefined;
+  const platform =
+    track.platform?.trim().toLowerCase() ||
+    getEnabledSourcePlatforms(source)[0] ||
+    'kw';
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  try {
+    const res = await withPluginTimeout(
+      Promise.resolve(
+        runtime.lxRequestHandler({
+          source: platform,
+          action: 'pic',
+          info: {
+            musicInfo: track.rawTrack ?? {
+              id: track.id,
+              name: track.title,
+              singer: track.artist,
+              albumName: track.album ?? '',
+            },
+          },
+        })
+      ),
+      execTimeoutMs,
+      `Cover (${source.name})`
+    );
+    if (typeof res === 'string' && /^https?:\/\//i.test(res.trim())) {
+      return res.trim();
+    }
+    if (res && typeof res === 'object') {
+      const obj = res as Record<string, unknown>;
+      for (const k of ['url', 'pic', 'cover', 'artwork']) {
+        if (typeof obj[k] === 'string' && /^https?:\/\//i.test((obj[k] as string).trim())) {
+          return (obj[k] as string).trim();
+        }
+      }
+    }
+  } catch {
+    // Optional capability: fail silently
+  }
+  return undefined;
+}
+
+/**
+ * Fetches chart/top-list groups via MusicFree `getTopLists()`.
+ * Returns empty array cleanly when the plugin does not implement `getTopLists`.
+ */
+export async function fetchPluginTopLists(
+  source: MusicSourceConfig
+): Promise<EchoPlaylist[]> {
+  if (source.type !== 'plugin-js') return [];
+  const runtime = getOrLoadPluginRuntime(source);
+  if (!runtime || typeof runtime.exported.getTopLists !== 'function') return [];
+
+  const fn = runtime.exported.getTopLists as () => Promise<unknown> | unknown;
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  const raw = await withPluginTimeout(
+    Promise.resolve(fn()),
+    execTimeoutMs,
+    `TopLists (${source.name})`
+  );
+  if (!Array.isArray(raw)) return [];
+
+  const playlists: EchoPlaylist[] = [];
+  for (const group of raw) {
+    if (!group || typeof group !== 'object') continue;
+    const gObj = group as Record<string, unknown>;
+    const items = Array.isArray(gObj.data) ? gObj.data : [gObj];
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const id = String(obj.id ?? obj.title ?? '');
+      const title =
+        (typeof obj.title === 'string' && obj.title.trim()) ||
+        (typeof obj.name === 'string' && obj.name.trim()) ||
+        '';
+      if (!id || !title) continue;
+      playlists.push({
+        id,
+        sourceId: source.id,
+        title,
+        cover:
+          (typeof obj.coverImg === 'string' && obj.coverImg.trim()) ||
+          (typeof obj.artwork === 'string' && obj.artwork.trim()) ||
+          undefined,
+        description: typeof obj.description === 'string' ? obj.description.trim() : undefined,
+        tracks: [],
+      });
+    }
+  }
+  return playlists;
+}
+
+/**
+ * Fetches songs inside a MusicFree chart via `getTopListDetail(topListItem, page)`.
+ */
+export async function fetchPluginTopListDetail(
+  source: MusicSourceConfig,
+  topList: EchoPlaylist,
+  page = 1
+): Promise<EchoPlaylist | null> {
+  if (source.type !== 'plugin-js') return null;
+  const runtime = getOrLoadPluginRuntime(source);
+  if (!runtime || typeof runtime.exported.getTopListDetail !== 'function') return null;
+
+  const fn = runtime.exported.getTopListDetail as (
+    item: Record<string, unknown>,
+    page: number
+  ) => Promise<unknown> | unknown;
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  const raw = await withPluginTimeout(
+    Promise.resolve(fn({ id: topList.id, title: topList.title, coverImg: topList.cover }, page)),
+    execTimeoutMs,
+    `TopListDetail (${source.name})`
+  );
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const tracks = normalizePluginTrackListToEchoSongs(
+    obj.musicList ?? obj.tracks ?? obj.songs ?? obj.data ?? [],
+    source,
+    runtime
+  );
+  return {
+    ...topList,
+    tracks,
+  };
+}
+
+/**
+ * Fetches recommended playlists via MusicFree `getRecommendSheetsByTag(tag, page)`.
+ */
+export async function fetchPluginRecommendSheets(
+  source: MusicSourceConfig,
+  tag?: string,
+  page = 1
+): Promise<EchoPlaylist[]> {
+  if (source.type !== 'plugin-js') return [];
+  const runtime = getOrLoadPluginRuntime(source);
+  if (!runtime || typeof runtime.exported.getRecommendSheetsByTag !== 'function') return [];
+
+  const fn = runtime.exported.getRecommendSheetsByTag as (
+    tagObj: Record<string, unknown>,
+    page: number
+  ) => Promise<unknown> | unknown;
+  const execTimeoutMs = getPluginSecurityPolicy().executionTimeoutMs;
+  const raw = await withPluginTimeout(
+    Promise.resolve(fn({ id: tag ?? '', title: tag ?? '' }, page)),
+    execTimeoutMs,
+    `RecommendSheets (${source.name})`
+  );
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+  const list = Array.isArray(raw) ? raw : Array.isArray(obj?.data) ? obj.data : [];
+  const out: EchoPlaylist[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const id = String(rec.id ?? '');
+    const title =
+      (typeof rec.title === 'string' && rec.title.trim()) ||
+      (typeof rec.name === 'string' && rec.name.trim()) ||
+      '';
+    if (!id || !title) continue;
+    out.push({
+      id,
+      sourceId: source.id,
+      title,
+      cover:
+        (typeof rec.artwork === 'string' && rec.artwork.trim()) ||
+        (typeof rec.coverImg === 'string' && rec.coverImg.trim()) ||
+        undefined,
+      description: typeof rec.description === 'string' ? rec.description.trim() : undefined,
+      tracks: [],
+    });
+  }
+  return out;
 }

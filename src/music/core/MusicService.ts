@@ -338,13 +338,20 @@ export async function fetchLyricsUnified(
 ): Promise<string | null> {
   if (song.lrcContent?.trim()) return song.lrcContent;
   if (!source || !isSourceEnabled(source)) return null;
+  const cached = musicCache.getLyrics(source.id, song.id);
+  if (cached) return cached;
+
+  let lrc: string | null = null;
   if (source.type === 'native-open') {
     const adapter = createNativeOpenAdapter(source);
-    return adapter?.fetchLyrics ? adapter.fetchLyrics(song) : null;
-  }
-  if (source.type === 'plugin-js' || source.type === 'api-manifest') {
+    lrc = adapter?.fetchLyrics ? await adapter.fetchLyrics(song) : null;
+  } else if (source.type === 'plugin-js' || source.type === 'api-manifest') {
     const track = echoSongToMusicTrack(song);
-    return (await resolveDynamicTrackLyric(source, track)) ?? null;
+    lrc = (await resolveDynamicTrackLyric(source, track)) ?? null;
+  }
+  if (lrc?.trim()) {
+    musicCache.setLyrics(source.id, song.id, lrc);
+    return lrc;
   }
   return null;
 }

@@ -100,16 +100,16 @@ describe('pluginSecurity: configurable size policy, SHA-256, timeout & isolation
     vi.restoreAllMocks();
   });
 
-  it('defaults to 2 MB max limit and 512 KB advisory warning threshold, and persists config', () => {
+  it('defaults to 5 MB max limit and 512 KB advisory warning threshold, and persists config', () => {
     const defaults = getPluginSecurityPolicy();
     expect(defaults.warnSizeBytes).toBe(512 * 1024);
-    expect(defaults.maxSizeBytes).toBe(2 * 1024 * 1024);
+    expect(defaults.maxSizeBytes).toBe(5 * 1024 * 1024);
     expect(DEFAULT_PLUGIN_WARN_SIZE_BYTES).toBe(512 * 1024);
-    expect(DEFAULT_PLUGIN_MAX_SIZE_BYTES).toBe(2 * 1024 * 1024);
+    expect(DEFAULT_PLUGIN_MAX_SIZE_BYTES).toBe(5 * 1024 * 1024);
 
-    const updated = savePluginSecurityPolicy({ maxSizeBytes: 4 * 1024 * 1024 });
-    expect(updated.maxSizeBytes).toBe(4 * 1024 * 1024);
-    expect(getPluginSecurityPolicy().maxSizeBytes).toBe(4 * 1024 * 1024);
+    const updated = savePluginSecurityPolicy({ maxSizeBytes: 8 * 1024 * 1024 });
+    expect(updated.maxSizeBytes).toBe(8 * 1024 * 1024);
+    expect(getPluginSecurityPolicy().maxSizeBytes).toBe(8 * 1024 * 1024);
 
     // Clamps absurdly large values to the 10 MB upper safety ceiling
     const clamped = savePluginSecurityPolicy({ maxSizeBytes: 999 * 1024 * 1024 });
@@ -193,16 +193,16 @@ describe('pluginSecurity: configurable size policy, SHA-256, timeout & isolation
   it('blocks plugins exceeding the configured limit, and allows them when limit is raised', async () => {
     const oversizedLx = buildLxMusicV2Source({
       name: 'Oversized LX Source',
-      padBytes: 2.2 * 1024 * 1024,
+      padBytes: 5.2 * 1024 * 1024,
     });
 
-    // Blocked under default 2 MB limit
+    // Blocked under default 5 MB limit
     await expect(importSingleUrlSource({ rawContent: oversizedLx })).rejects.toThrow(
-      /exceeds configured 2\.00 MB size limit/i
+      /exceeds configured 5\.00 MB size limit/i
     );
 
-    // Raising configurable limit to 4 MB allows import (with advisory warning)
-    savePluginSecurityPolicy({ maxSizeBytes: 4 * 1024 * 1024 });
+    // Raising configurable limit to 10 MB allows import (with advisory warning)
+    savePluginSecurityPolicy({ maxSizeBytes: 10 * 1024 * 1024 });
     const imported = await importSingleUrlSource({ rawContent: oversizedLx });
     expect(imported.sources).toHaveLength(1);
     expect(imported.warnings?.[0].code).toBe('large-plugin');
@@ -215,20 +215,20 @@ describe('pluginSecurity: configurable size policy, SHA-256, timeout & isolation
     await expect(
       importSingleUrlSource({
         rawContent: tinyLx,
-        fileSizeBytes: 3 * 1024 * 1024,
+        fileSizeBytes: 6 * 1024 * 1024,
       })
-    ).rejects.toThrow(/local file.*exceeds configured 2\.00 MB size limit/i);
+    ).rejects.toThrow(/local file.*exceeds configured 5\.00 MB size limit/i);
 
     // Remote Content-Length pre-download check
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response('ignored', {
         status: 200,
-        headers: { 'content-length': String(3 * 1024 * 1024) },
+        headers: { 'content-length': String(6 * 1024 * 1024) },
       })
     );
     await expect(
       importSingleUrlSource({ url: `${TEST_ORIGIN}/huge-plugin.js` })
-    ).rejects.toThrow(/remote file.*exceeds configured 2\.00 MB size limit/i);
+    ).rejects.toThrow(/remote file.*exceeds configured 5\.00 MB size limit/i);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 

@@ -26,6 +26,8 @@ export interface EchoSong {
   lyricsUrl?: string;
   lrcContent?: string;
   lazyResolve?: boolean;
+  /** Original platform song identifier (preserved separately from EchoShelf's unique ID) */
+  originSongId?: string;
   rawTrack?: Record<string, unknown>;
 }
 
@@ -95,6 +97,10 @@ export interface MusicSourceAdapter {
   getAlbumDetail?(albumId: string, signal?: AbortSignal): Promise<EchoAlbum | null>;
   getArtistWorks?(artistId: string, page?: number, signal?: AbortSignal): Promise<EchoArtist | null>;
   getPlaylistDetail?(playlistId: string, signal?: AbortSignal): Promise<EchoPlaylist | null>;
+  getTopLists?(signal?: AbortSignal): Promise<EchoPlaylist[]>;
+  getTopListDetail?(topList: EchoPlaylist, page?: number, signal?: AbortSignal): Promise<EchoPlaylist | null>;
+  getRecommendSheets?(tag?: string, page?: number, signal?: AbortSignal): Promise<EchoPlaylist[]>;
+  getCoverUrl?(song: EchoSong, signal?: AbortSignal): Promise<string | null>;
 }
 
 export type SourceDiagnosticStatus = 'healthy' | 'partial' | 'error' | 'untested';
@@ -179,6 +185,14 @@ export function musicTrackToEchoSong(track: MusicTrack): EchoSong {
     lyricsUrl: track.lyricsUrl,
     lrcContent: track.lrcContent,
     lazyResolve: track.lazyResolve,
+    originSongId:
+      typeof track.rawTrack?.id === 'string' || typeof track.rawTrack?.id === 'number'
+        ? String(track.rawTrack.id)
+        : typeof track.rawTrack?.songmid === 'string'
+          ? track.rawTrack.songmid
+          : typeof track.rawTrack?.hash === 'string'
+            ? track.rawTrack.hash
+            : track.id,
     rawTrack: track.rawTrack,
   };
 }

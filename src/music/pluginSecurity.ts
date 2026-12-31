@@ -4,12 +4,12 @@
 export const PLUGIN_POLICY_STORAGE_KEY = 'echoshelf_music_plugin_policy_v1';
 
 export const DEFAULT_PLUGIN_WARN_SIZE_BYTES = 512 * 1024; // 512 KB soft warning threshold
-export const DEFAULT_PLUGIN_MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB default hard limit
+export const DEFAULT_PLUGIN_MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB default hard limit
 export const MIN_PLUGIN_MAX_SIZE_BYTES = 512 * 1024; // 512 KB minimum configurable limit
 export const MAX_CONFIGURABLE_PLUGIN_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB upper safety ceiling
 export const DEFAULT_PLUGIN_INIT_TIMEOUT_MS = 5_000;
 export const DEFAULT_PLUGIN_EXEC_TIMEOUT_MS = 25_000;
-export const PLUGIN_SIZE_PRESET_MB = [1, 2, 4, 8] as const;
+export const PLUGIN_SIZE_PRESET_MB = [1, 2, 5, 10] as const;
 
 export type PluginIsolationMode = 'worker' | 'shadow-sandbox';
 

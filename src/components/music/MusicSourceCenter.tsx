@@ -38,6 +38,7 @@ import type {
   SourceDiagnosticReport,
   SourceDiagnosticStatus,
 } from '../../music/core/MusicTypes';
+import { resolveEchoSourceStatus } from '../../music/core/SourceHealthMonitor';
 import {
   clearPluginLogs,
   getPluginLogs,
@@ -223,7 +224,48 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
     return <FileCode2 className="w-4 h-4" />;
   };
 
-  const renderStatusPill = (status: SourceDiagnosticStatus) => {
+  const renderStatusPill = (
+    status: SourceDiagnosticStatus,
+    extra?: {
+      source?: MusicSourceConfig;
+      report?: SourceDiagnosticReport | null;
+      updateInfo?: MusicSourceUpdateInfo | null;
+    }
+  ) => {
+    const unified = extra?.source
+      ? resolveEchoSourceStatus({
+          source: extra.source,
+          report: extra.report,
+          updateInfo: extra.updateInfo,
+        })
+      : null;
+
+    if (unified === 'disabled') {
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
+        >
+          {t('musicCenter.diagDisabled')}
+        </span>
+      );
+    }
+    if (unified === 'outdated') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/15 text-sky-600 dark:text-sky-400">
+          <RefreshCw className="w-3 h-3" />
+          {t('musicCenter.diagOutdated')}
+        </span>
+      );
+    }
+    if (unified === 'timeout') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-500/15 text-orange-600 dark:text-orange-400">
+          <Activity className="w-3 h-3" />
+          {t('musicCenter.diagTimeout')}
+        </span>
+      );
+    }
     if (status === 'healthy') {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -671,7 +713,10 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
                                 ? t('musicCenter.enabledBadge')
                                 : t('musicCenter.disabledBadge')}
                             </span>
-                            {diag && renderStatusPill(diag.status)}
+                            {renderStatusPill(diag?.status ?? 'untested', {
+                              source: src,
+                              report: diag,
+                            })}
                           </div>
                           <div
                             className="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"
@@ -1162,7 +1207,10 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
                         >
                           {src.name}
                         </span>
-                        {renderStatusPill(status)}
+                        {renderStatusPill(status, {
+                          source: src,
+                          report,
+                        })}
                         {report && (
                           <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
                             {report.latencyMs}ms

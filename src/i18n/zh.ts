@@ -1459,7 +1459,7 @@ export const ZH_DICT = {
   'playlist.downloadAllStarted': '已将歌单中 {count} 首歌曲加入下载队列',
   'music.downloadQueueSummary': '剩余 {remaining} 项 · 已完成 {done}/{total}',
   'music.resumeLastSession': '续听上次播放：{title}（{time}）',
-  'music.shortcutsHintBar': '快捷键：Space 播放/暂停 · Shift+←/→ 切歌 · L 桌面歌词',
+  'music.shortcutsHintBar': '快捷键：Space 播放/暂停 · Shift+←/→ 切歌 · D 桌面歌词 · L 收藏 · R 循环',
   'music.shortcutsEnabled': '快捷键已开启',
   'music.shortcutsDisabled': '快捷键已关闭',
   'webdav.syncScopeTitle': '跨端同步内容明细',

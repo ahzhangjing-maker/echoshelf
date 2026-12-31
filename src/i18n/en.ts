@@ -1474,7 +1474,7 @@ export const EN_DICT: Record<I18nKey, string> = {
   'playlist.downloadAllStarted': 'Queued {count} tracks for download',
   'music.downloadQueueSummary': '{remaining} remaining · {done}/{total} done',
   'music.resumeLastSession': 'Resume last session: {title} ({time})',
-  'music.shortcutsHintBar': 'Shortcuts: Space Play/Pause · Shift+←/→ Prev/Next · L Desktop Lyrics',
+  'music.shortcutsHintBar': 'Shortcuts: Space Play/Pause · Shift+←/→ Prev/Next · D Desktop Lyrics · L Favorite · R Repeat',
   'music.shortcutsEnabled': 'Shortcuts On',
   'music.shortcutsDisabled': 'Shortcuts Off',
   'webdav.syncScopeTitle': 'Cross-Device Sync Contents',

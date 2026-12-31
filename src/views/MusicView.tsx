@@ -1986,7 +1986,13 @@ export const MusicView: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => setShowSourceCenter((v) => !v)}
+            onClick={() =>
+              setShowSourceCenter((v) => {
+                const next = !v;
+                if (next) setShowAddPanel(false);
+                return next;
+              })
+            }
             className="echo-btn-secondary"
             style={
               showSourceCenter
@@ -2012,7 +2018,13 @@ export const MusicView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setShowAddPanel((v) => !v)}
+            onClick={() =>
+              setShowAddPanel((v) => {
+                const next = !v;
+                if (next) setShowSourceCenter(false);
+                return next;
+              })
+            }
             className="echo-btn-primary"
           >
             <Plus className="w-4 h-4" />
@@ -2063,6 +2075,7 @@ export const MusicView: React.FC = () => {
         onInstallNativeSource={handleInstallNativeSource}
         onOpenAddFlow={(tab, triggerLocalFile) => {
           setSourceTab(tab);
+          setShowSourceCenter(false);
           setShowAddPanel(true);
           if (triggerLocalFile === 'plugin') {
             window.setTimeout(() => pluginFileInputRef.current?.click(), 50);

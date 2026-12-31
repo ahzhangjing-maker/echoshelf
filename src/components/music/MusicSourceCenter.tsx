@@ -17,6 +17,7 @@ import {
   Layers,
   Link2,
   Loader2,
+  MoreHorizontal,
   Plus,
   Power,
   Radio,
@@ -132,6 +133,7 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const [confirmDeleteSourceId, setConfirmDeleteSourceId] = useState<string | null>(null);
   const [copiedShaSourceId, setCopiedShaSourceId] = useState<string | null>(null);
+  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const [diagFilter, setDiagFilter] = useState<'all' | SourceDiagnosticStatus>('all');
   const shaTimerRef = useRef<number | null>(null);
 
@@ -733,8 +735,8 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
                         </div>
                       </div>
 
-                      {/* Controls */}
-                      <div className="flex flex-wrap items-center gap-1">
+                      {/* Primary Controls: Enable/Disable + Test + More Actions Menu */}
+                      <div className="relative flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onToggleSourceEnabled(src.id)}
@@ -744,62 +746,6 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
                           <Power className="w-3 h-3" />
                           <span>{enabled ? t('musicCenter.disable') : t('musicCenter.enable')}</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => onMoveSource(src.id, 'up')}
-                          title={t('music.sourceMoveUp')}
-                          className="echo-btn-secondary !h-7 !px-1.5 disabled:opacity-40"
-                          aria-label={t('music.sourceMoveUp')}
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === sources.length - 1}
-                          onClick={() => onMoveSource(src.id, 'down')}
-                          title={t('music.sourceMoveDown')}
-                          className="echo-btn-secondary !h-7 !px-1.5 disabled:opacity-40"
-                          aria-label={t('music.sourceMoveDown')}
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-                        {src.url && (src.type === 'plugin-js' || src.type === 'api-manifest') && (
-                          <button
-                            type="button"
-                            disabled={checkingUpdateSourceId === src.id}
-                            onClick={() =>
-                              upd?.hasUpdate ? onApplyUpdate(src) : onCheckUpdate(src)
-                            }
-                            title={
-                              upd?.hasUpdate
-                                ? t('music.sourceApplyUpdate', { version: upd.latestVersion })
-                                : t('music.sourceCheckUpdate')
-                            }
-                            className="echo-btn-secondary !h-7 !px-2 !text-[11px]"
-                          >
-                            {checkingUpdateSourceId === src.id ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : (
-                              <RefreshCw className="w-3 h-3" />
-                            )}
-                            <span>
-                              {upd?.hasUpdate
-                                ? `v${upd.latestVersion}`
-                                : t('music.sourceCheckUpdate')}
-                            </span>
-                          </button>
-                        )}
-                        {history.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => onRollbackSource(src)}
-                            className="echo-btn-secondary !h-7 !px-2 !text-[11px]"
-                          >
-                            <History className="w-3 h-3" />
-                            <span>{t('musicCenter.rollback')}</span>
-                          </button>
-                        )}
                         <button
                           type="button"
                           disabled={diagnosingSourceId === src.id}
@@ -813,44 +759,134 @@ export const MusicSourceCenter: React.FC<MusicSourceCenterProps> = ({
                           )}
                           <span>{t('musicCenter.diagRunOne')}</span>
                         </button>
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() => {
-                            setExpandedLogSourceId((cur) => (cur === src.id ? null : src.id));
-                            setLogRefreshTick((n) => n + 1);
-                          }}
-                          className="echo-btn-secondary !h-7 !px-2 !text-[11px]"
-                        >
-                          {isExpanded ? (
-                            <ChevronUp className="w-3 h-3" />
-                          ) : (
-                            <ChevronDown className="w-3 h-3" />
-                          )}
-                          <span>{t('musicCenter.detailsLogs')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (confirmDeleteSourceId !== src.id) {
-                              setConfirmDeleteSourceId(src.id);
-                              return;
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-expanded={openRowMenuId === src.id}
+                            aria-haspopup="menu"
+                            aria-label={t('musicCenter.moreActions')}
+                            title={t('musicCenter.moreActions')}
+                            onClick={() =>
+                              setOpenRowMenuId((cur) => (cur === src.id ? null : src.id))
                             }
-                            setConfirmDeleteSourceId(null);
-                            onRemoveSource(src);
-                          }}
-                          className={
-                            confirmDeleteSourceId === src.id
-                              ? 'inline-flex items-center gap-1 h-7 px-2.5 rounded-xl text-[11px] font-medium bg-rose-500/15 text-rose-600 dark:text-rose-400 cursor-pointer'
-                              : 'echo-btn-secondary !h-7 !px-2 text-rose-500'
-                          }
-                          aria-label={t('music.removeSource')}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          {confirmDeleteSourceId === src.id && (
-                            <span>{t('musicCenter.confirmDeleteOne')}</span>
+                            className="echo-btn-secondary !h-7 !px-2"
+                          >
+                            <MoreHorizontal className="w-3.5 h-3.5" />
+                          </button>
+                          {openRowMenuId === src.id && (
+                            <div
+                              role="menu"
+                              aria-label={t('musicCenter.moreActions')}
+                              className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border p-1 shadow-xl z-30 space-y-0.5 text-[11px]"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                              }}
+                            >
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => {
+                                  setOpenRowMenuId(null);
+                                  onMoveSource(src.id, 'up');
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-40 text-left"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                                <span>{t('music.sourceMoveUp')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === sources.length - 1}
+                                onClick={() => {
+                                  setOpenRowMenuId(null);
+                                  onMoveSource(src.id, 'down');
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-40 text-left"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                                <span>{t('music.sourceMoveDown')}</span>
+                              </button>
+                              {src.url && (src.type === 'plugin-js' || src.type === 'api-manifest') && (
+                                <button
+                                  type="button"
+                                  disabled={checkingUpdateSourceId === src.id}
+                                  onClick={() => {
+                                    setOpenRowMenuId(null);
+                                    if (upd?.hasUpdate) onApplyUpdate(src);
+                                    else onCheckUpdate(src);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50 text-left"
+                                  style={{ color: 'var(--text-primary)' }}
+                                >
+                                  {checkingUpdateSourceId === src.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {upd?.hasUpdate
+                                      ? t('music.sourceApplyUpdate', { version: upd.latestVersion })
+                                      : t('music.sourceCheckUpdate')}
+                                  </span>
+                                </button>
+                              )}
+                              {history.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenRowMenuId(null);
+                                    onRollbackSource(src);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                                  style={{ color: 'var(--text-primary)' }}
+                                >
+                                  <History className="w-3 h-3" />
+                                  <span>{t('musicCenter.rollback')}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenRowMenuId(null);
+                                  setExpandedLogSourceId((cur) => (cur === src.id ? null : src.id));
+                                  setLogRefreshTick((n) => n + 1);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                                <span>{t('musicCenter.detailsLogs')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirmDeleteSourceId !== src.id) {
+                                    setConfirmDeleteSourceId(src.id);
+                                    return;
+                                  }
+                                  setConfirmDeleteSourceId(null);
+                                  setOpenRowMenuId(null);
+                                  onRemoveSource(src);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-rose-500/10 cursor-pointer text-left text-rose-500"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>
+                                  {confirmDeleteSourceId === src.id
+                                    ? t('musicCenter.confirmDeleteOne')
+                                    : t('music.removeSource')}
+                                </span>
+                              </button>
+                            </div>
                           )}
-                        </button>
+                        </div>
                       </div>
                     </div>
 

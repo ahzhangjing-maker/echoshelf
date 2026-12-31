@@ -85,8 +85,9 @@ export const SourceManagementCenter: React.FC<{
 
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Quick-add book source inline state
+  // Quick-add source inline state (supports Book OPDS/JSON + direct links for Podcast RSS / Music)
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [quickAddCategory, setQuickAddCategory] = useState<'book' | 'podcast' | 'music'>('book');
   const [quickAddMode, setQuickAddMode] = useState<'single' | 'batch'>('single');
   const [quickName, setQuickName] = useState('');
   const [quickUrl, setQuickUrl] = useState('');
@@ -453,44 +454,121 @@ export const SourceManagementCenter: React.FC<{
         </div>
       </div>
 
-      {/* Inline quick-add book source form */}
+      {/* Inline quick-add source panel (Book OPDS/JSON, Podcast RSS, Music) */}
       {showQuickAdd && (
         <div
           className="rounded-xl border p-3 space-y-2.5"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-1.5 text-[11px]">
-            {(
-              [
-                { id: 'single', label: tr('sourceCenter.modeSingle') },
-                { id: 'batch', label: tr('sourceCenter.modeBatch') },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setQuickAddMode(m.id)}
-                className="px-2.5 py-1 rounded-lg border font-medium cursor-pointer transition-colors"
-                style={
-                  quickAddMode === m.id
-                    ? {
-                        backgroundColor: 'var(--accent)',
-                        borderColor: 'var(--accent)',
-                        color: '#fff',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'book', label: tr('sourceCenter.quickTypeBook'), icon: BookOpen },
+                  { id: 'podcast', label: tr('sourceCenter.quickTypePodcast'), icon: Rss },
+                  { id: 'music', label: tr('sourceCenter.quickTypeMusic'), icon: Music },
+                ] as const
+              ).map((cat) => {
+                const Icon = cat.icon;
+                const active = quickAddCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setQuickAddCategory(cat.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-medium cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--accent)',
+                            borderColor: 'var(--accent)',
+                            color: '#fff',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {quickAddCategory === 'book' && (
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'single', label: tr('sourceCenter.modeSingle') },
+                    { id: 'batch', label: tr('sourceCenter.modeBatch') },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setQuickAddMode(m.id)}
+                    className="px-2 py-0.5 rounded-md border font-medium cursor-pointer transition-colors"
+                    style={
+                      quickAddMode === m.id
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent-text)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-muted)',
+                          }
+                    }
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {quickAddMode === 'single' ? (
+          {quickAddCategory === 'podcast' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {tr('sourceCenter.goPodcastImport')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickAdd(false);
+                  setActiveTab('podcasts');
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <span>{tr('sourceCenter.quickTypePodcast')}</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
+            </div>
+          ) : quickAddCategory === 'music' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {tr('sourceCenter.goMusicImport')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickAdd(false);
+                  setActiveTab('music');
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                <span>{tr('sourceCenter.quickTypeMusic')}</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </button>
+            </div>
+          ) : quickAddMode === 'single' ? (
             <form onSubmit={handleQuickAddSubmit} className="space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
@@ -810,7 +888,7 @@ export const SourceManagementCenter: React.FC<{
         </div>
       ) : (
         <div
-          className="rounded-xl border divide-y overflow-hidden max-h-72 overflow-y-auto"
+          className="rounded-xl border divide-y overflow-hidden max-h-[60vh] overflow-y-auto"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',

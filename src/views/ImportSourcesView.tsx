@@ -12,6 +12,8 @@ import {
   Code2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FolderOpen,
   Library,
   Link2,
@@ -62,6 +64,7 @@ const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
 export const ImportSourcesView: React.FC = () => {
   const { addBook, importSingleBookBundle, showToast, setActiveTab, t } = useEchoShelf();
   const [tab, setTab] = useState<ImportMode>('smart');
+  const [showOpdsPass, setShowOpdsPass] = useState(false);
 
   // Smart single-URL & saved book sources state (pure book sources only; RSS podcasts live in Podcasts pillar)
   const [smartUrl, setSmartUrl] = useState('');
@@ -788,21 +791,46 @@ export const ImportSourcesView: React.FC = () => {
                   {t('import.smartHeroDesc')}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handlePasteFromClipboard()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer border hover:border-[var(--accent)] transition-colors"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>{t('import.pasteClipboardBtn')}</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isProbingSources}
+                  onClick={() => void handleCheckAllSources()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer border hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {isProbingSources ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Activity className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isProbingSources
+                      ? t('import.checkingSources')
+                      : t('import.checkConnectivity')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePasteFromClipboard()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer border hover:border-[var(--accent)] transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>{t('import.pasteClipboardBtn')}</span>
+                </button>
+              </div>
             </div>
 
+            {savedSources.length === 0 && (
             <div
               className="flex flex-wrap items-center gap-2 text-[11px]"
               style={{ color: 'var(--text-muted)' }}
@@ -837,6 +865,7 @@ export const ImportSourcesView: React.FC = () => {
                 <span>{t('import.step3Hint')}</span>
               </span>
             </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <div
@@ -930,28 +959,6 @@ export const ImportSourcesView: React.FC = () => {
                     <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                     <span>{t('import.savedSourcesHeading')}</span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isProbingSources}
-                    onClick={() => void handleCheckAllSources()}
-                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {isProbingSources ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Activity className="w-3 h-3" />
-                    )}
-                    <span>
-                      {isProbingSources
-                        ? t('import.checkingSources')
-                        : t('import.checkConnectivity')}
-                    </span>
-                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {savedSources.map((src) => {
@@ -1065,28 +1072,6 @@ export const ImportSourcesView: React.FC = () => {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isProbingSources}
-                  onClick={() => void handleCheckAllSources()}
-                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {isProbingSources ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Activity className="w-3 h-3" />
-                  )}
-                  <span>
-                    {isProbingSources
-                      ? t('import.checkingSources')
-                      : t('import.checkConnectivity')}
-                  </span>
-                </button>
                 <span
                   className="text-[11px] px-2.5 py-1 rounded-full font-medium"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
@@ -1350,19 +1335,36 @@ export const ImportSourcesView: React.FC = () => {
                   color: 'var(--text-primary)',
                 }}
               />
-              <input
-                type="password"
-                value={opdsPass}
-                onChange={(e) => setOpdsPass(e.target.value)}
-                placeholder={t('import.opdsPassPlaceholder')}
-                aria-label={t('import.opdsPassAria')}
-                className="px-3 py-2 rounded-xl border text-xs outline-none"
+              <div
+                className="flex items-center gap-1.5 px-3 py-1 rounded-xl border focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
                 }}
-              />
+              >
+                <input
+                  type={showOpdsPass ? 'text' : 'password'}
+                  value={opdsPass}
+                  onChange={(e) => setOpdsPass(e.target.value)}
+                  placeholder={t('import.opdsPassPlaceholder')}
+                  aria-label={t('import.opdsPassAria')}
+                  className="flex-1 bg-transparent text-xs outline-none min-w-0 py-1"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowOpdsPass((v) => !v)}
+                  aria-label={t('music.togglePasswordVisibility')}
+                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {showOpdsPass ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
             </div>
           </form>
 

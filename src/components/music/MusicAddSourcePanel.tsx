@@ -216,61 +216,80 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => pluginFileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer hover:border-[var(--accent)] disabled:opacity-50 transition-colors"
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => pluginFileInputRef.current?.click()}
+          className="w-full flex flex-col sm:flex-row items-center justify-center gap-2 px-4 py-3.5 rounded-2xl border-2 border-dashed text-xs font-medium cursor-pointer hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] disabled:opacity-50 transition-colors"
+          style={{
+            backgroundColor: 'var(--bg-app)',
+            borderColor: 'color-mix(in srgb, var(--accent) 38%, var(--border-subtle))',
+            color: 'var(--accent-text)',
+          }}
+        >
+          <FileCode2 className="w-4 h-4 shrink-0" />
+          <span className="font-semibold">{t('music.lxPickLocalJs')}</span>
+          <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+            · {t('music.localDropzoneHint')}
+          </span>
+        </button>
+
+        {onPluginMaxSizeMbChange && (
+          <details
+            className="rounded-xl border px-3.5 py-2"
             style={{
-              backgroundColor: 'var(--accent-soft)',
-              borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
-              color: 'var(--accent-text)',
+              backgroundColor: 'var(--bg-app)',
+              borderColor: 'var(--border-subtle)',
             }}
           >
-            <FileCode2 className="w-3.5 h-3.5" />
-            <span>{t('music.lxPickLocalJs')}</span>
-          </button>
-
-          {onPluginMaxSizeMbChange && (
-            <div
-              className="inline-flex flex-wrap items-center gap-1.5 text-[11px]"
-              style={{ color: 'var(--text-muted)' }}
+            <summary
+              className="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer select-none"
+              style={{ color: 'var(--text-secondary)' }}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
-              <span>{t('music.pluginSizeLimitLabel')}:</span>
-              {PLUGIN_SIZE_PRESET_MB.map((mb) => {
-                const active = pluginMaxSizeMb === mb;
-                return (
-                  <button
-                    key={mb}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onPluginMaxSizeMbChange(mb)}
-                    className="px-2 py-0.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors"
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                        : {
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-secondary)',
-                          }
-                    }
-                  >
-                    {mb} MB
-                  </button>
-                );
-              })}
+              <span>
+                {t('music.advancedSecuritySummary')} ({pluginMaxSizeMb} MB)
+              </span>
+            </summary>
+            <div className="mt-2.5 space-y-2">
+              <div
+                className="inline-flex flex-wrap items-center gap-1.5 text-[11px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>{t('music.pluginSizeLimitLabel')}:</span>
+                {PLUGIN_SIZE_PRESET_MB.map((mb) => {
+                  const active = pluginMaxSizeMb === mb;
+                  return (
+                    <button
+                      key={mb}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onPluginMaxSizeMbChange(mb)}
+                      className="px-2 py-0.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors"
+                      style={
+                        active
+                          ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                          : {
+                              backgroundColor: 'var(--bg-elevated)',
+                              color: 'var(--text-secondary)',
+                            }
+                      }
+                    >
+                      {mb} MB
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {t('music.pluginSizePolicyHint')}
+              </p>
             </div>
-          )}
-        </div>
-        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {t('music.pluginSizePolicyHint')}
-        </p>
+          </details>
+        )}
       </div>
     )}
 
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
       <input
         type="text"
         value={sourceName}
@@ -285,7 +304,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
         }}
       />
       <div
-        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
+        className="md:col-span-2 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
         style={{
           backgroundColor: 'var(--bg-app)',
           borderColor: duplicateSource ? 'var(--brand-coral)' : 'var(--border-subtle)',

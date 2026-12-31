@@ -30,7 +30,13 @@ export async function pickAndImportDesktopFolder(
 ): Promise<{ folderPath: string; books: Book[] } | null> {
   const folderPath = await pickDesktopFolder();
   if (!folderPath) return null;
+  return scanAndImportDesktopFolder(folderPath, onProgress);
+}
 
+export async function scanAndImportDesktopFolder(
+  folderPath: string,
+  onProgress?: (status: string) => void
+): Promise<{ folderPath: string; books: Book[] }> {
   onProgress?.('正在通过原生文件系统扫描目录...');
   const files = await scanDesktopFolder(folderPath);
   if (files.length === 0) {

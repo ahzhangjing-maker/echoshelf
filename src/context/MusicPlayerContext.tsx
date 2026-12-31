@@ -73,7 +73,9 @@ import type {
   MusicTrack,
 } from '../types/music';
 import {
+  clearDesktopAudioProxyStreams,
   listenDesktopMusicActions,
+  registerDesktopAudioProxyStream,
   setDesktopLyricsClickThrough,
   showDesktopMainWindow,
   toggleDesktopLyricsWindow,
@@ -294,6 +296,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [eqPreset, setEqPresetState] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const eqPresetRef = useRef(eqPreset);
+  eqPresetRef.current = eqPreset;
   const [eqCustomBands, setEqCustomBands] = useState<number[]>(initialPrefs.eqCustomBands);
   const [audioQuality, setAudioQualityState] = useState<MusicQuality>(initialPrefs.audioQuality);
   const audioQualityRef = useRef<MusicQuality>(audioQuality);
@@ -926,14 +930,6 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [tracks, currentTrackId]
   );
 
-  // Mutual exclusion: pause music automatically when audiobook playback starts
-  useEffect(() => {
-    if (isBookPlaying && isPlaying) {
-      audioRef.current?.pause();
-      setIsPlaying(false);
-    }
-  }, [isBookPlaying, isPlaying]);
-
   const persistSessionNow = useCallback(
     (overrides?: Partial<MusicSessionState>) => {
       const nextTime = overrides?.lastTimeSec ?? currentTimeRef.current;
@@ -1536,33 +1532,59 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const needsResolve = Boolean(canResolve && (track.lazyResolve || streamExpired));
       const needsSearchMatch = (!canResolve && !track.streamUrl) || isSearchOnlyDynamic;
 
-      const startAudioPlayback = (streamUrl: string) => {
+      const startAudioPlayback = (streamUrl: string, headersOverride?: Record<string, string>) => {
         if (playRequestIdRef.current !== reqId) return;
-        if (el.src !== streamUrl) {
-          el.src = streamUrl;
-        }
-        el.volume = volumeRef.current;
-        el.muted = mutedRef.current;
-        void el
-          .play()
-          .then(() => {
-            if (playRequestIdRef.current === reqId) setIsPlaying(true);
-          })
-          .catch((playErr) => {
-            if (playRequestIdRef.current !== reqId) return;
-            const errName =
-              playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
-            if (errName === 'AbortError') return;
-            setIsPlaying(false);
-            void tryAutoSwitchSource(track, reqId, {
-              failedSourceId: track.sourceId,
-              silentSwitchToast: false,
-            }).then((switched) => {
-              if (!switched && playRequestIdRef.current === reqId) {
-                showToast(diagnoseMusicSourceError(playErr) || t('music.playError'), 'error');
-              }
+        const effectiveHeaders = headersOverride ?? track.headers;
+        const hasCustomHeaders = Boolean(
+          effectiveHeaders && Object.keys(effectiveHeaders).length > 0
+        );
+        const shouldUseDesktopProxy =
+          isTauriDesktop() &&
+          /^https?:\/\//i.test(streamUrl) &&
+          (hasCustomHeaders || eqPresetRef.current !== 'flat');
+
+        const launchUrl = (finalUrl: string, proxied: boolean) => {
+          if (playRequestIdRef.current !== reqId) return;
+          el.crossOrigin = proxied ? 'anonymous' : null;
+          if (el.src !== finalUrl) {
+            el.src = finalUrl;
+          }
+          el.volume = volumeRef.current;
+          el.muted = mutedRef.current;
+          void el
+            .play()
+            .then(() => {
+              if (playRequestIdRef.current === reqId) setIsPlaying(true);
+            })
+            .catch((playErr) => {
+              if (playRequestIdRef.current !== reqId) return;
+              const errName =
+                playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
+              if (errName === 'AbortError') return;
+              setIsPlaying(false);
+              void tryAutoSwitchSource(track, reqId, {
+                failedSourceId: track.sourceId,
+                silentSwitchToast: false,
+              }).then((switched) => {
+                if (!switched && playRequestIdRef.current === reqId) {
+                  showToast(diagnoseMusicSourceError(playErr) || t('music.playError'), 'error');
+                }
+              });
             });
+        };
+
+        if (shouldUseDesktopProxy) {
+          void registerDesktopAudioProxyStream(streamUrl, effectiveHeaders).then((proxiedUrl) => {
+            if (proxiedUrl) {
+              launchUrl(proxiedUrl, true);
+            } else {
+              launchUrl(streamUrl, false);
+            }
           });
+        } else {
+          if (isTauriDesktop()) void clearDesktopAudioProxyStreams();
+          launchUrl(streamUrl, false);
+        }
       };
 
       // Auto-match synced .lrc lyrics in the background (plugin -> LRCLIB -> cache)
@@ -1862,6 +1884,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const setVolume = useCallback((vol: number) => {
+    if (fadeTimerRef.current !== null) {
+      window.clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
     const clamped = Math.max(0, Math.min(1, vol));
     setVolumeState(clamped);
     if (clamped > 0) setMuted(false);
@@ -1984,8 +2010,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, []);
 
-  // Keyboard shortcuts when viewing the Music workspace
-  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Desktop Lyrics
+  // Keyboard shortcuts when viewing the Music workspace (aligned with KeyboardShortcutsModal)
+  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Favorite, D = Desktop Lyrics, R = Repeat
   useEffect(() => {
     if (activeTab !== 'music' || !musicShortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2021,19 +2047,29 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         e.preventDefault();
         toggleMute();
       } else if (e.key === 'l' || e.key === 'L') {
+        if (currentTrackIdRef.current) {
+          e.preventDefault();
+          toggleFavorite(currentTrackIdRef.current);
+        }
+      } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         void toggleDesktopLyrics();
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        cycleRepeatMode();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeTab,
+    cycleRepeatMode,
     musicShortcutsEnabled,
     playNext,
     playPrev,
     seekTo,
     toggleDesktopLyrics,
+    toggleFavorite,
     toggleMute,
     togglePlayPause,
   ]);

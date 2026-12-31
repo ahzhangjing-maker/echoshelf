@@ -2,8 +2,8 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager, State, WindowEvent};
 
@@ -19,6 +19,75 @@ struct AuthorizedDirs(Mutex<Vec<PathBuf>>);
 /// Exact file paths explicitly chosen by the user through the native save dialog.
 /// `write_text_file` refuses any path that did not come from that dialog.
 struct AuthorizedWritePaths(Mutex<Vec<PathBuf>>);
+
+#[derive(Clone)]
+struct AudioProxySession {
+    url: String,
+    headers: HashMap<String, String>,
+}
+
+struct AudioProxyState {
+    port: Mutex<u16>,
+    token: String,
+    sessions: Arc<Mutex<HashMap<String, AudioProxySession>>>,
+    seq: AtomicU64,
+}
+
+fn generate_proxy_token() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let s1 = RandomState::new().build_hasher().finish();
+    let s2 = RandomState::new().build_hasher().finish();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{:016x}{:016x}{:016x}", s1, s2, now as u64)
+}
+
+fn authorized_dirs_file_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("authorized_dirs.json"))
+}
+
+fn load_authorized_dirs_from_disk(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    let Some(path) = authorized_dirs_file_path(app) else {
+        return Vec::new();
+    };
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    let Ok(entries) = serde_json::from_str::<Vec<String>>(&raw) else {
+        return Vec::new();
+    };
+    let mut valid = Vec::new();
+    for entry in entries {
+        if let Ok(canon) = canonical_dir(Path::new(&entry)) {
+            if !valid.iter().any(|existing| existing == &canon) {
+                valid.push(canon);
+            }
+        }
+    }
+    valid
+}
+
+fn save_authorized_dirs_to_disk(app: &tauri::AppHandle, dirs: &[PathBuf]) {
+    let Some(path) = authorized_dirs_file_path(app) else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let list: Vec<String> = dirs
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+    if let Ok(json) = serde_json::to_string_pretty(&list) {
+        let _ = std::fs::write(&path, json);
+    }
+}
 
 /// Hard cap for `native_http_request` response bodies before base64 IPC encoding.
 const MAX_NATIVE_HTTP_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
@@ -566,9 +635,268 @@ async fn pick_and_authorize_folder(
     if !dirs.iter().any(|existing| existing == &canonical) {
         dirs.push(canonical.clone());
     }
+    save_authorized_dirs_to_disk(&app, &dirs);
     drop(dirs);
 
     Ok(Some(canonical.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+fn list_authorized_folders(state: State<'_, AuthorizedDirs>) -> Result<Vec<String>, String> {
+    let dirs = state
+        .0
+        .lock()
+        .map_err(|_| "授权目录状态不可用".to_string())?;
+    Ok(dirs
+        .iter()
+        .filter(|p| p.is_dir())
+        .map(|p| p.to_string_lossy().to_string())
+        .collect())
+}
+
+#[tauri::command]
+fn revoke_authorized_folder(
+    app: tauri::AppHandle,
+    dir_path: String,
+    state: State<'_, AuthorizedDirs>,
+) -> Result<Vec<String>, String> {
+    let target = Path::new(&dir_path);
+    let canon_target = target.canonicalize().ok();
+    let mut dirs = state
+        .0
+        .lock()
+        .map_err(|_| "授权目录状态不可用".to_string())?;
+    dirs.retain(|existing| {
+        if let Some(ref c) = canon_target {
+            if existing == c {
+                return false;
+            }
+        }
+        existing.to_string_lossy() != dir_path
+    });
+    save_authorized_dirs_to_disk(&app, &dirs);
+    Ok(dirs
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect())
+}
+
+#[cfg(desktop)]
+async fn handle_audio_proxy_conn(
+    mut socket: tokio::net::TcpStream,
+    expected_token: String,
+    sessions: Arc<Mutex<HashMap<String, AudioProxySession>>>,
+) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut req_buf = vec![0u8; 8192];
+    let n = match socket.read(&mut req_buf).await {
+        Ok(n) if n > 0 => n,
+        _ => return,
+    };
+    let req_str = String::from_utf8_lossy(&req_buf[..n]);
+    let mut lines = req_str.lines();
+    let Some(first_line) = lines.next() else {
+        return;
+    };
+    let parts: Vec<&str> = first_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        return;
+    }
+    let method = parts[0];
+    let target = parts[1];
+
+    if method == "OPTIONS" {
+        let _ = socket
+            .write_all(
+                b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nConnection: close\r\n\r\n",
+            )
+            .await;
+        return;
+    }
+    if method != "GET" && method != "HEAD" {
+        let _ = socket
+            .write_all(b"HTTP/1.1 405 Method Not Allowed\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    }
+
+    let (path_part, query_part) = target.split_once('?').unwrap_or((target, ""));
+    let session_id = path_part.strip_prefix("/stream/").unwrap_or("");
+    let token_ok = query_part
+        .split('&')
+        .any(|kv| kv.strip_prefix("token=").map(|t| t == expected_token).unwrap_or(false));
+    if !token_ok || session_id.is_empty() {
+        let _ = socket
+            .write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    }
+
+    let session = {
+        let Ok(map) = sessions.lock() else {
+            return;
+        };
+        map.get(session_id).cloned()
+    };
+    let Some(session) = session else {
+        let _ = socket
+            .write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    };
+
+    let Ok(parsed_url) = reqwest::Url::parse(&session.url) else {
+        let _ = socket
+            .write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    };
+    if is_local_or_private_host(&parsed_url) {
+        let _ = socket
+            .write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    }
+
+    let mut range_header: Option<String> = None;
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("range") {
+                range_header = Some(v.trim().to_string());
+            }
+        }
+    }
+
+    let redirect_policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5 {
+            return attempt.error("Too many redirects");
+        }
+        if is_local_or_private_host(attempt.url()) {
+            return attempt.error("Blocked redirect to private host");
+        }
+        attempt.follow()
+    });
+
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .redirect(redirect_policy)
+        .build()
+    else {
+        return;
+    };
+
+    let mut upstream_req = if method == "HEAD" {
+        client.head(&session.url)
+    } else {
+        client.get(&session.url)
+    };
+    for (k, v) in &session.headers {
+        let lower = k.to_ascii_lowercase();
+        if lower != "host" && lower != "content-length" && lower != "connection" {
+            upstream_req = upstream_req.header(k.as_str(), v.as_str());
+        }
+    }
+    if let Some(ref rng) = range_header {
+        upstream_req = upstream_req.header(reqwest::header::RANGE, rng.as_str());
+    }
+
+    let Ok(mut upstream_resp) = upstream_req.send().await else {
+        let _ = socket
+            .write_all(b"HTTP/1.1 502 Bad Gateway\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    };
+
+    let status = upstream_resp.status();
+    let status_code = status.as_u16();
+    let reason = status.canonical_reason().unwrap_or("OK");
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\nConnection: close\r\n",
+        status_code, reason
+    );
+    for name in [
+        "content-type",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+    ] {
+        if let Some(val) = upstream_resp.headers().get(name).and_then(|v| v.to_str().ok()) {
+            head.push_str(&format!("{}: {}\r\n", name, val));
+        }
+    }
+    head.push_str("\r\n");
+    if socket.write_all(head.as_bytes()).await.is_err() {
+        return;
+    }
+
+    if method == "HEAD" {
+        return;
+    }
+
+    while let Ok(Some(chunk)) = upstream_resp.chunk().await {
+        if socket.write_all(&chunk).await.is_err() {
+            break;
+        }
+    }
+}
+
+#[tauri::command]
+fn register_audio_proxy_stream(
+    url: String,
+    headers: Option<HashMap<String, String>>,
+    state: State<'_, AudioProxyState>,
+) -> Result<String, String> {
+    let trimmed = url.trim().to_string();
+    let parsed = reqwest::Url::parse(&trimmed).map_err(|_| "无效的音频流地址".to_string())?;
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err("仅支持 http/https 音频流".to_string());
+    }
+    if is_local_or_private_host(&parsed) {
+        return Err("拒绝代理本地或内网音频流地址".to_string());
+    }
+    let port = *state
+        .port
+        .lock()
+        .map_err(|_| "音频代理服务未就绪".to_string())?;
+    if port == 0 {
+        return Err("音频代理服务不可用".to_string());
+    }
+    let id = format!("s{}", state.seq.fetch_add(1, Ordering::Relaxed) + 1);
+    let mut map = state
+        .sessions
+        .lock()
+        .map_err(|_| "音频代理会话锁定失败".to_string())?;
+    if map.len() >= 16 {
+        if let Some(oldest_key) = map.keys().next().cloned() {
+            map.remove(&oldest_key);
+        }
+    }
+    map.insert(
+        id.clone(),
+        AudioProxySession {
+            url: trimmed,
+            headers: headers.unwrap_or_default(),
+        },
+    );
+    Ok(format!(
+        "http://127.0.0.1:{}/stream/{}?token={}",
+        port, id, state.token
+    ))
+}
+
+#[tauri::command]
+fn clear_audio_proxy_streams(state: State<'_, AudioProxyState>) -> Result<(), String> {
+    let mut map = state
+        .sessions
+        .lock()
+        .map_err(|_| "音频代理会话锁定失败".to_string())?;
+    map.clear();
+    Ok(())
 }
 
 /// Zero-copy local folder scanner for Desktop audiobook & ebook libraries.
@@ -886,6 +1214,12 @@ pub fn run() {
         .manage(AuthorizedDirs(Mutex::new(Vec::new())))
         .manage(AuthorizedWritePaths(Mutex::new(Vec::new())))
         .manage(MediaHotkeysEnabledState(AtomicBool::new(false)))
+        .manage(AudioProxyState {
+            port: Mutex::new(0),
+            token: generate_proxy_token(),
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+            seq: AtomicU64::new(0),
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init());
@@ -903,6 +1237,8 @@ pub fn run() {
             native_neural_tts_synthesize,
             native_http_request,
             pick_and_authorize_folder,
+            list_authorized_folders,
+            revoke_authorized_folder,
             scan_local_folder,
             read_local_file_bytes,
             read_local_file_range,
@@ -910,8 +1246,47 @@ pub fn run() {
             write_text_file,
             keychain_get_secret,
             keychain_set_secret,
+            register_audio_proxy_stream,
+            clear_audio_proxy_streams,
         ])
         .setup(|app| {
+            // Load persisted authorized local folders on startup (filtering deleted dirs)
+            let restored_dirs = load_authorized_dirs_from_disk(app.handle());
+            if !restored_dirs.is_empty() {
+                if let Ok(mut guard) = app.state::<AuthorizedDirs>().0.lock() {
+                    *guard = restored_dirs;
+                }
+            }
+
+            // Start controlled loopback-only audio stream proxy for anti-hotlink headers & EQ
+            #[cfg(desktop)]
+            {
+                let proxy_state = app.state::<AudioProxyState>();
+                let sessions = proxy_state.sessions.clone();
+                let token = proxy_state.token.clone();
+                if let Ok(std_listener) = std::net::TcpListener::bind("127.0.0.1:0") {
+                    if let Ok(addr) = std_listener.local_addr() {
+                        let _ = std_listener.set_nonblocking(true);
+                        if let Ok(mut p) = proxy_state.port.lock() {
+                            *p = addr.port();
+                        }
+                        tauri::async_runtime::spawn(async move {
+                            if let Ok(listener) = tokio::net::TcpListener::from_std(std_listener) {
+                                loop {
+                                    if let Ok((stream, _)) = listener.accept().await {
+                                        let tok = token.clone();
+                                        let sess = sessions.clone();
+                                        tauri::async_runtime::spawn(async move {
+                                            handle_audio_proxy_conn(stream, tok, sess).await;
+                                        });
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+
             #[cfg(desktop)]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};

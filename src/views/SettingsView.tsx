@@ -8,18 +8,22 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FolderOpen,
   HardDriveDownload,
   Headphones,
   Info,
   Keyboard,
+  Loader2,
   Music,
   Palette,
+  Plus,
   Power,
   RefreshCw,
   RotateCcw,
   Rss,
   Sliders,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import type React from 'react';
@@ -40,7 +44,15 @@ import {
   mergeMusicSourcesForImport,
   parseConfigBundle,
 } from '../utils/configBundle';
-import { quitDesktopApp } from '../utils/desktopBridge';
+import {
+  listAuthorizedDesktopFolders,
+  quitDesktopApp,
+  revokeAuthorizedDesktopFolder,
+} from '../utils/desktopBridge';
+import {
+  pickAndImportDesktopFolder,
+  scanAndImportDesktopFolder,
+} from '../parsers/desktopFolderImport';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { getTodayDateKey } from '../utils/format';
 import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
@@ -163,8 +175,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onReplayOnboarding,
   onUpdateInfoChange,
 }) => {
-  const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload, t } =
-    useEchoShelf();
+  const {
+    settings,
+    updateSettings,
+    showToast,
+    books,
+    addBook,
+    setActiveTab,
+    exportBackupPayload,
+    t,
+  } = useEchoShelf();
   const { sources: musicSources, setSources: setMusicSources } = useMusicPlayer();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('basic');
@@ -193,6 +213,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [updateInfo]);
 
   const isDesktop = isTauriDesktop();
+  const [authorizedFolders, setAuthorizedFolders] = useState<string[]>([]);
+  const [rescanningFolder, setRescanningFolder] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isDesktop || activeSection !== 'sources') return;
+    void listAuthorizedDesktopFolders().then(setAuthorizedFolders);
+  }, [isDesktop, activeSection]);
+
+  const handleRescanAuthorizedFolder = async (folderPath: string) => {
+    if (rescanningFolder) return;
+    setRescanningFolder(folderPath);
+    try {
+      const { books: scanned } = await scanAndImportDesktopFolder(folderPath);
+      const existingPaths = new Set<string>();
+      for (const b of books) {
+        for (const ch of b.chapters) {
+          if (ch.localFilePath) existingPaths.add(ch.localFilePath);
+        }
+      }
+      let added = 0;
+      let skipped = 0;
+      for (const b of scanned) {
+        const hasDup = b.chapters.some(
+          (ch) => ch.localFilePath && existingPaths.has(ch.localFilePath)
+        );
+        if (hasDup) {
+          skipped += 1;
+        } else {
+          addBook(b, false);
+          added += 1;
+        }
+      }
+      showToast(t('settings.rescanFolderResult', { added, skipped }), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setRescanningFolder(null);
+    }
+  };
+
+  const handleAddAuthorizedFolder = async () => {
+    try {
+      const result = await pickAndImportDesktopFolder();
+      if (!result) return;
+      const next = await listAuthorizedDesktopFolders();
+      setAuthorizedFolders(next);
+      for (const b of result.books) {
+        addBook(b, false);
+      }
+      showToast(
+        t('settings.rescanFolderResult', { added: result.books.length, skipped: 0 }),
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
+
+  const handleRevokeAuthorizedFolder = async (folderPath: string) => {
+    try {
+      const remaining = await revokeAuthorizedDesktopFolder(folderPath);
+      setAuthorizedFolders(remaining);
+      showToast(t('settings.folderRevokedToast'), 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
   const clientChannel = detectClientChannel();
   const isIosClient = clientChannel === 'capacitor-ios';
   const currentUpdateInfo = localUpdateInfo ?? updateInfo ?? null;
@@ -1078,6 +1165,96 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={bookSourcesRevision}
                 onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
               />
+
+              {isDesktop && (
+                <div
+                  className="rounded-xl border p-4 space-y-3"
+                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-semibold flex items-center gap-1.5">
+                        <FolderOpen
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: 'var(--accent-text)' }}
+                        />
+                        <span>{t('settings.authorizedFoldersTitle')}</span>
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {t('settings.authorizedFoldersDesc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleAddAuthorizedFolder()}
+                      className="echo-btn-secondary !h-8 !px-2.5 !text-[11px] shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t('settings.addAuthorizedFolder')}</span>
+                    </button>
+                  </div>
+
+                  {authorizedFolders.length === 0 ? (
+                    <div
+                      className="rounded-lg border border-dashed py-4 px-3 text-center text-[11px]"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                    >
+                      {t('settings.authorizedFoldersEmpty')}
+                    </div>
+                  ) : (
+                    <div
+                      className="rounded-lg border divide-y overflow-hidden"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      {authorizedFolders.map((dir) => {
+                        const busy = rescanningFolder === dir;
+                        return (
+                          <div
+                            key={dir}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                          >
+                            <span className="font-mono text-[11px] truncate min-w-0 flex-1">
+                              {dir}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={Boolean(rescanningFolder)}
+                                onClick={() => void handleRescanAuthorizedFolder(dir)}
+                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {busy
+                                    ? t('settings.rescanningFolder')
+                                    : t('settings.rescanFolder')}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleRevokeAuthorizedFolder(dir)}
+                                aria-label={t('settings.revokeFolder')}
+                                title={t('settings.revokeFolder')}
+                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] text-rose-500"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{t('settings.revokeFolder')}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div
                 className="rounded-xl border p-4 space-y-3"

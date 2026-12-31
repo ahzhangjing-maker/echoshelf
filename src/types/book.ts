@@ -163,6 +163,7 @@ export interface DailyListeningStat {
   seconds: number;
   sessions: number;
   chaptersCompleted: number;
+  musicSeconds?: number;
 }
 
 export interface ListeningHistoryEntry {

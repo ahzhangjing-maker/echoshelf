@@ -121,6 +121,7 @@ export interface EchoShelfContextValue {
   updateNote: (noteId: string, updates: { note?: string; tag?: string }) => void;
   deleteNote: (noteId: string) => void;
   jumpToNote: (note: BookmarkNote) => void;
+  recordMusicListeningDelta?: (deltaSec: number) => void;
   exportBackupPayload: (options?: {
     includeStoredText?: boolean;
     includeSecrets?: boolean;

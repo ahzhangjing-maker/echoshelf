@@ -198,6 +198,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     isPlayerExpanded,
     setIsPlayerExpanded,
     pause: pauseBook,
+    recordMusicListeningDelta,
     t,
     showToast,
   } = useEchoShelf();
@@ -1953,6 +1954,36 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     },
     [currentTrack?.sourceId, persistSessionNow, tracks, updateQueue]
   );
+
+  // Low-frequency music listening duration tracker: flushes to dailyStats every 30s or on pause/track switch
+  const musicPlayStartMsRef = useRef<number | null>(null);
+  const recordMusicDeltaRef = useRef(recordMusicListeningDelta);
+  recordMusicDeltaRef.current = recordMusicListeningDelta;
+
+  useEffect(() => {
+    const flushElapsed = () => {
+      if (musicPlayStartMsRef.current === null) return;
+      const elapsedSec = Math.floor((Date.now() - musicPlayStartMsRef.current) / 1000);
+      if (elapsedSec >= 5) {
+        recordMusicDeltaRef.current?.(Math.min(elapsedSec, 600));
+        musicPlayStartMsRef.current = Date.now();
+      }
+    };
+
+    if (!isPlaying || !currentTrackId) {
+      flushElapsed();
+      musicPlayStartMsRef.current = null;
+      return;
+    }
+
+    musicPlayStartMsRef.current = Date.now();
+    const timer = window.setInterval(flushElapsed, 30_000);
+    return () => {
+      window.clearInterval(timer);
+      flushElapsed();
+      musicPlayStartMsRef.current = null;
+    };
+  }, [isPlaying, currentTrackId]);
 
   // Register music channel into unified active media channel (tray, OS media hotkeys & global Space)
   const musicChannelHandlersRef = useRef({

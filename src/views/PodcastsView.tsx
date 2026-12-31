@@ -178,7 +178,9 @@ export const PodcastsView: React.FC = () => {
   );
   const [episodeLimitByShow, setEpisodeLimitByShow] = useState<Record<string, number>>({});
   const [episodeDescByShow, setEpisodeDescByShow] = useState<Record<string, boolean>>({});
-  const [unplayedOnlyByShow, setUnplayedOnlyByShow] = useState<Record<string, boolean>>({});
+  const [episodeFilterByShow, setEpisodeFilterByShow] = useState<
+    Record<string, 'all' | 'unplayed' | 'played'>
+  >({});
   const [newEpCounts, setNewEpCounts] = useState<Record<string, number>>(() =>
     loadPodcastNewEpisodeCounts()
   );
@@ -1741,10 +1743,17 @@ export const PodcastsView: React.FC = () => {
                             ? indexedEps.filter(({ ch }) => ch.title.toLowerCase().includes(q))
                             : indexedEps;
                         const completedSet = new Set(show.progress.completedChapters ?? []);
-                        const unplayedOnly = Boolean(unplayedOnlyByShow[show.id]);
-                        const filteredByPlayed = unplayedOnly
-                          ? matchedEps.filter(({ idx }) => !completedSet.has(idx))
-                          : matchedEps;
+                        const epFilter = episodeFilterByShow[show.id] ?? 'all';
+                        const filteredByPlayed =
+                          epFilter === 'unplayed'
+                            ? matchedEps.filter(({ idx }) => !completedSet.has(idx))
+                            : epFilter === 'played'
+                              ? matchedEps.filter(({ idx }) => completedSet.has(idx))
+                              : matchedEps;
+                        const unplayedCount = matchedEps.filter(
+                          ({ idx }) => !completedSet.has(idx)
+                        ).length;
+                        const playedCount = matchedEps.length - unplayedCount;
                         const isReversed = Boolean(episodeDescByShow[show.id]);
                         const orderedEps = isReversed
                           ? [...filteredByPlayed].reverse()
@@ -1940,32 +1949,50 @@ export const PodcastsView: React.FC = () => {
                                       : t('podcasts.skipIntroOutroTitle')}
                                   </span>
                                 </button>
-                                {completedSet.size > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setUnplayedOnlyByShow((prev) => ({
-                                        ...prev,
-                                        [show.id]: !prev[show.id],
-                                      }))
-                                    }
-                                    aria-pressed={unplayedOnly}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-                                    style={{
-                                      borderColor: unplayedOnly
-                                        ? 'var(--accent)'
-                                        : 'var(--border-subtle)',
-                                      backgroundColor: unplayedOnly
-                                        ? 'var(--accent-soft)'
-                                        : 'transparent',
-                                      color: unplayedOnly
-                                        ? 'var(--accent-text)'
-                                        : 'var(--text-secondary)',
-                                    }}
-                                  >
-                                    <span>{t('podcasts.unplayedOnly')}</span>
-                                  </button>
-                                )}
+                                <div
+                                  className="inline-flex items-center rounded-lg border p-0.5"
+                                  style={{
+                                    borderColor: 'var(--border-subtle)',
+                                    backgroundColor: 'var(--bg-surface)',
+                                  }}
+                                >
+                                  {(
+                                    [
+                                      { id: 'all', label: t('podcasts.filterAllEps') },
+                                      {
+                                        id: 'unplayed',
+                                        label: `${t('podcasts.filterUnplayedEps')} (${unplayedCount})`,
+                                      },
+                                      {
+                                        id: 'played',
+                                        label: `${t('podcasts.filterPlayedEps')} (${playedCount})`,
+                                      },
+                                    ] as const
+                                  ).map((opt) => (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      aria-pressed={epFilter === opt.id}
+                                      onClick={() =>
+                                        setEpisodeFilterByShow((prev) => ({
+                                          ...prev,
+                                          [show.id]: opt.id,
+                                        }))
+                                      }
+                                      className="px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors"
+                                      style={
+                                        epFilter === opt.id
+                                          ? {
+                                              backgroundColor: 'var(--accent)',
+                                              color: '#fff',
+                                            }
+                                          : { color: 'var(--text-secondary)' }
+                                      }
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
                                 {show.chapters.length > 0 &&
                                   completedSet.size < show.chapters.length && (
                                     <button
@@ -2015,18 +2042,22 @@ export const PodcastsView: React.FC = () => {
                               className="divide-y max-h-[21.5rem] overflow-y-auto overscroll-contain"
                               style={{ borderColor: 'var(--border-subtle)' }}
                             >
-                              {visibleEps.length === 0 && unplayedOnly && (
+                              {visibleEps.length === 0 && epFilter !== 'all' && (
                                 <div
                                   className="px-4 py-6 text-center text-xs space-y-2"
                                   style={{ color: 'var(--text-muted)' }}
                                 >
-                                  <p>{t('podcasts.allEpisodesPlayedHint')}</p>
+                                  <p>
+                                    {epFilter === 'played'
+                                      ? t('podcasts.noPlayedEpisodesHint')
+                                      : t('podcasts.allEpisodesPlayedHint')}
+                                  </p>
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setUnplayedOnlyByShow((prev) => ({
+                                      setEpisodeFilterByShow((prev) => ({
                                         ...prev,
-                                        [show.id]: false,
+                                        [show.id]: 'all',
                                       }))
                                     }
                                     className="px-3 py-1 rounded-lg border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"

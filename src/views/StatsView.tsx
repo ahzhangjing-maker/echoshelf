@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
+import { computeMediaDurationBreakdown } from '../context/playbackStatsHelpers';
 import {
   hasReadableText,
   loadAllHighlights,
@@ -77,6 +78,10 @@ const StatsLiveDashboard: React.FC = () => {
   const [dailyGoalMin, setDailyGoalMin] = useState<number>(() => loadDailyGoalMinutes());
   const [exportingPoster, setExportingPoster] = useState(false);
   const totalHighlightsCount = useMemo(() => loadAllHighlights().length, [books.length]);
+  const durationBreakdown = useMemo(
+    () => computeMediaDurationBreakdown(dailyStats, books),
+    [dailyStats, books]
+  );
 
   const summary = useMemo(() => {
     const totalSeconds = dailyStats.reduce((sum, d) => sum + d.seconds, 0);
@@ -302,6 +307,97 @@ const StatsLiveDashboard: React.FC = () => {
         maxMinutes={maxMinutes}
         totalChapters={summary.totalChapters}
       />
+
+      {/* Reading / Audiobook & Podcast / Music Duration Share */}
+      {durationBreakdown.totalSeconds > 0 && (
+        <section
+          className="rounded-3xl border p-5 space-y-3"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <h3 className="font-semibold text-sm">{t('stats.durationBreakdownTitle')}</h3>
+            <span className="font-tabular" style={{ color: 'var(--text-muted)' }}>
+              {t('stats.durationTotalLabel', {
+                total: formatDurationHuman(durationBreakdown.totalSeconds, resolvedLocale),
+              })}
+            </span>
+          </div>
+          <div
+            className="h-2.5 w-full rounded-full overflow-hidden flex"
+            style={{ backgroundColor: 'var(--bg-subtle)' }}
+          >
+            {durationBreakdown.readingSeconds > 0 && (
+              <div
+                style={{
+                  width: `${Math.max(4, durationBreakdown.readingPct)}%`,
+                  backgroundColor: '#2f7d57',
+                }}
+              />
+            )}
+            {durationBreakdown.audioPodcastSeconds > 0 && (
+              <div
+                style={{
+                  width: `${Math.max(4, durationBreakdown.audioPodcastPct)}%`,
+                  backgroundColor: 'var(--accent)',
+                }}
+              />
+            )}
+            {durationBreakdown.musicSeconds > 0 && (
+              <div
+                style={{
+                  width: `${Math.max(4, durationBreakdown.musicPct)}%`,
+                  backgroundColor: 'var(--brand-coral)',
+                }}
+              />
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            {(
+              [
+                {
+                  label: t('stats.durationReading'),
+                  sec: durationBreakdown.readingSeconds,
+                  pct: durationBreakdown.readingPct,
+                  color: '#2f7d57',
+                },
+                {
+                  label: t('stats.durationAudioPodcast'),
+                  sec: durationBreakdown.audioPodcastSeconds,
+                  pct: durationBreakdown.audioPodcastPct,
+                  color: 'var(--accent)',
+                },
+                {
+                  label: t('stats.durationMusic'),
+                  sec: durationBreakdown.musicSeconds,
+                  pct: durationBreakdown.musicPct,
+                  color: 'var(--brand-coral)',
+                },
+              ] as const
+            ).map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
+                style={{ backgroundColor: 'var(--bg-app)' }}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="truncate font-medium">{item.label}</span>
+                </span>
+                <span className="font-tabular shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                  {item.sec > 0 ? formatDurationHuman(item.sec, resolvedLocale) : '0m'} · {item.pct}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 52-Week Listening Heatmap Calendar */}
       <ListeningHeatmap dailyStats={dailyStats} locale={resolvedLocale} />

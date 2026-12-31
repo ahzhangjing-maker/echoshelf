@@ -36,6 +36,7 @@ import {
 } from './bookSpeedHelpers';
 import {
   accumulateDailyStat,
+  accumulateMusicDailyStat,
   appendListeningHistory,
   computeBookPercent,
 } from './playbackStatsHelpers';
@@ -256,6 +257,12 @@ export function useLibraryStore(toast: ToastCenter) {
     },
     []
   );
+
+  const recordMusicListeningDelta = useCallback((deltaSec: number) => {
+    if (deltaSec <= 0) return;
+    const today = getTodayDateKey();
+    setDailyStats((prev) => accumulateMusicDailyStat(prev, today, deltaSec));
+  }, []);
 
   const persistProgress = useCallback(
     (
@@ -874,6 +881,7 @@ export function useLibraryStore(toast: ToastCenter) {
     mode,
     setMode,
     recordListeningDelta,
+    recordMusicListeningDelta,
     persistProgress,
     syncReadingProgress,
     toggleChapterCompleted,

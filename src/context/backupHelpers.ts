@@ -196,6 +196,8 @@ export function mergeDailyStatsMax(
       cur.seconds = Math.max(cur.seconds, s.seconds);
       cur.sessions = Math.max(cur.sessions, s.sessions);
       cur.chaptersCompleted = Math.max(cur.chaptersCompleted, s.chaptersCompleted);
+      const maxMusic = Math.max(cur.musicSeconds ?? 0, s.musicSeconds ?? 0);
+      if (maxMusic > 0) cur.musicSeconds = maxMusic;
     }
   }
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));

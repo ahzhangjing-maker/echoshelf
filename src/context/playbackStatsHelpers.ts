@@ -52,6 +52,95 @@ export function accumulateDailyStat(
   return copy;
 }
 
+/**
+ * Records music listening seconds into the separate `musicSeconds` field
+ * so existing audiobook/podcast daily goal & heatmap calculations stay backward-compatible.
+ */
+export function accumulateMusicDailyStat(
+  prev: DailyListeningStat[],
+  todayKey: string,
+  deltaSec: number
+): DailyListeningStat[] {
+  const rounded = Math.round(deltaSec);
+  if (rounded <= 0) return prev;
+  const idx = prev.findIndex((s) => s.date === todayKey);
+  if (idx === -1) {
+    return [
+      ...prev,
+      {
+        date: todayKey,
+        seconds: 0,
+        sessions: 0,
+        chaptersCompleted: 0,
+        musicSeconds: rounded,
+      },
+    ];
+  }
+  const copy = [...prev];
+  copy[idx] = {
+    ...copy[idx],
+    musicSeconds: (copy[idx].musicSeconds ?? 0) + rounded,
+  };
+  return copy;
+}
+
+export interface MediaDurationBreakdown {
+  readingSeconds: number;
+  audioPodcastSeconds: number;
+  musicSeconds: number;
+  totalSeconds: number;
+  readingPct: number;
+  audioPodcastPct: number;
+  musicPct: number;
+}
+
+export function computeMediaDurationBreakdown(
+  dailyStats: DailyListeningStat[],
+  books: Book[]
+): MediaDurationBreakdown {
+  const audioPodcastSeconds = dailyStats.reduce((sum, d) => sum + (d.seconds ?? 0), 0);
+  const musicSeconds = dailyStats.reduce((sum, d) => sum + (d.musicSeconds ?? 0), 0);
+  // Estimate reading seconds from reading-book progress (excluding audio/podcast items)
+  const readingSeconds = books.reduce((sum, b) => {
+    if (
+      b.sourceKind === 'rss' ||
+      b.sourceKind === 'local-audio' ||
+      b.sourceKind === 'audiobookshelf' ||
+      b.sourceKind === 'librivox' ||
+      b.sourceKind === 'studio-synthesized'
+    ) {
+      return sum;
+    }
+    const pct = Math.max(0, Math.min(100, b.progress?.percent ?? 0));
+    const total = b.totalDurationSec > 0 ? b.totalDurationSec : 0;
+    return sum + Math.round((total * pct) / 100);
+  }, 0);
+  const totalSeconds = readingSeconds + audioPodcastSeconds + musicSeconds;
+  if (totalSeconds <= 0) {
+    return {
+      readingSeconds: 0,
+      audioPodcastSeconds: 0,
+      musicSeconds: 0,
+      totalSeconds: 0,
+      readingPct: 0,
+      audioPodcastPct: 0,
+      musicPct: 0,
+    };
+  }
+  const readingPct = Math.round((readingSeconds / totalSeconds) * 100);
+  const musicPct = Math.round((musicSeconds / totalSeconds) * 100);
+  const audioPodcastPct = Math.max(0, 100 - readingPct - musicPct);
+  return {
+    readingSeconds,
+    audioPodcastSeconds,
+    musicSeconds,
+    totalSeconds,
+    readingPct,
+    audioPodcastPct,
+    musicPct,
+  };
+}
+
 export function appendListeningHistory(
   prev: ListeningHistoryEntry[],
   book: Book,

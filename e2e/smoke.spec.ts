@@ -307,7 +307,7 @@ test('keeps mobile 375x812 and 390x844 viewports free of horizontal overflow wit
     await page.setViewportSize(vp);
     await page.goto('/');
 
-    const mobileNav = page.locator('nav[aria-label="核心功能"]');
+    const mobileNav = page.locator('nav.fixed.bottom-0');
     await expect(mobileNav).toBeVisible({ timeout: 10_000 });
 
     for (const label of ['阅读', '听书', '播客', '音乐', '设置']) {

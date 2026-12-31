@@ -85,6 +85,15 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
             index + 1
           )}
         </span>
+        {track.coverUrl && (
+          <img
+            src={track.coverUrl}
+            alt=""
+            loading="lazy"
+            className="w-9 h-9 rounded-lg object-cover shrink-0 border"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          />
+        )}
         <div className="min-w-0">
           <div
             className="text-sm font-medium truncate"
@@ -109,6 +118,26 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         className="flex items-center gap-1 sm:gap-1.5 shrink-0 text-xs"
         style={{ color: 'var(--text-muted)' }}
       >
+        {(() => {
+          const bestQ = track.availableQualities?.includes('lossless') || track.quality === 'lossless'
+            ? 'lossless'
+            : track.availableQualities?.includes('high') || track.quality === 'high'
+              ? 'high'
+              : null;
+          if (!bestQ) return null;
+          return (
+            <span
+              className="hidden sm:inline px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold tracking-tight shrink-0"
+              style={
+                bestQ === 'lossless'
+                  ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
+                  : { backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }
+              }
+            >
+              {bestQ === 'lossless' ? 'SQ' : 'HQ'}
+            </span>
+          );
+        })()}
         {track.platform && (
           <span
             className="hidden sm:inline px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase"

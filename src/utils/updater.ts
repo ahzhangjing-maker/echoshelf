@@ -257,8 +257,10 @@ export function buildUpdateInfoFromStaticManifest(
     notes: manifest.notes || '',
     publishedAt: manifest.publishedAt,
     directDownloadUrl,
+    pwaReady,
     canAutoInstall:
-      (channel === 'capacitor-android' && Boolean(apkUrl)) || channel === 'web-pwa',
+      (channel === 'capacitor-android' && Boolean(apkUrl)) ||
+      (channel === 'web-pwa' && pwaReady),
   };
 }
 

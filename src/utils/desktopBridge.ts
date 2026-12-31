@@ -395,7 +395,7 @@ export async function synthesizeNativeNeuralTts(params: {
   pitch?: number;
 }): Promise<Blob> {
   if (!isTauriDesktop()) {
-    throw new Error('Built-in desktop neural TTS is only available in the desktop app.');
+    throw new Error('内置免费神经语音仅在桌面客户端中可用。');
   }
   const { invoke } = await import('@tauri-apps/api/core');
   const b64 = await invoke<string>('native_neural_tts_synthesize', {

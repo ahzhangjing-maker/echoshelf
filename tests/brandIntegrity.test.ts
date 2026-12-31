@@ -145,6 +145,22 @@ describe('EchoShelf · 回声 Integrated Brand Identity, Book+Soundwave Logo & C
     expect(iosIconBuf.readUInt32BE(20)).toBe(1024);
     expect(iosIconBuf.readUInt8(25)).toBe(2); // Apple-required opaque RGB PNG (no alpha channel)
 
+    // iOS LaunchScreen splash imageset (all 3 scales synced, 2732x2732 opaque RGB PNG)
+    const iosSplashFiles = [
+      'splash-2732x2732.png',
+      'splash-2732x2732-1.png',
+      'splash-2732x2732-2.png',
+    ];
+    for (const splashFile of iosSplashFiles) {
+      const splashBuf = fs.readFileSync(
+        path.join(ROOT, 'ios/App/App/Assets.xcassets/Splash.imageset', splashFile)
+      );
+      expect(splashBuf.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      expect(splashBuf.readUInt32BE(16)).toBe(2732);
+      expect(splashBuf.readUInt32BE(20)).toBe(2732);
+      expect(splashBuf.readUInt8(25)).toBe(2); // Opaque RGB PNG
+    }
+
     // Developer package manager manifests, AltStore source & official landing page
     const brewCask = fs.readFileSync(path.join(ROOT, 'packaging/homebrew/echoshelf.rb'), 'utf8');
     const wingetYaml = fs.readFileSync(path.join(ROOT, 'packaging/winget/EchoShelf.yaml'), 'utf8');

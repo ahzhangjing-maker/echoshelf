@@ -6,6 +6,7 @@ import {
   MessageSquareQuote,
   Network,
 } from 'lucide-react';
+import { useEchoShelf } from '../../context/EchoShelfContext';
 
 export type CompanionTab = 'summary' | 'characters' | 'takeaways' | 'qa' | 'notes';
 
@@ -23,12 +24,13 @@ export const CompanionTabs: React.FC<CompanionTabsProps> = ({
   characterCount,
   noteCount,
 }) => {
+  const { t } = useEchoShelf();
   const items: { id: CompanionTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'summary', label: '章节与全文总结', icon: FileText },
-    { id: 'characters', label: `人物关系图谱 (${characterCount})`, icon: Network },
-    { id: 'takeaways', label: '核心观点提取', icon: Lightbulb },
-    { id: 'qa', label: '原文溯源问答', icon: MessageSquareQuote },
-    { id: 'notes', label: `笔记整理 (${noteCount})`, icon: BookOpen },
+    { id: 'summary', label: t('companion.tabSummary'), icon: FileText },
+    { id: 'characters', label: t('companion.tabCharacters', { count: characterCount }), icon: Network },
+    { id: 'takeaways', label: t('companion.tabTakeaways'), icon: Lightbulb },
+    { id: 'qa', label: t('companion.tabQa'), icon: MessageSquareQuote },
+    { id: 'notes', label: t('companion.tabNotes', { count: noteCount }), icon: BookOpen },
   ];
   return (
     <div className="flex flex-wrap gap-2">
@@ -39,6 +41,7 @@ export const CompanionTabs: React.FC<CompanionTabsProps> = ({
           <button
             key={item.id}
             type="button"
+            aria-pressed={active}
             onClick={() => onSelect(item.id)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
             style={

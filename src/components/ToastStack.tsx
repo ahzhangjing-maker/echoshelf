@@ -35,7 +35,7 @@ export const ToastStack: React.FC = React.memo(() => {
         return (
           <div
             key={item.id}
-            role="status"
+            role={item.level === 'error' ? 'alert' : 'status'}
             className="pointer-events-auto animate-toast-in w-full max-w-full overflow-hidden flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl border ring-1 ring-inset ring-white/10 backdrop-blur-md text-xs sm:text-sm"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--bg-surface) 94%, transparent)',

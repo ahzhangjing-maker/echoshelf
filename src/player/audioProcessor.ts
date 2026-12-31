@@ -375,6 +375,13 @@ export class AudiobookAudioProcessor {
         // ignore
       }
     }
+    this.sourceNode = null;
+    this.highPass = null;
+    this.lowPass = null;
+    this.voicePeak = null;
+    this.compressor = null;
+    this.analyser = null;
+    this.timeData = null;
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;

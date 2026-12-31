@@ -171,6 +171,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
         disabled={cachingChapterKey === currentCacheTag}
         onClick={() => void cacheChapterAudio(activeBook.id, activeChapterIndex)}
         title={t('player.cacheTitle')}
+        aria-label={t('player.cacheTitle')}
         className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60 transition-colors"
         style={{ color: 'var(--text-secondary)' }}
       >
@@ -215,6 +216,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
       onClick={() => toggleFavorite(activeBook.id)}
       title={`${activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')} (L)`}
       aria-label={activeBook.isFavorite ? t('player.favRemove') : t('player.favAdd')}
+      aria-pressed={activeBook.isFavorite}
       className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
       style={{ color: activeBook.isFavorite ? '#DC4C4C' : 'var(--text-secondary)' }}
     >
@@ -244,6 +246,7 @@ export const PlayerTopBar: React.FC<PlayerTopBarProps> = React.memo(
       type="button"
       onClick={() => setOpenQuickNoteModal(true)}
       title={`${t('player.addNote')} (B)`}
+      aria-label={t('player.addNote')}
       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer hover:opacity-90 transition-opacity"
       style={{ backgroundColor: 'var(--accent)' }}
     >

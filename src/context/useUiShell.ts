@@ -151,7 +151,10 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
       const raf = window.requestAnimationFrame(() => {
         root.classList.remove('theme-switching');
       });
-      return () => window.cancelAnimationFrame(raf);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        root.classList.remove('theme-switching');
+      };
     }
   }, [resolvedTheme, settings.accentPreset, settings.customAccentHex]);
 

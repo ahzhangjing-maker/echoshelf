@@ -15,7 +15,10 @@ final class MediaSessionBridge {
     func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            // Use standard exclusive .playback + .default mode so iOS grants Lock Screen /
+            // Control Center / AirPods remote ownership and cleanly pauses other audio apps
+            // without .duckOthers or .spokenAudio coloration during music/audiobook playback.
+            try session.setCategory(.playback, mode: .default, options: [])
             try session.setActive(true)
         } catch {
             NSLog("EchoShelf AVAudioSession activation warning: \(error.localizedDescription)")
@@ -26,7 +29,7 @@ final class MediaSessionBridge {
         let session = AVAudioSession.sharedInstance()
         do {
             // Do not activate on launch: avoid hijacking other music apps before playback starts
-            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setCategory(.playback, mode: .default, options: [])
         } catch {
             NSLog("EchoShelf AVAudioSession category warning: \(error.localizedDescription)")
         }

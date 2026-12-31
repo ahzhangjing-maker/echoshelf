@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
@@ -38,6 +37,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
     books,
     setActiveTab,
     resolvedLocale,
+    t,
     availableVoices,
     settings,
     updateSettings,
@@ -45,7 +45,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
     openBookReader,
     showToast,
   } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
   const isZh = resolvedLocale.startsWith('zh');
 
   const [stepIdx, setStepIdx] = useState(0);
@@ -167,19 +166,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
 
   const previewVoice = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      showToast(
-        translate(resolvedLocale, 'onb.speechSynthesisIsUnavailableIn'),
-        'warning'
-      );
+      showToast(t('onb.speechSynthesisIsUnavailableIn'), 'warning');
       return;
     }
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
-      const utter = new SpeechSynthesisUtterance(
-        translate(resolvedLocale, 'onb.helloThisIsYourEchoshelf')
-      );
-      utter.lang = translate(resolvedLocale, 'onb.enUs');
+      const utter = new SpeechSynthesisUtterance(t('onb.helloThisIsYourEchoshelf'));
+      utter.lang = t('onb.enUs');
       utter.rate = settings.ttsRate;
       utter.pitch = settings.ttsPitch;
       utter.volume = settings.volume;
@@ -193,7 +187,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
       synth.speak(utter);
     } catch {
       setPreviewing(false);
-      showToast(translate(resolvedLocale, 'onb.voicePreviewFailed'), 'warning');
+      showToast(t('onb.voicePreviewFailed'), 'warning');
     }
   };
 
@@ -206,23 +200,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
 
   const stepsHeader: { badge: string; title: string; icon: React.ComponentType<{ className?: string }> }[] = [
     {
-      badge: translate(resolvedLocale, 'onb.14PickYourFirst'),
-      title: translate(resolvedLocale, 'onb.startWithAPublicDomain'),
+      badge: t('onb.14PickYourFirst'),
+      title: t('onb.startWithAPublicDomain'),
       icon: BookOpen,
     },
     {
-      badge: translate(resolvedLocale, 'onb.24ChooseAuditionA'),
-      title: translate(resolvedLocale, 'onb.pickATtsVoiceAnd'),
+      badge: t('onb.24ChooseAuditionA'),
+      title: t('onb.pickATtsVoiceAnd'),
       icon: Volume2,
     },
     {
-      badge: translate(resolvedLocale, 'onb.34StartListening'),
-      title: translate(resolvedLocale, 'onb.chooseAudioOrTtsMode'),
+      badge: t('onb.34StartListening'),
+      title: t('onb.chooseAudioOrTtsMode'),
       icon: AudioLines,
     },
     {
-      badge: translate(resolvedLocale, 'onb.44MeetYourAi'),
-      title: translate(resolvedLocale, 'onb.chapterSummariesCharacterGraphGrounded'),
+      badge: t('onb.44MeetYourAi'),
+      title: t('onb.chapterSummariesCharacterGraphGrounded'),
       icon: Brain,
     },
   ];
@@ -269,11 +263,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
           <button
             type="button"
             onClick={finishAndClose}
-            aria-label={translate(resolvedLocale, 'onb.skipTour')}
+            aria-label={t('onb.skipTour')}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>{translate(resolvedLocale, 'onb.skip')}</span>
+            <span>{t('onb.skip')}</span>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -290,7 +284,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
               {head.title}
             </h2>
             <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'onb.echoshelfEveryBookDeservesA')}
+              {t('onb.echoshelfEveryBookDeservesA')}
             </p>
           </div>
         </div>
@@ -304,9 +298,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 <div className="inline-flex items-center gap-1 p-0.5 rounded-xl border" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
                   {(
                     [
-                      { id: 'paper', label: isZh ? '纸墨' : 'Paper' },
-                      { id: 'sepia', label: isZh ? '护眼' : 'Forest' },
-                      { id: 'vinyl', label: isZh ? '夜读' : 'Night' },
+                      { id: 'paper', labelKey: 'onb.themePaper' },
+                      { id: 'sepia', labelKey: 'onb.themeForest' },
+                      { id: 'vinyl', labelKey: 'onb.themeNight' },
                     ] as const
                   ).map((th) => (
                     <button
@@ -321,7 +315,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      {th.label}
+                      {t(th.labelKey)}
                     </button>
                   ))}
                 </div>
@@ -351,7 +345,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
               </div>
 
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'onb.pickABuiltInPublic')}
+                {t('onb.pickABuiltInPublic')}
               </p>
               {selectedBook ? (
                 <div className="space-y-2">
@@ -375,12 +369,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>
-                        {translate(resolvedLocale, 'onb.publicDomainStarterBook')}
+                        {t('onb.publicDomainStarterBook')}
                       </div>
-                      <div className="text-sm font-semibold mt-0.5 truncate">《{selectedBook.title}》</div>
+                      <div className="text-sm font-semibold mt-0.5 truncate">
+                        {t('fmt.bookTitle', { name: selectedBook.title })}
+                      </div>
                       <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
-                        {selectedBook.author} · {selectedBook.chapters.length}{' '}
-                        {translate(resolvedLocale, 'onb.chapters')}
+                        {selectedBook.author} · {selectedBook.chapters.length} {t('onb.chapters')}
                       </div>
                     </div>
                   </button>
@@ -398,12 +393,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                     }}
                   >
                     <BookOpen className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                    <span>{isZh ? '跳过向导，直接开始阅读' : 'Skip tour & open reader now'}</span>
+                    <span>{t('onb.skipTourOpenReader')}</span>
                   </button>
                 </div>
               ) : (
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'onb.noBooksInYourShelf')}
+                  {t('onb.noBooksInYourShelf')}
                 </p>
               )}
               <button
@@ -416,7 +411,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               >
                 <FolderSearch className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'onb.importALocalBook')}</span>
+                <span>{t('onb.importALocalBook')}</span>
               </button>
             </div>
           )}
@@ -424,11 +419,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
           {stepIdx === 1 && (
             <div className="space-y-3">
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'onb.chooseASystemBrowserTts')}
+                {t('onb.chooseASystemBrowserTts')}
               </p>
               {voicesToShow.length > 0 ? (
                 <select
-                  aria-label={translate(resolvedLocale, 'onb.chooseTtsVoice')}
+                  aria-label={t('onb.chooseTtsVoice')}
                   value={settings.ttsVoiceURI}
                   onChange={(e) => updateSettings({ ttsVoiceURI: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border text-xs outline-none"
@@ -439,7 +434,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                   }}
                 >
                   <option value="">
-                    {translate(resolvedLocale, 'onb.autoMatchBookLanguageRecommended')}
+                    {t('onb.autoMatchBookLanguageRecommended')}
                   </option>
                   {voicesToShow.map((v) => (
                     <option key={v.voiceURI || v.name} value={v.voiceURI}>
@@ -449,7 +444,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 </select>
               ) : (
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'onb.noBrowserVoicesDetectedYet')}
+                  {t('onb.noBrowserVoicesDetectedYet')}
                 </p>
               )}
               <button
@@ -461,9 +456,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 <span>
-                  {previewing
-                    ? translate(resolvedLocale, 'onb.playingPreview')
-                    : translate(resolvedLocale, 'onb.auditionThisVoice')}
+                  {previewing ? t('onb.playingPreview') : t('onb.auditionThisVoice')}
                 </span>
               </button>
             </div>
@@ -473,14 +466,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
             <div className="space-y-3">
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {selectedBook
-                  ? translate(resolvedLocale, 'onb.readyToPlayPickA', { p0: selectedBook.title })
-                  : translate(resolvedLocale, 'onb.pickABookInStep')}
+                  ? t('onb.readyToPlayPickA', { p0: selectedBook.title })
+                  : t('onb.pickABookInStep')}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { id: 'tts' as const, zh: 'TTS 朗读文稿', en: 'TTS Read-aloud' },
-                    { id: 'audio' as const, zh: '原声音频', en: 'Original Audio' },
+                    { id: 'tts' as const, labelKey: 'onb.modeTts' as const },
+                    { id: 'audio' as const, labelKey: 'onb.modeAudio' as const },
                   ]
                 ).map((m) => (
                   <button
@@ -495,7 +488,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                         : { backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)', borderColor: 'var(--border-subtle)' }
                     }
                   >
-                    {isEn ? m.en : m.zh}
+                    {t(m.labelKey)}
                   </button>
                 ))}
               </div>
@@ -516,7 +509,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Play className="w-4 h-4" />
-                <span>{translate(resolvedLocale, 'onb.startListeningNow')}</span>
+                <span>{t('onb.startListeningNow')}</span>
               </button>
             </div>
           )}
@@ -524,7 +517,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
           {stepIdx === 3 && (
             <div className="space-y-3">
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'onb.openTheAiReadingCompanion')}
+                {t('onb.openTheAiReadingCompanion')}
               </p>
               <button
                 type="button"
@@ -537,7 +530,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>{translate(resolvedLocale, 'onb.openAiCompanion')}</span>
+                <span>{t('onb.openAiCompanion')}</span>
               </button>
             </div>
           )}
@@ -549,7 +542,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
               key={i}
               type="button"
               onClick={() => setStepIdx(i)}
-              aria-label={translate(resolvedLocale, 'onb.step', { p0: i + 1 })}
+              aria-label={t('onb.step', { p0: i + 1 })}
               aria-current={i === stepIdx ? 'step' : undefined}
               className="h-1.5 rounded-full transition-all cursor-pointer"
               style={{
@@ -562,7 +555,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {translate(resolvedLocale, 'onb.stepOf', { p0: stepIdx + 1, p1: totalSteps })}
+            {t('onb.stepOf', { p0: stepIdx + 1, p1: totalSteps })}
           </span>
           <div className="flex items-center gap-2">
             {stepIdx > 0 && (
@@ -573,7 +566,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'onb.back')}</span>
+                <span>{t('onb.back')}</span>
               </button>
             )}
             {stepIdx < totalSteps - 1 ? (
@@ -583,7 +576,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 className="inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                <span>{translate(resolvedLocale, 'onb.next')}</span>
+                <span>{t('onb.next')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             ) : (
@@ -593,7 +586,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onClose 
                 className="inline-flex items-center gap-1 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                <span>{translate(resolvedLocale, 'onb.startListening')}</span>
+                <span>{t('onb.startListening')}</span>
               </button>
             )}
           </div>

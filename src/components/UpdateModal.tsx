@@ -1,8 +1,6 @@
-import type React from 'react';
-import { useEffect, useState } from 'react';
-import { useModalEscape } from '../hooks/useModalEscape';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Copy,
   Download,
@@ -12,16 +10,20 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import {
   ALTSTORE_SOURCE_URL,
   APP_VERSION,
+  type AvailableUpdateInfo,
   checkForAppUpdate,
   detectClientChannel,
   installAppUpdate,
   RELEASES_LATEST_URL,
   setIgnoredUpdateVersion,
-  type AvailableUpdateInfo,
   type UpdateProgress,
 } from '../utils/updater';
 
@@ -44,17 +46,25 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   initialInfo,
   onUpdateChecked,
 }) => {
+  const { t, showToast } = useEchoShelf();
   const [info, setInfo] = useState<AvailableUpdateInfo | null>(initialInfo);
   const [isChecking, setIsChecking] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copiedSource, setCopiedSource] = useState(false);
 
   useModalEscape(open && !isInstalling, onClose);
 
   useEffect(() => {
     setInfo(initialInfo);
   }, [initialInfo]);
+
+  useEffect(() => {
+    if (!copiedSource) return;
+    const timer = window.setTimeout(() => setCopiedSource(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedSource]);
 
   const runCheck = async () => {
     setIsChecking(true);
@@ -64,7 +74,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       setInfo(res);
       onUpdateChecked(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '检查更新失败，请检查网络连接');
+      setError(err instanceof Error ? err.message : t('updateModal.checkFailed'));
     } finally {
       setIsChecking(false);
     }
@@ -88,7 +98,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const handleCopyAltStoreSource = async () => {
     const ok = await copyTextToClipboard(ALTSTORE_SOURCE_URL);
-    setError(ok ? null : `复制失败，请手动复制 AltStore 源地址：${ALTSTORE_SOURCE_URL}`);
+    if (ok) {
+      setError(null);
+      setCopiedSource(true);
+      showToast(t('updateModal.copiedSourceToast'), 'success');
+    } else {
+      setError(t('updateModal.copySourceFailed', { url: ALTSTORE_SOURCE_URL }));
+    }
   };
 
   useEffect(() => {
@@ -102,17 +118,17 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const channel = info?.channel ?? detectClientChannel();
   const channelLabel =
     channel === 'tauri-desktop'
-      ? '桌面原生客户端（支持一键下载并自动重启更新）'
+      ? t('updateModal.channelDesktop')
       : channel === 'capacitor-android'
-        ? 'Android 原生客户端（支持软件内下载并拉起覆盖安装）'
+        ? t('updateModal.channelAndroid')
         : channel === 'capacitor-ios'
-          ? 'iOS 原生客户端（下载新版 IPA 并通过 AltStore / SideStore / TrollStore 更新）'
-          : 'Web / PWA 客户端（支持一键刷新热升级）';
+          ? t('updateModal.channelIos')
+          : t('updateModal.channelWeb');
 
   const handleInstall = async () => {
     if (!info) return;
     if (channel === 'web-pwa' && !info.pwaReady) {
-      setError('新版本正在部署中，暂不支持一键热更新；请稍后重试或前往 GitHub Release 页面手动获取。');
+      setError(t('updateModal.pwaNotReady'));
       return;
     }
     setIsInstalling(true);
@@ -121,11 +137,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     try {
       await installAppUpdate(info, (p) => setProgress(p));
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : '自动更新中断，您可以点击下方备用按钮手动下载最新版安装包。'
-      );
+      setError(err instanceof Error ? err.message : t('updateModal.installInterrupted'));
     } finally {
       setIsInstalling(false);
     }
@@ -136,20 +148,20 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const primaryBtnText =
     channel === 'tauri-desktop' && info?.canAutoInstall
-      ? '立即下载并重启更新'
+      ? t('updateModal.btnDesktopAuto')
       : channel === 'capacitor-android' && info?.canAutoInstall
-        ? '软件内下载并安装新版'
+        ? t('updateModal.btnAndroidAuto')
         : channel === 'web-pwa' && info?.pwaReady
-          ? '立即刷新升级到最新版'
+          ? t('updateModal.btnWebRefresh')
           : isIosClient
-            ? '下载新版 IPA（AltStore / SideStore 覆盖安装）'
-            : '前往下载新版安装包';
+            ? t('updateModal.btnIosIpa')
+            : t('updateModal.btnManualDownload');
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="检查与软件内更新"
+      aria-label={t('updateModal.title')}
       className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => {
         if (!isInstalling) onClose();
@@ -163,13 +175,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-serif-editorial font-bold text-lg">
             <Sparkles className="w-5 h-5 text-[var(--accent-text)]" />
-            <span>检查与软件内更新</span>
+            <span>{t('updateModal.title')}</span>
           </div>
           <button
             type="button"
             disabled={isInstalling}
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t('updateModal.close')}
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-40"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -183,7 +195,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-secondary)' }}
         >
           <div className="flex items-center justify-between">
-            <span>当前运行版本</span>
+            <span>{t('updateModal.currentVersion')}</span>
             <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
               v{APP_VERSION}
             </span>
@@ -198,7 +210,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           <div className="py-8 flex flex-col items-center justify-center gap-2.5">
             <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
             <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              正在连接 GitHub 检查最新版本...
+              {t('updateModal.checking')}
             </span>
           </div>
         )}
@@ -221,9 +233,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         {!isChecking && info && !info.hasUpdate && (
           <div className="py-5 text-center space-y-2">
             <CheckCircle2 className="w-10 h-10 mx-auto" style={{ color: 'var(--success)' }} />
-            <div className="font-semibold text-sm">当前已是最新版本（v{info.latestVersion}）</div>
+            <div className="font-semibold text-sm">
+              {t('updateModal.upToDateTitle', { version: info.latestVersion })}
+            </div>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              你的 EchoShelf 已处于最新状态，祝你听书愉快！
+              {t('updateModal.upToDateHint')}
             </p>
           </div>
         )}
@@ -240,7 +254,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-sm text-[var(--accent-text)]">
-                  发现新版本 v{info.latestVersion}
+                  {t('updateModal.newVersionFound', { version: info.latestVersion })}
                 </span>
                 <span className="text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>
                   v{info.currentVersion} → v{info.latestVersion}
@@ -262,12 +276,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span style={{ color: 'var(--text-secondary)' }}>
                     {progress.stage === 'restarting'
-                      ? '安装完成，正在重启应用...'
+                      ? t('updateModal.stageRestarting')
                       : progress.stage === 'installing'
                         ? channel === 'capacitor-android'
-                          ? '下载完成，正在拉起系统安装器...'
-                          : '正在校验签名并写入更新...'
-                        : '正在下载更新包...'}
+                          ? t('updateModal.stageInstallingAndroid')
+                          : t('updateModal.stageInstalling')
+                        : t('updateModal.stageDownloading')}
                   </span>
                   <span className="font-mono text-[11px]" style={{ color: 'var(--accent-text)' }}>
                     {progress.percent >= 0 ? `${progress.percent}%` : ''}
@@ -303,7 +317,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               ) : (
                 <Download className="w-4 h-4" />
               )}
-              <span>{isInstalling ? '更新进行中，请稍候...' : primaryBtnText}</span>
+              <span>{isInstalling ? t('updateModal.updating') : primaryBtnText}</span>
             </button>
 
             {isIosClient && (
@@ -312,11 +326,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
                 <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  iOS 侧载版更新说明
+                  {t('updateModal.iosGuideTitle')}
                 </div>
-                <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
-                  iOS 侧载 .ipa 不支持静默自更新。请下载新版 IPA 后使用 AltStore / SideStore 或 iloader
-                  覆盖安装；也可将下方源地址添加到 AltStore / SideStore 中直接更新。
+                <p
+                  className="text-[11px] leading-relaxed break-words"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {t('updateModal.iosGuideDesc')}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
@@ -326,15 +342,23 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                     className="echo-btn-secondary !h-8 !text-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>下载最新 IPA</span>
+                    <span>{t('updateModal.downloadLatestIpa')}</span>
                   </a>
                   <button
                     type="button"
                     onClick={() => void handleCopyAltStoreSource()}
                     className="echo-btn-secondary !h-8 !text-xs"
                   >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>复制 AltStore 源地址</span>
+                    {copiedSource ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {copiedSource
+                        ? t('updateModal.copiedSourceBtn')
+                        : t('updateModal.copyAltStoreSource')}
+                    </span>
                   </button>
                   <a
                     href={ALTSTORE_SOURCE_URL}
@@ -343,10 +367,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                     className="echo-btn-secondary !h-8 !text-xs"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>打开 AltStore 源</span>
+                    <span>{t('updateModal.openAltStoreSource')}</span>
                   </a>
                 </div>
-                <div className="text-[10px] font-mono break-all" style={{ color: 'var(--text-muted)' }}>
+                <div
+                  className="text-[10px] font-mono break-all"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   {ALTSTORE_SOURCE_URL}
                 </div>
               </div>
@@ -359,7 +386,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 className="text-[11px] underline cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
               >
-                忽略此版本（不再提醒 v{info.latestVersion}）
+                {t('updateModal.ignoreVersion', { version: info.latestVersion })}
               </button>
             </div>
           </div>
@@ -372,10 +399,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
           >
             <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-              已忽略新版本 v{info.latestVersion} 的提醒
+              {t('updateModal.ignoredTitle', { version: info.latestVersion })}
             </div>
-            <p className="text-[11px] leading-relaxed break-words" style={{ color: 'var(--text-muted)' }}>
-              你仍可手动下载新版安装包，或恢复该版本的更新提醒。
+            <p
+              className="text-[11px] leading-relaxed break-words"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {t('updateModal.ignoredDesc')}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <a
@@ -385,7 +415,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 className="echo-btn-secondary !h-9 !text-xs"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
+                <span>
+                  {isIosClient
+                    ? t('updateModal.downloadLatestIpa')
+                    : t('updateModal.goDownloadNew')}
+                </span>
               </a>
               {isIosClient && (
                 <button
@@ -393,8 +427,16 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   onClick={() => void handleCopyAltStoreSource()}
                   className="echo-btn-secondary !h-9 !text-xs"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>复制 AltStore 源地址</span>
+                  {copiedSource ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {copiedSource
+                      ? t('updateModal.copiedSourceBtn')
+                      : t('updateModal.copyAltStoreSource')}
+                  </span>
                 </button>
               )}
               <button
@@ -403,7 +445,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 className="text-[11px] underline cursor-pointer"
                 style={{ color: 'var(--accent-text)' }}
               >
-                恢复更新提醒
+                {t('updateModal.restoreReminder')}
               </button>
             </div>
           </div>
@@ -421,7 +463,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             className="inline-flex items-center gap-1 hover:underline"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>在 GitHub Releases 查看全部包</span>
+            <span>{t('updateModal.viewAllReleases')}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
 
@@ -433,7 +475,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
-            <span>重新检查</span>
+            <span>{t('updateModal.recheck')}</span>
           </button>
         </div>
       </div>

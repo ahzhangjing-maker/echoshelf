@@ -26,6 +26,7 @@ export const StudioTabs: React.FC<StudioTabsProps> = ({ studioTab, onSelect, isE
           <button
             key={t.id}
             type="button"
+            aria-pressed={active}
             onClick={() => onSelect(t.id)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition-colors"
             style={

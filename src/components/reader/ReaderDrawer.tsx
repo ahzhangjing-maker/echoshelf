@@ -149,7 +149,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭"
+          aria-label={t('reader.close')}
           className="p-1 rounded-lg cursor-pointer shrink-0"
           style={{ color: tokens.muted }}
         >
@@ -183,7 +183,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
               {tocQuery && (
                 <button
                   type="button"
-                  aria-label="清空目录搜索"
+                  aria-label={t('reader.clearTocSearch')}
                   onClick={() => onChangeTocQuery('')}
                   className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
                   style={{ color: tokens.muted }}
@@ -201,6 +201,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                   key={ch.id}
                   ref={active ? activeTocBtnRef : undefined}
                   type="button"
+                  aria-current={active ? 'true' : undefined}
                   onClick={() => onGoToChapter(idx)}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-between gap-2"
                   style={
@@ -361,7 +362,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
               {searchQuery && (
                 <button
                   type="button"
-                  aria-label="清空全文搜索"
+                  aria-label={t('reader.clearFullTextSearch')}
                   onClick={() => onChangeSearchQuery('')}
                   className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
                   style={{ color: tokens.muted }}

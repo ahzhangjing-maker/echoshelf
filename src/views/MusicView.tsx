@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FolderOpen,
   Keyboard,
+  Layers,
   ListMusic,
   Music,
   Play,
@@ -14,6 +15,30 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music/MusicAddSourcePanel';
+import {
+  MusicSourceCenter,
+  type MusicSourceCenterTab,
+} from '../components/music/MusicSourceCenter';
+import { getRuntimeLocale } from '../i18n/bilingual';
+import { createNativeOpenSourceConfig } from '../music/adapters/openMusicAdapters';
+import { musicCache } from '../music/core/MusicCache';
+import type { SourceDiagnosticReport } from '../music/core/MusicTypes';
+import {
+  diagnoseAllMusicSources,
+  diagnoseMusicSource,
+} from '../music/diagnostics/SourceHealthCheck';
+import {
+  applyPluginVersionRollback,
+  mergeUpdatedSourcePreservingConfig,
+  recordPluginVersionSnapshot,
+  removePluginHistory,
+  toggleMusicSourceEnabled,
+} from '../music/plugin/PluginRegistry';
+import {
+  mergeTrackPages,
+  retrySingleSourceSearch,
+  searchMultiSources,
+} from '../music/search/MultiSourceSearch';
 import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicChartsSection } from '../components/music/MusicChartsSection';
 import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
@@ -48,12 +73,15 @@ import {
   clearPluginRuntimeCache,
   diagnoseMusicSourceError,
   findFallbackTrackStream,
+  formatPluginSize,
+  getPluginSecurityPolicy,
   importSingleUrlSource,
   isDynamicSearchableSource,
   isResolveOnlyDynamicSource,
   probeAllMusicSourcesConcurrent,
   probeMusicSourceLive,
   promoteSourcePlatform,
+  savePluginSecurityPolicy,
   searchDynamicSource,
   searchPublicMusicCatalog,
   type SkippedPluginEntry,
@@ -77,6 +105,7 @@ import type {
   MusicSourceProbeStatus,
   MusicSourceUpdateInfo,
   MusicTrack,
+  NativeOpenAdapterId,
 } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
 import { exportTextFile } from '../utils/exportHelper';
@@ -145,9 +174,21 @@ export const MusicView: React.FC = () => {
   const [onlineQuery, setOnlineQuery] = useState('');
   const [onlineSearching, setOnlineSearching] = useState(false);
   const [onlineResults, setOnlineResults] = useState<MusicTrack[] | null>(null);
-  const [onlineSearchErrors, setOnlineSearchErrors] = useState<Array<{ name: string; error: string }>>(
-    []
-  );
+  const [onlineSearchErrors, setOnlineSearchErrors] = useState<
+    Array<{ sourceId?: string; name: string; error: string }>
+  >([]);
+  const [onlinePage, setOnlinePage] = useState(1);
+  const [hasMoreOnlineResults, setHasMoreOnlineResults] = useState(false);
+  const [onlineLoadingMore, setOnlineLoadingMore] = useState(false);
+  const [retryingSourceId, setRetryingSourceId] = useState<string | null>(null);
+
+  // Source Center state (Plaza / My Sources / Add / Diagnostics)
+  const [showSourceCenter, setShowSourceCenter] = useState(false);
+  const [sourceCenterTab, setSourceCenterTab] = useState<MusicSourceCenterTab>('plaza');
+  const [diagnosticsMap, setDiagnosticsMap] = useState<Record<string, SourceDiagnosticReport>>({});
+  const [isDiagnosingAll, setIsDiagnosingAll] = useState(false);
+  const [diagnosingSourceId, setDiagnosingSourceId] = useState<string | null>(null);
+  const onlineSearchAbortRef = useRef<AbortController | null>(null);
 
   // Add source form state
   const [showAddPanel, setShowAddPanel] = useState(() => sources.length === 0);
@@ -157,6 +198,9 @@ export const MusicView: React.FC = () => {
   const [subsonicUser, setSubsonicUser] = useState('');
   const [subsonicPass, setSubsonicPass] = useState('');
   const [inlinePayload, setInlinePayload] = useState('');
+  const [pluginMaxSizeMb, setPluginMaxSizeMb] = useState<number>(() =>
+    Math.max(1, Math.round(getPluginSecurityPolicy().maxSizeBytes / (1024 * 1024)))
+  );
   const [addSourceError, setAddSourceError] = useState<string | null>(null);
   const [bundleSkippedItems, setBundleSkippedItems] = useState<SkippedPluginEntry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -191,6 +235,8 @@ export const MusicView: React.FC = () => {
       if (confirmDeletePlaylistTimerRef.current !== null) {
         window.clearTimeout(confirmDeletePlaylistTimerRef.current);
       }
+      onlineSearchAbortRef.current?.abort();
+      onlineSearchAbortRef.current = null;
       for (const ctrl of downloadControllersRef.current.values()) {
         ctrl.abort();
       }
@@ -442,28 +488,37 @@ export const MusicView: React.FC = () => {
     const q = rawQuery.trim();
     if (!q) return;
 
+    onlineSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    onlineSearchAbortRef.current = controller;
+
     setSearchHistory((prev) => addMusicSearchHistory(q, prev));
     setOnlineSearching(true);
     setOnlineSearchErrors([]);
+    setOnlinePage(1);
+    setHasMoreOnlineResults(false);
     try {
       if (searchableDynamicSources.length > 0) {
         const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
-        const targets = selectedDyn ? [selectedDyn] : searchableDynamicSources;
-        const settled = await Promise.allSettled(
-          targets.map((src) => searchDynamicSource(src, q, 1, 25))
-        );
-        const merged: MusicTrack[] = [];
-        const failed: Array<{ name: string; error: string }> = [];
-        settled.forEach((item, idx) => {
-          if (item.status === 'fulfilled') {
-            merged.push(...item.value);
-          } else {
-            failed.push({ name: targets[idx].name, error: diagnoseMusicSourceError(item.reason) });
-          }
+        const result = await searchMultiSources({
+          query: q,
+          sources,
+          page: 1,
+          sourceIdFilter: selectedDyn ? selectedDyn.id : undefined,
+          concurrency: 4,
+          limitPerSource: 25,
+          signal: controller.signal,
         });
-        setOnlineResults(merged);
+        if (result.cancelled) return;
+        const failed = result.errors.map((e) => ({
+          sourceId: e.sourceId,
+          name: e.sourceName,
+          error: e.error,
+        }));
+        setOnlineResults(result.tracks);
         setOnlineSearchErrors(failed);
-        if (merged.length === 0 && failed.length > 0) {
+        setHasMoreOnlineResults(result.tracks.length >= 10);
+        if (result.tracks.length === 0 && failed.length > 0) {
           notify(failed[0].error, 'error');
         }
       } else {
@@ -476,8 +531,11 @@ export const MusicView: React.FC = () => {
         };
         try {
           const found = await searchPublicMusicCatalog(q, resolverTarget, 25);
-          setOnlineResults(found);
+          if (!controller.signal.aborted) {
+            setOnlineResults(found);
+          }
         } catch (err) {
+          if (controller.signal.aborted) return;
           const msg = diagnoseMusicSourceError(err);
           setOnlineResults([]);
           setOnlineSearchErrors([{ name: resolverTarget.name, error: msg }]);
@@ -485,9 +543,93 @@ export const MusicView: React.FC = () => {
         }
       }
     } finally {
-      setOnlineSearching(false);
+      if (onlineSearchAbortRef.current === controller) {
+        setOnlineSearching(false);
+      }
     }
   };
+
+  const handleRetryFailedSource = async (sourceId: string) => {
+    const q = onlineQuery.trim();
+    const src = sources.find((s) => s.id === sourceId);
+    if (!q || !src || retryingSourceId) return;
+    setRetryingSourceId(sourceId);
+    try {
+      const { tracks: merged, addedCount } = await retrySingleSourceSearch({
+        source: src,
+        query: q,
+        existingTracks: onlineResults ?? [],
+        allSources: sources,
+        page: 1,
+        limit: 25,
+      });
+      setOnlineResults(merged);
+      setOnlineSearchErrors((prev) => prev.filter((item) => item.sourceId !== sourceId));
+      notify(
+        addedCount > 0
+          ? t('musicCenter.retrySourceSuccess', { name: src.name, count: addedCount })
+          : t('musicCenter.retrySourceEmpty', { name: src.name }),
+        addedCount > 0 ? 'success' : 'info'
+      );
+    } catch (err) {
+      const msg = diagnoseMusicSourceError(err);
+      setOnlineSearchErrors((prev) =>
+        prev.map((item) => (item.sourceId === sourceId ? { ...item, error: msg } : item))
+      );
+      notify(msg, 'error');
+    } finally {
+      setRetryingSourceId(null);
+    }
+  };
+
+  const handleLoadMoreOnlineResults = async () => {
+    const q = onlineQuery.trim();
+    if (!q || onlineLoadingMore || onlineSearching || searchableDynamicSources.length === 0) return;
+    const nextPage = onlinePage + 1;
+    onlineSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    onlineSearchAbortRef.current = controller;
+    setOnlineLoadingMore(true);
+    try {
+      const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
+      const result = await searchMultiSources({
+        query: q,
+        sources,
+        page: nextPage,
+        sourceIdFilter: selectedDyn ? selectedDyn.id : undefined,
+        concurrency: 4,
+        limitPerSource: 25,
+        signal: controller.signal,
+      });
+      if (result.cancelled || controller.signal.aborted) return;
+      const existing = onlineResults ?? [];
+      const { tracks: merged, addedCount } = mergeTrackPages(
+        existing,
+        result.songs,
+        sources.map((s) => s.id)
+      );
+      if (addedCount > 0) {
+        setOnlineResults(merged);
+        setOnlinePage(nextPage);
+        setHasMoreOnlineResults(addedCount >= 5);
+      } else {
+        setOnlineResults(merged);
+        setHasMoreOnlineResults(false);
+        notify(t('musicCenter.noMoreResults'), 'info');
+      }
+    } finally {
+      if (onlineSearchAbortRef.current === controller) {
+        setOnlineLoadingMore(false);
+      }
+    }
+  };
+
+  const handleCancelOnlineSearch = useCallback(() => {
+    onlineSearchAbortRef.current?.abort();
+    onlineSearchAbortRef.current = null;
+    setOnlineSearching(false);
+    setOnlineLoadingMore(false);
+  }, []);
 
   const handleOnlineSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -677,6 +819,7 @@ export const MusicView: React.FC = () => {
       window.setTimeout(() => onlineSearchInputRef.current?.focus(), 120);
     }
 
+    const firstWarning = imported.warnings?.[0];
     if (imported.skipped && imported.skipped.length > 0) {
       const summary = imported.skipped
         .slice(0, 2)
@@ -687,6 +830,14 @@ export const MusicView: React.FC = () => {
           ok: imported.sources.length,
           skipped: imported.skipped.length,
           summary,
+        }),
+        'warning'
+      );
+    } else if (firstWarning) {
+      notify(
+        t('music.pluginLargeWarningToast', {
+          name: firstWarning.sourceName || imported.sources[0]?.name || 'JS',
+          size: formatPluginSize(firstWarning.sizeBytes),
         }),
         'warning'
       );
@@ -717,6 +868,13 @@ export const MusicView: React.FC = () => {
     }
   };
 
+  const handlePluginMaxSizeMbChange = (mb: number) => {
+    const next = savePluginSecurityPolicy({ maxSizeBytes: mb * 1024 * 1024 });
+    const savedMb = Math.max(1, Math.round(next.maxSizeBytes / (1024 * 1024)));
+    setPluginMaxSizeMb(savedMb);
+    notify(t('music.pluginSizeLimitSaved', { limit: savedMb }), 'info');
+  };
+
   const importLocalPluginFiles = async (files: File[]) => {
     if (files.length === 0) return;
     setAddSourceError(null);
@@ -728,6 +886,7 @@ export const MusicView: React.FC = () => {
         const imported = await importSingleUrlSource({
           rawContent: text,
           name: sourceName.trim() || fallbackName,
+          fileSizeBytes: file.size,
         });
         applyImportedSingleUrlResult(imported);
       }
@@ -1229,10 +1388,11 @@ export const MusicView: React.FC = () => {
   const handleApplySourceUpdate = (src: MusicSourceConfig) => {
     const info = sourceUpdateMap[src.id];
     if (!info?.updatedSource) return;
+    recordPluginVersionSnapshot(src);
     clearPluginRuntimeCache(src.id);
-    setSources((prev) =>
-      prev.map((item) => (item.id === src.id ? { ...info.updatedSource!, id: src.id } : item))
-    );
+    musicCache.invalidateSource(src.id);
+    const merged = mergeUpdatedSourcePreservingConfig(src, info.updatedSource);
+    setSources((prev) => prev.map((item) => (item.id === src.id ? merged : item)));
     setSourceUpdateMap((prev) => {
       const next = { ...prev };
       delete next[src.id];
@@ -1240,16 +1400,110 @@ export const MusicView: React.FC = () => {
     });
     notify(
       t('music.sourceUpdated', {
-        name: info.updatedSource.name,
+        name: merged.name,
         version: info.latestVersion,
       }),
       'success'
     );
   };
 
+  const handleInstallNativeSource = (adapterId: NativeOpenAdapterId) => {
+    const cfg = createNativeOpenSourceConfig(adapterId);
+    setSources((prev) => (prev.some((s) => s.id === cfg.id) ? prev : [cfg, ...prev]));
+    setSelectedSourceId(cfg.id);
+    notify(t('musicCenter.nativeInstalledToast', { name: cfg.name }), 'success');
+  };
+
+  const handleToggleSourceEnabled = (sourceId: string) => {
+    musicCache.invalidateSource(sourceId);
+    setSources((prev) => toggleMusicSourceEnabled(prev, sourceId));
+  };
+
+  const handleRollbackSource = (src: MusicSourceConfig) => {
+    const outcome = applyPluginVersionRollback(src, 0);
+    if (!outcome) return;
+    clearPluginRuntimeCache(src.id);
+    musicCache.invalidateSource(src.id);
+    setSources((prev) => prev.map((item) => (item.id === src.id ? outcome.rolledBack : item)));
+    notify(
+      t('musicCenter.rollbackDone', {
+        name: outcome.rolledBack.name,
+        version: outcome.snapshot.version,
+      }),
+      'success'
+    );
+  };
+
+  const handleBatchEnableSources = (ids: string[], enabled: boolean) => {
+    const idSet = new Set(ids);
+    setSources((prev) =>
+      prev.map((src) => {
+        if (!idSet.has(src.id)) return src;
+        musicCache.invalidateSource(src.id);
+        return { ...src, enabled };
+      })
+    );
+  };
+
+  const handleBatchDeleteSources = (ids: string[]) => {
+    const idSet = new Set(ids);
+    for (const id of ids) {
+      clearPluginRuntimeCache(id);
+      musicCache.invalidateSource(id);
+      removePluginHistory(id);
+      stopIfSource(id);
+    }
+    setSources((prev) => prev.filter((s) => !idSet.has(s.id)));
+    setTracks((prev) => prev.filter((tr) => !idSet.has(tr.sourceId)));
+    setOnlineResults((prev) => (prev ? prev.filter((tr) => !idSet.has(tr.sourceId)) : null));
+    if (idSet.has(selectedSourceId)) setSelectedSourceId('all');
+    notify(t('musicCenter.batchDeletedToast', { count: ids.length }), 'info');
+  };
+
+  const handleDiagnoseSingle = async (src: MusicSourceConfig) => {
+    setDiagnosingSourceId(src.id);
+    try {
+      const report = await diagnoseMusicSource(src, { checkUpdate: Boolean(src.url) });
+      setDiagnosticsMap((prev) => ({ ...prev, [src.id]: report }));
+    } finally {
+      setDiagnosingSourceId(null);
+    }
+  };
+
+  const handleDiagnoseAll = async () => {
+    if (isDiagnosingAll || sources.length === 0) return;
+    setIsDiagnosingAll(true);
+    try {
+      const reports = await diagnoseAllMusicSources(sources, {
+        concurrency: 3,
+        onProgress: (report) => {
+          setDiagnosticsMap((prev) => ({ ...prev, [report.sourceId]: report }));
+        },
+      });
+      let ok = 0;
+      let partial = 0;
+      let err = 0;
+      for (const r of Object.values(reports)) {
+        if (r.status === 'healthy') ok += 1;
+        else if (r.status === 'partial') partial += 1;
+        else if (r.status === 'error') err += 1;
+      }
+      notify(
+        t('musicCenter.diagDoneToast', { ok, partial, err }),
+        err === 0 ? 'success' : 'warning'
+      );
+    } finally {
+      setIsDiagnosingAll(false);
+    }
+  };
+
   const handleProbeAllAndSort = async () => {
     if (isBatchProbing) return;
-    const dynamicSources = sources.filter((s) => s.type === 'plugin-js' || s.type === 'api-manifest');
+    const dynamicSources = sources.filter(
+      (s) =>
+        s.enabled !== false &&
+        (s.type === 'plugin-js' || s.type === 'api-manifest' || s.type === 'native-open')
+    );
     if (dynamicSources.length === 0) return;
     setIsBatchProbing(true);
     setSourceProbeMap((prev) => {
@@ -1329,9 +1583,12 @@ export const MusicView: React.FC = () => {
         });
         const updated = refreshed.sources[0];
         if (updated) {
+          recordPluginVersionSnapshot(src);
           clearPluginRuntimeCache(src.id);
-          setSources((prev) => prev.map((s) => (s.id === src.id ? { ...updated, id: src.id } : s)));
-          notify(t('music.pluginAdded', { name: updated.name }), 'success');
+          musicCache.invalidateSource(src.id);
+          const merged = mergeUpdatedSourcePreservingConfig(src, updated);
+          setSources((prev) => prev.map((s) => (s.id === src.id ? merged : s)));
+          notify(t('music.pluginAdded', { name: merged.name }), 'success');
         }
         return;
       }
@@ -1369,6 +1626,9 @@ export const MusicView: React.FC = () => {
         }
       }
     }
+    clearPluginRuntimeCache(src.id);
+    musicCache.invalidateSource(src.id);
+    removePluginHistory(src.id);
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
     setOnlineResults((prev) => (prev ? prev.filter((tr) => tr.sourceId !== src.id) : null));
@@ -1386,7 +1646,7 @@ export const MusicView: React.FC = () => {
       window.clearTimeout(confirmRemoveTimerRef.current);
     }
     setConfirmingRemoveSourceId(src.id);
-    notify(`再次点击确认移除音源「${src.name}」`, 'info');
+    notify(t('music.confirmRemoveSource', { name: src.name }), 'info');
     confirmRemoveTimerRef.current = window.setTimeout(() => {
       setConfirmingRemoveSourceId(null);
       confirmRemoveTimerRef.current = null;
@@ -1416,7 +1676,7 @@ export const MusicView: React.FC = () => {
     if (!src.url) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(src.url).then(() => {
-        notify(`已复制音源地址：${src.name}`, 'success');
+        notify(t('music.copySourceUrl', { name: src.name }), 'success');
       });
     }
   };
@@ -1425,51 +1685,59 @@ export const MusicView: React.FC = () => {
     try {
       const clip = (await navigator.clipboard.readText()).trim();
       if (!clip) {
-        notify('剪贴板为空', 'info');
+        notify(t('webtext.clipboardIsEmpty'), 'info');
         return;
       }
       setSourceUrl(clip);
       if (addSourceError) setAddSourceError(null);
-      notify('已粘贴音源链接', 'info');
+      notify(t('music.pastedSourceUrl'), 'info');
     } catch {
-      notify('请直接在输入框按 Ctrl/Cmd+V 粘贴', 'info');
+      notify(t('webtext.browserBlockedClipboardAccessPress'), 'info');
     }
   };
 
   const getSourceTooltip = (src: MusicSourceConfig): string => {
     const lines: string[] = [src.name];
     const typeLabel =
-      src.type === 'api-manifest'
-        ? 'API 清单源'
-        : src.type === 'plugin-js'
-          ? src.pluginFormat === 'lx'
-            ? 'LX 音源脚本'
-            : 'JS 插件音源'
-          : src.type === 'subsonic'
-            ? 'Subsonic / Navidrome'
-            : src.type === 'm3u'
-              ? 'M3U 播放列表'
-              : src.type === 'custom-json'
-                ? '自定义 JSON 源'
-                : '本地音乐文件';
-    lines.push(`类型：${typeLabel}`);
-    if (src.version) lines.push(`版本：${src.version}`);
-    if (src.author) lines.push(`作者：${src.author}`);
-    if (src.type === 'plugin-js' || src.type === 'api-manifest') {
+      src.type === 'native-open'
+        ? t('music.sourceTypeNativeOpen')
+        : src.type === 'api-manifest'
+          ? t('music.sourceTypeApiManifest')
+          : src.type === 'plugin-js'
+            ? src.pluginFormat === 'lx'
+              ? t('music.sourceTypeLxScript')
+              : t('music.sourceTypeJsPlugin')
+            : src.type === 'subsonic'
+              ? 'Subsonic / Navidrome'
+              : src.type === 'm3u'
+                ? t('music.sourceTypeM3u')
+                : src.type === 'custom-json'
+                  ? t('music.sourceTypeCustomJson')
+                  : t('music.sourceTypeLocal');
+    lines.push(t('music.tooltipType', { value: typeLabel }));
+    if (src.version) lines.push(t('music.tooltipVersion', { value: src.version }));
+    if (src.author) lines.push(t('music.tooltipAuthor', { value: src.author }));
+    if (src.type === 'plugin-js' || src.type === 'api-manifest' || src.type === 'native-open') {
       const caps: string[] = [];
-      if (src.capabilities?.search) caps.push('搜索');
-      if (src.capabilities?.resolveStream) caps.push('解析播放');
-      if (src.capabilities?.lyrics) caps.push('歌词');
-      if (caps.length > 0) lines.push(`能力：${caps.join(' / ')}`);
+      if (src.capabilities?.search) caps.push(t('music.capSearch'));
+      if (src.capabilities?.resolveStream) caps.push(t('music.capResolve'));
+      if (src.capabilities?.lyrics) caps.push(t('music.capLyrics'));
+      if (caps.length > 0) lines.push(t('music.tooltipCapabilities', { value: caps.join(' / ') }));
       if (src.supportedPlatforms && src.supportedPlatforms.length > 0) {
-        lines.push(`平台：${src.supportedPlatforms.join(', ')}`);
+        lines.push(t('music.tooltipPlatforms', { value: src.supportedPlatforms.join(', ') }));
+      }
+      if (src.pluginSizeBytes) {
+        lines.push(t('music.tooltipSize', { value: formatPluginSize(src.pluginSizeBytes) }));
+      }
+      if (src.pluginSha256) {
+        lines.push(`SHA-256: ${src.pluginSha256.slice(0, 12)}…`);
       }
     } else {
-      lines.push(`曲目：${src.trackCount}`);
+      lines.push(t('music.tooltipTracks', { count: src.trackCount }));
     }
-    if (src.url) lines.push(`地址：${src.url}`);
+    if (src.url) lines.push(t('music.tooltipUrl', { url: src.url }));
     if (src.lastSyncedAt) {
-      lines.push(`更新：${new Date(src.lastSyncedAt).toLocaleString()}`);
+      lines.push(t('music.tooltipUpdated', { time: new Date(src.lastSyncedAt).toLocaleString() }));
     }
     return lines.join('\n');
   };
@@ -1541,6 +1809,7 @@ export const MusicView: React.FC = () => {
   };
 
   const getSourceBadge = (src: MusicSourceConfig): string | null => {
+    if (src.type === 'native-open') return t('music.badgeNativeOpen');
     if (src.type === 'api-manifest') return t('music.badgeApiManifest');
     if (src.type === 'plugin-js') {
       if (src.pluginFormat === 'lx') return t('music.badgeLxPlugin');
@@ -1598,6 +1867,23 @@ export const MusicView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+          <button
+            type="button"
+            onClick={() => setShowSourceCenter((v) => !v)}
+            className="echo-btn-secondary"
+            style={
+              showSourceCenter
+                ? {
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'color-mix(in srgb, var(--accent) 40%, transparent)',
+                    color: 'var(--accent-text)',
+                  }
+                : undefined
+            }
+          >
+            <Layers className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+            <span>{t('musicCenter.title')}</span>
+          </button>
           <button
             type="button"
             onClick={() => localFileInputRef.current?.click()}
@@ -1723,6 +2009,42 @@ export const MusicView: React.FC = () => {
       ) : null}
       <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
 
+      {/* EchoShelf Music Source Center (Plaza / My Sources / Add / Diagnostics) */}
+      <MusicSourceCenter
+        open={showSourceCenter}
+        activeTab={sourceCenterTab}
+        sources={sources}
+        diagnosticsMap={diagnosticsMap}
+        sourceUpdateMap={sourceUpdateMap}
+        isDiagnosingAll={isDiagnosingAll}
+        diagnosingSourceId={diagnosingSourceId}
+        checkingUpdateSourceId={checkingUpdateSourceId}
+        locale={getRuntimeLocale() === 'en' ? 'en' : 'zh'}
+        t={t}
+        onTabChange={setSourceCenterTab}
+        onClose={() => setShowSourceCenter(false)}
+        onInstallNativeSource={handleInstallNativeSource}
+        onOpenAddFlow={(tab, triggerLocalFile) => {
+          setSourceTab(tab);
+          setShowAddPanel(true);
+          if (triggerLocalFile === 'plugin') {
+            window.setTimeout(() => pluginFileInputRef.current?.click(), 50);
+          } else if (triggerLocalFile === 'audio') {
+            window.setTimeout(() => localFileInputRef.current?.click(), 50);
+          }
+        }}
+        onToggleSourceEnabled={handleToggleSourceEnabled}
+        onMoveSource={handleMoveSource}
+        onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
+        onApplyUpdate={handleApplySourceUpdate}
+        onRollbackSource={handleRollbackSource}
+        onRemoveSource={handleRequestRemoveSource}
+        onBatchEnable={handleBatchEnableSources}
+        onBatchDelete={handleBatchDeleteSources}
+        onDiagnoseSingle={(src) => void handleDiagnoseSingle(src)}
+        onDiagnoseAll={() => void handleDiagnoseAll()}
+      />
+
       {/* Add Music Source Panel */}
       {showAddPanel && (
         <MusicAddSourcePanel
@@ -1736,6 +2058,7 @@ export const MusicView: React.FC = () => {
           duplicateSource={duplicateSource}
           busy={busy}
           pluginFileInputRef={pluginFileInputRef}
+          pluginMaxSizeMb={pluginMaxSizeMb}
           t={t}
           onSourceTabChange={setSourceTab}
           onSourceNameChange={setSourceName}
@@ -1743,6 +2066,7 @@ export const MusicView: React.FC = () => {
           onSubsonicUserChange={setSubsonicUser}
           onSubsonicPassChange={setSubsonicPass}
           onInlinePayloadChange={setInlinePayload}
+          onPluginMaxSizeMbChange={handlePluginMaxSizeMbChange}
           onClearError={() => setAddSourceError(null)}
           onCopyError={(msg) => {
             if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -1805,6 +2129,11 @@ export const MusicView: React.FC = () => {
         onlineSearching={onlineSearching}
         onlineResults={onlineResults}
         onlineSearchErrors={onlineSearchErrors}
+        retryingSourceId={retryingSourceId}
+        onRetryFailedSource={(srcId) => void handleRetryFailedSource(srcId)}
+        hasMoreOnlineResults={hasMoreOnlineResults}
+        onlineLoadingMore={onlineLoadingMore}
+        onLoadMoreOnlineResults={() => void handleLoadMoreOnlineResults()}
         publicSearchResolverName={activePublicSearchResolver?.name}
         browseOnlyMode={
           searchableDynamicSources.length === 0 && activePublicSearchResolver === null
@@ -1822,6 +2151,7 @@ export const MusicView: React.FC = () => {
         t={t}
         onOnlineQueryChange={setOnlineQuery}
         onOnlineSearch={(e) => void handleOnlineSearch(e)}
+        onCancelOnlineSearch={handleCancelOnlineSearch}
         onQuickSearch={(kw) => {
           setOnlineQuery(kw);
           void runOnlineSearch(kw);
@@ -1831,13 +2161,18 @@ export const MusicView: React.FC = () => {
         }
         onClearSearchHistory={() => setSearchHistory(clearMusicSearchHistory())}
         onClearAll={() => {
+          handleCancelOnlineSearch();
           setOnlineQuery('');
           setOnlineResults(null);
           setOnlineSearchErrors([]);
+          setOnlinePage(1);
+          setHasMoreOnlineResults(false);
         }}
         onClearResults={() => {
           setOnlineResults(null);
           setOnlineSearchErrors([]);
+          setOnlinePage(1);
+          setHasMoreOnlineResults(false);
         }}
         onAudioQualityChange={setAudioQuality}
         onPlayOnlineTrack={handlePlayOnlineTrack}
@@ -1969,7 +2304,7 @@ export const MusicView: React.FC = () => {
             window.clearTimeout(confirmDeletePlaylistTimerRef.current);
           }
           setConfirmingDeletePlaylistId(pl.id);
-          notify(`再次点击确认删除歌单「${pl.name}」`, 'info');
+          notify(t('playlist.confirmDelete', { name: pl.name }), 'info');
           confirmDeletePlaylistTimerRef.current = window.setTimeout(() => {
             setConfirmingDeletePlaylistId(null);
             confirmDeletePlaylistTimerRef.current = null;
@@ -1979,13 +2314,15 @@ export const MusicView: React.FC = () => {
         onShufflePlay={handleShufflePlayTracks}
         onExportPlaylistM3u={(name, list) => {
           if (list.length === 0) return;
-          const safeName = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'playlist';
-          exportTextFile(
-            exportTracksToM3u(list),
+          const safeName = sanitizeFilename(name) || 'playlist';
+          void exportTextFile(
             `echoshelf-${safeName}.m3u`,
+            exportTracksToM3u(list),
             'audio/x-mpegurl;charset=utf-8'
-          );
-          notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
+          ).then((result) => {
+            if (result === 'cancelled') return;
+            notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
+          });
         }}
         onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
         onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
@@ -2048,14 +2385,14 @@ export const MusicView: React.FC = () => {
           </div>
           <div className="text-sm font-semibold">
             {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
-              ? '没有匹配的曲目'
+              ? t('music.noMatchingTracksTitle')
               : activePlaylist
                 ? activePlaylist.name
                 : t('music.emptyTitle')}
           </div>
           <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
             {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
-              ? '试试更换关键词，或一键清空当前筛选条件查看全部曲目。'
+              ? t('music.noMatchingTracksHint')
               : activePlaylist
                 ? t('playlist.emptyHint')
                 : t('music.emptyHint')}
@@ -2071,7 +2408,7 @@ export const MusicView: React.FC = () => {
               className="echo-btn-secondary !h-8 !text-xs mt-1"
             >
               <X className="w-3.5 h-3.5" />
-              <span>清空筛选条件</span>
+              <span>{t('shelf.clearFilters')}</span>
             </button>
           )}
         </div>

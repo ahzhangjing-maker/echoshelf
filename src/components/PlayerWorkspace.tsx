@@ -350,21 +350,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     }, 30);
   }, []);
 
-  useEffect(() => {
-    setChapterQuery('');
-    setChapterDesc(false);
-    setFullTextQuery('');
-    setSearchHits([]);
-    setHasSearchedBook(false);
-  }, [activeBook?.id]);
-
   // Keyboard ergonomics inside immersive player workspace (panels 1-5, S sleep, V voice, R reader, L favorite, Esc popover)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openPopover !== 'none') {
+      if (e.key === 'Escape' && (openPopover !== 'none' || showPodcastSkipSheet)) {
         e.preventDefault();
         e.stopPropagation();
         setOpenPopover('none');
+        setShowPodcastSkipSheet(false);
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -378,29 +371,37 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      const openDialogCount = document.querySelectorAll('[role="dialog"]').length;
+      if (openDialogCount > (variant === 'modal' ? 1 : 0)) return;
 
       const k = e.key.toLowerCase();
       if (k === '1') {
         e.preventDefault();
         setPanelTab('transcript');
+        setStageView('panel');
       } else if (k === '2') {
         e.preventDefault();
         setPanelTab('chapters');
+        setStageView('panel');
       } else if (k === '3') {
         e.preventDefault();
         setPanelTab('search');
+        setStageView('panel');
       } else if (k === '4') {
         e.preventDefault();
         setPanelTab('queue');
+        setStageView('panel');
       } else if (k === '5') {
         e.preventDefault();
         setPanelTab('notes');
+        setStageView('panel');
       } else if (k === 's') {
         e.preventDefault();
+        setShowPodcastSkipSheet(false);
         setOpenPopover((prev) => (prev === 'sleep' ? 'none' : 'sleep'));
       } else if (k === 'v' && mode === 'tts') {
         e.preventDefault();
+        setShowPodcastSkipSheet(false);
         setOpenPopover((prev) => (prev === 'voice' ? 'none' : 'voice'));
       } else if (k === 'r' && canUseTts && activeBook?.id) {
         e.preventDefault();
@@ -412,7 +413,16 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openPopover, mode, canUseTts, activeBook?.id, openBookReader, toggleFavorite]);
+  }, [
+    openPopover,
+    showPodcastSkipSheet,
+    variant,
+    mode,
+    canUseTts,
+    activeBook?.id,
+    openBookReader,
+    toggleFavorite,
+  ]);
 
   useEffect(() => {
     setShowFullTranscript(false);
@@ -423,12 +433,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     // Switching books clears stale chapter filter, in-book search hits, and cancels any in-flight search
     searchRunIdRef.current += 1;
     setChapterQuery('');
+    setChapterDesc(false);
     setFullTextQuery('');
     setSearchHits([]);
     setHasSearchedBook(false);
     setIsSearchingBook(false);
     setOpenPopover('none');
     setShowPodcastSkipSheet(false);
+    setDriveModeOpen(false);
     setStageView('cover');
   }, [activeBook?.id]);
 
@@ -933,6 +945,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
                     className="echo-slider w-full"
                     aria-label={t('player.ttsProgressAria')}
+                    aria-valuetext={t('player.lineOf', {
+                      current: sentences.length > 0 ? currentSentenceIndex + 1 : 0,
+                      total: sentences.length,
+                    })}
                   />
                   <ScrubberBookmarkPins
                     pins={ttsPins}
@@ -1073,7 +1089,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 <button
                   type="button"
                   onClick={() => setShowPodcastSkipSheet(false)}
-                  aria-label={t('shelf.cancel')}
+                  aria-label={t('chapEd.close')}
                   className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
@@ -1094,6 +1110,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                       <button
                         key={sec}
                         type="button"
+                        aria-pressed={curSec === sec}
                         onClick={() => {
                           const nextIntro =
                             edge === 'intro' ? sec : (activeBook.skipIntroSec ?? 0);
@@ -1163,6 +1180,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             {isPodcast ? (
               <button
                 type="button"
+                aria-haspopup="true"
+                aria-expanded={showPodcastSkipSheet}
                 onClick={() => {
                   setOpenPopover('none');
                   setShowPodcastSkipSheet((v) => !v);
@@ -1301,6 +1320,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     <button
                       key={sz}
                       type="button"
+                      aria-pressed={settings.transcriptFontSize === sz}
                       onClick={() => updateSettings({ transcriptFontSize: sz })}
                       className="px-1.5 py-0.5 rounded text-[10px] uppercase cursor-pointer"
                       style={

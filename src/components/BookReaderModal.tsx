@@ -663,6 +663,8 @@ export const BookReaderModal: React.FC = () => {
         e.preventDefault();
         if (quotePayload) {
           setQuotePayload(null);
+        } else if (dictState) {
+          setDictState(null);
         } else if (textSelection) {
           setTextSelection(null);
         } else if (editingNoteParaIdx !== null) {
@@ -783,6 +785,7 @@ export const BookReaderModal: React.FC = () => {
     chapterIndex,
     chromeHidden,
     closeBookReader,
+    dictState,
     drawerTab,
     editingNoteParaIdx,
     flashHud,
@@ -1087,14 +1090,14 @@ export const BookReaderModal: React.FC = () => {
         setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
       } catch (err) {
         showToast(
-          err instanceof Error ? err.message : '段落翻译失败，请检查 AI 接口配置',
+          err instanceof Error ? err.message : t('reader.translateFailed'),
           'warning'
         );
       } finally {
         setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
       }
     },
-    [book, chapterIndex, settings.aiConfig, showToast]
+    [book, chapterIndex, settings.aiConfig, showToast, t]
   );
 
   const handleDismissTranslation = useCallback(
@@ -1582,7 +1585,11 @@ export const BookReaderModal: React.FC = () => {
                     style={{ color: tokens.muted }}
                   >
                     <span>
-                      {t('reader.charCount', { n: trimmedTextLen.toLocaleString() })}
+                      {t('reader.charCount', {
+                        n: trimmedTextLen.toLocaleString(
+                          resolvedLocale.startsWith('zh') ? 'zh-CN' : 'en-US'
+                        ),
+                      })}
                     </span>
                     <span>·</span>
                     <span>{t('reader.estMinutes', { n: estMinutes })}</span>
@@ -1675,8 +1682,8 @@ export const BookReaderModal: React.FC = () => {
             const totalMin = estimateReadingMinutes(rawText);
             const rate = Math.max(0.5, settings.ttsRate || 1);
             const remMin = Math.round(((totalMin * Math.max(0, 100 - chapterPct)) / 100) / rate);
-            if (remMin <= 0) return resolvedLocale.startsWith('zh') ? '本章即将读完' : '<1 min left';
-            return resolvedLocale.startsWith('zh') ? `本章约剩 ${remMin} 分钟` : `~${remMin}m left`;
+            if (remMin <= 0) return t('reader.chapterAlmostDone');
+            return t('reader.chapterRemainingMin', { min: remMin });
           })()}
           isThisBookSpeaking={isThisBookSpeaking}
           isThisBookPlaying={isThisBookPlaying}
@@ -1815,7 +1822,7 @@ export const BookReaderModal: React.FC = () => {
                   }}
                   className="p-1 rounded-full hover:opacity-80 cursor-pointer"
                   style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent-text)' }}
-                  aria-label="Play pronunciation"
+                  aria-label={t('reader.playPronunciation')}
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>

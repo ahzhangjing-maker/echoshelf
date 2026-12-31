@@ -548,8 +548,16 @@ export const openAICompatibleTtsAdapter: TTSEngineAdapter = {
       }
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 3000);
-      const res = await nativeFetch(`${base}/audio/voices`, { headers, signal: controller.signal, timeoutMs: 3000 });
-      window.clearTimeout(timer);
+      let res: Response;
+      try {
+        res = await nativeFetch(`${base}/audio/voices`, {
+          headers,
+          signal: controller.signal,
+          timeoutMs: 3000,
+        });
+      } finally {
+        window.clearTimeout(timer);
+      }
       if (res.ok) {
         const data = (await res.json()) as { voices?: string[] };
         if (Array.isArray(data.voices) && data.voices.length > 0) {
@@ -659,9 +667,9 @@ export const CURATED_DESKTOP_NEURAL_VOICES: UnifiedVoice[] = [
   { id: 'zh-CN-YunyangNeural', name: '云扬 Neural · 播音级新闻男声', engineId: 'desktop-neural', lang: 'zh-CN', category: '桌面免费神经男声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
   { id: 'zh-TW-HsiaoChenNeural', name: '曉臻 Neural · 台湾柔美中文女声', engineId: 'desktop-neural', lang: 'zh-TW', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
   { id: 'zh-HK-HiuMaanNeural', name: '曉曼 Neural · 粤语自然女声', engineId: 'desktop-neural', lang: 'zh-HK', category: '桌面免费神经女声', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
-  { id: 'en-US-AvaMultilingualNeural', name: 'Ava Multilingual Neural · Natural English', engineId: 'desktop-neural', lang: 'en-US', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
-  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew Multilingual Neural · Warm Male', engineId: 'desktop-neural', lang: 'en-US', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
-  { id: 'en-GB-SoniaNeural', name: 'Sonia Neural · British English', engineId: 'desktop-neural', lang: 'en-GB', category: 'English Neural', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-US-AvaMultilingualNeural', name: 'Ava 多语种神经音色 · 自然英语女声', engineId: 'desktop-neural', lang: 'en-US', category: '英文神经音色', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew 多语种神经音色 · 温暖英语男声', engineId: 'desktop-neural', lang: 'en-US', category: '英文神经音色', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
+  { id: 'en-GB-SoniaNeural', name: 'Sonia 神经音色 · 英式英语女声', engineId: 'desktop-neural', lang: 'en-GB', category: '英文神经音色', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
   { id: 'ja-JP-NanamiNeural', name: 'Nanami Neural · 日语自然女声', engineId: 'desktop-neural', lang: 'ja-JP', category: '日语音色', isLocal: false, supportsEmotion: false, supportsAudioExport: true },
 ];
 

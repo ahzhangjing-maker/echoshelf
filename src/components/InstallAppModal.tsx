@@ -1,6 +1,3 @@
-import type React from 'react';
-import { useMemo } from 'react';
-import { useModalEscape } from '../hooks/useModalEscape';
 import {
   Download,
   ExternalLink,
@@ -11,6 +8,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import type React from 'react';
+import { useMemo } from 'react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
+import { RELEASES_LATEST_URL } from '../utils/updater';
 
 interface InstallAppModalProps {
   open: boolean;
@@ -18,8 +20,6 @@ interface InstallAppModalProps {
   canPromptPwa: boolean;
   onPromptPwa: () => void;
 }
-
-const RELEASES_URL = 'https://github.com/ahzhangjing-maker/echoshelf/releases/latest';
 
 function detectPlatform(): 'ios' | 'android' | 'macos' | 'windows' | 'linux' {
   if (typeof navigator === 'undefined') return 'macos';
@@ -39,6 +39,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   canPromptPwa,
   onPromptPwa,
 }) => {
+  const { t } = useEchoShelf();
   const platform = useMemo(() => detectPlatform(), []);
   useModalEscape(open, onClose);
 
@@ -47,32 +48,38 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   const installers = [
     {
       id: 'windows',
-      name: 'Windows 桌面离线安装包',
-      formats: '.exe / .msi（Tauri 原生，体积约 6MB）',
+      name: t('installModal.windowsName'),
+      formats: t('installModal.windowsFormats'),
       icon: Laptop,
     },
     {
       id: 'macos',
-      name: 'macOS 桌面离线安装包',
-      formats: '.dmg（Apple Silicon / Intel 原生应用）',
+      name: t('installModal.macosName'),
+      formats: t('installModal.macosFormats'),
       icon: Laptop,
     },
     {
       id: 'linux',
-      name: 'Linux 桌面离线安装包',
-      formats: '.AppImage / .deb',
+      name: t('installModal.linuxName'),
+      formats: t('installModal.linuxFormats'),
       icon: Laptop,
     },
     {
+      id: 'ios',
+      name: t('installModal.iosName'),
+      formats: t('installModal.iosFormats'),
+      icon: Smartphone,
+    },
+    {
       id: 'android',
-      name: 'Android 手机离线安装包',
-      formats: '.apk（可直接下载安装，免应用商店）',
+      name: t('installModal.androidName'),
+      formats: t('installModal.androidFormats'),
       icon: Smartphone,
     },
     {
       id: 'offline-web',
-      name: '通用离线网页版压缩包',
-      formats: 'EchoShelf-offline-web.zip（可部署至本地/NAS）',
+      name: t('installModal.offlineWebName'),
+      formats: t('installModal.offlineWebFormats'),
       icon: Package,
     },
   ];
@@ -81,7 +88,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="安装客户端与下载离线包"
+      aria-label={t('installModal.title')}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -92,12 +99,12 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-serif-editorial font-bold text-lg">
             <Download className="w-5 h-5 text-[var(--accent-text)]" />
-            <span>安装客户端与下载离线包</span>
+            <span>{t('installModal.title')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t('installModal.close')}
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -115,13 +122,13 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         >
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
-            <span>方式一：浏览器秒装 PWA（推荐 · 全端 0 风险警告）</span>
+            <span>{t('installModal.pwaTitle')}</span>
           </div>
 
           {canPromptPwa ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                当前浏览器支持原生 PWA 一键安装，安装后即可以独立 App 窗口离线使用。
+                {t('installModal.pwaPromptDesc')}
               </p>
               <button
                 type="button"
@@ -129,25 +136,30 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-white shrink-0 cursor-pointer"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                立即安装到本机
+                {t('installModal.pwaInstallNow')}
               </button>
             </div>
           ) : platform === 'ios' ? (
-            <div className="space-y-2 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <div
+              className="space-y-2 text-xs leading-relaxed"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               <p className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                iPhone / iPad（Safari）3 步安装到主屏幕：
+                {t('installModal.iosSafariTitle')}
               </p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>
-                  点击 Safari 底部工具栏的 <Share className="inline w-3.5 h-3.5 mx-0.5 text-[var(--accent-text)]" />「分享」按钮
+                  {t('installModal.iosSafariStep1Before')}{' '}
+                  <Share className="inline w-3.5 h-3.5 mx-0.5 text-[var(--accent-text)]" />{' '}
+                  {t('installModal.iosSafariStep1After')}
                 </li>
-                <li>向上滑动菜单，选择「添加到主屏幕」</li>
-                <li>确认图标名称为 EchoShelf，点击右上角「添加」即可像原生 App 一样打开</li>
+                <li>{t('installModal.iosSafariStep2')}</li>
+                <li>{t('installModal.iosSafariStep3')}</li>
               </ol>
             </div>
           ) : (
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              在 Chrome / Edge 地址栏右侧点击「安装 EchoShelf」图标（macOS Safari 17+ 可点击顶部菜单「文件 → 添加到程序坞」），即可直接以独立桌面 App 形态运行。
+              {t('installModal.desktopBrowserHint')}
             </p>
           )}
         </section>
@@ -155,9 +167,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         {/* Native Offline Installers via GitHub Releases */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">方式二：下载各平台原生离线安装包</h3>
+            <h3 className="text-sm font-semibold">{t('installModal.nativeTitle')}</h3>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              GitHub Releases 官方构建
+              {t('installModal.officialBuilds')}
             </span>
           </div>
 
@@ -168,7 +180,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               return (
                 <a
                   key={item.id}
-                  href={RELEASES_URL}
+                  href={RELEASES_LATEST_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center justify-between gap-3 p-3 rounded-2xl border transition-colors hover:border-[var(--accent)]"
@@ -197,11 +209,14 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                             className="px-1.5 py-0.5 rounded text-[10px] font-medium text-white shrink-0"
                             style={{ backgroundColor: 'var(--accent)' }}
                           >
-                            当前系统
+                            {t('installModal.currentPlatform')}
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      <div
+                        className="text-[11px] truncate mt-0.5"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
                         {item.formats}
                       </div>
                     </div>
@@ -221,21 +236,26 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             }}
           >
             <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              为什么离线安装包会提示「未知开发者 / 存在风险」？
+              {t('installModal.warningTitle')}
             </div>
             <p>
-              本项目为 MIT 开源软件，所有安装包由 GitHub Actions 云端从公开源码直接构建，附带 <code className="font-mono">SHA256SUMS.txt</code> 校验和；因未购买商业签名证书，首次安装会触发系统默认提醒：
+              {t('installModal.warningIntroBefore')}{' '}
+              <code className="font-mono">SHA256SUMS.txt</code>{' '}
+              {t('installModal.warningIntroAfter')}
             </p>
             <ul className="list-disc list-inside space-y-0.5">
               <li>
-                <strong>Windows</strong>：浏览器选「保留」，SmartScreen 弹窗点「更多信息 → 仍要运行」
+                <strong>Windows</strong>: {t('installModal.warningWin')}
               </li>
               <li>
-                <strong>macOS</strong>：拖入应用程序后右键选「打开」，或在终端运行{' '}
+                <strong>macOS</strong>: {t('installModal.warningMacBefore')}{' '}
                 <code className="font-mono">xattr -cr /Applications/EchoShelf.app</code>
               </li>
               <li>
-                <strong>Android</strong>：点击「仍然下载」并允许安装未知来源应用
+                <strong>iOS</strong>: {t('installModal.warningIos')}
+              </li>
+              <li>
+                <strong>Android</strong>: {t('installModal.warningAndroid')}
               </li>
             </ul>
           </div>

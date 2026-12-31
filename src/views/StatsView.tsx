@@ -1,6 +1,3 @@
-import type React from 'react';
-import { translate } from '../i18n/index';
-import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -27,44 +24,46 @@ import {
   Upload,
   Wifi,
 } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
-import { ListeningHeatmap } from '../components/ListeningHeatmap';
-import { StatsOverview } from './stats/StatsOverview';
-import { CrossPillarAnalyticsCard } from './stats/CrossPillarAnalyticsCard';
-import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
-import {
-  CURRENT_SCHEMA_VERSION,
-  getV1MigrationSnapshot,
-  rollbackStorageToV1,
-} from '../storage/migrations';
-import {
-  clearAllCachedAudio,
-  clearBookCachedAudio,
-  getCachedAudioBreakdown,
-  getMediaDbSummary,
-  type BookCacheUsage,
-  type MediaDbSummary,
-} from '../storage/mediaDb';
-import {
-  downloadBackupFromWebDav,
-  testWebDavConnection,
-  uploadBackupToWebDav,
-} from '../sync/webdavSync';
-import { copyTextToClipboard, exportBinaryFile, exportTextFile } from '../utils/exportHelper';
-import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
-import {
-  formatDurationHuman,
-  formatRelativeTime,
-  getPastDateKeys,
-  getTodayDateKey,
-} from '../utils/format';
 import {
   hasReadableText,
   loadAllHighlights,
   loadDailyGoalMinutes,
   saveDailyGoalMinutes,
 } from '../reader/readerPrefs';
+import { disableStoragePersistence, parseLibraryBackup } from '../storage/libraryStore';
+import {
+  type BookCacheUsage,
+  clearAllCachedAudio,
+  clearBookCachedAudio,
+  getCachedAudioBreakdown,
+  getMediaDbSummary,
+  type MediaDbSummary,
+} from '../storage/mediaDb';
+import {
+  CURRENT_SCHEMA_VERSION,
+  getV1MigrationSnapshot,
+  rollbackStorageToV1,
+} from '../storage/migrations';
+import {
+  downloadBackupFromWebDav,
+  testWebDavConnection,
+  uploadBackupToWebDav,
+} from '../sync/webdavSync';
+import { copyTextToClipboard, exportBinaryFile, exportTextFile } from '../utils/exportHelper';
+import {
+  formatDurationHuman,
+  formatRelativeTime,
+  getPastDateKeys,
+  getTodayDateKey,
+} from '../utils/format';
+import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
+import { CrossPillarAnalyticsCard } from './stats/CrossPillarAnalyticsCard';
+import { StatsOverview } from './stats/StatsOverview';
 
 /**
  * Isolated live-stats dashboard subscribing to ListeningStatsContext (5s ticks while playing)
@@ -72,7 +71,7 @@ import {
  */
 const StatsLiveDashboard: React.FC = () => {
   const { dailyStats, history } = useListeningStats();
-  const { books, notes, playBook, openBookReader, resolvedLocale, showToast } = useEchoShelf();
+  const { books, notes, playBook, openBookReader, resolvedLocale, showToast, t } = useEchoShelf();
   const [dailyGoalMin, setDailyGoalMin] = useState<number>(() => loadDailyGoalMinutes());
   const [exportingPoster, setExportingPoster] = useState(false);
   const totalHighlightsCount = useMemo(() => loadAllHighlights().length, [books.length]);
@@ -123,29 +122,29 @@ const StatsLiveDashboard: React.FC = () => {
   const metricCards = useMemo(
     () => [
       {
-        label: translate(resolvedLocale, 'stats.listenedToday'),
+        label: t('stats.listenedToday'),
         value:
           summary.todaySeconds >= 60
             ? formatDurationHuman(summary.todaySeconds, resolvedLocale)
-            : translate(resolvedLocale, 'stats.s', { p0: summary.todaySeconds }),
+            : t('stats.s', { p0: summary.todaySeconds }),
         icon: Clock,
       },
       {
-        label: translate(resolvedLocale, 'stats.totalListening'),
+        label: t('stats.totalListening'),
         value:
           summary.totalSeconds >= 60
             ? formatDurationHuman(summary.totalSeconds, resolvedLocale)
-            : translate(resolvedLocale, 'stats.s', { p0: summary.totalSeconds }),
+            : t('stats.s', { p0: summary.totalSeconds }),
         icon: Award,
       },
       {
-        label: translate(resolvedLocale, 'stats.currentStreak'),
-        value: translate(resolvedLocale, 'stats.days', { p0: summary.streak }),
+        label: t('stats.currentStreak'),
+        value: t('stats.days', { p0: summary.streak }),
         icon: Flame,
       },
       {
-        label: translate(resolvedLocale, 'stats.libraryNotes'),
-        value: translate(resolvedLocale, 'stats.booksNotes', {
+        label: t('stats.libraryNotes'),
+        value: t('stats.booksNotes', {
           p0: books.length,
           p1: notes.length + totalHighlightsCount,
         }),
@@ -159,6 +158,7 @@ const StatsLiveDashboard: React.FC = () => {
       summary.streak,
       summary.todaySeconds,
       summary.totalSeconds,
+      t,
       totalHighlightsCount,
     ]
   );
@@ -170,6 +170,7 @@ const StatsLiveDashboard: React.FC = () => {
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
   const handleExportReportPoster = async () => {
+    if (exportingPoster) return;
     setExportingPoster(true);
     try {
       const topTitles = [...books]
@@ -187,14 +188,11 @@ const StatsLiveDashboard: React.FC = () => {
         topBookTitles: topTitles,
         locale: resolvedLocale === 'en' ? 'en' : 'zh',
       });
-      const result = await exportBinaryFile(
-        `echoshelf-report-${getTodayDateKey()}.png`,
-        blob
-      );
+      const result = await exportBinaryFile(`echoshelf-report-${getTodayDateKey()}.png`, blob);
       if (result === 'cancelled') return;
-      showToast(translate(resolvedLocale, 'stats.reportPosterReady'), 'success');
+      showToast(t('stats.reportPosterReady'), 'success');
     } catch {
-      showToast(translate(resolvedLocale, 'quote.failedToExportQuoteCard'), 'error');
+      showToast(t('quote.failedToExportQuoteCard'), 'error');
     } finally {
       setExportingPoster(false);
     }
@@ -218,9 +216,7 @@ const StatsLiveDashboard: React.FC = () => {
             ) : (
               <Target className="w-4 h-4 text-[var(--accent-text)]" />
             )}
-            <span className="font-semibold text-sm">
-              {translate(resolvedLocale, 'stats.dailyGoalTitle')}
-            </span>
+            <span className="font-semibold text-sm">{t('stats.dailyGoalTitle')}</span>
             <span
               className="text-xs font-tabular font-medium px-2 py-0.5 rounded-full"
               style={{
@@ -228,7 +224,7 @@ const StatsLiveDashboard: React.FC = () => {
                 color: goalReached ? 'var(--success)' : 'var(--accent)',
               }}
             >
-              {translate(resolvedLocale, 'stats.dailyGoalProgress', {
+              {t('stats.dailyGoalProgress', {
                 done: todayMinutes,
                 target: dailyGoalMin,
               })}
@@ -247,7 +243,7 @@ const StatsLiveDashboard: React.FC = () => {
               ) : (
                 <Share2 className="w-3 h-3" />
               )}
-              <span>{translate(resolvedLocale, 'stats.exportReportPoster')}</span>
+              <span>{t('stats.exportReportPoster')}</span>
             </button>
             {[15, 30, 45, 60].map((min) => (
               <button
@@ -284,11 +280,14 @@ const StatsLiveDashboard: React.FC = () => {
             }}
           />
         </div>
-        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+        <div
+          className="flex items-center justify-between text-[11px]"
+          style={{ color: 'var(--text-muted)' }}
+        >
           <span>
             {goalReached
-              ? translate(resolvedLocale, 'stats.dailyGoalReached')
-              : translate(resolvedLocale, 'stats.dailyGoalRemaining', { rem: goalRemaining })}
+              ? t('stats.dailyGoalReached')
+              : t('stats.dailyGoalRemaining', { rem: goalRemaining })}
           </span>
           <span className="font-mono font-semibold">{goalPct}%</span>
         </div>
@@ -315,12 +314,12 @@ const StatsLiveDashboard: React.FC = () => {
       >
         <div className="flex items-center gap-2 font-semibold text-base">
           <History className="w-4 h-4 text-[var(--accent-text)]" />
-          <span>最近收听记录</span>
+          <span>{t('stats.recentHistoryTitle')}</span>
         </div>
 
         {history.length === 0 ? (
           <p className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
-            暂无收听记录，回到书架点击任意书籍即可开始记录你的听书足迹。
+            {t('stats.recentHistoryEmpty')}
           </p>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -333,10 +332,13 @@ const StatsLiveDashboard: React.FC = () => {
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="min-w-0">
-                    <div className="font-medium text-sm truncate">《{entry.bookTitle}》</div>
+                    <div className="font-medium text-sm truncate">
+                      {t('fmt.bookTitle', { name: entry.bookTitle })}
+                    </div>
                     <div className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {entry.chapterTitle} · {entry.mode === 'audio' ? '原声' : 'TTS'} ·{' '}
-                      {formatRelativeTime(entry.playedAt)}
+                      {entry.chapterTitle} ·{' '}
+                      {entry.mode === 'audio' ? t('stats.modeAudio') : t('stats.modeTts')} ·{' '}
+                      {formatRelativeTime(entry.playedAt, resolvedLocale)}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -351,7 +353,7 @@ const StatsLiveDashboard: React.FC = () => {
                         }}
                       >
                         <BookOpen className="w-3 h-3" />
-                        <span>{translate(resolvedLocale, 'reader.openBtn')}</span>
+                        <span>{t('reader.openBtn')}</span>
                       </button>
                     )}
                     <button
@@ -371,7 +373,7 @@ const StatsLiveDashboard: React.FC = () => {
                       }}
                     >
                       <Play className="w-3 h-3 fill-current" />
-                      <span>续听</span>
+                      <span>{t('stats.resumeListenBtn')}</span>
                     </button>
                   </div>
                 </div>
@@ -395,6 +397,7 @@ export const StatsView: React.FC = () => {
     restoreBackupPayload,
     resolvedLocale,
     showToast,
+    t,
   } = useEchoShelf();
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -403,6 +406,7 @@ export const StatsView: React.FC = () => {
   const [pastedBackupJson, setPastedBackupJson] = useState('');
   const [includeStoredText, setIncludeStoredText] = useState(false);
   const [includeSyncSecrets, setIncludeSyncSecrets] = useState(false);
+  const [isBackupBusy, setIsBackupBusy] = useState(false);
 
   // Storage & Migration state
   const [mediaSummary, setMediaSummary] = useState<MediaDbSummary | null>(null);
@@ -431,10 +435,7 @@ export const StatsView: React.FC = () => {
   const [clearingBookId, setClearingBookId] = useState<string | null>(null);
   const [clearingAllCache, setClearingAllCache] = useState(false);
 
-  const bookTitleById = useMemo(
-    () => new Map(books.map((b) => [b.id, b.title])),
-    [books]
-  );
+  const bookTitleById = useMemo(() => new Map(books.map((b) => [b.id, b.title])), [books]);
 
   const formatCacheBytes = (bytes: number): string =>
     bytes >= 1024 * 1024
@@ -456,6 +457,7 @@ export const StatsView: React.FC = () => {
   }, [books.length]);
 
   const handleClearBookCache = async (item: BookCacheUsage, displayTitle: string) => {
+    if (clearingBookId || clearingAllCache) return;
     setClearingBookId(item.bookId);
     try {
       const res = await clearBookCachedAudio(item.bookId);
@@ -466,17 +468,22 @@ export const StatsView: React.FC = () => {
       setMediaSummary(summary);
       setCacheBreakdown(breakdown);
       showToast(
-        `已清理《${displayTitle}》离线缓存（${res.deletedCount} 个章节，释放 ${formatCacheBytes(res.freedBytes)}）`,
+        t('stats.clearBookCacheSuccess', {
+          title: displayTitle,
+          count: res.deletedCount,
+          size: formatCacheBytes(res.freedBytes),
+        }),
         'success'
       );
     } catch {
-      showToast('清理离线缓存失败，请稍后重试', 'error');
+      showToast(t('stats.clearCacheFailed'), 'error');
     } finally {
       setClearingBookId(null);
     }
   };
 
   const handleClearAllCache = async () => {
+    if (clearingAllCache || clearingBookId) return;
     setClearingAllCache(true);
     try {
       const res = await clearAllCachedAudio();
@@ -487,14 +494,14 @@ export const StatsView: React.FC = () => {
       setMediaSummary(summary);
       setCacheBreakdown(breakdown);
       showToast(
-        translate(resolvedLocale, 'stats.clearAllCacheSuccess', {
+        t('stats.clearAllCacheSuccess', {
           count: res.deletedCount,
           size: formatCacheBytes(res.freedBytes),
         }),
         'success'
       );
     } catch {
-      showToast('清理离线缓存失败，请稍后重试', 'error');
+      showToast(t('stats.clearCacheFailed'), 'error');
     } finally {
       setClearingAllCache(false);
     }
@@ -510,17 +517,23 @@ export const StatsView: React.FC = () => {
   };
 
   const handleTestWebDav = async () => {
+    if (isSyncingDav) return;
     setIsSyncingDav(true);
     try {
       const res = await testWebDavConnection(settings.webdavConfig);
       setDavStatusMsg(res.message);
       showToast(res.message, res.ok ? 'success' : 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('stats.webdavSyncFailed');
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
     } finally {
       setIsSyncingDav(false);
     }
   };
 
   const handleSyncNowWebDav = async () => {
+    if (isSyncingDav) return;
     setIsSyncingDav(true);
     setDavConflictMsg(null);
     try {
@@ -532,14 +545,14 @@ export const StatsView: React.FC = () => {
       updateWebdav({ lastSyncedAt: Date.now() });
       const mergedMusicSources = res.mergedPayload.musicSync?.sources.length ?? 0;
       const mergedPlaylists = res.mergedPayload.musicSync?.playlists.length ?? 0;
-      const msg = translate(resolvedLocale, 'webdav.syncNowDone', {
+      const msg = t('webdav.syncNowDone', {
         books: res.mergedPayload.books.length,
         musicSources: mergedMusicSources,
         playlists: mergedPlaylists,
       });
       setDavStatusMsg(msg);
       if (res.conflictSummary?.hasConflicts) {
-        const conflictNotice = translate(resolvedLocale, 'webdav.conflictMergedNotice', {
+        const conflictNotice = t('webdav.conflictMergedNotice', {
           remoteBooks: res.conflictSummary.newerRemoteBooks,
           localBooks: res.conflictSummary.newerLocalBooks,
           remotePlaylists: res.conflictSummary.remoteOnlyPlaylists,
@@ -550,7 +563,7 @@ export const StatsView: React.FC = () => {
         showToast(msg, 'success');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'WebDAV 同步失败';
+      const msg = err instanceof Error ? err.message : t('stats.webdavSyncFailed');
       setDavStatusMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -559,13 +572,14 @@ export const StatsView: React.FC = () => {
   };
 
   const handlePushWebDav = async () => {
+    if (isSyncingDav) return;
     setIsSyncingDav(true);
     setDavConflictMsg(null);
     try {
       const payload = await exportBackupPayload({ includeSecrets: includeSyncSecrets });
       await uploadBackupToWebDav(settings.webdavConfig, payload, { forceOverwrite: true });
       updateWebdav({ lastSyncedAt: Date.now() });
-      const msg = translate(resolvedLocale, 'webdav.pushOverwriteDone', {
+      const msg = t('webdav.pushOverwriteDone', {
         books: payload.books.length,
         musicSources: payload.musicSync?.sources.length ?? 0,
         playlists: payload.musicSync?.playlists.length ?? 0,
@@ -573,7 +587,7 @@ export const StatsView: React.FC = () => {
       setDavStatusMsg(msg);
       showToast(msg, 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '上传至 WebDAV 失败';
+      const msg = err instanceof Error ? err.message : t('stats.webdavPushFailed');
       setDavStatusMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -582,16 +596,17 @@ export const StatsView: React.FC = () => {
   };
 
   const handlePullWebDav = async () => {
+    if (isSyncingDav) return;
     setIsSyncingDav(true);
     setDavConflictMsg(null);
     try {
       const payload = await downloadBackupFromWebDav(settings.webdavConfig);
       await restoreBackupPayload(payload, 'replace');
       updateWebdav({ lastSyncedAt: Date.now() });
-      const msg = translate(resolvedLocale, 'webdav.pullOverwriteDone');
+      const msg = t('webdav.pullOverwriteDone');
       setDavStatusMsg(msg);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '从 WebDAV 拉取失败';
+      const msg = err instanceof Error ? err.message : t('stats.webdavPullFailed');
       setDavStatusMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -606,52 +621,100 @@ export const StatsView: React.FC = () => {
       // during the reload window.
       disableStoragePersistence();
       pause();
-      showToast('已恢复迁移前的数据快照（当前数据已自动备份），即将刷新应用生效...', 'info');
+      showToast(t('stats.rollbackSuccess'), 'info');
       window.setTimeout(() => window.location.reload(), 900);
     } else {
-      showToast('回滚失败：未找到可用快照，或无法备份当前数据', 'warning');
+      showToast(t('stats.rollbackFailed'), 'warning');
     }
   };
 
   const handleExportBackup = async () => {
-    const payload = await exportBackupPayload({ includeStoredText });
-    const json = JSON.stringify(payload, null, 2);
-    const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
-    const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
-    if (result === 'cancelled') return;
-    if (result === 'copied') {
-      showToast(`已将备份 JSON 复制到剪贴板（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
-    } else if (result === 'shared') {
-      showToast(`已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
-    } else {
-      showToast(`已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`);
+    if (isBackupBusy) return;
+    setIsBackupBusy(true);
+    try {
+      const payload = await exportBackupPayload({ includeStoredText });
+      const json = JSON.stringify(payload, null, 2);
+      const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
+      const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
+      if (result === 'cancelled') return;
+      if (result === 'copied') {
+        showToast(
+          t('settings.backupCopiedToast', {
+            books: payload.books.length,
+            notes: payload.notes.length,
+          }),
+          'success'
+        );
+      } else if (result === 'shared') {
+        showToast(
+          t('settings.backupSharedToast', {
+            books: payload.books.length,
+            notes: payload.notes.length,
+          }),
+          'success'
+        );
+      } else {
+        showToast(
+          t('settings.backupExportedToast', {
+            books: payload.books.length,
+            notes: payload.notes.length,
+          }),
+          'success'
+        );
+      }
+    } catch {
+      showToast(t('settings.backupFailedToast'), 'error');
+    } finally {
+      setIsBackupBusy(false);
     }
   };
 
   const handleCopyBackup = async () => {
-    const payload = await exportBackupPayload({ includeStoredText });
-    const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
-    showToast(
-      ok
-        ? `已复制完整 JSON 备份到剪贴板（${payload.books.length} 本书）`
-        : '复制失败，请改用导出文件'
-    );
+    if (isBackupBusy) return;
+    setIsBackupBusy(true);
+    try {
+      const payload = await exportBackupPayload({ includeStoredText });
+      const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
+      showToast(
+        ok
+          ? t('stats.backupCopiedShort', { books: payload.books.length })
+          : t('stats.copyBackupFailed'),
+        ok ? 'success' : 'error'
+      );
+    } catch {
+      showToast(t('stats.copyBackupFailed'), 'error');
+    } finally {
+      setIsBackupBusy(false);
+    }
   };
 
   const handleRestoreRawJson = async (rawText: string) => {
+    if (isBackupBusy) return;
+    setIsBackupBusy(true);
     try {
       const payload = parseLibraryBackup(rawText);
       await restoreBackupPayload(payload, restoreStrategy);
       setPastedBackupJson('');
       setShowPasteRestore(false);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '备份恢复失败');
+      showToast(err instanceof Error ? err.message : t('stats.restoreBackupFailed'), 'error');
+    } finally {
+      setIsBackupBusy(false);
     }
   };
 
   const handleRestoreFile = async (file: File) => {
-    const text = await file.text();
-    await handleRestoreRawJson(text);
+    if (isBackupBusy) return;
+    setIsBackupBusy(true);
+    try {
+      const text = await file.text();
+      const payload = parseLibraryBackup(text);
+      await restoreBackupPayload(payload, restoreStrategy);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('stats.restoreBackupFailed'), 'error');
+    } finally {
+      setIsBackupBusy(false);
+    }
   };
 
   return (
@@ -659,11 +722,9 @@ export const StatsView: React.FC = () => {
       <header className="echo-page-header">
         <div>
           <h2 className="font-serif-editorial echo-page-title">
-            {translate(resolvedLocale, 'stats.listeningStatsLocalData')}
+            {t('stats.listeningStatsLocalData')}
           </h2>
-          <p className="echo-page-desc">
-            {translate(resolvedLocale, 'stats.allListeningHistoryBackupsAnd')}
-          </p>
+          <p className="echo-page-desc">{t('stats.allListeningHistoryBackupsAnd')}</p>
         </div>
       </header>
 
@@ -683,10 +744,10 @@ export const StatsView: React.FC = () => {
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
               <DatabaseBackup className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>本地数据备份与恢复</span>
+              <span>{t('stats.backupTitle')}</span>
             </h3>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              导出书架书目、播放进度、全部书签笔记、收听统计与偏好设置为标准 JSON 文件，换设备或清理浏览器缓存前一键迁移。（注：本地导入的大体积音频与全文文件保存在浏览器 IndexedDB，跨设备需重新导入原文件。）
+              {t('stats.backupDesc')}
             </p>
           </div>
         </div>
@@ -694,31 +755,33 @@ export const StatsView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            disabled={isBackupBusy}
             onClick={() => void handleExportBackup()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95 disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <Download className="w-4 h-4" />
-            <span>导出 JSON 备份</span>
+            <span>{t('stats.exportJsonBtn')}</span>
           </button>
 
           <button
             type="button"
+            disabled={isBackupBusy}
             onClick={() => void handleCopyBackup()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-60"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
             <Copy className="w-4 h-4" />
-            <span>复制 JSON</span>
+            <span>{t('stats.copyJsonBtn')}</span>
           </button>
 
           <label
             className="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none"
             style={{ color: 'var(--text-secondary)' }}
-            title="勾选后会把保存在 IndexedDB 中的大章节正文一并写入备份 JSON，换设备恢复更完整"
+            title={t('stats.embedTextTitle')}
           >
             <input
               type="checkbox"
@@ -726,7 +789,7 @@ export const StatsView: React.FC = () => {
               onChange={(e) => setIncludeStoredText(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>内嵌 IndexedDB 章节正文</span>
+            <span>{t('stats.embedTextLabel')}</span>
           </label>
 
           <div
@@ -743,11 +806,15 @@ export const StatsView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
                 restoreStrategy === 'merge'
-                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)', boxShadow: 'var(--shadow-card)' }
+                  ? {
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--accent-text)',
+                      boxShadow: 'var(--shadow-card)',
+                    }
                   : { color: 'var(--text-muted)' }
               }
             >
-              合并恢复
+              {t('stats.strategyMerge')}
             </button>
             <button
               type="button"
@@ -756,11 +823,15 @@ export const StatsView: React.FC = () => {
               className="px-2.5 py-1.5 rounded-lg cursor-pointer font-medium"
               style={
                 restoreStrategy === 'replace'
-                  ? { backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)', boxShadow: 'var(--shadow-card)' }
+                  ? {
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--accent-text)',
+                      boxShadow: 'var(--shadow-card)',
+                    }
                   : { color: 'var(--text-muted)' }
               }
             >
-              覆盖恢复
+              {t('stats.strategyReplace')}
             </button>
           </div>
 
@@ -777,15 +848,16 @@ export const StatsView: React.FC = () => {
           />
           <button
             type="button"
+            disabled={isBackupBusy}
             onClick={() => backupInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-60"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
             <Upload className="w-4 h-4" />
-            <span>从文件恢复</span>
+            <span>{t('stats.restoreFromFileBtn')}</span>
           </button>
 
           <button
@@ -799,7 +871,7 @@ export const StatsView: React.FC = () => {
             }}
           >
             <ClipboardPaste className="w-4 h-4" />
-            <span>粘贴 JSON 恢复</span>
+            <span>{t('stats.pasteJsonRestoreBtn')}</span>
           </button>
         </div>
 
@@ -815,8 +887,8 @@ export const StatsView: React.FC = () => {
                   setShowPasteRestore(false);
                 }
               }}
-              aria-label="粘贴 EchoShelf JSON 备份内容"
-              placeholder='在此粘贴 EchoShelf 导出的 JSON 备份内容...'
+              aria-label={t('stats.pasteBackupAria')}
+              placeholder={t('stats.pasteBackupPlaceholder')}
               className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -831,16 +903,18 @@ export const StatsView: React.FC = () => {
                 className="px-3.5 py-1.5 rounded-xl text-xs cursor-pointer"
                 style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
               >
-                取消
+                {t('stats.cancel')}
               </button>
               <button
                 type="button"
-                disabled={!pastedBackupJson.trim()}
-                onClick={() => handleRestoreRawJson(pastedBackupJson)}
+                disabled={isBackupBusy || !pastedBackupJson.trim()}
+                onClick={() => void handleRestoreRawJson(pastedBackupJson)}
                 className="px-4 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)' }}
               >
-                确认{restoreStrategy === 'merge' ? '合并' : '覆盖'}恢复
+                {restoreStrategy === 'merge'
+                  ? t('stats.confirmMergeRestore')
+                  : t('stats.confirmReplaceRestore')}
               </button>
             </div>
           </div>
@@ -860,10 +934,10 @@ export const StatsView: React.FC = () => {
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
               <Cloud className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>可选 WebDAV 同步（默认关闭 · 绝不自动上传）</span>
+              <span>{t('stats.webdavTitle')}</span>
             </h3>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              隐私优先：EchoShelf 不强制登录，绝不默认上传你的书籍、音频或笔记。仅当你主动启用并点击同步时，才将脱敏后的书架目录、进度与笔记 JSON 同步至你自有的坚果云 / Nextcloud / Alist WebDAV 空间（不会包含 API Key 或本地大音频）。
+              {t('stats.webdavDesc')}
             </p>
           </div>
           <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
@@ -873,7 +947,7 @@ export const StatsView: React.FC = () => {
               onChange={(e) => updateWebdav({ enabled: e.target.checked })}
               className="w-4 h-4 accent-[var(--accent)]"
             />
-            <span>启用 WebDAV 同步</span>
+            <span>{t('stats.webdavEnableLabel')}</span>
           </label>
         </div>
 
@@ -881,10 +955,15 @@ export const StatsView: React.FC = () => {
           <div className="space-y-3 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  WebDAV 服务器地址
+                <label
+                  htmlFor="webdav-endpoint-url"
+                  className="block mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {t('stats.webdavServerUrlLabel')}
                 </label>
                 <input
+                  id="webdav-endpoint-url"
                   type="url"
                   value={settings.webdavConfig.endpointUrl}
                   onChange={(e) => updateWebdav({ endpointUrl: e.target.value })}
@@ -898,10 +977,15 @@ export const StatsView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  远端同步文件路径
+                <label
+                  htmlFor="webdav-remote-path"
+                  className="block mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {t('stats.webdavRemotePathLabel')}
                 </label>
                 <input
+                  id="webdav-remote-path"
                   type="text"
                   value={settings.webdavConfig.remotePath}
                   onChange={(e) => updateWebdav({ remotePath: e.target.value })}
@@ -915,10 +999,15 @@ export const StatsView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  用户名 / 邮箱
+                <label
+                  htmlFor="webdav-username"
+                  className="block mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {t('stats.webdavUsernameLabel')}
                 </label>
                 <input
+                  id="webdav-username"
                   type="text"
                   value={settings.webdavConfig.username}
                   onChange={(e) => updateWebdav({ username: e.target.value })}
@@ -931,10 +1020,15 @@ export const StatsView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  应用专用密码（仅保存在本机）
+                <label
+                  htmlFor="webdav-password"
+                  className="block mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {t('stats.webdavPasswordLabel')}
                 </label>
                 <input
+                  id="webdav-password"
                   type="password"
                   value={settings.webdavConfig.password}
                   onChange={(e) => updateWebdav({ password: e.target.value })}
@@ -962,10 +1056,10 @@ export const StatsView: React.FC = () => {
                 />
                 <span>
                   <strong className="block font-semibold">
-                    {translate(resolvedLocale, 'stats.silentBackgroundAutoSync')}
+                    {t('stats.silentBackgroundAutoSync')}
                   </strong>
                   <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {translate(resolvedLocale, 'stats.automaticallyPushesSanitizedProgressNotes')}
+                    {t('stats.automaticallyPushesSanitizedProgressNotes')}
                   </span>
                 </span>
               </label>
@@ -998,10 +1092,10 @@ export const StatsView: React.FC = () => {
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {translate(resolvedLocale, 'webdav.syncScopeTitle')}
+                {t('webdav.syncScopeTitle')}
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'webdav.syncScopeItems', {
+                {t('webdav.syncScopeItems', {
                   books: books.length,
                   notes: notes.length,
                   musicSources: syncMusicCounts.musicSources,
@@ -1016,7 +1110,7 @@ export const StatsView: React.FC = () => {
                   className="mt-0.5 accent-[var(--accent)] cursor-pointer shrink-0"
                 />
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'webdav.includeSecretsLabel')}
+                  {t('webdav.includeSecretsLabel')}
                 </span>
               </label>
             </div>
@@ -1029,8 +1123,12 @@ export const StatsView: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
-                {isSyncingDav ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
-                <span>测试连接</span>
+                {isSyncingDav ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Wifi className="w-3.5 h-3.5" />
+                )}
+                <span>{t('stats.webdavTestBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1040,7 +1138,7 @@ export const StatsView: React.FC = () => {
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <CloudUpload className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'webdav.syncNowBtn')}</span>
+                <span>{t('webdav.syncNowBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1050,7 +1148,7 @@ export const StatsView: React.FC = () => {
                 style={{ borderColor: 'var(--accent)', color: 'var(--accent-text)' }}
               >
                 <CloudDownload className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'webdav.pullOverwriteBtn')}</span>
+                <span>{t('webdav.pullOverwriteBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1060,17 +1158,19 @@ export const StatsView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               >
                 <CloudUpload className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'webdav.pushOverwriteBtn')}</span>
+                <span>{t('webdav.pushOverwriteBtn')}</span>
               </button>
               {settings.webdavConfig.lastSyncedAt && (
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  上次同步：{formatRelativeTime(settings.webdavConfig.lastSyncedAt)}
+                  {t('stats.webdavLastSynced', {
+                    time: formatRelativeTime(settings.webdavConfig.lastSyncedAt, resolvedLocale),
+                  })}
                 </span>
               )}
             </div>
 
             <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'webdav.actionsExplain')}
+              {t('webdav.actionsExplain')}
             </p>
 
             {davConflictMsg && (
@@ -1107,7 +1207,7 @@ export const StatsView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-base flex items-center gap-2">
             <Database className="w-4 h-4 text-[var(--accent-text)]" />
-            <span>本地存储健康度与数据结构迁移</span>
+            <span>{t('stats.storageHealthTitle')}</span>
           </h3>
           <span
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
@@ -1120,49 +1220,64 @@ export const StatsView: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>离线音频缓存项</div>
-            <div className="font-bold text-sm mt-0.5">{mediaSummary?.audioCount ?? 0} 个</div>
-          </div>
-          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>离线章节文稿数</div>
-            <div className="font-bold text-sm mt-0.5">{mediaSummary?.textCount ?? 0} 章</div>
-          </div>
-          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>已占本地空间</div>
+            <div style={{ color: 'var(--text-muted)' }}>{t('stats.cachedAudioItems')}</div>
             <div className="font-bold text-sm mt-0.5">
-              {mediaSummary?.estimatedUsageBytes
-                ? `${(mediaSummary.estimatedUsageBytes / 1024 / 1024).toFixed(1)} MB`
-                : '轻量'}
+              {t('stats.countItems', { count: mediaSummary?.audioCount ?? 0 })}
             </div>
           </div>
           <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>v1 迁移前快照</div>
-            <div className="font-bold text-sm mt-0.5">{v1Snapshot ? '已留存可回滚' : '全新 v2 库'}</div>
+            <div style={{ color: 'var(--text-muted)' }}>{t('stats.offlineTextChapters')}</div>
+            <div className="font-bold text-sm mt-0.5">
+              {t('stats.countChapters', { count: mediaSummary?.textCount ?? 0 })}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>{t('stats.localStorageUsed')}</div>
+            <div className="font-bold text-sm mt-0.5">
+              {mediaSummary?.estimatedUsageBytes
+                ? `${(mediaSummary.estimatedUsageBytes / 1024 / 1024).toFixed(1)} MB`
+                : t('stats.storageLight')}
+            </div>
+          </div>
+          <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>{t('stats.v1SnapshotLabel')}</div>
+            <div className="font-bold text-sm mt-0.5">
+              {v1Snapshot ? t('stats.v1SnapshotAvailable') : t('stats.v1SnapshotFresh')}
+            </div>
           </div>
         </div>
 
         {mediaSummary?.estimatedUsageBytes !== undefined &&
           mediaSummary?.estimatedQuotaBytes !== undefined &&
-          mediaSummary.estimatedQuotaBytes > 0 && (() => {
+          mediaSummary.estimatedQuotaBytes > 0 &&
+          (() => {
             const pct = Math.min(
               100,
               Math.max(
                 1,
-                Math.round((mediaSummary.estimatedUsageBytes / mediaSummary.estimatedQuotaBytes) * 100)
+                Math.round(
+                  (mediaSummary.estimatedUsageBytes / mediaSummary.estimatedQuotaBytes) * 100
+                )
               )
             );
             return (
               <div className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <div
+                  className="flex items-center justify-between gap-2 text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   <span>
-                    {translate(resolvedLocale, 'stats.storageQuotaBar', {
+                    {t('stats.storageQuotaBar', {
                       used: formatCacheBytes(mediaSummary.estimatedUsageBytes),
                       quota: formatCacheBytes(mediaSummary.estimatedQuotaBytes),
                       percent: pct,
                     })}
                   </span>
                 </div>
-                <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-app)' }}>
+                <div
+                  className="w-full h-2 rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'var(--bg-app)' }}
+                >
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
@@ -1177,23 +1292,20 @@ export const StatsView: React.FC = () => {
 
         {/* Per-book regenerable offline audio cache breakdown (strictly `cache:*` keys only) */}
         {cacheBreakdown.length > 0 && (
-          <div
-            className="pt-3 border-t space-y-2"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
+          <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium">
-                {translate(resolvedLocale, 'stats.cacheBreakdownTitle', {
+                {t('stats.cacheBreakdownTitle', {
                   count: cacheBreakdown.length,
                 })}
               </span>
               <div className="flex items-center gap-2">
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'stats.cacheSafeNote')}
+                  {t('stats.cacheSafeNote')}
                 </span>
                 <button
                   type="button"
-                  disabled={clearingAllCache}
+                  disabled={clearingAllCache || Boolean(clearingBookId)}
                   onClick={() => void handleClearAllCache()}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer disabled:opacity-60"
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
@@ -1203,15 +1315,14 @@ export const StatsView: React.FC = () => {
                   ) : (
                     <Trash2 className="w-3 h-3" />
                   )}
-                  <span>{translate(resolvedLocale, 'stats.clearAllCache')}</span>
+                  <span>{t('stats.clearAllCache')}</span>
                 </button>
               </div>
             </div>
             <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
               {cacheBreakdown.map((item) => {
                 const matchedTitle = bookTitleById.get(item.bookId);
-                const displayTitle =
-                  matchedTitle ?? translate(resolvedLocale, 'stats.orphanCacheTitle');
+                const displayTitle = matchedTitle ?? t('stats.orphanCacheTitle');
                 const isClearing = clearingBookId === item.bookId;
                 return (
                   <div
@@ -1221,8 +1332,11 @@ export const StatsView: React.FC = () => {
                   >
                     <div className="min-w-0">
                       <div className="font-medium truncate">{displayTitle}</div>
-                      <div className="text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
-                        {translate(resolvedLocale, 'stats.cachedChaptersMeta', {
+                      <div
+                        className="text-[11px] font-tabular"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {t('stats.cachedChaptersMeta', {
                           count: item.keyCount,
                           size: formatCacheBytes(item.bytes),
                         })}
@@ -1230,7 +1344,7 @@ export const StatsView: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      disabled={isClearing}
+                      disabled={isClearing || clearingAllCache}
                       onClick={() => void handleClearBookCache(item, displayTitle)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium shrink-0 cursor-pointer disabled:opacity-60"
                       style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
@@ -1240,7 +1354,7 @@ export const StatsView: React.FC = () => {
                       ) : (
                         <Trash2 className="w-3 h-3" />
                       )}
-                      <span>{translate(resolvedLocale, 'stats.clearCache')}</span>
+                      <span>{t('stats.clearCache')}</span>
                     </button>
                   </div>
                 );
@@ -1255,7 +1369,11 @@ export const StatsView: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <span style={{ color: 'var(--text-muted)' }}>
-              系统已于 {new Date(v1Snapshot.migratedAt).toLocaleString()} 自动保存 v1 原始数据快照，随时支持无损回滚。
+              {t('stats.v1SnapshotNotice', {
+                time: new Date(v1Snapshot.migratedAt).toLocaleString(
+                  resolvedLocale === 'en' ? 'en-US' : 'zh-CN'
+                ),
+              })}
             </span>
             {confirmRollback ? (
               <div className="inline-flex items-center gap-1.5">
@@ -1265,7 +1383,7 @@ export const StatsView: React.FC = () => {
                   className="px-3 py-1.5 rounded-lg font-semibold text-white cursor-pointer"
                   style={{ backgroundColor: 'var(--danger)' }}
                 >
-                  确认回滚至 v1
+                  {t('stats.confirmRollbackBtn')}
                 </button>
                 <button
                   type="button"
@@ -1273,7 +1391,7 @@ export const StatsView: React.FC = () => {
                   className="px-2.5 py-1.5 rounded-lg cursor-pointer"
                   style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                 >
-                  取消
+                  {t('stats.cancel')}
                 </button>
               </div>
             ) : (
@@ -1284,7 +1402,7 @@ export const StatsView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>回滚至 v1 迁移前快照</span>
+                <span>{t('stats.rollbackBtn')}</span>
               </button>
             )}
           </div>

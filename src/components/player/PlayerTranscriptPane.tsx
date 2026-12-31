@@ -66,7 +66,17 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
   }) => (
     <div
       ref={isCurrent ? activeSentenceRef : null}
+      role="button"
+      tabIndex={0}
+      aria-current={isCurrent ? 'true' : undefined}
       onClick={() => onJumpSentence(idx)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onJumpSentence(idx);
+        }
+      }}
       className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-[opacity,background-color,color] duration-300 cursor-pointer font-serif-editorial ${fontSizeClass} hover:!opacity-100 ${
         isCurrent ? 'font-semibold' : ''
       }`}
@@ -104,6 +114,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
             onShareQuote(sentence);
           }}
           title={shareTitle}
+          aria-label={shareTitle}
           className="p-1.5 rounded-lg cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -120,6 +131,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
             onBookmarkSentence(sentence);
           }}
           title={bookmarkTitle}
+          aria-label={bookmarkTitle}
           className="p-1.5 rounded-lg cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',

@@ -185,6 +185,17 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
+  const allFilteredSelected =
+    filteredBooks.length > 0 && filteredBooks.every((b) => selectedIdSet.has(b.id));
+
+  const effectiveBatchCollection = collections.includes(batchTargetCollection)
+    ? batchTargetCollection
+    : (collections[0] ?? '');
+
+  useEffect(() => {
+    if (selectedIds.length === 0) setConfirmBatchDelete(false);
+  }, [selectedIds.length]);
+
   const toggleSelectBook = useCallback((id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }, []);
@@ -307,6 +318,11 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
 
               <div className="flex items-center gap-2.5 max-w-md pt-0.5">
                 <div
+                  role="progressbar"
+                  aria-valuenow={readingActiveBook.progress.percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={readingActiveBook.title}
                   className="flex-1 h-1.5 rounded-full overflow-hidden"
                   style={{ backgroundColor: 'var(--bg-subtle)' }}
                 >
@@ -702,6 +718,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               >
                 <button
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedCollection(active ? null : col)}
                   className="px-2.5 py-1 text-xs font-medium cursor-pointer"
                 >
@@ -748,6 +765,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   }
                 }}
                 placeholder={t('shelf.collectionPlaceholder')}
+                aria-label={t('shelf.collectionPlaceholder')}
                 className="px-2.5 py-1 rounded-full border text-xs outline-none w-36"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
@@ -801,17 +819,16 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={filteredBooks.length === 0}
                 onClick={() =>
                   setSelectedIds(
-                    selectedIds.length === filteredBooks.length
-                      ? []
-                      : filteredBooks.map((b) => b.id)
+                    allFilteredSelected ? [] : filteredBooks.map((b) => b.id)
                   )
                 }
-                className="px-2.5 py-1 rounded-lg font-medium cursor-pointer"
+                className="px-2.5 py-1 rounded-lg font-medium cursor-pointer disabled:opacity-40"
                 style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
               >
-                {selectedIds.length === filteredBooks.length
+                {allFilteredSelected
                   ? t('shelf.unselectAll')
                   : t('shelf.batchSelectAll')}
               </button>
@@ -824,8 +841,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               {collections.length > 0 && (
                 <div className="inline-flex items-center gap-1">
                   <select
-                    value={batchTargetCollection || collections[0]}
+                    value={effectiveBatchCollection}
                     onChange={(e) => setBatchTargetCollection(e.target.value)}
+                    aria-label={t('shelf.collections')}
                     className="px-2 py-1 rounded-lg border text-xs outline-none"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
@@ -841,11 +859,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   </select>
                   <button
                     type="button"
-                    disabled={selectedIds.length === 0}
+                    disabled={selectedIds.length === 0 || !effectiveBatchCollection}
                     onClick={() => {
-                      const targetCol = batchTargetCollection || collections[0];
-                      if (targetCol) {
-                        batchAddBooksToCollection(selectedIds, targetCol);
+                      if (effectiveBatchCollection) {
+                        batchAddBooksToCollection(selectedIds, effectiveBatchCollection);
                         setSelectedIds([]);
                       }
                     }}
@@ -992,6 +1009,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 key={book.id}
                 book={book}
                 isCurrent={activeBook?.id === book.id}
+                isSelected={selectedIdSet.has(book.id)}
+                batchMode={batchMode}
                 t={t}
                 locale={resolvedLocale}
                 onPlay={handlePlayBook}
@@ -999,6 +1018,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 onEnqueue={enqueueBook}
                 onEdit={setEditingBook}
                 onToggleFavorite={toggleFavorite}
+                onToggleSelect={toggleSelectBook}
                 isConfirmingDelete={confirmDeleteId === book.id}
                 onRequestDelete={setConfirmDeleteId}
                 onConfirmDelete={handleConfirmDelete}

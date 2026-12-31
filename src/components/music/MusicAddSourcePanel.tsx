@@ -1,20 +1,52 @@
 import type React from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ClipboardPaste,
   Copy,
+  Eye,
+  EyeOff,
   FileCode2,
   FileJson,
   Link2,
   Loader2,
   Radio,
   Server,
+  ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
 import { SAMPLE_MUSIC_JSON } from '../../music/musicSources';
-import { SAMPLE_API_MANIFEST_JSON, SAMPLE_PLUGIN_JS } from '../../music/pluginEngine';
+import {
+  PLUGIN_SIZE_PRESET_MB,
+  SAMPLE_API_MANIFEST_JSON,
+  SAMPLE_PLUGIN_JS,
+} from '../../music/pluginEngine';
+import { formatPluginSize, DEFAULT_PLUGIN_WARN_SIZE_BYTES } from '../../music/pluginSecurity';
 import type { MusicSourceConfig } from '../../types/music';
+
+function detectInputFormatHint(url: string, payload: string): string | null {
+  const text = payload.trim();
+  if (text) {
+    if (/#EXTM3U/i.test(text) || /#EXTINF:/i.test(text)) return 'M3U / M3U8';
+    if (/globalThis\.lx|EVENT_NAMES|lx\.on\s*\(/i.test(text)) return 'LX Music JS';
+    if (/module\.exports\s*=|getMediaSource|platform\s*:/i.test(text)) return 'MusicFree JS';
+    if (text.startsWith('{') || text.startsWith('[')) {
+      if (/"plugins"\s*:/i.test(text)) return 'plugins.json';
+      if (/"searchUrl"|"streamUrlTemplate"|"endpoints"/i.test(text)) return 'Open API Manifest';
+      if (/"tracks"\s*:/i.test(text)) return 'Open JSON Playlist';
+      return 'JSON';
+    }
+  }
+  const u = url.trim().toLowerCase();
+  if (!u) return null;
+  if (/\.m3u8?(\?|#|$)/.test(u)) return 'M3U / M3U8';
+  if (/plugins?\.json(\?|#|$)/.test(u)) return 'plugins.json';
+  if (/\.js(\?|#|$)/.test(u)) return 'LX / MusicFree JS';
+  if (/\.json(\?|#|$)/.test(u)) return 'JSON / API Manifest';
+  return null;
+}
 
 export type AddMusicSourceTab = 'single-url' | 'subsonic' | 'm3u' | 'custom-json';
 
@@ -29,6 +61,7 @@ export interface MusicAddSourcePanelProps {
   duplicateSource: MusicSourceConfig | null | undefined;
   busy: boolean;
   pluginFileInputRef: React.RefObject<HTMLInputElement | null>;
+  pluginMaxSizeMb?: number;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onSourceTabChange: (tab: AddMusicSourceTab) => void;
   onSourceNameChange: (val: string) => void;
@@ -36,6 +69,7 @@ export interface MusicAddSourcePanelProps {
   onSubsonicUserChange: (val: string) => void;
   onSubsonicPassChange: (val: string) => void;
   onInlinePayloadChange: (val: string) => void;
+  onPluginMaxSizeMbChange?: (mb: number) => void;
   onClearError: () => void;
   onCopyError: (msg: string) => void;
   onPasteSourceUrl: () => void;
@@ -55,6 +89,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
   duplicateSource,
   busy,
   pluginFileInputRef,
+  pluginMaxSizeMb = 2,
   t,
   onSourceTabChange,
   onSourceNameChange,
@@ -62,13 +97,29 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
   onSubsonicUserChange,
   onSubsonicPassChange,
   onInlinePayloadChange,
+  onPluginMaxSizeMbChange,
   onClearError,
   onCopyError,
   onPasteSourceUrl,
   onRefreshDuplicate,
   onSubmit,
   onClose,
-}) => (
+}) => {
+  const [showSubsonicPass, setShowSubsonicPass] = useState(false);
+
+  const detectedFormat = useMemo(
+    () => (sourceTab === 'single-url' ? detectInputFormatHint(sourceUrl, inlinePayload) : null),
+    [sourceTab, sourceUrl, inlinePayload]
+  );
+
+  const inlineByteSize = useMemo(() => {
+    if (!inlinePayload) return 0;
+    return new TextEncoder().encode(inlinePayload).length;
+  }, [inlinePayload]);
+
+  const maxSizeBytes = pluginMaxSizeMb * 1024 * 1024;
+
+  return (
   <form
     onSubmit={onSubmit}
     onKeyDown={(e) => {
@@ -122,10 +173,10 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
       {sourceTab === 'single-url'
         ? t('music.lxPrimaryHint')
         : sourceTab === 'subsonic'
-          ? '用来连接你自己搭的音乐服务器（如 Navidrome / Subsonic），需要填地址、账号和密码。'
+          ? t('music.addDescSubsonic')
           : sourceTab === 'm3u'
-            ? '用来导入现成的 M3U 歌单链接，或者直接把歌单文本粘进来。'
-            : '用来导入自定义 JSON 曲库清单（适合整理好歌曲直链的高阶用户）。'}
+            ? t('music.addDescM3u')
+            : t('music.addDescJson')}
     </p>
 
     {sourceTab === 'single-url' && (
@@ -165,7 +216,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             disabled={busy}
@@ -180,7 +231,42 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
             <FileCode2 className="w-3.5 h-3.5" />
             <span>{t('music.lxPickLocalJs')}</span>
           </button>
+
+          {onPluginMaxSizeMbChange && (
+            <div
+              className="inline-flex flex-wrap items-center gap-1.5 text-[11px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+              <span>{t('music.pluginSizeLimitLabel')}:</span>
+              {PLUGIN_SIZE_PRESET_MB.map((mb) => {
+                const active = pluginMaxSizeMb === mb;
+                return (
+                  <button
+                    key={mb}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onPluginMaxSizeMbChange(mb)}
+                    className="px-2 py-0.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                        : {
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    {mb} MB
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
+        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          {t('music.pluginSizePolicyHint')}
+        </p>
       </div>
     )}
 
@@ -222,14 +308,14 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
                   ? t('music.m3uUrlPlaceholder')
                   : t('music.jsonUrlPlaceholder')
           }
-          aria-label="音源地址"
+          aria-label={t('music.sourceUrlAria')}
           className="flex-1 bg-transparent text-sm outline-none min-w-0 py-0.5"
           style={{ color: 'var(--text-primary)' }}
         />
         {sourceUrl && (
           <button
             type="button"
-            aria-label="清空音源地址"
+            aria-label={t('music.clearSourceUrl')}
             onClick={() => onSourceUrlChange('')}
             className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
             style={{ color: 'var(--text-muted)' }}
@@ -239,8 +325,8 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
         )}
         <button
           type="button"
-          title="粘贴剪贴板链接"
-          aria-label="粘贴剪贴板链接"
+          title={t('music.pasteClipboardUrl')}
+          aria-label={t('music.pasteClipboardUrl')}
           onClick={onPasteSourceUrl}
           className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
           style={{ color: 'var(--text-secondary)' }}
@@ -250,13 +336,48 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
       </div>
     </div>
 
+    {(detectedFormat || (sourceTab === 'single-url' && inlineByteSize > DEFAULT_PLUGIN_WARN_SIZE_BYTES)) && (
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        {detectedFormat && (
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{t('music.detectedFormatLabel', { format: detectedFormat })}</span>
+          </span>
+        )}
+        {sourceTab === 'single-url' && inlineByteSize > maxSizeBytes ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-rose-500/15 text-rose-600 dark:text-rose-400">
+            <AlertCircle className="w-3 h-3" />
+            <span>
+              {t('music.payloadSizeExceeded', {
+                size: formatPluginSize(inlineByteSize),
+                limit: pluginMaxSizeMb,
+              })}
+            </span>
+          </span>
+        ) : sourceTab === 'single-url' && inlineByteSize > DEFAULT_PLUGIN_WARN_SIZE_BYTES ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <ShieldCheck className="w-3 h-3" />
+            <span>
+              {t('music.payloadSizeNotice', { size: formatPluginSize(inlineByteSize) })}
+            </span>
+          </span>
+        ) : null}
+      </div>
+    )}
+
     {duplicateSource && (
       <div
         className="flex flex-wrap items-center gap-2 text-xs"
         style={{ color: 'var(--brand-terracotta)' }}
       >
         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-        <span>已存在相同地址的音源「{duplicateSource.name}」</span>
+        <span>{t('music.duplicateSourceNotice', { name: duplicateSource.name })}</span>
         {duplicateSource.url && (
           <button
             type="button"
@@ -265,7 +386,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
             className="underline font-medium cursor-pointer disabled:opacity-60"
             style={{ color: 'var(--accent-text)' }}
           >
-            立即刷新该音源
+            {t('music.refreshDuplicateSource')}
           </button>
         )}
       </div>
@@ -287,19 +408,32 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
             color: 'var(--text-primary)',
           }}
         />
-        <input
-          type="password"
-          value={subsonicPass}
-          onChange={(e) => onSubsonicPassChange(e.target.value)}
-          placeholder={t('music.passwordPlaceholder')}
-          aria-label={t('music.passwordPlaceholder')}
-          className="px-3.5 py-2 rounded-xl border text-sm"
+        <div
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border transition-colors focus-within:border-[var(--accent)]"
           style={{
             backgroundColor: 'var(--bg-app)',
             borderColor: 'var(--border-subtle)',
-            color: 'var(--text-primary)',
           }}
-        />
+        >
+          <input
+            type={showSubsonicPass ? 'text' : 'password'}
+            value={subsonicPass}
+            onChange={(e) => onSubsonicPassChange(e.target.value)}
+            placeholder={t('music.passwordPlaceholder')}
+            aria-label={t('music.passwordPlaceholder')}
+            className="flex-1 bg-transparent text-sm outline-none min-w-0 py-0.5"
+            style={{ color: 'var(--text-primary)' }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowSubsonicPass((v) => !v)}
+            aria-label={t('music.togglePasswordVisibility')}
+            className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {showSubsonicPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
     ) : sourceTab === 'single-url' ? (
       <details
@@ -314,7 +448,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
           className="text-xs font-medium cursor-pointer select-none"
           style={{ color: 'var(--text-secondary)' }}
         >
-          高级选项：没有链接？粘贴脚本 / 清单内容，或上传本地 .js / .json 文件
+          {t('music.advancedInlineToggle')}
         </summary>
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -356,7 +490,7 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
               onInlinePayloadChange(e.target.value);
               if (addSourceError) onClearError();
             }}
-            placeholder="粘贴音源脚本或 API 清单 JSON 内容..."
+            placeholder={t('music.pasteScriptPlaceholder')}
             className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -369,14 +503,16 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
               className="flex items-center justify-between text-[11px]"
               style={{ color: 'var(--text-muted)' }}
             >
-              <span className="font-tabular">已输入 {inlinePayload.length} 字符</span>
+              <span className="font-tabular">
+                {t('music.charCount', { count: inlinePayload.length })}
+              </span>
               <button
                 type="button"
                 onClick={() => onInlinePayloadChange('')}
                 className="cursor-pointer hover:underline"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                清空内容
+                {t('music.clearPayload')}
               </button>
             </div>
           )}
@@ -408,8 +544,8 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
           }}
           placeholder={
             sourceTab === 'm3u'
-              ? '#EXTM3U\n#EXTINF:210,歌手 - 歌名\n音频直链...'
-              : '{"name":"我的歌单","tracks":[{"title":"歌名","artist":"歌手","streamUrl":"音频直链..."}]}'
+              ? '#EXTM3U\n#EXTINF:210,Artist - Title\nhttps://example.com/audio.mp3'
+              : '{"name":"Playlist","tracks":[{"title":"Song","artist":"Artist","streamUrl":"https://..."}]}'
           }
           className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
           style={{
@@ -423,14 +559,16 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
             className="flex items-center justify-between text-[11px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span className="font-tabular">已输入 {inlinePayload.length} 字符</span>
+            <span className="font-tabular">
+              {t('music.charCount', { count: inlinePayload.length })}
+            </span>
             <button
               type="button"
               onClick={() => onInlinePayloadChange('')}
               className="cursor-pointer hover:underline"
               style={{ color: 'var(--text-secondary)' }}
             >
-              清空内容
+              {t('music.clearPayload')}
             </button>
           </div>
         )}
@@ -492,4 +630,5 @@ export const MusicAddSourcePanel: React.FC<MusicAddSourcePanelProps> = ({
       </button>
     </div>
   </form>
-);
+  );
+};

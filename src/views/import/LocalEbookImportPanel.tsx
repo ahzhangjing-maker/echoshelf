@@ -62,13 +62,13 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
               style={{ color: 'var(--accent-text)' }}
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span>桌面端专属 · 批量扫描本地书库</span>
+              <span>{t('import.desktopBadge')}</span>
             </div>
             <h3 className="font-serif-editorial text-lg font-bold">
-              一键扫描本机电子书文件夹
+              {t('import.desktopScanTitle')}
             </h3>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              批量扫描电脑硬盘里的 EPUB / TXT / PDF / DOCX / MOBI 电子书目录，自动提取书名、作者与章节目录。
+              {t('import.desktopScanDesc')}
             </p>
           </div>
           <button
@@ -83,7 +83,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             ) : (
               <FolderSearch className="w-4 h-4" />
             )}
-            <span>选择本机文件夹</span>
+            <span>{t('import.desktopPickFolderBtn')}</span>
           </button>
         </section>
       )}
@@ -91,9 +91,11 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
       <div className="echo-card p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-serif-editorial text-xl font-bold">本地电子书拖拽导入</h2>
+            <h2 className="font-serif-editorial text-xl font-bold">
+              {t('import.localDragTitle')}
+            </h2>
             <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              所有电子书均在本地离线解析，不上传任何个人文件。
+              {t('import.localDragDesc')}
             </p>
           </div>
           <span
@@ -101,7 +103,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
           >
             <Shield className="w-3.5 h-3.5 text-[var(--success)]" />
-            <span>100% 本地解析</span>
+            <span>{t('import.localOfflineBadge')}</span>
           </span>
         </div>
 
@@ -151,7 +153,9 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
           {isImporting ? (
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-text)]" />
-              <p className="text-sm font-medium">{importProgressText || '正在本地解析...'}</p>
+              <p className="text-sm font-medium">
+                {importProgressText || t('import.localParsingFallback')}
+              </p>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
@@ -162,9 +166,9 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
                 <FolderUp className="w-7 h-7" />
               </div>
               <div>
-                <p className="font-semibold text-base">拖拽电子书到这里，或点击选择本地文件</p>
+                <p className="font-semibold text-base">{t('import.localDropHeadline')}</p>
                 <p className="text-xs mt-1.5" style={{ color: 'var(--text-muted)' }}>
-                  支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI
+                  {t('import.localDropFormats')}
                 </p>
               </div>
             </div>
@@ -177,7 +181,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             type="text"
             value={customTitle}
             onChange={(e) => onChangeCustomTitle(e.target.value)}
-            placeholder="自定义书名（可选，留空自动识别）"
+            placeholder={t('import.customTitlePlaceholder')}
             className="w-full px-3.5 py-2 rounded-xl border text-xs outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -189,7 +193,7 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
             type="text"
             value={customAuthor}
             onChange={(e) => onChangeCustomAuthor(e.target.value)}
-            placeholder="作者（可选）"
+            placeholder={t('import.customAuthorPlaceholder')}
             className="w-full min-w-0 px-3.5 py-2 rounded-xl border text-xs outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -217,25 +221,25 @@ export const LocalEbookImportPanel: React.FC<LocalEbookImportPanelProps> = ({
           <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
             <div className="flex items-center gap-2 font-medium text-xs mb-1">
               <FileText className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>五种主流电子书格式</span>
+              <span>{t('import.capFormatsTitle')}</span>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              支持 EPUB / TXT / PDF / DOCX / 无 DRM MOBI 智能分章与目录提取。
+              {t('import.capFormatsDesc')}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
             <div className="flex items-center gap-2 font-medium text-xs mb-1">
               <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>沉浸阅读与 AI 伴读</span>
+              <span>{t('import.capAiTitle')}</span>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              导入后即可享受双页排版、高亮笔记划线与 AI 伴读总结。
+              {t('import.capAiDesc')}
             </p>
           </div>
         </div>
       </div>
 
-      <ImportCapabilityMatrix />
+      <ImportCapabilityMatrix t={t} />
     </div>
   );
 };

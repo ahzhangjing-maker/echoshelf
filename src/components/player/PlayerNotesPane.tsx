@@ -69,6 +69,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = React.memo(
                   className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                   title={translate(locale, 'pNotes.shareAsQuoteCardPng')}
+                  aria-label={translate(locale, 'pNotes.shareAsQuoteCardPng')}
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
@@ -78,6 +79,7 @@ export const PlayerNotesPane: React.FC<PlayerNotesPaneProps> = React.memo(
                   className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                   title={translate(locale, 'pNotes.delete')}
+                  aria-label={translate(locale, 'pNotes.delete')}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

@@ -15,6 +15,7 @@ import { synthesizeAudioWithRetry } from '../tts/manager';
 import { resolveCoverImageBytes, writeId3v2Tag } from './id3Writer';
 import { prepareMp3Stream } from './mp3Utils';
 import { exportBinaryFile } from '../utils/exportHelper';
+import { nativeFetch } from '../utils/nativeFetch';
 
 const UNSAFE_FILENAME_RE = /[\\/:*?"<>|]+/g;
 const WHITESPACE_RUN_RE = /\s+/g;
@@ -265,13 +266,20 @@ async function measureAudioBlobDurationSec(blob: Blob, fallbackChars: number): P
     const url = URL.createObjectURL(blob);
     const audio = new Audio();
     audio.preload = 'metadata';
+    let settled = false;
+    let timer = 0;
     const done = (sec: number) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      audio.src = '';
       URL.revokeObjectURL(url);
       resolve(sec);
     };
-    const timer = window.setTimeout(() => done(Math.max(10, Math.round(fallbackChars / 4))), 3500);
+    timer = window.setTimeout(() => done(Math.max(10, Math.round(fallbackChars / 4))), 3500);
     audio.onloadedmetadata = () => {
-      window.clearTimeout(timer);
       done(
         Number.isFinite(audio.duration) && audio.duration > 0
           ? Math.round(audio.duration)
@@ -279,7 +287,6 @@ async function measureAudioBlobDurationSec(blob: Blob, fallbackChars: number): P
       );
     };
     audio.onerror = () => {
-      window.clearTimeout(timer);
       done(Math.max(10, Math.round(fallbackChars / 4)));
     };
     audio.src = url;
@@ -294,7 +301,7 @@ async function resolveChapterAudioBytes(chapter: BookChapter): Promise<Uint8Arra
   }
   if (chapter.audioUrl) {
     try {
-      const res = await fetch(chapter.audioUrl);
+      const res = await nativeFetch(chapter.audioUrl, { timeoutMs: 30000 });
       if (res.ok) {
         return new Uint8Array(await res.arrayBuffer());
       }

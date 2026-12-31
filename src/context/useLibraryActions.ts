@@ -354,7 +354,7 @@ export function useLibraryActions(
         if (payload.collections && payload.collections.length > 0) {
           setCollections(payload.collections);
         }
-        const firstBook = payload.books[0] ?? null;
+        const firstBook = incomingBooks[0] ?? null;
         setActiveBookId(firstBook?.id ?? null);
         hydratedRef.current = true;
         if (firstBook) {
@@ -375,7 +375,7 @@ export function useLibraryActions(
           setActiveChapterIndex(0);
         }
         // Old library media that the restored snapshot no longer references must not linger in IDB.
-        void cleanupOrphanedMedia(payload.books).catch(() => {});
+        void cleanupOrphanedMedia(incomingBooks).catch(() => {});
         showToast(
           bi(
             `已覆盖恢复 ${payload.books.length} 本书与 ${payload.notes.length} 条笔记`,

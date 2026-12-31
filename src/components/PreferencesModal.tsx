@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import { useEffect, useState } from 'react';
 import {
   Compass,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import type { I18nKey } from '../i18n/zh';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { quitDesktopApp } from '../utils/desktopBridge';
@@ -30,45 +30,42 @@ interface PreferencesModalProps {
 
 const THEME_OPTIONS: {
   id: AppTheme;
-  zh: string;
-  en: string;
-  descZh: string;
-  descEn: string;
+  labelKey: I18nKey;
+  descKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'system', zh: '跟随系统', en: 'System', descZh: '自动切换浅/深色', descEn: 'Match OS appearance', icon: Monitor },
-  { id: 'paper', zh: '纸墨浅色', en: 'Paper Ink', descZh: '温暖宣纸与声波蓝', descEn: 'Warm paper & wave blue', icon: Sun },
-  { id: 'sepia', zh: '护眼森绿', en: 'Forest Eye-Care', descZh: '森林绿低蓝光舒缓', descEn: 'Calm low-glare sage', icon: ScrollText },
-  { id: 'vinyl', zh: '夜读深夜', en: 'Midnight', descZh: '深夜黑低眩光沉浸', descEn: 'Deep charcoal dark mode', icon: Moon },
+  { id: 'system', labelKey: 'pref.themeSystem', descKey: 'pref.themeSystemDesc', icon: Monitor },
+  { id: 'paper', labelKey: 'pref.themePaper', descKey: 'pref.themePaperDesc', icon: Sun },
+  { id: 'sepia', labelKey: 'pref.themeSepia', descKey: 'pref.themeSepiaDesc', icon: ScrollText },
+  { id: 'vinyl', labelKey: 'pref.themeVinyl', descKey: 'pref.themeVinylDesc', icon: Moon },
 ];
 
-const ACCENT_PRESETS: { id: AccentPresetId; zh: string; en: string; color: string }[] = [
-  { id: 'terracotta', zh: '品牌声波蓝（默认）', en: 'Wave Blue (Default)', color: '#4F46E5' },
-  { id: 'clay', zh: '陶土橙', en: 'Terracotta', color: '#C45D35' },
-  { id: 'coral', zh: '珊瑚橙', en: 'Coral Orange', color: '#FF622E' },
-  { id: 'forest', zh: '森林绿', en: 'Forest', color: '#345448' },
-  { id: 'indigo', zh: '靛青蓝', en: 'Indigo', color: '#3B5BDB' },
-  { id: 'plum', zh: '暮梅紫', en: 'Plum', color: '#8B4367' },
-  { id: 'amber', zh: '琥珀金', en: 'Amber', color: '#B86B1A' },
+const ACCENT_PRESETS: { id: AccentPresetId; labelKey: I18nKey; color: string }[] = [
+  { id: 'terracotta', labelKey: 'pref.accentTerracotta', color: '#4F46E5' },
+  { id: 'clay', labelKey: 'pref.accentClay', color: '#C45D35' },
+  { id: 'coral', labelKey: 'pref.accentCoral', color: '#FF622E' },
+  { id: 'forest', labelKey: 'pref.accentForest', color: '#345448' },
+  { id: 'indigo', labelKey: 'pref.accentIndigo', color: '#3B5BDB' },
+  { id: 'plum', labelKey: 'pref.accentPlum', color: '#8B4367' },
+  { id: 'amber', labelKey: 'pref.accentAmber', color: '#B86B1A' },
 ];
 
-const SHORTCUT_FIELDS: { key: keyof KeyboardShortcutMap; zh: string; en: string }[] = [
-  { key: 'togglePlay', zh: '播放 / 暂停', en: 'Play / Pause' },
-  { key: 'skipBack', zh: '快退 / 上一句', en: 'Skip Back / Prev Line' },
-  { key: 'skipForward', zh: '快进 / 下一句', en: 'Skip Forward / Next Line' },
-  { key: 'quickBookmark', zh: '快速添加书签笔记', en: 'Quick Bookmark & Note' },
-  { key: 'speedDown', zh: '降低播放语速', en: 'Decrease Speed' },
-  { key: 'speedUp', zh: '提高播放语速', en: 'Increase Speed' },
-  { key: 'toggleImmersive', zh: '进入 / 退出沉浸播放页', en: 'Toggle Immersive Player' },
+const SHORTCUT_FIELDS: { key: keyof KeyboardShortcutMap; labelKey: I18nKey }[] = [
+  { key: 'togglePlay', labelKey: 'pref.shortcutTogglePlay' },
+  { key: 'skipBack', labelKey: 'pref.shortcutSkipBack' },
+  { key: 'skipForward', labelKey: 'pref.shortcutSkipForward' },
+  { key: 'quickBookmark', labelKey: 'pref.shortcutQuickBookmark' },
+  { key: 'speedDown', labelKey: 'pref.shortcutSpeedDown' },
+  { key: 'speedUp', labelKey: 'pref.shortcutSpeedUp' },
+  { key: 'toggleImmersive', labelKey: 'pref.shortcutToggleImmersive' },
 ];
 
-function formatKeyLabel(codeOrKey: string, isEn = false): string {
-  const locale = isEn ? 'en' : 'zh';
-  if (codeOrKey === 'Space') return translate(locale, 'pref.space');
-  if (codeOrKey === 'ArrowLeft') return translate(locale, 'pref.left');
-  if (codeOrKey === 'ArrowRight') return translate(locale, 'pref.right');
-  if (codeOrKey === 'ArrowUp') return translate(locale, 'pref.up');
-  if (codeOrKey === 'ArrowDown') return translate(locale, 'pref.down');
+function formatKeyLabel(codeOrKey: string, t: (key: I18nKey) => string): string {
+  if (codeOrKey === 'Space') return t('pref.space');
+  if (codeOrKey === 'ArrowLeft') return t('pref.left');
+  if (codeOrKey === 'ArrowRight') return t('pref.right');
+  if (codeOrKey === 'ArrowUp') return t('pref.up');
+  if (codeOrKey === 'ArrowDown') return t('pref.down');
   return codeOrKey.toUpperCase();
 }
 
@@ -77,8 +74,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   onClose,
   onReplayOnboarding,
 }) => {
-  const { settings, updateSettings, showToast, resolvedLocale, t } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
+  const { settings, updateSettings, showToast, t } = useEchoShelf();
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
   const isDesktop = isTauriDesktop();
 
@@ -100,14 +96,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         },
       });
       setRecordingKey(null);
-      showToast(
-        translate(resolvedLocale, 'pref.shortcutUpdated', { p0: formatKeyLabel(captured, isEn) }),
-        'success'
-      );
+      const keyLabel = formatKeyLabel(captured, t);
+      showToast(t('pref.shortcutUpdated', { p0: keyLabel }), 'success');
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, recordingKey, settings.shortcuts, showToast, updateSettings, isEn]);
+  }, [open, recordingKey, settings.shortcuts, showToast, updateSettings, t]);
 
   useModalEscape(open && !recordingKey, onClose);
 
@@ -118,7 +112,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="外观、播放与快捷键设置"
+      aria-label={t('pref.dialogAria')}
       onClick={onClose}
     >
       <div
@@ -135,7 +129,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭设置"
+            aria-label={t('pref.closeAria')}
             className="p-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -185,7 +179,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <section className="space-y-2.5">
           <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
             <Sun className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'pref.readingTheme')}</span>
+            <span>{t('pref.readingTheme')}</span>
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {THEME_OPTIONS.map((opt) => {
@@ -206,9 +200,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <span style={{ color: active ? 'var(--accent)' : 'var(--text-secondary)' }}>
                     <Icon className="w-4 h-4 mb-1.5" />
                   </span>
-                  <div className="text-xs font-semibold">{isEn ? opt.en : opt.zh}</div>
+                  <div className="text-xs font-semibold">{t(opt.labelKey)}</div>
                   <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {isEn ? opt.descEn : opt.descZh}
+                    {t(opt.descKey)}
                   </div>
                 </button>
               );
@@ -221,7 +215,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
               <Palette className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'pref.accentColor')}</span>
+              <span>{t('pref.accentColor')}</span>
             </h3>
             {settings.customAccentHex && (
               <button
@@ -232,7 +226,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 className="text-xs hover:underline cursor-pointer"
                 style={{ color: 'var(--accent-text)' }}
               >
-                {translate(resolvedLocale, 'pref.resetTerracotta')}
+                {t('pref.resetTerracotta')}
               </button>
             )}
           </div>
@@ -258,7 +252,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
                     style={{ backgroundColor: preset.color }}
                   />
-                  <span>{isEn ? preset.en : preset.zh}</span>
+                  <span>{t(preset.labelKey)}</span>
                 </button>
               );
             })}
@@ -274,9 +268,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 value={settings.customAccentHex || '#4F46E5'}
                 onChange={(e) => updateSettings({ customAccentHex: e.target.value })}
                 className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent p-0"
-                aria-label={translate(resolvedLocale, 'pref.customAccentColor')}
+                aria-label={t('pref.customAccentColor')}
               />
-              <span>{translate(resolvedLocale, 'pref.customHex')}</span>
+              <span>{t('pref.customHex')}</span>
             </label>
           </div>
         </section>
@@ -285,7 +279,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <section className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
             <Sliders className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'pref.playbackErgonomics')}</span>
+            <span>{t('pref.playbackErgonomics')}</span>
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div
@@ -293,9 +287,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div>
-                <div className="text-xs font-semibold">{translate(resolvedLocale, 'pref.skipBack')}</div>
+                <div className="text-xs font-semibold">{t('pref.skipBack')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'pref.secondsPerRewind')}
+                  {t('pref.secondsPerRewind')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -303,6 +297,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     key={sec}
                     type="button"
+                    aria-pressed={settings.skipBackSec === sec}
                     onClick={() => updateSettings({ skipBackSec: sec })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
                     style={
@@ -322,9 +317,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
             >
               <div>
-                <div className="text-xs font-semibold">{translate(resolvedLocale, 'pref.skipForward')}</div>
+                <div className="text-xs font-semibold">{t('pref.skipForward')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'pref.secondsPerJump')}
+                  {t('pref.secondsPerJump')}
                 </div>
               </div>
               <div className="inline-flex gap-1">
@@ -332,6 +327,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     key={sec}
                     type="button"
+                    aria-pressed={settings.skipForwardSec === sec}
                     onClick={() => updateSettings({ skipForwardSec: sec })}
                     className="px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
                     style={
@@ -351,10 +347,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold">
-                  {translate(resolvedLocale, 'pref.sleepTimerFadeOut')}
+                  {t('pref.sleepTimerFadeOut')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'pref.gentleVolumeTaperBeforePause')}
+                  {t('pref.gentleVolumeTaperBeforePause')}
                 </div>
               </div>
               <div className="inline-flex gap-1 shrink-0">
@@ -362,6 +358,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     key={sec}
                     type="button"
+                    aria-pressed={(settings.sleepFadeOutSec ?? 15) === sec}
                     onClick={() => updateSettings({ sleepFadeOutSec: sec })}
                     className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular whitespace-nowrap"
                     style={
@@ -370,7 +367,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
-                    {sec === 0 ? (translate(resolvedLocale, 'pref.off')) : `${sec}s`}
+                    {sec === 0 ? t('pref.off') : `${sec}s`}
                   </button>
                 ))}
               </div>
@@ -382,10 +379,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold">
-                  {translate(resolvedLocale, 'pref.smartRewind')}
+                  {t('pref.smartRewind')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'pref.autoRewindAfter5mPause')}
+                  {t('pref.autoRewindAfter5mPause')}
                 </div>
               </div>
               <div className="inline-flex gap-1 shrink-0">
@@ -393,6 +390,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <button
                     key={sec}
                     type="button"
+                    aria-pressed={(settings.smartRewindSec ?? 8) === sec}
                     onClick={() => updateSettings({ smartRewindSec: sec })}
                     className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer font-tabular whitespace-nowrap"
                     style={
@@ -401,7 +399,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                     }
                   >
-                    {sec === 0 ? (translate(resolvedLocale, 'pref.off')) : `${sec}s`}
+                    {sec === 0 ? t('pref.off') : `${sec}s`}
                   </button>
                 ))}
               </div>
@@ -414,10 +412,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           >
             <div>
               <div className="text-xs font-semibold">
-                {translate(resolvedLocale, 'pref.preloadNextChapterAudio')}
+                {t('pref.preloadNextChapterAudio')}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {translate(resolvedLocale, 'pref.seamlessChapterTransitionsWithReduced')}
+                {t('pref.seamlessChapterTransitionsWithReduced')}
               </div>
             </div>
             <input
@@ -434,10 +432,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           >
             <div>
               <div className="text-xs font-semibold">
-                {translate(resolvedLocale, 'pref.autoCheckUpdatesOnStartup')}
+                {t('pref.autoCheckUpdatesOnStartup')}
               </div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {translate(resolvedLocale, 'pref.checkForANewerVersion')}
+                {t('pref.checkForANewerVersion')}
               </div>
             </div>
             <input
@@ -457,7 +455,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ color: 'var(--text-muted)' }}
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'pref.desktopSystemTrayBackground')}</span>
+              <span>{t('pref.desktopSystemTrayBackground')}</span>
             </h3>
             <label
               className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
@@ -465,10 +463,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             >
               <div>
                 <div className="text-xs font-semibold">
-                  {translate(resolvedLocale, 'pref.minimizeToSystemTrayOn')}
+                  {t('pref.minimizeToSystemTrayOn')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'pref.keepListeningInTheBackground')}
+                  {t('pref.keepListeningInTheBackground')}
                 </div>
               </div>
               <input
@@ -486,7 +484,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Power className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'pref.quitEchoshelfCompletely')}</span>
+                <span>{t('pref.quitEchoshelfCompletely')}</span>
               </button>
             </div>
           </section>
@@ -497,19 +495,19 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
               <Keyboard className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'pref.keyboardShortcutsClickToRebind')}</span>
+              <span>{t('pref.keyboardShortcutsClickToRebind')}</span>
             </h3>
             <button
               type="button"
               onClick={() => {
                 updateSettings({ shortcuts: { ...DEFAULT_SETTINGS.shortcuts } });
-                showToast(translate(resolvedLocale, 'pref.shortcutsResetToDefaults'), 'info');
+                showToast(t('pref.shortcutsResetToDefaults'), 'info');
               }}
               className="inline-flex items-center gap-1 text-xs cursor-pointer hover:underline"
               style={{ color: 'var(--text-secondary)' }}
             >
               <RotateCcw className="w-3 h-3" />
-              <span>{translate(resolvedLocale, 'pref.resetDefaults')}</span>
+              <span>{t('pref.resetDefaults')}</span>
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -524,7 +522,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     borderColor: isRecording ? 'var(--accent)' : 'var(--border-subtle)',
                   }}
                 >
-                  <span className="text-xs">{isEn ? item.en : item.zh}</span>
+                  <span className="text-xs">{t(item.labelKey)}</span>
                   <button
                     type="button"
                     onClick={() => setRecordingKey(isRecording ? null : item.key)}
@@ -536,8 +534,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     }
                   >
                     {isRecording
-                      ? translate(resolvedLocale, 'pref.pressKey')
-                      : formatKeyLabel(settings.shortcuts[item.key], isEn)}
+                      ? t('pref.pressKey')
+                      : formatKeyLabel(settings.shortcuts[item.key], t)}
                   </button>
                 </div>
               );
@@ -551,7 +549,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <span style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'pref.wantAQuickTourOf')}
+              {t('pref.wantAQuickTourOf')}
             </span>
             <button
               type="button"
@@ -563,7 +561,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'pref.replayQuickTour')}</span>
+              <span>{t('pref.replayQuickTour')}</span>
             </button>
           </div>
         )}

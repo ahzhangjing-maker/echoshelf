@@ -102,17 +102,11 @@ export const ListeningHeatmap: React.FC<ListeningHeatmapProps> = React.memo(
     [data.weeks, locale, leftPad, topPad, step]
   );
 
-  const weekdayLabels = isEn
-    ? [
-        { row: 1, label: 'Mon' },
-        { row: 3, label: 'Wed' },
-        { row: 5, label: 'Fri' },
-      ]
-    : [
-        { row: 1, label: '一' },
-        { row: 3, label: '三' },
-        { row: 5, label: '五' },
-      ];
+  const weekdayLabels = [
+    { row: 1, label: translate(locale, 'heat.mon') },
+    { row: 3, label: translate(locale, 'heat.wed') },
+    { row: 5, label: translate(locale, 'heat.fri') },
+  ];
 
   return (
     <section

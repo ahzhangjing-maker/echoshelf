@@ -63,7 +63,7 @@ export const PlayerSearchPane: React.FC<PlayerSearchPaneProps> = React.memo(
           {query && (
             <button
               type="button"
-              aria-label={translate(locale, 'shelf.cancel')}
+              aria-label={translate(locale, 'pal.clearSearch')}
               onClick={() => onQueryChange('')}
               className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
               style={{ color: 'var(--text-muted)' }}

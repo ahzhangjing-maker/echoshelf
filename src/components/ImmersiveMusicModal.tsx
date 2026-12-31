@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Car,
   Check,
   ChevronDown,
@@ -13,6 +14,8 @@ import {
   Music,
   Pause,
   Play,
+  Radio,
+  RefreshCw,
   Repeat,
   Repeat1,
   Share2,
@@ -26,8 +29,9 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useMusicProgress } from '../context/MusicProgressContext';
+import { canDynamicallyResolveSource, isTrackStreamExpired } from '../music/core/MusicService';
 import { findActiveLrcIndex, parseLrc } from '../music/musicSources';
-import type { LrcLine } from '../types/music';
+import type { LrcLine, MusicQuality } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { DriveModeModal } from './DriveModeModal';
@@ -609,13 +613,20 @@ const ImmersiveLyricsPanel: React.FC<ImmersiveLyricsPanelProps> = ({
 export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.memo(({ open, onClose }) => {
   const { t, showToast } = useEchoShelf();
   const {
+    sources,
     currentTrack,
     queue,
+    resolvingTrackId,
+    switchingSourceId,
+    refreshCurrentTrackStream,
+    switchCurrentTrackSource,
+    switchToNextFallbackSource,
     isPlaying,
     volume,
     muted,
     repeatMode,
     audioQuality,
+    setAudioQuality,
     cycleAudioQuality,
     toggleDesktopLyrics,
     matchingLyricsTrackId,
@@ -640,7 +651,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     toggleSleepAfterTrack,
   } = useMusicPlayer();
 
-  const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
+  const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue' | 'source'>('cover');
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [eqModalOpen, setEqModalOpen] = useState(false);
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
@@ -696,7 +707,11 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        if (stageView !== 'cover') {
+          setStageView('cover');
+        } else {
+          onClose();
+        }
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -734,6 +749,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
   }, [
     open,
     currentTrack,
+    stageView,
     onClose,
     toggleFavorite,
     toggleDesktopLyrics,
@@ -743,6 +759,22 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     volume,
     setVolume,
   ]);
+
+  const matchedSourceIds = useMemo(
+    () => new Set((currentTrack?.alternateSources ?? []).map((a) => a.sourceId)),
+    [currentTrack?.alternateSources]
+  );
+  const switchableSources = useMemo(
+    () =>
+      sources.filter(
+        (src) =>
+          src.enabled !== false &&
+          (src.id === currentTrack?.sourceId ||
+            canDynamicallyResolveSource(src) ||
+            matchedSourceIds.has(src.id))
+      ),
+    [sources, currentTrack?.sourceId, matchedSourceIds]
+  );
 
   if (!open || !currentTrack) return null;
 
@@ -988,7 +1020,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
             </div>
           </div>
 
-          {/* 2. Title + Artist / Album */}
+          {/* 2. Title + Artist / Album + Active Source Pill */}
           <div className="w-full text-center space-y-1 shrink-0 mt-1">
             <h3 className="font-serif-editorial text-lg sm:text-xl font-bold leading-snug line-clamp-1">
               {currentTrack.title}
@@ -997,6 +1029,39 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
               {currentTrack.artist}
               {currentTrack.album ? ` · ${currentTrack.album}` : ''}
             </p>
+            <div className="flex items-center justify-center pt-0.5">
+              <button
+                type="button"
+                onClick={() => setStageView('source')}
+                title={t('music.switchSourceTitle')}
+                aria-label={t('music.switchSourceTitle')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors max-w-[260px]"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--accent-soft) 72%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+                  color: 'var(--accent-text)',
+                }}
+              >
+                {resolvingTrackId === currentTrack.id || switchingSourceId ? (
+                  <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                ) : (
+                  <Radio className="w-3 h-3 shrink-0" />
+                )}
+                <span className="truncate">{currentTrack.sourceName}</span>
+                {matchedSourceIds.size > 0 && (
+                  <span
+                    className="px-1.5 py-0 rounded-full text-[10px] font-semibold font-tabular shrink-0"
+                    style={{
+                      backgroundColor: 'var(--accent)',
+                      color: '#fff',
+                    }}
+                  >
+                    +{matchedSourceIds.size}
+                  </span>
+                )}
+                <ArrowLeftRight className="w-3 h-3 opacity-75 shrink-0" />
+              </button>
+            </div>
           </div>
 
           {/* 3. Minimal 1–2 Line Current Lyric Preview (Tap to expand full lyrics) */}
@@ -1198,6 +1263,209 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
                 <SkipForward className="w-4 h-4" />
               </button>
             </div>
+          </div>
+        </div>
+      ) : stageView === 'source' ? (
+        <div className="flex-1 min-h-0 flex flex-col px-4 sm:px-8 py-3 max-w-2xl w-full mx-auto gap-3 overflow-hidden">
+          <div className="flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <ArrowLeftRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <span>{t('music.switchSourceTitle')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStageView('cover')}
+              className="px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {t('player.backToCover')}
+            </button>
+          </div>
+
+          {/* Active Source Status & Quick Actions */}
+          <div
+            className="rounded-2xl border p-3.5 space-y-3 shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  {t('music.currentSourceLabel')}
+                </div>
+                <div className="text-sm font-semibold truncate mt-0.5">
+                  {currentTrack.sourceName}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  {(() => {
+                    const activeSrc = sources.find((s) => s.id === currentTrack.sourceId);
+                    if (!canDynamicallyResolveSource(activeSrc)) {
+                      return t('music.streamStatusDirect');
+                    }
+                    if (isTrackStreamExpired(currentTrack)) {
+                      return t('music.streamStatusExpired');
+                    }
+                    const mins = currentTrack.expiresAt
+                      ? Math.max(1, Math.round((currentTrack.expiresAt - Date.now()) / 60_000))
+                      : 15;
+                    return t('music.streamStatusValid', { min: mins });
+                  })()}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={Boolean(switchingSourceId)}
+                  onClick={() => void refreshCurrentTrackStream()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-50 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${switchingSourceId === 'refresh' ? 'animate-spin' : ''}`}
+                  />
+                  <span>{t('music.refreshStreamBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(switchingSourceId) || switchableSources.length <= 1}
+                  onClick={() => void switchToNextFallbackSource()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer hover:opacity-95 disabled:opacity-50 transition-opacity"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {switchingSourceId === 'auto' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{t('music.autoFallbackBtn')}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quality Segmented Selector */}
+            <div className="flex items-center gap-1.5 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+              {(['standard', 'high', 'lossless'] as MusicQuality[]).map((q) => {
+                const active = audioQuality === q;
+                const label =
+                  q === 'lossless'
+                    ? t('music.qualityLossless')
+                    : q === 'high'
+                      ? t('music.qualityHigh')
+                      : t('music.qualityStandard');
+                return (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setAudioQuality(q)}
+                    className="flex-1 py-1.5 px-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent-text)',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-app)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Switchable Enabled Sources List */}
+          <div
+            className="flex-1 min-h-0 overflow-y-auto rounded-2xl border divide-y px-3"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            {switchableSources.length === 0 ? (
+              <p className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                {t('music.noOtherSources')}
+              </p>
+            ) : (
+              switchableSources.map((src) => {
+                const isCurrent = src.id === currentTrack.sourceId;
+                const isSwitching = switchingSourceId === src.id;
+                const isMatched = !isCurrent && matchedSourceIds.has(src.id);
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    disabled={Boolean(switchingSourceId)}
+                    onClick={() => {
+                      void switchCurrentTrackSource(src.id).then((ok) => {
+                        if (ok) setStageView('cover');
+                      });
+                    }}
+                    className="w-full flex items-center justify-between gap-2.5 py-2.5 text-left cursor-pointer hover:opacity-85 disabled:opacity-60"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="text-xs font-semibold truncate"
+                          style={{
+                            color: isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
+                          }}
+                        >
+                          {src.name}
+                        </span>
+                        {isMatched && (
+                          <span
+                            className="px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0"
+                            style={{
+                              backgroundColor: 'var(--accent-soft)',
+                              color: 'var(--accent-text)',
+                            }}
+                          >
+                            {t('music.sourceMatchedBadge')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                        {src.pluginFormat ? src.pluginFormat.toUpperCase() : src.type}
+                        {src.version ? ` · v${src.version}` : ''}
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      {isSwitching ? (
+                        <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
+                      ) : isCurrent ? (
+                        <Check className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                      ) : (
+                        <span
+                          className="text-[11px] font-medium px-2 py-0.5 rounded-lg border"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {t('music.switchSourceBtn')}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
       ) : (

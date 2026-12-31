@@ -1,126 +1,127 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { translate, type ResolvedLocale } from '../i18n/index';
-import {
-  Check,
-  ExternalLink,
-  Globe,
-  Loader2,
-  Plus,
-  Search,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { Check, ExternalLink, Globe, Loader2, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookCover } from '../components/BookCover';
+import { useEchoShelf } from '../context/EchoShelfContext';
 import { sourceRegistry } from '../sources/registry';
 import type { CatalogBookItem } from '../sources/types';
-import { useEchoShelf } from '../context/EchoShelfContext';
-import { BookCover } from '../components/BookCover';
 
-const EN_KEYWORDS = ['Sherlock Holmes', 'Jules Verne', 'Jane Austen', 'Plato', 'Shakespeare', 'Fairy Tales'];
+const EN_KEYWORDS = [
+  'Sherlock Holmes',
+  'Jules Verne',
+  'Jane Austen',
+  'Plato',
+  'Shakespeare',
+  'Fairy Tales',
+];
 const ZH_KEYWORDS = ['苏轼', '世说新语', '陶渊明', '唐诗', '王国维', '庄子'];
 
 interface DiscoverBookCardProps {
   item: CatalogBookItem;
   alreadyAdded: boolean;
   isResolving: boolean;
-  resolvedLocale: ResolvedLocale;
   onAdd: (item: CatalogBookItem) => void;
 }
 
 const DiscoverBookCard = React.memo<DiscoverBookCardProps>(
-  ({ item, alreadyAdded, isResolving, resolvedLocale, onAdd }) => (
-    <article
-      className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'var(--border-subtle)',
-        boxShadow: 'var(--shadow-card)',
-      }}
-    >
-      <div className="w-24 sm:w-28 shrink-0">
-        <BookCover
-          title={item.title}
-          author={item.author}
-          coverUrl={item.coverUrl}
-          palette={item.coverPalette}
-          locale={resolvedLocale}
-        />
-      </div>
+  ({ item, alreadyAdded, isResolving, onAdd }) => {
+    const { resolvedLocale, t } = useEchoShelf();
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-serif-editorial font-bold text-base leading-snug line-clamp-2">
-            {item.title}
-          </h3>
-          {item.sourceUrl && (
-            <a
-              href={item.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={translate(resolvedLocale, 'discover.viewSourceOnInternetArchive')}
-              className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
+    return (
+      <article
+        className="rounded-2xl border p-4 flex gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[var(--accent)]"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="w-24 sm:w-28 shrink-0">
+          <BookCover
+            title={item.title}
+            author={item.author}
+            coverUrl={item.coverUrl}
+            palette={item.coverPalette}
+            locale={resolvedLocale}
+          />
         </div>
 
-        <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-          {item.author}
-          {item.durationLabel ? ` · ${item.durationLabel}` : ''}
-        </p>
-
-        <p
-          className="text-xs mt-2 line-clamp-3 leading-relaxed"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {item.description}
-        </p>
-
-        <div className="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
-          <span
-            className="text-[11px] px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-          >
-            {item.license}
-          </span>
-
-          <button
-            type="button"
-            disabled={isResolving}
-            onClick={() => onAdd(item)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity disabled:opacity-60"
-            style={
-              alreadyAdded
-                ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
-                : { backgroundColor: 'var(--accent)', color: '#fff' }
-            }
-          >
-            {isResolving ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>{translate(resolvedLocale, 'discover.loading')}</span>
-              </>
-            ) : alreadyAdded ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'discover.inLibrary')}</span>
-              </>
-            ) : (
-              <>
-                <Plus className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'discover.addListen')}</span>
-              </>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-serif-editorial font-bold text-base leading-snug line-clamp-2">
+              {item.title}
+            </h3>
+            {item.sourceUrl && (
+              <a
+                href={item.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                title={t('discover.viewSourceOnInternetArchive')}
+                aria-label={t('discover.viewSourceOnInternetArchive')}
+                className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
             )}
-          </button>
+          </div>
+
+          <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+            {item.author}
+            {item.durationLabel ? ` · ${item.durationLabel}` : ''}
+          </p>
+
+          <p
+            className="text-xs mt-2 line-clamp-3 leading-relaxed"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {item.description}
+          </p>
+
+          <div className="mt-auto pt-3 flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              {item.license}
+            </span>
+
+            <button
+              type="button"
+              disabled={isResolving}
+              onClick={() => onAdd(item)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-opacity disabled:opacity-60"
+              style={
+                alreadyAdded
+                  ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                  : { backgroundColor: 'var(--accent)', color: '#fff' }
+              }
+            >
+              {isResolving ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>{t('discover.loading')}</span>
+                </>
+              ) : alreadyAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{t('discover.inLibrary')}</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t('discover.addListen')}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
-    </article>
-  )
+      </article>
+    );
+  }
 );
 
 export const DiscoverView: React.FC = () => {
-  const { books, addBook, openBookReader, showToast, resolvedLocale } = useEchoShelf();
+  const { books, addBook, openBookReader, showToast, t } = useEchoShelf();
   const providers = sourceRegistry.getAll().filter((p) => p.id !== 'librivox');
   const defaultProviderId =
     providers.find((p) => p.id === 'zh-public-domain')?.id ?? providers[0]?.id ?? 'zh-public-domain';
@@ -130,49 +131,51 @@ export const DiscoverView: React.FC = () => {
   const [items, setItems] = useState<CatalogBookItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const searchGenRef = useRef(0);
 
   const activeProvider = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
   const isZhCatalog = activeProvider?.id === 'zh-public-domain';
 
   useEffect(() => {
     if (!activeProvider) return;
-    let cancelled = false;
+    const gen = ++searchGenRef.current;
     setIsSearching(true);
     setQuery('');
     activeProvider
       .getFeatured()
       .then((res) => {
-        if (!cancelled) setItems(res);
+        if (searchGenRef.current === gen) setItems(res);
       })
       .catch(() => {
-        if (!cancelled) {
+        if (searchGenRef.current === gen) {
           setItems([]);
-          showToast(translate(resolvedLocale, 'discover.catalogSearchTimedOutShowing'));
+          showToast(t('discover.catalogSearchTimedOutShowing'), 'error');
         }
       })
       .finally(() => {
-        if (!cancelled) setIsSearching(false);
+        if (searchGenRef.current === gen) setIsSearching(false);
       });
     return () => {
-      cancelled = true;
+      searchGenRef.current++;
     };
-  }, [activeProvider, resolvedLocale, showToast]);
+  }, [activeProvider, showToast, t]);
 
   const handleSearch = async (term: string) => {
     if (!activeProvider) return;
+    const gen = ++searchGenRef.current;
     setQuery(term);
     setIsSearching(true);
     try {
       const res = term.trim()
         ? await activeProvider.search(term)
         : await activeProvider.getFeatured();
-      setItems(res);
+      if (searchGenRef.current === gen) setItems(res);
     } catch {
-      showToast(
-        translate(resolvedLocale, 'discover.catalogSearchTimedOutShowing')
-      );
+      if (searchGenRef.current === gen) {
+        showToast(t('discover.catalogSearchTimedOutShowing'), 'error');
+      }
     } finally {
-      setIsSearching(false);
+      if (searchGenRef.current === gen) setIsSearching(false);
     }
   };
 
@@ -188,11 +191,10 @@ export const DiscoverView: React.FC = () => {
 
   const handleAddCatalogBook = useCallback(
     async (item: CatalogBookItem) => {
-      if (!activeProvider) return;
+      if (!activeProvider || resolvingId) return;
       const existing = books.find(
         (b) =>
-          (item.sourceUrl && b.sourceUrl === item.sourceUrl) ||
-          (item.id && b.sourceId === item.id)
+          (item.sourceUrl && b.sourceUrl === item.sourceUrl) || (item.id && b.sourceId === item.id)
       );
       if (existing) {
         openBookReader(existing.id);
@@ -205,15 +207,14 @@ export const DiscoverView: React.FC = () => {
         openBookReader(resolved.id);
       } catch (err) {
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate(resolvedLocale, 'discover.failedToResolveChaptersPlease')
+          err instanceof Error ? err.message : t('discover.failedToResolveChaptersPlease'),
+          'error'
         );
       } finally {
         setResolvingId(null);
       }
     },
-    [activeProvider, addBook, books, openBookReader, resolvedLocale, showToast]
+    [activeProvider, addBook, books, openBookReader, resolvingId, showToast, t]
   );
 
   const quickKeywords = isZhCatalog ? ZH_KEYWORDS : EN_KEYWORDS;
@@ -226,17 +227,15 @@ export const DiscoverView: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--success)] mb-0.5">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>
-                {translate(resolvedLocale, 'discover.100LegalPublicDomainLibrary')}
-              </span>
+              <span>{t('discover.100LegalPublicDomainLibrary')}</span>
             </div>
             <h2 className="font-serif-editorial echo-page-title">
-              {translate(resolvedLocale, 'discover.discoverFreePublicDomainClassics')}
+              {t('discover.discoverFreePublicDomainClassics')}
             </h2>
             <p className="echo-page-desc">
               {isZhCatalog
-                ? translate(resolvedLocale, 'discover.curatedClassicalChinesePublicDomain')
-                : translate(resolvedLocale, 'discover.connectedToLibrivoxInternetArchive')}
+                ? t('discover.curatedClassicalChinesePublicDomain')
+                : t('discover.connectedToLibrivoxInternetArchive')}
             </p>
           </div>
 
@@ -245,8 +244,8 @@ export const DiscoverView: React.FC = () => {
               {providers.map((p) => {
                 const label =
                   p.id === 'zh-public-domain'
-                    ? translate(resolvedLocale, 'discover.chineseClassicsTts')
-                    : translate(resolvedLocale, 'discover.librivoxEnglishAudio');
+                    ? t('discover.chineseClassicsTts')
+                    : t('discover.librivoxEnglishAudio');
                 return (
                   <button
                     key={p.id}
@@ -293,13 +292,13 @@ export const DiscoverView: React.FC = () => {
               }}
               aria-label={
                 isZhCatalog
-                  ? translate(resolvedLocale, 'discover.searchCuratedChineseClassicsE')
-                  : translate(resolvedLocale, 'discover.searchThousandsOfFreeLibrivox')
+                  ? t('discover.searchCuratedChineseClassicsE')
+                  : t('discover.searchThousandsOfFreeLibrivox')
               }
               placeholder={
                 isZhCatalog
-                  ? translate(resolvedLocale, 'discover.searchCuratedChineseClassicsE')
-                  : translate(resolvedLocale, 'discover.searchThousandsOfFreeLibrivox')
+                  ? t('discover.searchCuratedChineseClassicsE')
+                  : t('discover.searchThousandsOfFreeLibrivox')
               }
               className="bg-transparent text-sm outline-none w-full"
               style={{ color: 'var(--text-primary)' }}
@@ -308,7 +307,7 @@ export const DiscoverView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleSearch('')}
-                aria-label={translate(resolvedLocale, 'discover.reset')}
+                aria-label={t('discover.reset')}
                 className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                 style={{ color: 'var(--text-muted)' }}
               >
@@ -322,15 +321,19 @@ export const DiscoverView: React.FC = () => {
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent)' }}
           >
-            {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-            <span>{translate(resolvedLocale, 'discover.searchCatalog')}</span>
+            {isSearching ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Globe className="w-4 h-4" />
+            )}
+            <span>{t('discover.searchCatalog')}</span>
           </button>
         </form>
 
         {/* Quick keyword pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs mr-1" style={{ color: 'var(--text-muted)' }}>
-            {translate(resolvedLocale, 'discover.popular')}
+            {t('discover.popular')}
           </span>
           {quickKeywords.map((kw) => {
             const isActiveKw = query.trim().toLowerCase() === kw.toLowerCase();
@@ -358,7 +361,7 @@ export const DiscoverView: React.FC = () => {
               className="px-2.5 py-1 rounded-full text-xs cursor-pointer"
               style={{ color: 'var(--accent-text)' }}
             >
-              {translate(resolvedLocale, 'discover.reset')}
+              {t('discover.reset')}
             </button>
           )}
         </div>
@@ -369,7 +372,7 @@ export const DiscoverView: React.FC = () => {
         <div className="py-16 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-[var(--accent-text)]" />
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'discover.loadingPublicDomainCatalog')}
+            {t('discover.loadingPublicDomainCatalog')}
           </p>
         </div>
       ) : items.length === 0 ? (
@@ -381,13 +384,11 @@ export const DiscoverView: React.FC = () => {
             <Globe className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <p className="font-semibold text-sm">
-              {translate(resolvedLocale, 'discover.noMatchingPublicDomainTitles')}
-            </p>
+            <p className="font-semibold text-sm">{t('discover.noMatchingPublicDomainTitles')}</p>
             <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--text-muted)' }}>
               {isZhCatalog
-                ? translate(resolvedLocale, 'discover.trySwitchingToLibrivoxFor')
-                : translate(resolvedLocale, 'discover.trySearchingByEnglishAuthor')}
+                ? t('discover.trySwitchingToLibrivoxFor')
+                : t('discover.trySearchingByEnglishAuthor')}
             </p>
           </div>
           {query && (
@@ -396,7 +397,7 @@ export const DiscoverView: React.FC = () => {
               onClick={() => void handleSearch('')}
               className="echo-btn-secondary mx-auto"
             >
-              {translate(resolvedLocale, 'discover.reset')}
+              {t('discover.reset')}
             </button>
           )}
         </div>
@@ -412,7 +413,6 @@ export const DiscoverView: React.FC = () => {
                 item={item}
                 alreadyAdded={alreadyAdded}
                 isResolving={resolvingId === item.id}
-                resolvedLocale={resolvedLocale}
                 onAdd={handleAddCatalogBook}
               />
             );

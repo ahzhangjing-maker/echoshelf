@@ -646,7 +646,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             )}
             <span>
               {confirmingDeletePlaylistId === activePlaylist.id
-                ? '确认删除'
+                ? t('shelf.confirmDelete')
                 : t('playlist.delete')}
             </span>
           </button>

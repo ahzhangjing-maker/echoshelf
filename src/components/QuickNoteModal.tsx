@@ -1,15 +1,22 @@
+import { BookmarkPlus, X } from 'lucide-react';
 import type React from 'react';
 import { useRef, useState } from 'react';
-import { BookmarkPlus, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { useModalEscape } from '../hooks/useModalEscape';
 import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
+import { useModalEscape } from '../hooks/useModalEscape';
+import type { I18nKey } from '../i18n/zh';
 import { formatTime } from '../utils/format';
 
-const QUICK_TAGS = ['金句', '灵感', '重点回听', '人物伏笔', '书评'];
+const QUICK_TAG_KEYS: I18nKey[] = [
+  'quickNote.tagQuote',
+  'quickNote.tagIdea',
+  'quickNote.tagReplay',
+  'quickNote.tagForeshadow',
+  'quickNote.tagReview',
+];
 
 const QuickNoteTimeBadge: React.FC<{ timeRef: React.MutableRefObject<number> }> = ({
   timeRef,
@@ -21,7 +28,11 @@ const QuickNoteTimeBadge: React.FC<{ timeRef: React.MutableRefObject<number> }> 
 
 const QuickNoteFallbackExcerpt: React.FC<{ chapterTitle: string }> = ({ chapterTitle }) => {
   const { currentTime } = usePlaybackProgress();
-  return <>“{chapterTitle}（{formatTime(currentTime)}）” </>;
+  return (
+    <>
+      “{chapterTitle} ({formatTime(currentTime)})”
+    </>
+  );
 };
 
 export const QuickNoteModal: React.FC = () => {
@@ -33,12 +44,13 @@ export const QuickNoteModal: React.FC = () => {
     mode,
     sentences,
     addNote,
+    t,
   } = useEchoShelf();
   const currentSentenceIndex = usePlaybackSentenceIndex();
   const latestTimeRef = useRef(0);
 
   const [noteText, setNoteText] = useState('');
-  const [selectedTag, setSelectedTag] = useState('金句');
+  const [selectedTagIdx, setSelectedTagIdx] = useState<number | null>(0);
 
   const isVisible = Boolean(openQuickNoteModal && activeBook && activeChapter);
   useModalEscape(isVisible, () => setOpenQuickNoteModal(false));
@@ -46,11 +58,12 @@ export const QuickNoteModal: React.FC = () => {
   if (!isVisible || !activeBook || !activeChapter) return null;
 
   const matchedSentence = sentences[currentSentenceIndex];
+  const selectedTag = selectedTagIdx !== null ? t(QUICK_TAG_KEYS[selectedTagIdx]) : '';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const autoExcerpt =
-      matchedSentence || `${activeChapter.title}（${formatTime(latestTimeRef.current)}）`;
+      matchedSentence || `${activeChapter.title} (${formatTime(latestTimeRef.current)})`;
     addNote(noteText, selectedTag, autoExcerpt);
     setNoteText('');
     setOpenQuickNoteModal(false);
@@ -60,7 +73,7 @@ export const QuickNoteModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="添加听书书签与笔记"
+      aria-label={t('quickNote.title')}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       onClick={() => setOpenQuickNoteModal(false)}
     >
@@ -72,12 +85,12 @@ export const QuickNoteModal: React.FC = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-base">
             <BookmarkPlus className="w-5 h-5 text-[var(--accent-text)]" />
-            <span>添加听书书签与笔记</span>
+            <span>{t('quickNote.title')}</span>
           </div>
           <button
             type="button"
             onClick={() => setOpenQuickNoteModal(false)}
-            aria-label="关闭"
+            aria-label={t('quickNote.close')}
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -90,13 +103,13 @@ export const QuickNoteModal: React.FC = () => {
           style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
         >
           <span className="truncate">
-            《{activeBook.title}》 · {activeChapter.title}
+            {t('fmt.bookTitle', { name: activeBook.title })} · {activeChapter.title}
           </span>
           <span className="font-mono shrink-0 ml-2 text-[var(--accent-text)]">
             {mode === 'audio' ? (
               <QuickNoteTimeBadge timeRef={latestTimeRef} />
             ) : (
-              `第 ${currentSentenceIndex + 1} 句`
+              t('quickNote.sentenceIndex', { index: currentSentenceIndex + 1 })
             )}
           </span>
         </div>
@@ -118,7 +131,7 @@ export const QuickNoteModal: React.FC = () => {
             className="block text-xs font-medium mb-1.5"
             style={{ color: 'var(--text-secondary)' }}
           >
-            我的想法 / 听后感（可选）
+            {t('quickNote.myThoughtsLabel')}
           </label>
           <textarea
             id="quick-note-textarea"
@@ -136,7 +149,7 @@ export const QuickNoteModal: React.FC = () => {
                 setOpenQuickNoteModal(false);
               }
             }}
-            placeholder="记录此刻触动你的片段、思考或待查资料...（⌘/Ctrl + Enter 快捷保存）"
+            placeholder={t('quickNote.placeholder')}
             className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-[var(--accent)] resize-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -147,22 +160,26 @@ export const QuickNoteModal: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {QUICK_TAGS.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              aria-pressed={selectedTag === tag}
-              onClick={() => setSelectedTag(selectedTag === tag ? '' : tag)}
-              className="px-2.5 py-1 rounded-full text-xs cursor-pointer transition-colors"
-              style={
-                selectedTag === tag
-                  ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                  : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-              }
-            >
-              #{tag}
-            </button>
-          ))}
+          {QUICK_TAG_KEYS.map((tagKey, idx) => {
+            const label = t(tagKey);
+            const active = selectedTagIdx === idx;
+            return (
+              <button
+                key={tagKey}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedTagIdx(active ? null : idx)}
+                className="px-2.5 py-1 rounded-full text-xs cursor-pointer transition-colors"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
+                    : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+                }
+              >
+                #{label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
@@ -171,13 +188,10 @@ export const QuickNoteModal: React.FC = () => {
             onClick={() => setOpenQuickNoteModal(false)}
             className="echo-btn-secondary"
           >
-            取消
+            {t('quickNote.cancel')}
           </button>
-          <button
-            type="submit"
-            className="echo-btn-primary"
-          >
-            保存书签
+          <button type="submit" className="echo-btn-primary">
+            {t('quickNote.save')}
           </button>
         </div>
       </form>

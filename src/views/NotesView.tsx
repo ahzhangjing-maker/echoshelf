@@ -1,5 +1,3 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { type ResolvedLocale, translate } from '../i18n/index';
 import {
   Bookmark,
   BookOpen,
@@ -16,13 +14,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEchoShelf } from '../context/EchoShelfContext';
-import type { BookmarkNote } from '../types/book';
-import { exportNotesToMarkdown, formatTime, getTodayDateKey } from '../utils/format';
-import { pickDailyReviewItems } from '../utils/dailyReview';
-import { exportToAnkiTsv, exportToObsidianMarkdown } from '../utils/pkmExport';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { QuoteCardModal, type QuoteCardPayload } from '../components/QuoteCardModal';
+import { useEchoShelf } from '../context/EchoShelfContext';
 import {
   exportAllHighlightsToMarkdown,
   HIGHLIGHT_PALETTE,
@@ -33,6 +27,11 @@ import {
   setPendingReaderJump,
   updateHighlightNote,
 } from '../reader/readerPrefs';
+import type { BookmarkNote } from '../types/book';
+import { pickDailyReviewItems } from '../utils/dailyReview';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { exportNotesToMarkdown, formatTime, getTodayDateKey } from '../utils/format';
+import { exportToAnkiTsv, exportToObsidianMarkdown } from '../utils/pkmExport';
 
 const COLOR_FILTER_OPTIONS: {
   color: HighlightColor;
@@ -51,14 +50,13 @@ const COLOR_FILTER_OPTIONS: {
 const NoteCard = React.memo<{
   note: BookmarkNote;
   author?: string;
-  resolvedLocale: ResolvedLocale;
   onShare: (payload: QuoteCardPayload) => void;
   onCopy: (note: BookmarkNote) => void;
   onJump: (note: BookmarkNote) => void;
   onUpdate: (id: string, updates: { note?: string; tag?: string }) => void;
   onDelete: (id: string) => void;
-}>(({ note, author, resolvedLocale, onShare, onCopy, onJump, onUpdate, onDelete }) => {
-  const isZh = resolvedLocale.startsWith('zh');
+}>(({ note, author, onShare, onCopy, onJump, onUpdate, onDelete }) => {
+  const { t } = useEchoShelf();
   const [editing, setEditing] = useState(false);
   const [draftNote, setDraftNote] = useState(note.note);
   const [draftTag, setDraftTag] = useState(note.tag ?? '');
@@ -75,13 +73,11 @@ const NoteCard = React.memo<{
   };
 
   return (
-    <article
-      className="group/note echo-card book-card-hover p-4 sm:p-5 space-y-3"
-    >
+    <article className="group/note echo-card book-card-hover p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-serif-editorial font-bold text-sm truncate">
-            {translate(resolvedLocale, 'fmt.bookTitle', { name: note.bookTitle })}
+            {t('fmt.bookTitle', { name: note.bookTitle })}
           </span>
           <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
             · {note.chapterTitle}
@@ -105,12 +101,10 @@ const NoteCard = React.memo<{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-secondary)',
             }}
-            title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
+            title={t('notes.createShareableQuoteCardPng')}
           >
             <Share2 className="w-3 h-3" />
-            <span className="hidden sm:inline">
-              {translate(resolvedLocale, 'notes.poster')}
-            </span>
+            <span className="hidden sm:inline">{t('notes.poster')}</span>
           </button>
           <button
             type="button"
@@ -122,9 +116,7 @@ const NoteCard = React.memo<{
             <span>
               {note.mode === 'audio'
                 ? formatTime(note.positionSec)
-                : translate(resolvedLocale, 'pNotes.line', {
-                    p0: note.sentenceIndex + 1,
-                  })}
+                : t('pNotes.line', { p0: note.sentenceIndex + 1 })}
             </span>
           </button>
           <button
@@ -132,8 +124,8 @@ const NoteCard = React.memo<{
             onClick={() => onCopy(note)}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
-            title={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
-            aria-label={isZh ? '复制摘录与笔记' : 'Copy excerpt & note'}
+            title={t('notes.copyNoteBtn')}
+            aria-label={t('notes.copyNoteBtn')}
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
@@ -142,8 +134,8 @@ const NoteCard = React.memo<{
             onClick={startEdit}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
-            title={isZh ? '编辑笔记' : 'Edit note'}
-            aria-label={isZh ? '编辑笔记' : 'Edit note'}
+            title={t('notes.editNoteBtn')}
+            aria-label={t('notes.editNoteBtn')}
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -152,8 +144,8 @@ const NoteCard = React.memo<{
             onClick={() => onDelete(note.id)}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/note:opacity-100 focus-visible:opacity-100"
             style={{ color: 'var(--text-muted)' }}
-            title={translate(resolvedLocale, 'pNotes.delete')}
-            aria-label={translate(resolvedLocale, 'pNotes.delete')}
+            title={t('pNotes.delete')}
+            aria-label={t('pNotes.delete')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -179,7 +171,7 @@ const NoteCard = React.memo<{
             value={draftNote}
             onChange={(e) => setDraftNote(e.target.value)}
             rows={3}
-            placeholder={isZh ? '写下你的想法与批注…' : 'Write your note…'}
+            placeholder={t('notes.noteEditPlaceholder')}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
               if (e.key === 'Escape') {
@@ -205,7 +197,7 @@ const NoteCard = React.memo<{
                   setEditing(false);
                 }
               }}
-              placeholder={isZh ? '标签（可选，如：灵感）' : 'Tag (optional)'}
+              placeholder={t('notes.tagPlaceholder')}
               className="px-2.5 py-1 rounded-lg border text-xs outline-none focus:border-[var(--accent)] w-44"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -220,7 +212,7 @@ const NoteCard = React.memo<{
                 className="px-2.5 py-1 rounded-lg text-xs border cursor-pointer hover:bg-[var(--bg-elevated)]"
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               >
-                {translate(resolvedLocale, 'shelf.cancel')}
+                {t('shelf.cancel')}
               </button>
               <button
                 type="button"
@@ -229,7 +221,7 @@ const NoteCard = React.memo<{
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Check className="w-3 h-3" />
-                <span>{resolvedLocale === 'zh' ? '保存' : 'Save'}</span>
+                <span>{t('notes.saveBtn')}</span>
               </button>
             </div>
           </div>
@@ -256,7 +248,7 @@ const NoteCard = React.memo<{
           )}
         </div>
         <span className="font-tabular">
-          {new Date(note.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
+          {new Date(note.createdAt).toLocaleString(t('onb.enUs'))}
         </span>
       </div>
     </article>
@@ -269,7 +261,6 @@ const HighlightCard = React.memo<{
   author?: string;
   chTitle: string;
   hasBook: boolean;
-  resolvedLocale: ResolvedLocale;
   onShare: (payload: QuoteCardPayload) => void;
   onOpenInReader: (hl: ReaderHighlight) => void;
   onUpdateNote: (hl: ReaderHighlight, nextNote: string) => void;
@@ -281,12 +272,12 @@ const HighlightCard = React.memo<{
     author,
     chTitle,
     hasBook,
-    resolvedLocale,
     onShare,
     onOpenInReader,
     onUpdateNote,
     onDelete,
   }) => {
+    const { t } = useEchoShelf();
     const pal = HIGHLIGHT_PALETTE[hl.color];
     const [editing, setEditing] = useState(false);
     const [draftNote, setDraftNote] = useState(hl.note ?? '');
@@ -315,7 +306,7 @@ const HighlightCard = React.memo<{
               style={{ backgroundColor: pal.dot }}
             />
             <span className="font-serif-editorial font-bold text-sm truncate">
-              {translate(resolvedLocale, 'fmt.bookTitle', { name: bookTitle })}
+              {t('fmt.bookTitle', { name: bookTitle })}
             </span>
             <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
               · {chTitle}
@@ -339,12 +330,10 @@ const HighlightCard = React.memo<{
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-secondary)',
               }}
-              title={translate(resolvedLocale, 'notes.createShareableQuoteCardPng')}
+              title={t('notes.createShareableQuoteCardPng')}
             >
               <Share2 className="w-3 h-3" />
-              <span className="hidden sm:inline">
-                {translate(resolvedLocale, 'notes.poster')}
-              </span>
+              <span className="hidden sm:inline">{t('notes.poster')}</span>
             </button>
             {hasBook && (
               <button
@@ -354,7 +343,7 @@ const HighlightCard = React.memo<{
                 style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
               >
                 <BookOpen className="w-3 h-3" />
-                <span>{translate(resolvedLocale, 'notes.openInReader')}</span>
+                <span>{t('notes.openInReader')}</span>
               </button>
             )}
             <button
@@ -362,8 +351,8 @@ const HighlightCard = React.memo<{
               onClick={startEdit}
               className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
-              title={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
-              aria-label={resolvedLocale === 'zh' ? '编辑批注' : 'Edit annotation'}
+              title={t('notes.editAnnotationBtn')}
+              aria-label={t('notes.editAnnotationBtn')}
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
@@ -372,8 +361,8 @@ const HighlightCard = React.memo<{
               onClick={() => onDelete(hl)}
               className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-all cursor-pointer md:opacity-45 md:group-hover/hl:opacity-100 focus-visible:opacity-100"
               style={{ color: 'var(--text-muted)' }}
-              title={translate(resolvedLocale, 'pNotes.delete')}
-              aria-label={translate(resolvedLocale, 'pNotes.delete')}
+              title={t('pNotes.delete')}
+              aria-label={t('pNotes.delete')}
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -396,7 +385,7 @@ const HighlightCard = React.memo<{
               value={draftNote}
               onChange={(e) => setDraftNote(e.target.value)}
               rows={2}
-              placeholder={resolvedLocale === 'zh' ? '补充或修改这段划线的批注…' : 'Add or edit your annotation…'}
+              placeholder={t('notes.annotationPlaceholder')}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commitEdit();
                 if (e.key === 'Escape') {
@@ -418,7 +407,7 @@ const HighlightCard = React.memo<{
                 className="px-2.5 py-1 rounded-lg text-xs border cursor-pointer hover:bg-[var(--bg-elevated)]"
                 style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
               >
-                {translate(resolvedLocale, 'shelf.cancel')}
+                {t('shelf.cancel')}
               </button>
               <button
                 type="button"
@@ -427,7 +416,7 @@ const HighlightCard = React.memo<{
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Check className="w-3 h-3" />
-                <span>{resolvedLocale === 'zh' ? '保存' : 'Save'}</span>
+                <span>{t('notes.saveBtn')}</span>
               </button>
             </div>
           </div>
@@ -437,7 +426,7 @@ const HighlightCard = React.memo<{
 
         <div className="flex justify-end text-[11px]" style={{ color: 'var(--text-muted)' }}>
           <span className="font-tabular">
-            {new Date(hl.createdAt).toLocaleString(translate(resolvedLocale, 'onb.enUs'))}
+            {new Date(hl.createdAt).toLocaleString(t('onb.enUs'))}
           </span>
         </div>
       </article>
@@ -457,6 +446,7 @@ export const NotesView: React.FC = () => {
     readerBookId,
     showToast,
     resolvedLocale,
+    t,
   } = useEchoShelf();
   const [activeTab, setActiveTab] = useState<'bookmarks' | 'highlights'>('bookmarks');
   const [selectedBookId, setSelectedBookId] = useState<string>('all');
@@ -464,6 +454,7 @@ export const NotesView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [quoteCard, setQuoteCard] = useState<QuoteCardPayload | null>(null);
   const [allHighlights, setAllHighlights] = useState<ReaderHighlight[]>(() => loadAllHighlights());
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     setAllHighlights(loadAllHighlights());
@@ -523,76 +514,99 @@ export const NotesView: React.FC = () => {
     activeTab === 'bookmarks' ? filteredNotes.length : filteredHighlights.length;
 
   const handleExportMarkdown = async () => {
+    if (isExporting) return;
     if (activeTab === 'highlights') {
       if (filteredHighlights.length === 0) {
-        showToast(translate(resolvedLocale, 'notes.noHighlightsToExport'));
+        showToast(t('notes.noHighlightsToExport'), 'warning');
         return;
       }
-      const md = exportAllHighlightsToMarkdown(books, filteredHighlights, resolvedLocale);
-      const filename = `echoshelf-highlights-${new Date().toISOString().slice(0, 10)}.md`;
-      const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
-      if (result === 'cancelled') return;
-      showToast(
-        translate(
-          resolvedLocale,
-          result === 'copied' ? 'notes.copiedHighlightsMd' : 'notes.exportedHighlightsMd',
-          { p0: filteredHighlights.length }
-        ),
-        'success'
-      );
+      setIsExporting(true);
+      try {
+        const md = exportAllHighlightsToMarkdown(books, filteredHighlights, resolvedLocale);
+        const filename = `echoshelf-highlights-${getTodayDateKey()}.md`;
+        const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+        if (result === 'cancelled') return;
+        showToast(
+          result === 'copied'
+            ? t('notes.copiedHighlightsMd', { p0: filteredHighlights.length })
+            : t('notes.exportedHighlightsMd', { p0: filteredHighlights.length }),
+          'success'
+        );
+      } catch {
+        showToast(t('notes.exportFailedToast'), 'error');
+      } finally {
+        setIsExporting(false);
+      }
       return;
     }
 
     if (filteredNotes.length === 0) {
-      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
+      showToast(t('notes.noBookmarksToExportYet'), 'warning');
       return;
     }
-    const md = exportNotesToMarkdown(filteredNotes);
-    const filename = `echoshelf-notes-${new Date().toISOString().slice(0, 10)}.md`;
-    const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
-    if (result === 'cancelled') return;
-    if (result === 'copied') {
-      showToast(
-        translate(resolvedLocale, 'notes.copiedMarkdownNotesToClipboard', { p0: filteredNotes.length })
-      );
-    } else if (result === 'shared') {
-      showToast(
-        translate(resolvedLocale, 'notes.sharedNotes', { p0: filteredNotes.length })
-      );
-    } else {
-      showToast(
-        translate(resolvedLocale, 'notes.exportedNotesAsMarkdown', { p0: filteredNotes.length })
-      );
+    setIsExporting(true);
+    try {
+      const md = exportNotesToMarkdown(filteredNotes);
+      const filename = `echoshelf-notes-${getTodayDateKey()}.md`;
+      const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+      if (result === 'cancelled') return;
+      if (result === 'copied') {
+        showToast(
+          t('notes.copiedMarkdownNotesToClipboard', { p0: filteredNotes.length }),
+          'success'
+        );
+      } else if (result === 'shared') {
+        showToast(t('notes.sharedNotes', { p0: filteredNotes.length }), 'success');
+      } else {
+        showToast(t('notes.exportedNotesAsMarkdown', { p0: filteredNotes.length }), 'success');
+      }
+    } catch {
+      showToast(t('notes.exportFailedToast'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
   const handleCopyMarkdown = async () => {
+    if (isExporting) return;
     if (activeTab === 'highlights') {
       if (filteredHighlights.length === 0) {
-        showToast(translate(resolvedLocale, 'notes.noHighlightsToExport'));
+        showToast(t('notes.noHighlightsToExport'), 'warning');
         return;
       }
-      const md = exportAllHighlightsToMarkdown(books, filteredHighlights, resolvedLocale);
-      const ok = await copyTextToClipboard(md);
-      showToast(
-        ok
-          ? translate(resolvedLocale, 'notes.copiedHighlightsMd', { p0: filteredHighlights.length })
-          : translate(resolvedLocale, 'notes.copyFailedPleaseRetry')
-      );
+      setIsExporting(true);
+      try {
+        const md = exportAllHighlightsToMarkdown(books, filteredHighlights, resolvedLocale);
+        const ok = await copyTextToClipboard(md);
+        showToast(
+          ok
+            ? t('notes.copiedHighlightsMd', { p0: filteredHighlights.length })
+            : t('notes.copyFailedPleaseRetry'),
+          ok ? 'success' : 'error'
+        );
+      } finally {
+        setIsExporting(false);
+      }
       return;
     }
 
     if (filteredNotes.length === 0) {
-      showToast(translate(resolvedLocale, 'notes.noBookmarksToCopyYet'));
+      showToast(t('notes.noBookmarksToCopyYet'), 'warning');
       return;
     }
-    const md = exportNotesToMarkdown(filteredNotes);
-    const ok = await copyTextToClipboard(md);
-    showToast(
-      ok
-        ? translate(resolvedLocale, 'notes.copiedMarkdownNotes', { p0: filteredNotes.length })
-        : translate(resolvedLocale, 'notes.copyFailedPleaseRetry')
-    );
+    setIsExporting(true);
+    try {
+      const md = exportNotesToMarkdown(filteredNotes);
+      const ok = await copyTextToClipboard(md);
+      showToast(
+        ok
+          ? t('notes.copiedMarkdownNotes', { p0: filteredNotes.length })
+          : t('notes.copyFailedPleaseRetry'),
+        ok ? 'success' : 'error'
+      );
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleUpdateHighlightNote = useCallback(
@@ -605,9 +619,9 @@ export const NotesView: React.FC = () => {
         note: nextNote,
       });
       setAllHighlights(loadAllHighlights());
-      showToast(resolvedLocale === 'zh' ? '已保存批注修改' : 'Annotation updated', 'success');
+      showToast(t('notes.annotationSavedToast'), 'success');
     },
-    [resolvedLocale, showToast]
+    [showToast, t]
   );
 
   const handleDeleteHighlight = useCallback((hl: ReaderHighlight) => {
@@ -627,6 +641,23 @@ export const NotesView: React.FC = () => {
     [openBookReader]
   );
 
+  const handleCopySingleNote = useCallback(
+    (n: BookmarkNote) => {
+      const parts = [
+        n.excerpt ? `“${n.excerpt}”` : '',
+        n.note || '',
+        `—— ${t('fmt.bookTitle', { name: n.bookTitle })} · ${n.chapterTitle}`,
+      ].filter(Boolean);
+      void copyTextToClipboard(parts.join('\n')).then((ok) => {
+        showToast(
+          ok ? t('notes.copiedExcerptNoteToast') : t('notes.copyFailedPleaseRetry'),
+          ok ? 'success' : 'error'
+        );
+      });
+    },
+    [showToast, t]
+  );
+
   const handleCloseQuoteCard = useCallback(() => setQuoteCard(null), []);
   const [reviewSalt, setReviewSalt] = useState(0);
   const dailyReviewItems = useMemo(
@@ -643,51 +674,57 @@ export const NotesView: React.FC = () => {
   );
 
   const handleExportObsidian = async () => {
+    if (isExporting) return;
     const targetNotes = activeTab === 'bookmarks' ? filteredNotes : [];
     const targetHighlights = activeTab === 'highlights' ? filteredHighlights : [];
     const count = targetNotes.length + targetHighlights.length;
     if (count === 0) {
-      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
+      showToast(t('notes.noBookmarksToExportYet'), 'warning');
       return;
     }
-    const md = exportToObsidianMarkdown({
-      notes: targetNotes,
-      highlights: targetHighlights,
-      books,
-    });
-    const filename = `echoshelf-obsidian-${new Date().toISOString().slice(0, 10)}.md`;
-    const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
-    if (result === 'cancelled') return;
-    showToast(
-      resolvedLocale === 'zh'
-        ? `已导出 Obsidian 笔记（${count} 条，含 YAML 属性与引用块）`
-        : `Exported ${count} Obsidian notes with YAML frontmatter`,
-      'success'
-    );
+    setIsExporting(true);
+    try {
+      const md = exportToObsidianMarkdown({
+        notes: targetNotes,
+        highlights: targetHighlights,
+        books,
+      });
+      const filename = `echoshelf-obsidian-${getTodayDateKey()}.md`;
+      const result = await exportTextFile(filename, md, 'text/markdown;charset=utf-8');
+      if (result === 'cancelled') return;
+      showToast(t('notes.exportedObsidianToast', { count }), 'success');
+    } catch {
+      showToast(t('notes.exportFailedToast'), 'error');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleExportAnki = async () => {
+    if (isExporting) return;
     const targetNotes = activeTab === 'bookmarks' ? filteredNotes : [];
     const targetHighlights = activeTab === 'highlights' ? filteredHighlights : [];
     const count = targetNotes.length + targetHighlights.length;
     if (count === 0) {
-      showToast(translate(resolvedLocale, 'notes.noBookmarksToExportYet'));
+      showToast(t('notes.noBookmarksToExportYet'), 'warning');
       return;
     }
-    const tsv = exportToAnkiTsv({
-      notes: targetNotes,
-      highlights: targetHighlights,
-      books,
-    });
-    const filename = `echoshelf-anki-${new Date().toISOString().slice(0, 10)}.tsv`;
-    const result = await exportTextFile(filename, tsv, 'text/tab-separated-values;charset=utf-8');
-    if (result === 'cancelled') return;
-    showToast(
-      resolvedLocale === 'zh'
-        ? `已导出 Anki 制卡文件（${count} 张卡片 TSV）`
-        : `Exported ${count} Anki flashcards (TSV)`,
-      'success'
-    );
+    setIsExporting(true);
+    try {
+      const tsv = exportToAnkiTsv({
+        notes: targetNotes,
+        highlights: targetHighlights,
+        books,
+      });
+      const filename = `echoshelf-anki-${getTodayDateKey()}.tsv`;
+      const result = await exportTextFile(filename, tsv, 'text/tab-separated-values;charset=utf-8');
+      if (result === 'cancelled') return;
+      showToast(t('notes.exportedAnkiToast', { count }), 'success');
+    } catch {
+      showToast(t('notes.exportFailedToast'), 'error');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -696,49 +733,49 @@ export const NotesView: React.FC = () => {
       <header className="echo-page-header lg:flex-nowrap">
         <div className="min-w-0 flex-1">
           <h2 className="font-serif-editorial echo-page-title">
-            {translate(resolvedLocale, 'notes.bookmarksListeningNotes')}
+            {t('notes.bookmarksListeningNotes')}
           </h2>
-          <p className="echo-page-desc">
-            {translate(resolvedLocale, 'notes.jumpStraightBackToAny')}
-          </p>
+          <p className="echo-page-desc">{t('notes.jumpStraightBackToAny')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            disabled={isExporting}
             onClick={() => void handleExportObsidian()}
-            className="echo-btn-secondary"
-            title="Obsidian YAML + Callout Markdown"
+            className="echo-btn-secondary disabled:opacity-60"
+            title={t('notes.exportObsidianTitle')}
           >
             <Download className="w-3.5 h-3.5" />
             <span>Obsidian</span>
           </button>
           <button
             type="button"
+            disabled={isExporting}
             onClick={() => void handleExportAnki()}
-            className="echo-btn-secondary"
-            title="Anki Flashcards TSV"
+            className="echo-btn-secondary disabled:opacity-60"
+            title={t('notes.exportAnkiTitle')}
           >
             <Download className="w-3.5 h-3.5" />
             <span>Anki</span>
           </button>
           <button
             type="button"
+            disabled={isExporting}
             onClick={() => void handleCopyMarkdown()}
-            className="echo-btn-secondary"
+            className="echo-btn-secondary disabled:opacity-60"
           >
             <Copy className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'notes.copyMarkdown')}</span>
+            <span>{t('notes.copyMarkdown')}</span>
           </button>
           <button
             type="button"
+            disabled={isExporting}
             onClick={() => void handleExportMarkdown()}
-            className="echo-btn-primary"
+            className="echo-btn-primary disabled:opacity-60"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>
-              {translate(resolvedLocale, 'notes.exportMarkdown', { p0: activeExportCount })}
-            </span>
+            <span>{t('notes.exportMarkdown', { p0: activeExportCount })}</span>
           </button>
         </div>
       </header>
@@ -746,7 +783,7 @@ export const NotesView: React.FC = () => {
       {/* Daily Review Card (up to 3 date-seeded highlights & podcast timestamp notes) */}
       {dailyReviewItems.length > 0 && (
         <section
-          aria-label={translate(resolvedLocale, 'notes.dailyReviewTitle')}
+          aria-label={t('notes.dailyReviewTitle')}
           className="rounded-2xl border p-4 space-y-3 min-w-0 max-w-full overflow-hidden"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--accent-soft) 36%, var(--bg-surface))',
@@ -756,11 +793,12 @@ export const NotesView: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
-              <h2 className="text-sm font-semibold truncate">
-                {translate(resolvedLocale, 'notes.dailyReviewTitle')}
-              </h2>
-              <span className="text-[11px] truncate hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
-                {translate(resolvedLocale, 'notes.dailyReviewSubtitle')}
+              <h2 className="text-sm font-semibold truncate">{t('notes.dailyReviewTitle')}</h2>
+              <span
+                className="text-[11px] truncate hidden sm:inline"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('notes.dailyReviewSubtitle')}
               </span>
             </div>
             {notes.length + allHighlights.length > 3 && (
@@ -775,7 +813,7 @@ export const NotesView: React.FC = () => {
                 }}
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>{translate(resolvedLocale, 'notes.dailyReviewShuffle')}</span>
+                <span>{t('notes.dailyReviewShuffle')}</span>
               </button>
             )}
           </div>
@@ -798,7 +836,10 @@ export const NotesView: React.FC = () => {
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <p className="text-xs leading-relaxed line-clamp-3" style={{ color: 'var(--text-primary)' }}>
+                <p
+                  className="text-xs leading-relaxed line-clamp-3"
+                  style={{ color: 'var(--text-primary)' }}
+                >
                   “{item.excerpt}”
                 </p>
                 <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
@@ -813,7 +854,7 @@ export const NotesView: React.FC = () => {
                     <span>
                       {item.positionSec !== undefined
                         ? formatTime(item.positionSec)
-                        : translate(resolvedLocale, 'notes.dailyReviewJump')}
+                        : t('notes.dailyReviewJump')}
                     </span>
                   </span>
                 </div>
@@ -843,7 +884,7 @@ export const NotesView: React.FC = () => {
               }
             >
               <Bookmark className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'notes.tabBookmarks')}</span>
+              <span>{t('notes.tabBookmarks')}</span>
               <span className="text-[11px] font-tabular opacity-80">({notes.length})</span>
             </button>
             <button
@@ -858,7 +899,7 @@ export const NotesView: React.FC = () => {
               }
             >
               <Highlighter className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'notes.tabHighlights')}</span>
+              <span>{t('notes.tabHighlights')}</span>
               <span className="text-[11px] font-tabular opacity-80">({allHighlights.length})</span>
             </button>
           </div>
@@ -868,7 +909,7 @@ export const NotesView: React.FC = () => {
             <select
               value={selectedBookId}
               onChange={(e) => setSelectedBookId(e.target.value)}
-              aria-label={resolvedLocale === 'zh' ? '按书籍筛选' : 'Filter by book'}
+              aria-label={t('notes.filterByBookAria')}
               className="h-[var(--control-h-md)] px-3 rounded-xl border text-xs sm:text-sm outline-none shrink-0"
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -877,7 +918,7 @@ export const NotesView: React.FC = () => {
               }}
             >
               <option value="all">
-                {translate(resolvedLocale, 'notes.allBooks', {
+                {t('notes.allBooks', {
                   p0: activeTab === 'bookmarks' ? notes.length : allHighlights.length,
                 })}
               </option>
@@ -889,7 +930,7 @@ export const NotesView: React.FC = () => {
                 if (count === 0) return null;
                 return (
                   <option key={b.id} value={b.id}>
-                    {translate(resolvedLocale, 'notes.label', { p0: b.title, p1: count })}
+                    {t('notes.label', { p0: b.title, p1: count })}
                   </option>
                 );
               })}
@@ -907,8 +948,8 @@ export const NotesView: React.FC = () => {
                     setQuery('');
                   }
                 }}
-                aria-label={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
-                placeholder={translate(resolvedLocale, 'notes.searchQuotesPersonalNotesOr')}
+                aria-label={t('notes.searchQuotesPersonalNotesOr')}
+                placeholder={t('notes.searchQuotesPersonalNotesOr')}
                 className="bg-transparent text-sm outline-none w-full"
                 style={{ color: 'var(--text-primary)' }}
               />
@@ -916,7 +957,7 @@ export const NotesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  aria-label={translate(resolvedLocale, 'shelf.cancel')}
+                  aria-label={t('shelf.cancel')}
                   className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                   style={{ color: 'var(--text-muted)' }}
                 >
@@ -949,7 +990,7 @@ export const NotesView: React.FC = () => {
                     }
               }
             >
-              {translate(resolvedLocale, 'notes.allColors')}
+              {t('notes.allColors')}
             </button>
             {COLOR_FILTER_OPTIONS.map((opt) => {
               const pal = HIGHLIGHT_PALETTE[opt.color];
@@ -979,7 +1020,7 @@ export const NotesView: React.FC = () => {
                     className="w-2.5 h-2.5 rounded-full"
                     style={{ backgroundColor: pal.dot }}
                   />
-                  <span>{translate(resolvedLocale, opt.labelKey)}</span>
+                  <span>{t(opt.labelKey)}</span>
                 </button>
               );
             })}
@@ -997,14 +1038,12 @@ export const NotesView: React.FC = () => {
             >
               <Bookmark className="w-5 h-5" />
             </div>
-            <p className="font-semibold text-sm">
-              {translate(resolvedLocale, 'notes.noBookmarksSavedYet')}
-            </p>
+            <p className="font-semibold text-sm">{t('notes.noBookmarksSavedYet')}</p>
             <p
               className="text-xs max-w-md mx-auto leading-relaxed"
               style={{ color: 'var(--text-muted)' }}
             >
-              {translate(resolvedLocale, 'notes.pressBWhileListeningClick')}
+              {t('notes.pressBWhileListeningClick')}
             </p>
             <div className="flex items-center gap-2 pt-1">
               {(query || selectedBookId !== 'all') && (
@@ -1018,7 +1057,7 @@ export const NotesView: React.FC = () => {
                   style={{ color: 'var(--accent-text)' }}
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>{translate(resolvedLocale, 'shelf.clearFilters')}</span>
+                  <span>{t('shelf.clearFilters')}</span>
                 </button>
               )}
               <button
@@ -1027,7 +1066,7 @@ export const NotesView: React.FC = () => {
                 className="echo-btn-primary !h-8 !px-3.5 !text-xs"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{translate(resolvedLocale, 'nav.player')}</span>
+                <span>{t('nav.player')}</span>
               </button>
               <button
                 type="button"
@@ -1035,7 +1074,7 @@ export const NotesView: React.FC = () => {
                 className="echo-btn-secondary !h-8 !px-3.5 !text-xs"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'nav.shelf')}</span>
+                <span>{t('nav.shelf')}</span>
               </button>
             </div>
           </div>
@@ -1048,21 +1087,8 @@ export const NotesView: React.FC = () => {
                   key={note.id}
                   note={note}
                   author={matchedBook?.author}
-                  resolvedLocale={resolvedLocale}
                   onShare={setQuoteCard}
-                  onCopy={(n) => {
-                    const parts = [
-                      n.excerpt ? `“${n.excerpt}”` : '',
-                      n.note || '',
-                      `—— 《${n.bookTitle}》 · ${n.chapterTitle}`,
-                    ].filter(Boolean);
-                    void copyTextToClipboard(parts.join('\n')).then(() => {
-                      showToast(
-                        resolvedLocale.startsWith('zh') ? '已复制摘录与笔记' : 'Copied excerpt & note',
-                        'success'
-                      );
-                    });
-                  }}
+                  onCopy={handleCopySingleNote}
                   onJump={jumpToNote}
                   onUpdate={updateNote}
                   onDelete={deleteNote}
@@ -1079,14 +1105,12 @@ export const NotesView: React.FC = () => {
           >
             <Highlighter className="w-5 h-5" />
           </div>
-          <p className="font-semibold text-sm">
-            {translate(resolvedLocale, 'notes.noHighlightsYet')}
-          </p>
+          <p className="font-semibold text-sm">{t('notes.noHighlightsYet')}</p>
           <p
             className="text-xs max-w-md mx-auto leading-relaxed"
             style={{ color: 'var(--text-muted)' }}
           >
-            {translate(resolvedLocale, 'notes.noHighlightsHint')}
+            {t('notes.noHighlightsHint')}
           </p>
           <div className="flex items-center gap-2 pt-1">
             {(query || selectedBookId !== 'all' || selectedColor !== 'all') && (
@@ -1101,7 +1125,7 @@ export const NotesView: React.FC = () => {
                 style={{ color: 'var(--accent-text)' }}
               >
                 <X className="w-3.5 h-3.5" />
-                <span>{translate(resolvedLocale, 'shelf.clearFilters')}</span>
+                <span>{t('shelf.clearFilters')}</span>
               </button>
             )}
             <button
@@ -1110,7 +1134,7 @@ export const NotesView: React.FC = () => {
               className="echo-btn-primary !h-8 !px-3.5 !text-xs"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'nav.shelf')}</span>
+              <span>{t('nav.shelf')}</span>
             </button>
           </div>
         </div>
@@ -1129,7 +1153,6 @@ export const NotesView: React.FC = () => {
                 author={matchedBook?.author}
                 chTitle={chTitle}
                 hasBook={Boolean(matchedBook)}
-                resolvedLocale={resolvedLocale}
                 onShare={setQuoteCard}
                 onOpenInReader={handleOpenHighlightInReader}
                 onUpdateNote={handleUpdateHighlightNote}

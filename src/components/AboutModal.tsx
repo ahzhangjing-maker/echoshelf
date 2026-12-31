@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import {
   BookOpen,
   Compass,
@@ -39,7 +38,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   updateInfo,
   onOpenUpdate,
 }) => {
-  const { resolvedLocale } = useEchoShelf();
+  const { t } = useEchoShelf();
   useModalEscape(open, onClose);
   if (!open) return null;
 
@@ -51,7 +50,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       className="fixed inset-0 z-[72] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={translate(resolvedLocale, 'about.aboutEchoshelf')}
+      aria-label={t('about.aboutEchoshelf')}
       onClick={onClose}
     >
       <div
@@ -61,7 +60,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label={translate(resolvedLocale, 'about.closeAboutDialog')}
+          aria-label={t('about.closeAboutDialog')}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -73,17 +72,17 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           <BrandLogo size={72} className="drop-shadow-sm" />
           <div>
             <h2 className="font-brand text-2xl font-bold tracking-tight">
-              EchoShelf <span style={{ color: 'var(--accent-text)' }}>{translate(resolvedLocale, 'app.brandEcho')}</span>
+              EchoShelf <span style={{ color: 'var(--accent-text)' }}>{t('app.brandEcho')}</span>
             </h2>
             <p className="text-xs font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {translate(resolvedLocale, 'about.openSourceAiAudiobookWorkspace')}
+              {t('about.openSourceAiAudiobookWorkspace')}
             </p>
           </div>
           <p
             className="font-serif-editorial text-sm font-medium pt-0.5"
             style={{ color: 'var(--text-primary)' }}
           >
-            {translate(resolvedLocale, 'about.everyBookDeservesAVoice')}
+            {t('about.everyBookDeservesAVoice')}
           </p>
           <span
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold font-tabular"
@@ -91,7 +90,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <span>v{APP_VERSION}</span>
             <span>·</span>
-            <span>MIT License</span>
+            <span>{t('about.mitLicense')}</span>
           </span>
         </div>
 
@@ -103,7 +102,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
-                发现新版本 v{updateInfo.latestVersion}
+                {t('about.newVersionAvailable', { version: updateInfo.latestVersion })}
               </span>
               <span className="text-[10px] font-mono" style={{ color: 'var(--text-secondary)' }}>
                 v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
@@ -120,7 +119,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                   className="echo-btn-primary !h-8 !text-xs"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>查看更新</span>
+                  <span>{t('about.viewUpdate')}</span>
                 </button>
               )}
               <a
@@ -130,7 +129,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 className="echo-btn-secondary !h-8 !text-xs"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>下载新版安装包</span>
+                <span>{t('about.downloadInstaller')}</span>
               </a>
               {updateInfo.channel === 'capacitor-ios' && (
                 <a
@@ -140,7 +139,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                   className="echo-btn-secondary !h-8 !text-xs"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>AltStore 源</span>
+                  <span>{t('about.altStoreSource')}</span>
                 </a>
               )}
             </div>
@@ -155,8 +154,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
             <span>
-              <strong>{translate(resolvedLocale, 'about.localFirstZeroTelemetry')}</strong>
-              {translate(resolvedLocale, 'about.noSignInRequiredZero')}
+              <strong>{t('about.localFirstZeroTelemetry')}</strong>
+              {t('about.noSignInRequiredZero')}
             </span>
           </div>
           <div
@@ -165,8 +164,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({
           >
             <Scale className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-text)' }} />
             <span>
-              <strong>{translate(resolvedLocale, 'about.freeOpenSourceArchitecture')}</strong>
-              {translate(resolvedLocale, 'about.builtWithReactTypescriptTauri')}
+              <strong>{t('about.freeOpenSourceArchitecture')}</strong>
+              {t('about.builtWithReactTypescriptTauri')}
             </span>
           </div>
         </div>
@@ -183,7 +182,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'about.checkUpdates')}</span>
+            <span>{t('about.checkUpdates')}</span>
           </button>
           <button
             type="button"
@@ -195,7 +194,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           >
             <Compass className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'about.quickTour')}</span>
+            <span>{t('about.quickTour')}</span>
           </button>
         </div>
 
@@ -210,7 +209,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             className="inline-flex items-center gap-1.5 hover:text-[var(--accent-text)] transition-colors"
           >
             <GithubMark className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'about.githubRepository')}</span>
+            <span>{t('about.githubRepository')}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
           <a
@@ -220,7 +219,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             className="inline-flex items-center gap-1 hover:text-[var(--accent-text)] transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'about.brandGuidelines')}</span>
+            <span>{t('about.brandGuidelines')}</span>
           </a>
         </div>
       </div>

@@ -41,12 +41,18 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
     translate(state.locale === 'en' || state.locale === 'zh' ? state.locale : initialLocale, key);
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void listenMiniBarState((next) => setState(next)).then((fn) => {
+      if (disposed) {
+        fn();
+        return;
+      }
       unlisten = fn;
       void requestMiniBarInitialState();
     });
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);
@@ -69,7 +75,15 @@ export const DesktopMiniBarWindowApp: React.FC = () => {
       }}
     >
       {/* Top progress hairline */}
-      <div className="h-1 w-full shrink-0" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(Math.max(0, Math.min(100, state.percent)))}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={tr('mini.title')}
+        className="h-1 w-full shrink-0"
+        style={{ backgroundColor: 'var(--bg-subtle)' }}
+      >
         <div
           className="h-full transition-all duration-300"
           style={{
@@ -245,6 +259,8 @@ export const WebFloatingMiniBar: React.FC = () => {
 
   return (
     <div
+      role="region"
+      aria-label={t('mini.title')}
       className="fixed z-50 hidden md:flex w-[340px] sm:w-[440px] rounded-2xl border backdrop-blur-xl p-2.5 items-center gap-2.5 select-none max-w-[calc(100vw-2rem)]"
       style={{
         right: `${pos.x}px`,

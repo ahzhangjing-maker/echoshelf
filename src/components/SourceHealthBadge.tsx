@@ -1,5 +1,8 @@
-import type React from 'react';
 import { Loader2 } from 'lucide-react';
+import type React from 'react';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { translate } from '../i18n/index';
+import type { I18nKey } from '../i18n/zh';
 import type { SourceHealthResult } from '../utils/sourceHealth';
 
 interface SourceHealthBadgeProps {
@@ -20,8 +23,15 @@ function formatCheckedTime(checkedAt?: number): string {
   }
 }
 
-export const SourceHealthBadge: React.FC<SourceHealthBadgeProps> = ({ health, compact = false }) => {
+export const SourceHealthBadge: React.FC<SourceHealthBadgeProps> = ({
+  health,
+  compact = false,
+}) => {
+  const { t, resolvedLocale } = useEchoShelf();
   if (!health || health.status === 'idle') return null;
+
+  const tr = (key: I18nKey, params?: Record<string, string | number>) =>
+    typeof t === 'function' ? t(key, params) : translate(resolvedLocale ?? 'zh', key, params);
 
   const checkedSuffix = formatCheckedTime(health.checkedAt);
 
@@ -29,19 +39,20 @@ export const SourceHealthBadge: React.FC<SourceHealthBadgeProps> = ({ health, co
     return (
       <span
         role="status"
-        aria-label="正在检测连通性"
+        aria-label={tr('sourceHealth.checkingAria')}
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0"
         style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
       >
         <Loader2 className="w-2.5 h-2.5 animate-spin" />
-        {!compact && <span>检测中</span>}
+        {!compact && <span>{tr('sourceHealth.checking')}</span>}
       </span>
     );
   }
 
   if (health.status === 'ok') {
-    const label = typeof health.latencyMs === 'number' ? `${health.latencyMs}ms` : '可用';
-    const title = `连接正常 (${label})${checkedSuffix}`;
+    const label =
+      typeof health.latencyMs === 'number' ? `${health.latencyMs}ms` : tr('sourceHealth.ok');
+    const title = tr('sourceHealth.okTitle', { label, suffix: checkedSuffix });
     return (
       <span
         role="status"
@@ -57,7 +68,7 @@ export const SourceHealthBadge: React.FC<SourceHealthBadgeProps> = ({ health, co
   }
 
   if (health.status === 'timeout') {
-    const title = `${health.message || '连接超时'}${checkedSuffix}`;
+    const title = `${health.message || tr('sourceHealth.timeout')}${checkedSuffix}`;
     return (
       <span
         role="status"
@@ -67,13 +78,15 @@ export const SourceHealthBadge: React.FC<SourceHealthBadgeProps> = ({ health, co
         title={title}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-        <span>{compact ? '超时' : '连接超时'}</span>
+        <span>{compact ? tr('sourceHealth.timeoutShort') : tr('sourceHealth.timeout')}</span>
       </span>
     );
   }
 
-  const label = health.httpStatus ? `异常 ${health.httpStatus}` : '不可用';
-  const title = `${health.message || '无法连接'}${checkedSuffix}`;
+  const label = health.httpStatus
+    ? tr('sourceHealth.errorHttp', { status: health.httpStatus })
+    : tr('sourceHealth.unavailable');
+  const title = `${health.message || tr('sourceHealth.connectFailed')}${checkedSuffix}`;
   return (
     <span
       role="status"

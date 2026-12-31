@@ -180,8 +180,10 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
 
       {sources.map((src, srcIndex) => {
         const active = selectedSourceId === src.id;
+        const isDisabledSource = src.enabled === false;
         const badge = getSourceBadge(src);
-        const isDynamic = src.type === 'plugin-js' || src.type === 'api-manifest';
+        const isDynamic =
+          src.type === 'plugin-js' || src.type === 'api-manifest' || src.type === 'native-open';
         const isConfirming = confirmingRemoveSourceId === src.id;
         const probe = sourceProbeMap[src.id];
         const updateInfo = sourceUpdateMap[src.id];
@@ -197,7 +199,9 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           <div
             key={src.id}
             title={getSourceTooltip(src)}
-            className="inline-flex flex-wrap items-center gap-1 max-w-full rounded-full pl-2.5 pr-1.5 py-1 text-xs border transition-colors"
+            className={`inline-flex flex-wrap items-center gap-1 max-w-full rounded-full pl-2.5 pr-1.5 py-1 text-xs border transition-colors ${
+              isDisabledSource ? 'opacity-60' : ''
+            }`}
             style={{
               backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: isConfirming
@@ -245,6 +249,17 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                   style={{ color: 'var(--text-muted)' }}
                 >
                   @{src.author}
+                </span>
+              )}
+              {isDisabledSource && (
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {t('musicCenter.disabledBadge')}
                 </span>
               )}
               {badge && (
@@ -443,8 +458,8 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
                 <button
                   type="button"
                   onClick={() => onCopySourceUrl(src)}
-                  title={`复制音源地址：${src.name}`}
-                  aria-label={`复制音源地址：${src.name}`}
+                  title={t('music.copySourceUrl', { name: src.name })}
+                  aria-label={t('music.copySourceUrl', { name: src.name })}
                   className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
                 >
                   <Copy className="w-3 h-3" />
@@ -466,8 +481,16 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
             <button
               type="button"
               onClick={() => onRequestRemoveSource(src)}
-              title={isConfirming ? `再次点击确认移除「${src.name}」` : t('music.removeSource')}
-              aria-label={isConfirming ? `确认移除「${src.name}」` : t('music.removeSource')}
+              title={
+                isConfirming
+                  ? t('music.confirmRemoveSource', { name: src.name })
+                  : t('music.removeSource')
+              }
+              aria-label={
+                isConfirming
+                  ? t('music.confirmRemoveSource', { name: src.name })
+                  : t('music.removeSource')
+              }
               className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={isConfirming ? { color: 'var(--brand-coral)' } : undefined}
             >
@@ -494,11 +517,17 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           ) : (
             <Activity className="w-3 h-3" />
           )}
-          <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+          <span>
+            {isProbingSources ? t('music.checkingConnectivity') : t('music.checkConnectivity')}
+          </span>
         </button>
       )}
       {onProbeAllAndSort &&
-        sources.some((s) => s.type === 'plugin-js' || s.type === 'api-manifest') && (
+        sources.some(
+          (s) =>
+            s.enabled !== false &&
+            (s.type === 'plugin-js' || s.type === 'api-manifest' || s.type === 'native-open')
+        ) && (
           <button
             type="button"
             onClick={onProbeAllAndSort}
@@ -531,7 +560,7 @@ export const MusicFilterBar: React.FC<MusicFilterBarProps> = ({
           style={{ backgroundColor: 'var(--accent)' }}
         >
           <Play className="w-3 h-3 fill-current" />
-          <span>播放全部 ({filteredTracks.length})</span>
+          <span>{t('music.playAllCount', { count: filteredTracks.length })}</span>
         </button>
       )}
       {hasRemoteTracks && (

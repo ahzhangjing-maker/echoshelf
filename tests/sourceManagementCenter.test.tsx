@@ -173,7 +173,7 @@ describe('SourceManagementCenter', () => {
       root.render(<SourceManagementCenter />);
     });
 
-    const searchInput = container.querySelector('input[placeholder="搜索名称或地址..."]') as HTMLInputElement;
+    const searchInput = container.querySelector('input[placeholder="搜索名称或地址…"]') as HTMLInputElement;
     expect(searchInput).not.toBeNull();
 
     await act(async () => {
@@ -199,7 +199,7 @@ describe('SourceManagementCenter', () => {
     });
 
     const quickAddBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('快速加书源')
+      b.textContent?.includes('快速添加书源')
     );
     await act(async () => {
       quickAddBtn?.click();
@@ -294,5 +294,34 @@ describe('SourceManagementCenter', () => {
     expect(copied).toContain('超时');
     expect(copied).toContain(podUrl);
     expect(mockShowToast).toHaveBeenCalledWith('已复制 1 条异常源诊断信息', 'success');
+  });
+
+  it('displays human-readable badges for lx-script and native-open music sources', async () => {
+    mockMusicSources = [
+      {
+        id: 'ms-lx',
+        name: '洛雪源测试',
+        type: 'lx-script',
+        url: makeUrl('lx.example.org', '/source.js'),
+        addedAt: 1000,
+        trackCount: 0,
+      },
+      {
+        id: 'ms-open',
+        name: '开放音乐库',
+        type: 'native-open',
+        addedAt: 1001,
+        trackCount: 0,
+      },
+    ];
+
+    await act(async () => {
+      root.render(<SourceManagementCenter />);
+    });
+
+    expect(container.textContent).toContain('洛雪（LX）音源脚本');
+    expect(container.textContent).toContain('开放音乐源');
+    expect(container.textContent).not.toContain('lx-script');
+    expect(container.textContent).not.toContain('native-open');
   });
 });

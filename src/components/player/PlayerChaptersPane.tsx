@@ -68,6 +68,7 @@ const ChapterRow: React.FC<ChapterRowProps> = React.memo(
         <button
           ref={isCurrent ? activeChapterBtnRef : null}
           type="button"
+          aria-current={isCurrent ? 'true' : undefined}
           onClick={() => onSelectChapter(idx)}
           className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
         >
@@ -110,6 +111,7 @@ const ChapterRow: React.FC<ChapterRowProps> = React.memo(
               disabled={isCaching}
               onClick={() => onCacheChapter(idx)}
               title={translate(locale, 'pChapters.cacheChapterOffline')}
+              aria-label={translate(locale, 'pChapters.cacheChapterOffline')}
               className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-50"
               style={{ color: 'var(--text-muted)' }}
             >
@@ -187,7 +189,7 @@ export const PlayerChaptersPane: React.FC<PlayerChaptersPaneProps> = React.memo(
           {chapterQuery && (
             <button
               type="button"
-              aria-label={translate(locale, 'shelf.cancel')}
+              aria-label={translate(locale, 'pal.clearSearch')}
               onClick={() => onQueryChange('')}
               className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
               style={{ color: 'var(--text-muted)' }}

@@ -123,6 +123,7 @@ export function usePlaybackEngine(store: LibraryStore, ui: UiShell) {
   const abLoopRef = useRef<AbLoopState>(abLoop);
   abLoopRef.current = abLoop;
   const sleepTimerRef = useRef<SleepTimerMode>(sleepTimer);
+  sleepTimerRef.current = sleepTimer;
   const sleepFadeActiveRef = useRef(false);
 
   // Load TTS voices (supports both Web Speech API and Android native TextToSpeech)

@@ -78,6 +78,16 @@ describe('installAppUpdate PWA guard', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('propagates pwaReady and gates web-pwa canAutoInstall in static manifest results', () => {
+    const notReady = buildUpdateInfoFromStaticManifest({ version: '9.9.0' }, 'web-pwa', false);
+    expect(notReady.pwaReady).toBe(false);
+    expect(notReady.canAutoInstall).toBe(false);
+
+    const ready = buildUpdateInfoFromStaticManifest({ version: '9.9.0' }, 'web-pwa', true);
+    expect(ready.pwaReady).toBe(true);
+    expect(ready.canAutoInstall).toBe(true);
+  });
 });
 
 

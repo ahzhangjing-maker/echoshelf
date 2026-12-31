@@ -173,7 +173,7 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
                 type="button"
                 onClick={() => onDismissTranslation(idx)}
                 className="p-0.5 rounded opacity-60 hover:opacity-100 shrink-0 cursor-pointer"
-                aria-label="Close translation"
+                aria-label={t('reader.closeTranslation')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Disc3,
@@ -83,6 +83,14 @@ export const RankingsView: React.FC = () => {
     music: false,
   });
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const searchableMusicSources = useMemo(
     () => sources.filter((src) => isDynamicSearchableSource(src)),
@@ -98,9 +106,11 @@ export const RankingsView: React.FC = () => {
       try {
         if (cat === 'books') {
           const list = await loadBooksRanking(true);
+          if (!mountedRef.current) return;
           setBooksRank(list);
         } else if (cat === 'audiobooks') {
           const list = await loadAudiobooksRanking(books);
+          if (!mountedRef.current) return;
           setAudiobooksRank(list);
         } else if (cat === 'music') {
           const list = await loadMusicRanking({
@@ -109,13 +119,18 @@ export const RankingsView: React.FC = () => {
             recentTrackIds,
             sources,
           });
+          if (!mountedRef.current) return;
           setMusicRank(list);
         }
+        if (!mountedRef.current) return;
         setLoadedLive((prev) => ({ ...prev, [cat]: true }));
       } catch (err) {
+        if (!mountedRef.current) return;
         showToast(err instanceof Error ? err.message : t('rankings.actionFailed'), 'error');
       } finally {
-        setLoadingMap((prev) => ({ ...prev, [cat]: false }));
+        if (mountedRef.current) {
+          setLoadingMap((prev) => ({ ...prev, [cat]: false }));
+        }
       }
     },
     [books, tracks, favoriteIds, recentTrackIds, sources, showToast, t]
@@ -220,7 +235,9 @@ export const RankingsView: React.FC = () => {
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('rankings.actionFailed'), 'error');
     } finally {
-      setBusyEntryId(null);
+      if (mountedRef.current) {
+        setBusyEntryId(null);
+      }
     }
   };
 
@@ -247,6 +264,7 @@ export const RankingsView: React.FC = () => {
             type="button"
             onClick={() => void fetchCategory(category)}
             disabled={isLoading}
+            aria-busy={isLoading}
             className="echo-btn-secondary disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -267,7 +285,7 @@ export const RankingsView: React.FC = () => {
 
       {/* Ranked List */}
       {isLoading && activeEntries.length === 0 ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-2.5">
+        <div role="status" className="py-16 flex flex-col items-center justify-center gap-2.5">
           <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {t('rankings.loading')}
@@ -403,6 +421,7 @@ export const RankingsView: React.FC = () => {
                   type="button"
                   onClick={() => void handleAction(entry)}
                   disabled={Boolean(busyEntryId)}
+                  aria-busy={isBusy}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-all hover:opacity-90 disabled:opacity-50"
                   style={
                     isCurrentMusic

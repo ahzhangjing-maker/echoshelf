@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -58,6 +57,7 @@ export const CompanionView: React.FC = () => {
     updateSettings,
     openBookReader,
     resolvedLocale,
+    t,
     showToast,
   } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
@@ -304,6 +304,7 @@ export const CompanionView: React.FC = () => {
   };
 
   const handleTestLlm = async () => {
+    if (isTestingLlm) return;
     setIsTestingLlm(true);
     try {
       const res = await testLlmConnection(settings.aiConfig);
@@ -336,7 +337,7 @@ export const CompanionView: React.FC = () => {
     onDone: (text: string) => void
   ) => {
     if (settings.aiConfig.provider !== 'openai-compat') {
-      showToast('请先切换到「本地 Ollama / 兼容大模型」模式并配置连接', 'warning');
+      showToast(t('companion.switchToLlmToast'), 'warning');
       setShowModelConfig(true);
       return;
     }
@@ -364,7 +365,7 @@ export const CompanionView: React.FC = () => {
     } catch (err) {
       if (controller.signal.aborted) return;
       if (err instanceof Error && err.name === 'AbortError') return;
-      showToast(err instanceof Error ? err.message : '大模型生成失败', 'error');
+      showToast(err instanceof Error ? err.message : t('companion.llmGenerateFailed'), 'error');
     } finally {
       if (gen === llmRequestGenRef.current) {
         setIsGeneratingAi(false);
@@ -384,18 +385,20 @@ export const CompanionView: React.FC = () => {
     setQaAiAnswer(null);
 
     if (retrieved.length === 0) {
-      showToast('在当前书籍原文中未检索到与该问题直接相关的段落', 'info');
+      showToast(t('companion.qaNoMatchToast'), 'info');
       return;
     }
 
     // Step 2: If local Ollama / compatible LLM is enabled, synthesize an answer grounded ONLY on retrieved excerpts
     if (settings.aiConfig.provider === 'openai-compat') {
       const contextBlock = retrieved
-        .map((r, i) => `[原文${i + 1} · ${r.chapterTitle}] ${r.quote}`)
+        .map((r, i) =>
+          t('companion.qaContextLine', { index: i + 1, chapter: r.chapterTitle, quote: r.quote })
+        )
         .join('\n');
       await runLlmTask(
-        '你是严谨的阅读伴读助手。请严格基于用户提供的书籍原文片段作答，明确标出引用的编号（如[原文1]），切勿编造原文未提及的事实。使用简体中文回答。',
-        `书名：《${book.title}》\n问题：${q}\n\n检索到的书籍原文片段：\n${contextBlock}`,
+        t('companion.qaSystemPrompt'),
+        t('companion.qaUserPrompt', { title: book.title, question: q, context: contextBlock }),
         (ans) => setQaAiAnswer(ans)
       );
     }
@@ -404,14 +407,13 @@ export const CompanionView: React.FC = () => {
   if (!book) {
     return (
       <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-        <p className="font-medium">请先导入或选择一本书籍以启用 AI 智能伴读。</p>
+        <p className="font-medium">{t('companion.noBookEmpty')}</p>
       </div>
     );
   }
 
   return (
     <div className="echo-page max-w-6xl">
-      {/* Header & Controls */}
       {/* Header & Controls */}
       <CompanionHeader
         isEn={isEn}
@@ -433,7 +435,7 @@ export const CompanionView: React.FC = () => {
             color: 'var(--text-secondary)',
           }}
         >
-          {translate(resolvedLocale, 'ui.thisBookHasChaptersWhole', { p0: book.chapters.length, p1: COMPANION_CHAPTER_LOAD_LIMIT })}
+          {t('ui.thisBookHasChaptersWhole', { p0: book.chapters.length, p1: COMPANION_CHAPTER_LOAD_LIMIT })}
         </div>
       )}
 
@@ -450,7 +452,7 @@ export const CompanionView: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold text-sm flex items-center gap-1.5">
               <Bot className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>AI 伴读引擎配置（优先本地运行，绝不默认上传原文）</span>
+              <span>{t('companion.configTitle')}</span>
             </h3>
             <div className="inline-flex p-0.5 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
               <button
@@ -464,7 +466,7 @@ export const CompanionView: React.FC = () => {
                     : { color: 'var(--text-secondary)' }
                 }
               >
-                纯离线抽取分析（免费）
+                {t('companion.modeOfflineBtn')}
               </button>
               <button
                 type="button"
@@ -477,7 +479,7 @@ export const CompanionView: React.FC = () => {
                     : { color: 'var(--text-secondary)' }
                 }
               >
-                本地 Ollama / 兼容大模型
+                {t('companion.modeLlmBtn')}
               </button>
             </div>
           </div>
@@ -504,11 +506,11 @@ export const CompanionView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    OpenAI 兼容 Base URL
+                    {t('companion.baseUrlLabel')}
                   </label>
                   <input
                     type="text"
-                    aria-label="OpenAI 兼容 Base URL"
+                    aria-label={t('companion.baseUrlLabel')}
                     value={settings.aiConfig.baseUrl}
                     onChange={(e) => updateAiConfig({ baseUrl: e.target.value })}
                     placeholder="http://localhost:11434/v1"
@@ -522,11 +524,11 @@ export const CompanionView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    模型 ID
+                    {t('companion.modelIdLabel')}
                   </label>
                   <input
                     type="text"
-                    aria-label="模型 ID"
+                    aria-label={t('companion.modelIdLabel')}
                     list="discovered-llm-models"
                     value={settings.aiConfig.model}
                     onChange={(e) => updateAiConfig({ model: e.target.value })}
@@ -548,14 +550,14 @@ export const CompanionView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    API Key（本地 Ollama 留空即可）
+                    {t('companion.apiKeyLabel')}
                   </label>
                   <input
                     type="password"
-                    aria-label="API Key（本地 Ollama 留空即可）"
+                    aria-label={t('companion.apiKeyLabel')}
                     value={settings.aiConfig.apiKey}
                     onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
-                    placeholder="仅保存在本机"
+                    placeholder={t('companion.apiKeyPlaceholder')}
                     className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
                     style={{
                       backgroundColor: 'var(--bg-app)',
@@ -575,7 +577,7 @@ export const CompanionView: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   {isTestingLlm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
-                  <span>测试连接并拉取模型列表</span>
+                  <span>{t('companion.testLlmBtn')}</span>
                 </button>
                 {llmStatusMsg && (
                   <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -589,7 +591,6 @@ export const CompanionView: React.FC = () => {
       )}
 
       {/* Companion Function Tabs */}
-      {/* Companion Function Tabs */}
       <CompanionTabs
         tab={tab}
         onSelect={setTab}
@@ -601,7 +602,7 @@ export const CompanionView: React.FC = () => {
         <div className="py-16 flex flex-col items-center gap-3">
           <Loader2 className="w-7 h-7 animate-spin text-[var(--accent-text)]" />
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            正在载入本书文本索引...
+            {t('companion.loadingTextIndex')}
           </p>
         </div>
       ) : chapterRecords.length === 0 && tab !== 'notes' ? (
@@ -612,9 +613,9 @@ export const CompanionView: React.FC = () => {
           >
             <BookOpen className="w-5 h-5" />
           </div>
-          <p className="font-semibold text-sm">《{book.title}》为纯音频书籍，暂无文稿文本可供分析</p>
+          <p className="font-semibold text-sm">{t('companion.audioOnlyTitle', { title: book.title })}</p>
           <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-            请选择含文本的电子书（TXT / EPUB / PDF / DOCX / MOBI）或内置示范书使用伴读分析；纯音频书仍可在「笔记整理」中汇总时间戳笔记。
+            {t('companion.audioOnlyDesc')}
           </p>
         </div>
       ) : (
@@ -632,10 +633,10 @@ export const CompanionView: React.FC = () => {
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold text-base">单章要点总结</h3>
+                  <h3 className="font-semibold text-base">{t('companion.chapterSummaryTitle')}</h3>
                   <select
                     value={chapterIdx}
-                    aria-label="选择章节"
+                    aria-label={t('companion.selectChapterAria')}
                     onChange={(e) => setChapterIdx(Number(e.target.value))}
                     className="px-2.5 py-1.5 rounded-xl border text-xs outline-none max-w-[200px]"
                     style={{
@@ -659,7 +660,7 @@ export const CompanionView: React.FC = () => {
                         className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
                         style={{ backgroundColor: 'rgba(47,125,87,0.14)', color: 'var(--success)' }}
                       >
-                        📖 原文关键句抽取（点击可跳读）
+                        {t('companion.extractiveQuotesBadge')}
                       </span>
                       {offlineChapterSum.keywords.slice(0, 5).map((kw) => (
                         <span
@@ -698,8 +699,12 @@ export const CompanionView: React.FC = () => {
                     onClick={() =>
                       currentChapterRecord &&
                       void runLlmTask(
-                        '你是精炼的书籍伴读助手。请用简体中文对给定章节做结构化总结：1) 一句话主旨 2) 3-5条核心情节/观点 3) 一个值得思考的问题。',
-                        `书名：《${book.title}》\n章节：${currentChapterRecord.chapterTitle}\n\n原文：\n${currentChapterRecord.text}`,
+                        t('companion.chapterSummarySystemPrompt'),
+                        t('companion.chapterSummaryUserPrompt', {
+                          title: book.title,
+                          chapter: currentChapterRecord.chapterTitle,
+                          text: currentChapterRecord.text,
+                        }),
                         setAiChapterSummary
                       )
                     }
@@ -707,7 +712,7 @@ export const CompanionView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>调用本地/兼容大模型生成章节深度总结</span>
+                    <span>{t('companion.chapterSummaryLlmBtn')}</span>
                   </button>
 
                   {aiChapterSummary && (
@@ -720,7 +725,7 @@ export const CompanionView: React.FC = () => {
                         style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                       >
                         <Sparkles className="w-2.5 h-2.5" />
-                        AI 生成内容 · {settings.aiConfig.model}
+                        {t('companion.aiGeneratedBadge', { model: settings.aiConfig.model })}
                       </span>
                       <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                         {aiChapterSummary}
@@ -739,7 +744,7 @@ export const CompanionView: React.FC = () => {
                   boxShadow: 'var(--shadow-card)',
                 }}
               >
-                <h3 className="font-semibold text-base">全书脉络概览</h3>
+                <h3 className="font-semibold text-base">{t('companion.bookOverviewTitle')}</h3>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {offlineBookSum.overview}
                 </p>
@@ -770,8 +775,12 @@ export const CompanionView: React.FC = () => {
                         .map((d) => `${d.chapterTitle}: ${d.leadQuote}`)
                         .join('\n');
                       void runLlmTask(
-                        '你是资深书评人与知识架构师。请基于各章摘录，用简体中文输出全书核心主题、脉络结构与阅读收获建议。',
-                        `书名：《${book.title}》 作者：${book.author}\n\n各章核心摘录：\n${digestInput}`,
+                        t('companion.bookSummarySystemPrompt'),
+                        t('companion.bookSummaryUserPrompt', {
+                          title: book.title,
+                          author: book.author,
+                          digest: digestInput,
+                        }),
                         setAiBookSummary
                       );
                     }}
@@ -779,7 +788,7 @@ export const CompanionView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
                     {isGeneratingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>调用大模型生成全书总览</span>
+                    <span>{t('companion.bookSummaryLlmBtn')}</span>
                   </button>
 
                   {aiBookSummary && (
@@ -792,7 +801,7 @@ export const CompanionView: React.FC = () => {
                         style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                       >
                         <Sparkles className="w-2.5 h-2.5" />
-                        AI 生成内容 · {settings.aiConfig.model}
+                        {t('companion.aiGeneratedBadge', { model: settings.aiConfig.model })}
                       </span>
                       <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                         {aiBookSummary}
@@ -816,7 +825,7 @@ export const CompanionView: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <GitBranch className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
                       <h3 className="font-semibold text-base">
-                        {translate(resolvedLocale, 'companion.mindMapTitle')}
+                        {t('companion.mindMapTitle')}
                       </h3>
                       <span
                         className="px-2 py-0.5 rounded-full text-[11px] font-medium font-tabular"
@@ -831,8 +840,8 @@ export const CompanionView: React.FC = () => {
                           type="search"
                           value={mindMapFilter}
                           onChange={(e) => setMindMapFilter(e.target.value)}
-                          placeholder={translate(resolvedLocale, 'companion.mindMapFilterPlaceholder')}
-                          aria-label={translate(resolvedLocale, 'companion.mindMapFilterPlaceholder')}
+                          placeholder={t('companion.mindMapFilterPlaceholder')}
+                          aria-label={t('companion.mindMapFilterPlaceholder')}
                           className="px-2.5 py-1 rounded-xl border text-xs outline-none w-40 sm:w-48"
                           style={{
                             backgroundColor: 'var(--bg-app)',
@@ -846,12 +855,10 @@ export const CompanionView: React.FC = () => {
                         onClick={() => {
                           const md = exportMindMapToMarkdown(mindMapTree);
                           void copyTextToClipboard(md).then((ok) => {
-                            if (ok) {
-                              showToast(
-                                translate(resolvedLocale, 'companion.mindMapCopied'),
-                                'success'
-                              );
-                            }
+                            showToast(
+                              ok ? t('companion.mindMapCopied') : t('companion.copyFailedToast'),
+                              ok ? 'success' : 'error'
+                            );
                           });
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
@@ -861,7 +868,7 @@ export const CompanionView: React.FC = () => {
                         }}
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        <span>{translate(resolvedLocale, 'companion.mindMapCopy')}</span>
+                        <span>{t('companion.mindMapCopy')}</span>
                       </button>
                       <button
                         type="button"
@@ -873,10 +880,7 @@ export const CompanionView: React.FC = () => {
                             'text/markdown;charset=utf-8'
                           ).then((result) => {
                             if (result !== 'cancelled') {
-                              showToast(
-                                translate(resolvedLocale, 'companion.mindMapExported'),
-                                'success'
-                              );
+                              showToast(t('companion.mindMapExported'), 'success');
                             }
                           });
                         }}
@@ -887,7 +891,7 @@ export const CompanionView: React.FC = () => {
                         }}
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>{translate(resolvedLocale, 'companion.mindMapExport')}</span>
+                        <span>{t('companion.mindMapExport')}</span>
                       </button>
                     </div>
                   </div>
@@ -953,9 +957,9 @@ export const CompanionView: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-base">人物共现关系图谱（基于原文对话与段落共现）</h3>
+                  <h3 className="font-semibold text-base">{t('companion.charactersTitle')}</h3>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    节点大小代表提及频次，连线粗细代表同段共现强度。点击任意人物查看原文出处。
+                    {t('companion.charactersSubtitle')}
                   </p>
                 </div>
                 <button
@@ -963,14 +967,31 @@ export const CompanionView: React.FC = () => {
                   disabled={isGeneratingAi || characterGraph.nodes.length === 0}
                   onClick={() => {
                     const summaryStr = characterGraph.nodes
-                      .map((n) => `${n.name}(提及${n.mentions}次,对话${n.dialogueLines}句): ${n.sampleQuote}`)
+                      .map((n) =>
+                        t('companion.characterPromptLine', {
+                          name: n.name,
+                          mentions: n.mentions,
+                          dialogue: n.dialogueLines,
+                          quote: n.sampleQuote,
+                        })
+                      )
                       .join('\n');
                     const edgesStr = characterGraph.edges
-                      .map((e) => `${e.source} <-> ${e.target} (共现${e.weight}次)`)
+                      .map((e) =>
+                        t('companion.characterEdgeLine', {
+                          source: e.source,
+                          target: e.target,
+                          weight: e.weight,
+                        })
+                      )
                       .join('\n');
                     void runLlmTask(
-                      '你是文学分析助手。请基于给出的人物频次与共现关系，用简体中文清晰梳理主要人物性格定位与彼此关系。',
-                      `书名：《${book.title}》\n人物：\n${summaryStr}\n\n共现关系：\n${edgesStr}`,
+                      t('companion.charactersSystemPrompt'),
+                      t('companion.charactersUserPrompt', {
+                        title: book.title,
+                        characters: summaryStr,
+                        edges: edgesStr,
+                      }),
                       setAiCharactersAnalysis
                     );
                   }}
@@ -978,13 +999,13 @@ export const CompanionView: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>大模型解读人物关系</span>
+                  <span>{t('companion.charactersLlmBtn')}</span>
                 </button>
               </div>
 
               {characterGraph.nodes.length === 0 ? (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  本书偏议论/散文体裁，未检测到高频叙事人物对话（小说类作品如《聊斋志异》《爱丽丝梦游仙境》可自动呈现图谱）。
+                  {t('companion.charactersEmpty')}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
@@ -997,7 +1018,7 @@ export const CompanionView: React.FC = () => {
                       viewBox="0 0 460 320"
                       className="w-full h-72"
                       role="img"
-                      aria-label="书籍人物关系网络图"
+                      aria-label={t('companion.charactersGraphAria')}
                     >
                       {characterGraph.edges.map((edge) => {
                         const p1 = characterGraphLayout.positions.get(edge.source);
@@ -1075,7 +1096,7 @@ export const CompanionView: React.FC = () => {
                           <div className="flex items-center justify-between text-xs font-semibold">
                             <span>{node.name}</span>
                             <span style={{ color: 'var(--text-muted)' }}>
-                              提及 {node.mentions} · 对话 {node.dialogueLines}
+                              {t('companion.characterStats', { mentions: node.mentions, dialogue: node.dialogueLines })}
                             </span>
                           </div>
                           {node.sampleQuote && (
@@ -1103,7 +1124,7 @@ export const CompanionView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                   >
                     <Sparkles className="w-2.5 h-2.5" />
-                    AI 生成人物分析 · {settings.aiConfig.model}
+                    {t('companion.aiCharactersBadge', { model: settings.aiConfig.model })}
                   </span>
                   <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                     {aiCharactersAnalysis}
@@ -1125,9 +1146,9 @@ export const CompanionView: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-base">核心观点与金句提取</h3>
+                  <h3 className="font-semibold text-base">{t('companion.takeawaysTitle')}</h3>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    以下条目均直接抽取自书籍原文，点击任意卡片即可立即跳到对应句子朗读。
+                    {t('companion.takeawaysSubtitle')}
                   </p>
                 </div>
                 <button
@@ -1138,8 +1159,8 @@ export const CompanionView: React.FC = () => {
                       .map((q, i) => `${i + 1}. [${q.chapterTitle}] ${q.quote}`)
                       .join('\n');
                     void runLlmTask(
-                      '你是思想提炼专家。请基于给定的书籍原文摘录，用简体中文提炼出 5 条结构化核心观点，每条均给出简要现实启发。',
-                      `书名：《${book.title}》\n\n原文高权重句：\n${input}`,
+                      t('companion.takeawaysSystemPrompt'),
+                      t('companion.takeawaysUserPrompt', { title: book.title, quotes: input }),
                       setAiTakeaways
                     );
                   }}
@@ -1147,7 +1168,7 @@ export const CompanionView: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>大模型提炼结构化观点</span>
+                  <span>{t('companion.takeawaysLlmBtn')}</span>
                 </button>
               </div>
 
@@ -1162,9 +1183,9 @@ export const CompanionView: React.FC = () => {
                   >
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-semibold" style={{ color: 'var(--success)' }}>
-                        📖 原文引用 · {q.chapterTitle}
+                        {t('companion.quoteSourceBadge', { chapter: q.chapterTitle })}
                       </span>
-                      <span style={{ color: 'var(--text-muted)' }}>点击跳读</span>
+                      <span style={{ color: 'var(--text-muted)' }}>{t('companion.clickToJump')}</span>
                     </div>
                     <p className="text-xs sm:text-sm leading-relaxed font-serif-editorial">
                       “{q.quote}”
@@ -1183,7 +1204,7 @@ export const CompanionView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                   >
                     <Sparkles className="w-2.5 h-2.5" />
-                    AI 提炼观点 · {settings.aiConfig.model}
+                    {t('companion.aiTakeawaysBadge', { model: settings.aiConfig.model })}
                   </span>
                   <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                     {aiTakeaways}
@@ -1204,9 +1225,9 @@ export const CompanionView: React.FC = () => {
               }}
             >
               <div>
-                <h3 className="font-semibold text-base">基于书籍原文的溯源问答</h3>
+                <h3 className="font-semibold text-base">{t('companion.qaTitle')}</h3>
                 <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                  提问后首先在本地检索最相关的原文句子（零幻觉、可点击跳读）；若已启用本地 Ollama 或兼容模型，还将仅依据检索到的原文生成综合解答。
+                  {t('companion.qaSubtitle')}
                 </p>
               </div>
 
@@ -1221,8 +1242,8 @@ export const CompanionView: React.FC = () => {
                       setQuestion('');
                     }
                   }}
-                  aria-label={`向《${book.title}》提问`}
-                  placeholder={`向《${book.title}》提问，例如：道士教了王生什么法术？ / What did the White Rabbit say?`}
+                  aria-label={t('companion.qaInputAria', { title: book.title })}
+                  placeholder={t('companion.qaInputPlaceholder', { title: book.title })}
                   className="flex-1 px-4 py-2.5 rounded-xl border text-xs sm:text-sm outline-none"
                   style={{
                     backgroundColor: 'var(--bg-app)',
@@ -1237,7 +1258,7 @@ export const CompanionView: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   {isGeneratingAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  <span>检索并解答</span>
+                  <span>{t('companion.qaSubmitBtn')}</span>
                 </button>
               </form>
 
@@ -1251,7 +1272,7 @@ export const CompanionView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                   >
                     <Sparkles className="w-3 h-3" />
-                    AI 综合回答（严格基于下方检索原文 · {settings.aiConfig.model}）
+                    {t('companion.qaAiAnswerBadge', { model: settings.aiConfig.model })}
                   </span>
                   <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                     {qaAiAnswer}
@@ -1263,7 +1284,7 @@ export const CompanionView: React.FC = () => {
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--success)' }}>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>📖 原文依据（共命中 {qaQuotes.length} 处，点击跳转原句播放）</span>
+                    <span>{t('companion.qaMatchesHeader', { count: qaQuotes.length })}</span>
                   </div>
                   {qaQuotes.map((q, idx) => (
                     <button
@@ -1278,9 +1299,13 @@ export const CompanionView: React.FC = () => {
                     >
                       <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
                         <span>
-                          [原文 {idx + 1}] {q.chapterTitle} · 第 {q.sentenceIndex + 1} 句
+                          {t('companion.qaMatchMeta', {
+                            index: idx + 1,
+                            chapter: q.chapterTitle,
+                            sentence: q.sentenceIndex + 1,
+                          })}
                         </span>
-                        <span style={{ color: 'var(--accent-text)' }}>跳转听此句 →</span>
+                        <span style={{ color: 'var(--accent-text)' }}>{t('companion.qaJumpToLine')}</span>
                       </div>
                       <p className="text-xs sm:text-sm font-serif-editorial leading-relaxed">
                         “{q.quote}”
@@ -1304,23 +1329,27 @@ export const CompanionView: React.FC = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-base">《{book.title}》听读笔记结构化整理</h3>
+                  <h3 className="font-semibold text-base">{t('companion.notesTitle', { title: book.title })}</h3>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    自动按章节与标签归整你的书签与批注，可一键复制或导出 Markdown。
+                    {t('companion.notesSubtitle')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      void copyTextToClipboard(aiNotesDigest || offlineNotesMd);
-                      showToast('已复制整理后的 Markdown 笔记', 'success');
+                      void copyTextToClipboard(aiNotesDigest || offlineNotesMd).then((ok) => {
+                        showToast(
+                          ok ? t('companion.notesCopiedToast') : t('companion.copyFailedToast'),
+                          ok ? 'success' : 'error'
+                        );
+                      });
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>复制 Markdown</span>
+                    <span>{t('companion.copyMarkdownBtn')}</span>
                   </button>
                   <button
                     type="button"
@@ -1331,7 +1360,7 @@ export const CompanionView: React.FC = () => {
                         'text/markdown;charset=utf-8'
                       ).then((result) => {
                         if (result !== 'cancelled') {
-                          showToast('已导出整理后的笔记文件', 'success');
+                          showToast(t('companion.notesExportedToast'), 'success');
                         }
                       });
                     }}
@@ -1339,7 +1368,7 @@ export const CompanionView: React.FC = () => {
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>导出 .md</span>
+                    <span>{t('companion.exportMdBtn')}</span>
                   </button>
                   {bookNotes.length > 0 && (
                     <button
@@ -1347,7 +1376,7 @@ export const CompanionView: React.FC = () => {
                       disabled={isGeneratingAi}
                       onClick={() =>
                         void runLlmTask(
-                          '你是知识管理助手。请将用户的零散听书笔记整理为一份条理清晰的 Markdown 复盘提纲，保留原文引用并明确标注「AI 归纳」。',
+                          t('companion.notesSystemPrompt'),
                           offlineNotesMd,
                           setAiNotesDigest
                         )
@@ -1356,7 +1385,7 @@ export const CompanionView: React.FC = () => {
                       style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>大模型润色提纲</span>
+                      <span>{t('companion.notesLlmBtn')}</span>
                     </button>
                   )}
                 </div>

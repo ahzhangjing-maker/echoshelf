@@ -256,7 +256,7 @@ export async function downloadBackupFromWebDav(
   const headers = buildAuthHeaders(config);
   const res = await nativeFetch(url, { method: 'GET', headers });
   if (res.status === 404) {
-    throw new Error('远端尚未找到同步文件，请先点击「上传同步快照」。');
+    throw new Error('远端尚未找到同步文件，请先点击「立即智能同步」或「推送覆盖云端」。');
   }
   if (!res.ok) {
     throw new Error(`从 WebDAV 拉取失败（HTTP ${res.status}）。`);

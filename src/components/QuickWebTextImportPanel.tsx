@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import { useState } from 'react';
 import { ClipboardPaste, FileText, Globe, Loader2, Play } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -8,9 +7,9 @@ import { isTauriDesktop, nativeFetch } from '../utils/nativeFetch';
 import { sanitizeRemoteHttpUrl } from '../utils/remoteUrlSafety';
 
 export const QuickWebTextImportPanel: React.FC = () => {
-  const { addBook, setActiveTab, showToast, resolvedLocale } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
+  const { addBook, setActiveTab, showToast, resolvedLocale, t } = useEchoShelf();
   const isDesktop = isTauriDesktop();
+  const numberLocale = resolvedLocale === 'zh' ? 'zh-CN' : 'en-US';
 
   const [articleUrl, setArticleUrl] = useState('');
   const [fetchingUrl, setFetchingUrl] = useState(false);
@@ -23,9 +22,10 @@ export const QuickWebTextImportPanel: React.FC = () => {
 
   const handleFetchArticle = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (fetchingUrl) return;
     const url = sanitizeRemoteHttpUrl(articleUrl);
     if (!url) {
-      showToast(translate(resolvedLocale, 'webtext.pleaseEnterAValidHttp'), 'warning');
+      showToast(t('webtext.pleaseEnterAValidHttp'), 'warning');
       return;
     }
     setFetchingUrl(true);
@@ -46,10 +46,10 @@ export const QuickWebTextImportPanel: React.FC = () => {
       setLastFetchedUrl(url);
       setIsMarkdown(false);
       showToast(
-        translate(resolvedLocale, 'webtext.extractedReady', {
+        t('webtext.extractedReady', {
           title: extracted.title,
           chars: extracted.textContent.length,
-          charsFormatted: extracted.textContent.length.toLocaleString(),
+          charsFormatted: extracted.textContent.length.toLocaleString(numberLocale),
         }),
         'success'
       );
@@ -57,8 +57,8 @@ export const QuickWebTextImportPanel: React.FC = () => {
       const msg = err instanceof Error ? err.message : String(err);
       showToast(
         isDesktop
-          ? translate(resolvedLocale, 'webtext.fetchFailedYouCanCopy', { p0: msg })
-          : translate(resolvedLocale, 'webtext.blockedByWebsiteCorsIn'),
+          ? t('webtext.fetchFailedYouCanCopy', { p0: msg })
+          : t('webtext.blockedByWebsiteCorsIn'),
         'warning'
       );
     } finally {
@@ -70,24 +70,24 @@ export const QuickWebTextImportPanel: React.FC = () => {
     try {
       const text = await navigator.clipboard.readText();
       if (!text.trim()) {
-        showToast(translate(resolvedLocale, 'webtext.clipboardIsEmpty'), 'info');
+        showToast(t('webtext.clipboardIsEmpty'), 'info');
         return;
       }
       if (/^https?:\/\/\S+$/i.test(text.trim())) {
         setArticleUrl(text.trim());
-        showToast(translate(resolvedLocale, 'webtext.detectedUrlFromClipboardClick'), 'info');
+        showToast(t('webtext.detectedUrlFromClipboardClick'), 'info');
       } else {
         setRawText(text);
         showToast(
-          translate(resolvedLocale, 'webtext.pastedChars', {
+          t('webtext.pastedChars', {
             chars: text.length,
-            charsFormatted: text.length.toLocaleString(),
+            charsFormatted: text.length.toLocaleString(numberLocale),
           }),
           'success'
         );
       }
     } catch {
-      showToast(translate(resolvedLocale, 'webtext.browserBlockedClipboardAccessPress'), 'info');
+      showToast(t('webtext.browserBlockedClipboardAccessPress'), 'info');
     }
   };
 
@@ -109,7 +109,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
       setLastFetchedUrl(undefined);
       setActiveTab('shelf');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '创建速听文稿失败', 'warning');
+      showToast(err instanceof Error ? err.message : t('webtext.createFailed'), 'warning');
     }
   };
 
@@ -129,16 +129,10 @@ export const QuickWebTextImportPanel: React.FC = () => {
           <div>
             <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
               <Globe className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>{translate(resolvedLocale, 'webtext.webArticleUrlToAudiobook')}</span>
+              <span>{t('webtext.webArticleUrlToAudiobook')}</span>
             </h3>
             <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-              {isEn
-                ? isDesktop
-                  ? 'Desktop CORS-free fetcher extracts clean article text from blogs, Substack, Wikipedia, or news.'
-                  : 'Extract readable article text from CORS-enabled sites (or use EchoShelf Desktop for any website).'
-                : isDesktop
-                  ? '桌面端内置无 CORS 原生抓取：粘贴博客、技术长文、Substack 或百科链接，自动过滤导航与广告提取纯净正文。'
-                  : '支持提取允许跨域的网页正文；如需抓取任意网站建议下载桌面版，或直接复制正文粘贴到下方。'}
+              {isDesktop ? t('webtext.urlDescDesktop') : t('webtext.urlDescWeb')}
             </p>
           </div>
           <button
@@ -148,7 +142,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'webtext.pasteFromClipboard')}</span>
+            <span>{t('webtext.pasteFromClipboard')}</span>
           </button>
         </div>
 
@@ -164,7 +158,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
               }
             }}
             placeholder="https://example.com/blog/great-essay..."
-            aria-label={translate(resolvedLocale, 'webtext.webArticleUrlToAudiobook')}
+            aria-label={t('webtext.webArticleUrlToAudiobook')}
             className="flex-1 px-3.5 py-2.5 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -179,7 +173,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             {fetchingUrl ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-            <span>{fetchingUrl ? (translate(resolvedLocale, 'webtext.extracting')) : translate(resolvedLocale, 'webtext.extractArticle')}</span>
+            <span>{fetchingUrl ? t('webtext.extracting') : t('webtext.extractArticle')}</span>
           </button>
         </div>
       </form>
@@ -197,10 +191,10 @@ export const QuickWebTextImportPanel: React.FC = () => {
         <div>
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
             <FileText className="w-4 h-4 text-[var(--accent-text)]" />
-            <span>{translate(resolvedLocale, 'webtext.pasteTextMarkdownToListen')}</span>
+            <span>{t('webtext.pasteTextMarkdownToListen')}</span>
           </h3>
           <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'webtext.pasteNewslettersStudyNotesOr')}
+            {t('webtext.pasteNewslettersStudyNotesOr')}
           </p>
         </div>
 
@@ -209,8 +203,8 @@ export const QuickWebTextImportPanel: React.FC = () => {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={translate(resolvedLocale, 'webtext.titleOptionalAutoInferredFrom')}
-            aria-label={translate(resolvedLocale, 'webtext.titleOptionalAutoInferredFrom')}
+            placeholder={t('webtext.titleOptionalAutoInferredFrom')}
+            aria-label={t('webtext.titleOptionalAutoInferredFrom')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -222,8 +216,8 @@ export const QuickWebTextImportPanel: React.FC = () => {
             type="text"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            placeholder={translate(resolvedLocale, 'webtext.authorSourceOptional')}
-            aria-label={translate(resolvedLocale, 'webtext.authorSourceOptional')}
+            placeholder={t('webtext.authorSourceOptional')}
+            aria-label={t('webtext.authorSourceOptional')}
             className="px-3.5 py-2 rounded-xl border text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -237,10 +231,8 @@ export const QuickWebTextImportPanel: React.FC = () => {
           rows={8}
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
-          placeholder={
-            translate(resolvedLocale, 'webtext.pasteYourArticleNewsletterOr')
-          }
-          aria-label={translate(resolvedLocale, 'webtext.pasteTextMarkdownToListen')}
+          placeholder={t('webtext.pasteYourArticleNewsletterOr')}
+          aria-label={t('webtext.pasteTextMarkdownToListen')}
           className="w-full p-3.5 rounded-2xl border text-sm leading-relaxed outline-none resize-y"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -257,12 +249,12 @@ export const QuickWebTextImportPanel: React.FC = () => {
               onChange={(e) => setIsMarkdown(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>{translate(resolvedLocale, 'webtext.cleanMarkdownSyntaxLinksFor')}</span>
+            <span>{t('webtext.cleanMarkdownSyntaxLinksFor')}</span>
           </label>
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-              {rawText.trim().length.toLocaleString()} {translate(resolvedLocale, 'webtext.chars')}
+              {rawText.trim().length.toLocaleString(numberLocale)} {t('webtext.chars')}
             </span>
             <button
               type="submit"
@@ -271,7 +263,7 @@ export const QuickWebTextImportPanel: React.FC = () => {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>{translate(resolvedLocale, 'webtext.addListenNow')}</span>
+              <span>{t('webtext.addListenNow')}</span>
             </button>
           </div>
         </div>

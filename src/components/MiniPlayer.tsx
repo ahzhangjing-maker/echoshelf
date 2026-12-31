@@ -1,4 +1,3 @@
-import type { ResolvedLocale } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
@@ -8,6 +7,7 @@ import {
   Heart,
   ListMusic,
   ListOrdered,
+  Loader2,
   Maximize2,
   Moon,
   Music,
@@ -251,8 +251,8 @@ const BookMiniProgressBar: React.FC<{
 /** Isolated audiobook/podcast sleep countdown badge. */
 const BookMiniSleepBadge: React.FC<{
   sleepType: 'off' | 'minutes' | 'end-of-chapter';
-  resolvedLocale: ResolvedLocale;
-}> = ({ sleepType, resolvedLocale }) => {
+  endOfChapterLabel: string;
+}> = ({ sleepType, endOfChapterLabel }) => {
   const { sleepRemainingSec } = usePlaybackProgress();
   if (sleepType === 'off') return null;
   return (
@@ -265,9 +265,7 @@ const BookMiniSleepBadge: React.FC<{
     >
       <Moon className="w-2.5 h-2.5" />
       {sleepType === 'end-of-chapter'
-        ? resolvedLocale === 'en'
-          ? 'End of Ch.'
-          : '本章末停'
+        ? endOfChapterLabel
         : sleepRemainingSec !== null
           ? formatTime(sleepRemainingSec)
           : ''}
@@ -280,8 +278,9 @@ const BookMiniTimeDisplay: React.FC<{
   chapterTitle: string;
   mode: 'audio' | 'tts';
   sentenceCount: number;
-  resolvedLocale: ResolvedLocale;
-}> = ({ chapterTitle, mode, sentenceCount, resolvedLocale }) => {
+  formatLineLabel: (current: number, total: number) => string;
+  readyLabel: string;
+}> = ({ chapterTitle, mode, sentenceCount, formatLineLabel, readyLabel }) => {
   const { currentTime, duration, currentSentenceIndex } = usePlaybackProgress();
   return (
     <div
@@ -294,12 +293,8 @@ const BookMiniTimeDisplay: React.FC<{
         {mode === 'audio'
           ? `${formatTime(currentTime)} / ${duration > 0 ? formatTime(duration) : '--:--'}`
           : sentenceCount > 0
-            ? resolvedLocale === 'en'
-              ? `Line ${currentSentenceIndex + 1} / ${sentenceCount}`
-              : `第 ${currentSentenceIndex + 1} / ${sentenceCount} 句`
-            : resolvedLocale === 'en'
-              ? 'Ready'
-              : '准备就绪'}
+            ? formatLineLabel(currentSentenceIndex + 1, sentenceCount)
+            : readyLabel}
       </span>
     </div>
   );
@@ -320,7 +315,6 @@ export const MiniPlayer: React.FC = React.memo(() => {
     effectiveTtsRate,
     setBookPlaybackRate,
     playQueue,
-    resolvedLocale,
     t,
     togglePlay,
     seekAudio,
@@ -338,6 +332,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
   const {
     currentTrack: currentMusicTrack,
     currentTrackId: currentMusicTrackId,
+    resolvingTrackId: resolvingMusicTrackId,
+    switchingSourceId: switchingMusicSourceId,
     isPlaying: isMusicPlaying,
     lastPlayedAt: musicLastPlayedAt,
     queue: musicQueue,
@@ -509,6 +505,8 @@ export const MiniPlayer: React.FC = React.memo(() => {
 
   if (activeSurface === 'music' && currentMusicTrack) {
     const musicFav = isMusicFavorite(currentMusicTrack.id);
+    const isMusicResolving =
+      resolvingMusicTrackId === currentMusicTrack.id || Boolean(switchingMusicSourceId);
     const RepeatIcon =
       musicRepeatMode === 'one'
         ? Repeat1
@@ -628,16 +626,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
             onContextMenu={(e) => {
               e.preventDefault();
               setActiveTab('music');
-              showToast(
-                resolvedLocale === 'en' ? 'Located in Music Space' : '已定位到音乐空间',
-                'info'
-              );
+              showToast(t('mini.locatedMusic'), 'info');
             }}
-            title={
-              resolvedLocale === 'en'
-                ? `${t('mini.expandModal')} (Right-click to locate in Music)`
-                : `${t('mini.expandModal')}（右键定位到音乐空间）`
-            }
+            title={t('mini.expandMusicHint')}
             aria-label={t('mini.expandModal')}
             className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
           >
@@ -698,6 +689,17 @@ export const MiniPlayer: React.FC = React.memo(() => {
                   <Music className="w-2.5 h-2.5" />
                   <span>{t('mini.channelMusic')}</span>
                 </span>
+                {currentMusicTrack.sourceName && (
+                  <span
+                    className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium max-w-[110px] truncate shrink-0"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    {currentMusicTrack.sourceName}
+                  </span>
+                )}
                 <MusicMiniSleepBadge />
               </div>
               <MusicMiniSubtitle
@@ -745,7 +747,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 boxShadow: '0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent)',
               }}
             >
-              {isMusicPlaying ? (
+              {isMusicResolving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isMusicPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
               ) : (
                 <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -853,11 +857,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 if (musicMuted && next > 0) toggleMusicMute();
                 setMusicVolume(next);
               }}
-              title={
-                resolvedLocale === 'en'
-                  ? `Volume ${Math.round((musicMuted ? 0 : musicVolume) * 100)}% (Scroll to adjust)`
-                  : `音量 ${Math.round((musicMuted ? 0 : musicVolume) * 100)}%（滚轮调节）`
-              }
+              title={t('mini.volumeWheelHint', {
+                pct: Math.round((musicMuted ? 0 : musicVolume) * 100),
+              })}
               className="hidden xl:flex items-center gap-1 pl-0.5"
             >
               <button
@@ -881,7 +883,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 step={0.05}
                 value={musicMuted ? 0 : musicVolume}
                 onChange={(e) => setMusicVolume(Number(e.target.value))}
-                aria-label={resolvedLocale === 'en' ? 'Volume' : '音量'}
+                aria-label={t('player.volumeAria')}
                 className="w-16 echo-slider cursor-pointer"
               />
             </div>
@@ -895,21 +897,11 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 const next = { ...current, locked: !current.locked };
                 saveDesktopLyricsPrefs(next);
                 showToast(
-                  next.locked
-                    ? resolvedLocale === 'en'
-                      ? 'Desktop lyrics locked'
-                      : '桌面歌词已锁定（防误触）'
-                    : resolvedLocale === 'en'
-                      ? 'Desktop lyrics unlocked'
-                      : '桌面歌词已解锁',
+                  next.locked ? t('mini.lyricsLockedToast') : t('mini.lyricsUnlockedToast'),
                   'info'
                 );
               }}
-              title={
-                resolvedLocale === 'en'
-                  ? `${t('lyrics.desktopToggle')} (Right-click to lock/unlock)`
-                  : `${t('lyrics.desktopToggle')}（右键快速锁定/解锁）`
-              }
+              title={t('mini.desktopLyricsHint')}
               aria-label={t('lyrics.desktopToggle')}
               className="flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={
@@ -977,21 +969,11 @@ export const MiniPlayer: React.FC = React.memo(() => {
             e.preventDefault();
             setActiveTab(isBookPodcast ? 'podcasts' : 'audiobooks');
             showToast(
-              isBookPodcast
-                ? resolvedLocale === 'en'
-                  ? 'Located in Podcasts'
-                  : '已定位到播客空间'
-                : resolvedLocale === 'en'
-                  ? 'Located in Audiobooks'
-                  : '已定位到听书空间',
+              isBookPodcast ? t('mini.locatedPodcasts') : t('mini.locatedAudiobooks'),
               'info'
             );
           }}
-          title={
-            resolvedLocale === 'en'
-              ? `${t('mini.expandModal')} (Right-click to locate source)`
-              : `${t('mini.expandModal')}（右键定位到所属板块）`
-          }
+          title={t('mini.expandSourceHint')}
           aria-label={t('mini.expandModal')}
           className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
         >
@@ -1073,13 +1055,17 @@ export const MiniPlayer: React.FC = React.memo(() => {
                   ? `${effectivePlaybackRate ?? settings.playbackRate}x`
                   : `${effectiveTtsRate ?? settings.ttsRate}x TTS`}
               </span>
-              <BookMiniSleepBadge sleepType={sleepTimer.type} resolvedLocale={resolvedLocale} />
+              <BookMiniSleepBadge
+                sleepType={sleepTimer.type}
+                endOfChapterLabel={t('mini.endOfChapterShort')}
+              />
             </div>
             <BookMiniTimeDisplay
               chapterTitle={activeChapter.title}
               mode={mode}
               sentenceCount={sentences.length}
-              resolvedLocale={resolvedLocale}
+              formatLineLabel={(current, total) => t('player.lineOf', { current, total })}
+              readyLabel={t('mini.readyChapter')}
             />
           </div>
         </button>
@@ -1102,8 +1088,16 @@ export const MiniPlayer: React.FC = React.memo(() => {
           <button
             type="button"
             onClick={() => skipBy(-settings.skipBackSec)}
-            title={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
-            aria-label={mode === 'audio' ? `快退 ${settings.skipBackSec} 秒` : '上一句'}
+            title={
+              mode === 'audio'
+                ? t('player.rewindSec', { sec: settings.skipBackSec })
+                : t('player.prevSentence')
+            }
+            aria-label={
+              mode === 'audio'
+                ? t('player.rewindSec', { sec: settings.skipBackSec })
+                : t('player.prevSentence')
+            }
             className="hidden md:flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -1134,8 +1128,16 @@ export const MiniPlayer: React.FC = React.memo(() => {
           <button
             type="button"
             onClick={() => skipBy(settings.skipForwardSec)}
-            title={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
-            aria-label={mode === 'audio' ? `快进 ${settings.skipForwardSec} 秒` : '下一句'}
+            title={
+              mode === 'audio'
+                ? t('player.forwardSec', { sec: settings.skipForwardSec })
+                : t('player.nextSentence')
+            }
+            aria-label={
+              mode === 'audio'
+                ? t('player.forwardSec', { sec: settings.skipForwardSec })
+                : t('player.nextSentence')
+            }
             className="flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
@@ -1225,11 +1227,9 @@ export const MiniPlayer: React.FC = React.memo(() => {
               const next = Math.max(0, Math.min(1, Number((settings.volume + delta).toFixed(2))));
               updateSettings({ volume: next });
             }}
-            title={
-              resolvedLocale === 'en'
-                ? `Volume ${Math.round(settings.volume * 100)}% (Scroll to adjust)`
-                : `音量 ${Math.round(settings.volume * 100)}%（滚轮调节）`
-            }
+            title={t('mini.volumeWheelHint', {
+              pct: Math.round(settings.volume * 100),
+            })}
             className="hidden xl:flex items-center gap-1 pl-0.5"
           >
             <button

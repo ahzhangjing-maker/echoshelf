@@ -52,7 +52,7 @@ export async function lookupEnglishWord(
     { signal, timeoutMs: 8000 }
   );
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Dictionary request failed (HTTP ${res.status})`);
+  if (!res.ok) throw new Error(`词典查询失败（HTTP ${res.status}）`);
 
   const json = (await res.json()) as RawDictEntry[];
   const first = Array.isArray(json) ? json[0] : null;

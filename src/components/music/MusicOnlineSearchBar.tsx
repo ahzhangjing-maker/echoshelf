@@ -11,6 +11,7 @@ import {
   ListMusic,
   Loader2,
   Play,
+  RotateCw,
   Search,
   Trash2,
   User,
@@ -42,7 +43,12 @@ export interface MusicOnlineSearchBarProps {
   onlineQuery: string;
   onlineSearching: boolean;
   onlineResults: MusicTrack[] | null;
-  onlineSearchErrors: Array<{ name: string; error: string }>;
+  onlineSearchErrors: Array<{ sourceId?: string; name: string; error: string }>;
+  retryingSourceId?: string | null;
+  onRetryFailedSource?: (sourceId: string) => void;
+  hasMoreOnlineResults?: boolean;
+  onlineLoadingMore?: boolean;
+  onLoadMoreOnlineResults?: () => void;
   publicSearchResolverName?: string;
   browseOnlyMode?: boolean;
   searchHistory?: string[];
@@ -58,6 +64,7 @@ export interface MusicOnlineSearchBarProps {
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
   onOnlineQueryChange: (val: string) => void;
   onOnlineSearch: (e: React.FormEvent) => void;
+  onCancelOnlineSearch?: () => void;
   onQuickSearch?: (keyword: string) => void;
   onRemoveSearchHistory?: (keyword: string) => void;
   onClearSearchHistory?: () => void;
@@ -77,6 +84,11 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   onlineSearching,
   onlineResults,
   onlineSearchErrors,
+  retryingSourceId = null,
+  onRetryFailedSource,
+  hasMoreOnlineResults = false,
+  onlineLoadingMore = false,
+  onLoadMoreOnlineResults,
   publicSearchResolverName,
   browseOnlyMode = false,
   searchHistory = [],
@@ -92,6 +104,7 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   t,
   onOnlineQueryChange,
   onOnlineSearch,
+  onCancelOnlineSearch,
   onQuickSearch,
   onRemoveSearchHistory,
   onClearSearchHistory,
@@ -106,17 +119,22 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
   downloadingTrackIdSet,
 }) => {
   const [activeFilter, setActiveFilter] = useState<OnlineResultFilter>({ type: 'all' });
+  const [qualityFilter, setQualityFilter] = useState<'all' | 'high' | 'lossless'>('all');
   const [activeTab, setActiveTab] = useState<SearchResultTab>('songs');
   const [selectedArtistName, setSelectedArtistName] = useState<string | null>(null);
   const [selectedAlbumName, setSelectedAlbumName] = useState<string | null>(null);
   const [dedupEnabled, setDedupEnabled] = useState(true);
 
+  const hasOnlineResults = onlineResults !== null;
   useEffect(() => {
-    setActiveFilter({ type: 'all' });
-    setActiveTab('songs');
-    setSelectedArtistName(null);
-    setSelectedAlbumName(null);
-  }, [onlineResults]);
+    if (!hasOnlineResults) {
+      setActiveFilter({ type: 'all' });
+      setQualityFilter('all');
+      setActiveTab('songs');
+      setSelectedArtistName(null);
+      setSelectedAlbumName(null);
+    }
+  }, [hasOnlineResults]);
 
   const filterFacets = useMemo(() => {
     const raw = onlineResults ?? [];
@@ -128,11 +146,22 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
       if (plat) {
         platformCounts.set(plat, (platformCounts.get(plat) ?? 0) + 1);
       }
+      const seenSourcesForTrack = new Set<string>([tr.sourceId]);
       const existing = sourceMap.get(tr.sourceId);
       if (existing) {
         existing.count += 1;
       } else {
         sourceMap.set(tr.sourceId, { id: tr.sourceId, name: tr.sourceName, count: 1 });
+      }
+      for (const alt of tr.alternateSources ?? []) {
+        if (!alt.sourceId || seenSourcesForTrack.has(alt.sourceId)) continue;
+        seenSourcesForTrack.add(alt.sourceId);
+        const altExisting = sourceMap.get(alt.sourceId);
+        if (altExisting) {
+          altExisting.count += 1;
+        } else {
+          sourceMap.set(alt.sourceId, { id: alt.sourceId, name: alt.sourceName, count: 1 });
+        }
       }
     }
 
@@ -146,31 +175,85 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
       count,
     }));
 
-    return { sources, platforms };
+    let highCount = 0;
+    let losslessCount = 0;
+    for (const tr of raw) {
+      const qs = new Set<MusicQuality>([...(tr.availableQualities ?? []), ...(tr.quality ? [tr.quality] : [])]);
+      if (qs.has('lossless')) losslessCount += 1;
+      if (qs.has('lossless') || qs.has('high')) highCount += 1;
+    }
+
+    return { sources, platforms, highCount, losslessCount };
   }, [onlineResults, sourcePriorityOrder]);
 
   const displayRows = useMemo(() => {
     const raw = onlineResults ?? [];
     const scoped =
       activeFilter.type === 'source'
-        ? filterOnlineSearchTracks(raw, { sourceId: activeFilter.sourceId })
+        ? raw.filter(
+            (tr) =>
+              tr.sourceId === activeFilter.sourceId ||
+              (tr.alternateSources?.some((alt) => alt.sourceId === activeFilter.sourceId) ?? false)
+          )
         : activeFilter.type === 'platform'
           ? filterOnlineSearchTracks(raw, { platform: activeFilter.platform })
           : raw;
 
+    const matchesQuality = (tr: MusicTrack): boolean => {
+      if (qualityFilter === 'all') return true;
+      const qs = new Set<MusicQuality>([...(tr.availableQualities ?? []), ...(tr.quality ? [tr.quality] : [])]);
+      if (qualityFilter === 'lossless') return qs.has('lossless');
+      return qs.has('lossless') || qs.has('high');
+    };
+
     if (!dedupEnabled) {
+      const filtered = scoped.filter(matchesQuality);
       return {
-        rows: scoped.map((tr) => ({ track: tr, altCount: 0 })),
+        rows: filtered.map((tr) => ({ track: tr, altCount: tr.alternateSources?.length ?? 0 })),
         mergedCount: 0,
       };
     }
 
     const groups = deduplicateSearchTracks(scoped, sourcePriorityOrder);
+    const enrichedRows = groups.map((g) => {
+      if (g.alternatives.length === 0) {
+        return { track: g.primary, altCount: g.primary.alternateSources?.length ?? 0 };
+      }
+      const existingAlts = g.primary.alternateSources ?? [];
+      const seenSourceIds = new Set<string>([
+        g.primary.sourceId,
+        ...existingAlts.map((a) => a.sourceId),
+      ]);
+      const mergedAlts = [...existingAlts];
+      const mergedQualities = new Set<MusicQuality>([
+        ...(g.primary.availableQualities ?? []),
+        ...(g.primary.quality ? [g.primary.quality] : []),
+      ]);
+      for (const alt of g.alternatives) {
+        if (alt.quality) mergedQualities.add(alt.quality);
+        for (const q of alt.availableQualities ?? []) mergedQualities.add(q);
+        if (!alt.sourceId || seenSourceIds.has(alt.sourceId)) continue;
+        seenSourceIds.add(alt.sourceId);
+        mergedAlts.push({
+          sourceId: alt.sourceId,
+          sourceName: alt.sourceName,
+          platform: alt.platform,
+          quality: alt.quality,
+          track: { ...alt, alternateSources: undefined },
+        });
+      }
+      const enrichedPrimary: MusicTrack = {
+        ...g.primary,
+        availableQualities: mergedQualities.size > 0 ? Array.from(mergedQualities) : g.primary.availableQualities,
+        alternateSources: mergedAlts.length > 0 ? mergedAlts : undefined,
+      };
+      return { track: enrichedPrimary, altCount: mergedAlts.length };
+    });
     return {
-      rows: groups.map((g) => ({ track: g.primary, altCount: g.alternatives.length })),
+      rows: enrichedRows.filter((r) => matchesQuality(r.track)),
       mergedCount: Math.max(0, scoped.length - groups.length),
     };
-  }, [onlineResults, activeFilter, dedupEnabled, sourcePriorityOrder]);
+  }, [onlineResults, activeFilter, qualityFilter, dedupEnabled, sourcePriorityOrder]);
 
   const artistGroups = useMemo(
     () => groupSearchResultsByArtist(displayRows.rows.map((r) => r.track)),
@@ -207,7 +290,10 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
     onlineResults !== null &&
     onlineResults.length > 0 &&
     activeTab === 'songs' &&
-    (filterFacets.platforms.length > 0 || filterFacets.sources.length > 1);
+    (filterFacets.platforms.length > 0 ||
+      filterFacets.sources.length > 1 ||
+      filterFacets.highCount > 0 ||
+      filterFacets.losslessCount > 0);
 
   return (
     <section
@@ -258,9 +344,14 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
               value={onlineQuery}
               onChange={(e) => onOnlineQueryChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && (onlineQuery || onlineResults !== null)) {
-                  e.stopPropagation();
-                  onClearAll();
+                if (e.key === 'Escape') {
+                  if (onlineSearching && onCancelOnlineSearch) {
+                    e.stopPropagation();
+                    onCancelOnlineSearch();
+                  } else if (onlineQuery || onlineResults !== null) {
+                    e.stopPropagation();
+                    onClearAll();
+                  }
                 }
               }}
               placeholder={t('music.onlineSearchPlaceholder')}
@@ -293,6 +384,22 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
             )}
             <span>{onlineSearching ? t('music.onlineSearching') : t('music.onlineSearchBtn')}</span>
           </button>
+          {onlineSearching && onCancelOnlineSearch && (
+            <button
+              type="button"
+              onClick={onCancelOnlineSearch}
+              aria-label={t('music.cancelSearch')}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>{t('music.cancelSearch')}</span>
+            </button>
+          )}
         </form>
 
         <div
@@ -336,6 +443,87 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
           })}
         </div>
       </div>
+
+      {onlineResults === null && (
+        <div className="space-y-2 pt-0.5">
+          {searchHistory.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span
+                className="inline-flex items-center gap-1 font-medium mr-0.5"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Clock className="w-3 h-3" />
+                <span>{t('music.searchHistoryLabel')}</span>
+              </span>
+              {searchHistory.map((kw) => (
+                <span
+                  key={`hist:${kw}`}
+                  className="inline-flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 py-0.5"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onQuickSearch?.(kw)}
+                    className="cursor-pointer hover:text-[var(--accent-text)] transition-colors"
+                  >
+                    {kw}
+                  </button>
+                  {onRemoveSearchHistory && (
+                    <button
+                      type="button"
+                      aria-label={`${t('toast.dismiss')} ${kw}`}
+                      onClick={() => onRemoveSearchHistory(kw)}
+                      className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer opacity-70 hover:opacity-100"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {onClearSearchHistory && (
+                <button
+                  type="button"
+                  onClick={onClearSearchHistory}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>{t('music.searchHistoryClear')}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span
+              className="inline-flex items-center gap-1 font-medium mr-0.5"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Flame className="w-3 h-3" style={{ color: 'var(--brand-coral)' }} />
+              <span>{t('music.searchHotLabel')}</span>
+            </span>
+            {HOT_SEARCH_KEYWORDS.map((kw) => (
+              <button
+                key={`hot:${kw}`}
+                type="button"
+                onClick={() => onQuickSearch?.(kw)}
+                className="px-2.5 py-0.5 rounded-full border cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {kw}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {onlineResults !== null && (
         <div className="space-y-2.5">
@@ -476,6 +664,52 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
                     </button>
                   );
                 })}
+              {filterFacets.highCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={qualityFilter === 'high'}
+                  onClick={() => setQualityFilter((prev) => (prev === 'high' ? 'all' : 'high'))}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border cursor-pointer transition-colors"
+                  style={
+                    qualityFilter === 'high'
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  HQ+ ({filterFacets.highCount})
+                </button>
+              )}
+              {filterFacets.losslessCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={qualityFilter === 'lossless'}
+                  onClick={() => setQualityFilter((prev) => (prev === 'lossless' ? 'all' : 'lossless'))}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border cursor-pointer transition-colors"
+                  style={
+                    qualityFilter === 'lossless'
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          color: '#fff',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-app)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  SQ / FLAC ({filterFacets.losslessCount})
+                </button>
+              )}
             </div>
           )}
 
@@ -493,99 +727,43 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
                 className="w-3.5 h-3.5 shrink-0 mt-0.5"
                 style={{ color: 'var(--brand-coral)' }}
               />
-              <div className="min-w-0 flex-1 max-h-32 overflow-y-auto pr-1 space-y-1">
-                {onlineSearchErrors.map((item) => (
-                  <div
-                    key={item.name}
-                    className="leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
-                  >
-                    <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {item.name}：
-                    </span>
-                    {item.error}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {onlineResults === null && (
-            <div className="space-y-2 pt-0.5">
-              {searchHistory.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span
-                    className="inline-flex items-center gap-1 font-medium mr-0.5"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>{t('music.searchHistoryLabel')}</span>
-                  </span>
-                  {searchHistory.map((kw) => (
-                    <span
-                      key={`hist:${kw}`}
-                      className="inline-flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 py-0.5"
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }}
+              <div className="min-w-0 flex-1 max-h-32 overflow-y-auto pr-1 space-y-1.5">
+                {onlineSearchErrors.map((item) => {
+                  const isRetrying = Boolean(item.sourceId && retryingSourceId === item.sourceId);
+                  return (
+                    <div
+                      key={item.sourceId || item.name}
+                      className="flex items-start justify-between gap-2 leading-relaxed"
                     >
-                      <button
-                        type="button"
-                        onClick={() => onQuickSearch?.(kw)}
-                        className="cursor-pointer hover:text-[var(--accent-text)] transition-colors"
-                      >
-                        {kw}
-                      </button>
-                      {onRemoveSearchHistory && (
+                      <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {item.name}：
+                        </span>
+                        {item.error}
+                      </div>
+                      {item.sourceId && onRetryFailedSource && (
                         <button
                           type="button"
-                          aria-label={`${t('toast.dismiss')} ${kw}`}
-                          onClick={() => onRemoveSearchHistory(kw)}
-                          className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer opacity-70 hover:opacity-100"
+                          disabled={Boolean(retryingSourceId)}
+                          onClick={() => onRetryFailedSource(item.sourceId!)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-medium cursor-pointer disabled:opacity-50 shrink-0 hover:bg-[var(--bg-elevated)]"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--accent-text)',
+                          }}
                         >
-                          <X className="w-2.5 h-2.5" />
+                          {isRetrying ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <RotateCw className="w-3 h-3" />
+                          )}
+                          <span>{t('musicCenter.retrySource')}</span>
                         </button>
                       )}
-                    </span>
-                  ))}
-                  {onClearSearchHistory && (
-                    <button
-                      type="button"
-                      onClick={onClearSearchHistory}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>{t('music.searchHistoryClear')}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span
-                  className="inline-flex items-center gap-1 font-medium mr-0.5"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <Flame className="w-3 h-3" style={{ color: 'var(--brand-coral)' }} />
-                  <span>{t('music.searchHotLabel')}</span>
-                </span>
-                {HOT_SEARCH_KEYWORDS.map((kw) => (
-                  <button
-                    key={`hot:${kw}`}
-                    type="button"
-                    onClick={() => onQuickSearch?.(kw)}
-                    className="px-2.5 py-0.5 rounded-full border cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {kw}
-                  </button>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -683,6 +861,28 @@ export const MusicOnlineSearchBar: React.FC<MusicOnlineSearchBarProps> = ({
                   />
                 );
               })}
+              {hasMoreOnlineResults && onLoadMoreOnlineResults && (
+                <div className="p-2.5 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={onlineLoadingMore || onlineSearching}
+                    onClick={onLoadMoreOnlineResults}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer disabled:opacity-50 hover:bg-[var(--bg-elevated)] transition-colors"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    {onlineLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>
+                      {onlineLoadingMore
+                        ? t('musicCenter.loadingMore')
+                        : t('musicCenter.loadMore')}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : activeTab === 'artists' ? (
             (() => {

@@ -75,7 +75,7 @@ describe('Reader Pro & Offline Integration', () => {
     expect(onUpdate).toHaveBeenCalledWith({ twoPageSpread: true });
 
     const incBtn = container.querySelector(
-      'button[aria-label="Increase font size"]'
+      `button[aria-label="${t('reader.increaseFontSize')}"]`
     ) as HTMLButtonElement | null;
     expect(incBtn).toBeTruthy();
     await act(async () => {

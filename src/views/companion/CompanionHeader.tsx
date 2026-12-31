@@ -44,6 +44,7 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
   <div className="flex flex-wrap items-center gap-2 shrink-0">
     <select
       value={book.id}
+      aria-label={translate(isEn ? 'en' : 'zh', 'companion.selectBookAria')}
       onChange={(e) => onSelectBook(e.target.value)}
       className="px-3 py-2 rounded-xl border text-xs font-medium outline-none max-w-[200px]"
       style={{

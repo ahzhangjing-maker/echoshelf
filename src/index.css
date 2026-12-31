@@ -124,7 +124,8 @@
   --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.56);
 }
 
-/* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
+/* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default 'wave') */
+[data-accent="terracotta"],
 [data-accent="clay"] {
   --accent: #C45D35;
   --accent-text: var(--accent);
@@ -132,6 +133,7 @@
   --accent-soft: rgba(196, 93, 53, 0.13);
   --accent-ring: rgba(196, 93, 53, 0.32);
 }
+[data-theme="vinyl"][data-accent="terracotta"],
 [data-theme="vinyl"][data-accent="clay"] {
   --accent: #E07A52;
   --accent-text: #F2A07E;

@@ -41,8 +41,8 @@ const THEME_OPTIONS: {
 ];
 
 const ACCENT_PRESETS: { id: AccentPresetId; labelKey: I18nKey; color: string }[] = [
-  { id: 'terracotta', labelKey: 'pref.accentTerracotta', color: '#4F46E5' },
-  { id: 'clay', labelKey: 'pref.accentClay', color: '#C45D35' },
+  { id: 'wave', labelKey: 'pref.accentWave', color: '#4F46E5' },
+  { id: 'terracotta', labelKey: 'pref.accentTerracotta', color: '#C45D35' },
   { id: 'coral', labelKey: 'pref.accentCoral', color: '#FF622E' },
   { id: 'forest', labelKey: 'pref.accentForest', color: '#345448' },
   { id: 'indigo', labelKey: 'pref.accentIndigo', color: '#3B5BDB' },
@@ -221,7 +221,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  updateSettings({ accentPreset: 'terracotta', customAccentHex: undefined })
+                  updateSettings({ accentPreset: 'wave', customAccentHex: undefined })
                 }
                 className="text-xs hover:underline cursor-pointer"
                 style={{ color: 'var(--accent-text)' }}
@@ -232,7 +232,10 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {ACCENT_PRESETS.map((preset) => {
-              const active = !settings.customAccentHex && settings.accentPreset === preset.id;
+              const active =
+                !settings.customAccentHex &&
+                (settings.accentPreset === preset.id ||
+                  (preset.id === 'terracotta' && settings.accentPreset === 'clay'));
               return (
                 <button
                   key={preset.id}

@@ -2,7 +2,6 @@ import {
   ArrowUpRight,
   BarChart3,
   BookOpen,
-  CheckCircle2,
   ChevronRight,
   Cloud,
   Compass,
@@ -133,8 +132,8 @@ const THEME_OPTIONS: {
 ];
 
 const ACCENT_PRESETS: { id: AccentPresetId | 'custom'; labelKey: I18nKey; swatch?: string }[] = [
-  { id: 'clay', labelKey: 'settings.accentClay', swatch: '#C45D35' },
-  { id: 'terracotta', labelKey: 'settings.accentTerracotta', swatch: '#4F46E5' },
+  { id: 'wave', labelKey: 'settings.accentWave', swatch: '#4F46E5' },
+  { id: 'terracotta', labelKey: 'settings.accentTerracotta', swatch: '#C45D35' },
   { id: 'coral', labelKey: 'settings.accentCoral', swatch: '#FF622E' },
   { id: 'forest', labelKey: 'settings.accentForest', swatch: '#345448' },
   { id: 'indigo', labelKey: 'settings.accentIndigo', swatch: '#3B5BDB' },
@@ -429,8 +428,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return { reading, audiobooks, podcasts, music: musicSources.length };
   }, [books, musicSources.length]);
 
-  const currentAccentSelectValue = settings.customAccentHex ? 'custom' : settings.accentPreset;
-
   const renderSectionTitle = (title: string, subtitle?: string) => (
     <div className="pb-3 mb-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
       <div className="flex items-center gap-2">
@@ -525,33 +522,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               <div className="space-y-4 min-w-0 max-w-full">
-                <div className="space-y-2.5 min-w-0 max-w-full">
-                  <label className="block min-w-0 max-w-full space-y-1.5">
-                    <span
-                      className="text-xs font-semibold"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {t('settings.themeLabel')}
-                    </span>
-                    <select
-                      aria-label={t('settings.themeLabel')}
-                      value={settings.theme}
-                      onChange={(e) => updateSettings({ theme: e.target.value as AppTheme })}
-                      className={selectClass}
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {THEME_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {t(opt.labelKey)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0 max-w-full">
+                <div className="space-y-2 min-w-0 max-w-full">
+                  <div
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.themeLabel')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('settings.themeLabel')}
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0 max-w-full"
+                  >
                     {THEME_OPTIONS.map((opt) => {
                       const active = settings.theme === opt.id;
                       return (
@@ -560,7 +542,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           type="button"
                           onClick={() => updateSettings({ theme: opt.id })}
                           aria-pressed={active}
-                          className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
+                          title={t(opt.labelKey)}
+                          className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2.5 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -582,45 +565,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-2.5 min-w-0 max-w-full">
-                  <label className="block min-w-0 max-w-full space-y-1.5">
-                    <span
-                      className="text-xs font-semibold"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {t('settings.accentLabel')}
-                    </span>
-                    <select
-                      aria-label={t('settings.accentLabel')}
-                      value={currentAccentSelectValue}
-                      onChange={(e) => {
-                        const val = e.target.value as AccentPresetId | 'custom';
-                        if (val === 'custom') {
-                          updateSettings({
-                            customAccentHex: settings.customAccentHex || '#C45D35',
-                          });
-                        } else {
-                          updateSettings({ accentPreset: val, customAccentHex: undefined });
-                        }
-                      }}
-                      className={selectClass}
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {ACCENT_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {t(preset.labelKey)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2 w-full min-w-0 max-w-full">
+                <div className="space-y-2 min-w-0 max-w-full">
+                  <div
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.accentLabel')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('settings.accentLabel')}
+                    className="flex flex-wrap items-center gap-2 w-full min-w-0 max-w-full"
+                  >
                     {ACCENT_PRESETS.filter((p) => p.swatch).map((preset) => {
                       const active =
-                        !settings.customAccentHex && settings.accentPreset === preset.id;
+                        !settings.customAccentHex &&
+                        (settings.accentPreset === preset.id ||
+                          (preset.id === 'terracotta' && settings.accentPreset === 'clay'));
                       return (
                         <button
                           key={preset.id}
@@ -650,6 +611,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSettings({
+                          customAccentHex: settings.customAccentHex || '#4F46E5',
+                        })
+                      }
+                      aria-pressed={Boolean(settings.customAccentHex)}
+                      className="inline-flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
+                      style={{
+                        backgroundColor: settings.customAccentHex
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-app)',
+                        borderColor: settings.customAccentHex
+                          ? 'var(--accent)'
+                          : 'var(--border-subtle)',
+                        color: settings.customAccentHex
+                          ? 'var(--accent-text)'
+                          : 'var(--text-secondary)',
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
+                        style={{
+                          background:
+                            settings.customAccentHex ||
+                            'conic-gradient(#4F46E5, #C45D35, #FF622E, #345448, #4F46E5)',
+                        }}
+                      />
+                      <span className="min-w-0 break-words text-left">
+                        {t('settings.accentCustom')}
+                      </span>
+                    </button>
                   </div>
                   {settings.customAccentHex && (
                     <div className="flex items-center gap-2 pt-1 min-w-0 max-w-full">
@@ -1412,135 +1407,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div
-                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
+                className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 w-full min-w-0 max-w-lg"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold min-w-0">
-                    <RefreshCw
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{ color: 'var(--accent-text)' }}
-                    />
-                    <span>{t('settings.checkUpdateTitle')}</span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <span>{t('settings.currentVersionShort', { version: APP_VERSION })}</span>
+                    {updateAvailable && updateLatestVersion && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                      >
+                        {t('updateModal.newVersionFound', { version: updateLatestVersion })}
+                      </span>
+                    )}
                   </div>
-                  <span
-                    className="text-[11px] font-tabular shrink-0"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {t('settings.currentVersionShort', { version: APP_VERSION })}
-                  </span>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings.navUpdate')}
+                  </p>
                 </div>
-
-                {updateAvailable && updateLatestVersion ? (
-                  <div className="space-y-2 min-w-0 max-w-full">
-                    <div
-                      className="flex items-center gap-1.5 text-xs font-semibold"
-                      style={{ color: 'var(--accent-text)' }}
-                    >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{t('updateModal.newVersionFound', { version: updateLatestVersion })}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={onOpenUpdate}
-                        className="echo-btn-primary !h-9 !text-xs"
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>{t('settings.viewUpdateDetails')}</span>
-                      </button>
-                      <a
-                        href={updateDownloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>
-                          {isIosClient
-                            ? t('updateModal.downloadLatestIpa')
-                            : t('updateModal.goDownloadNew')}
-                        </span>
-                      </a>
-                      {isIosClient && (
-                        <a
-                          href={ALTSTORE_SOURCE_URL}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="echo-btn-secondary !h-9 !text-xs"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>{t('settings.altStoreSourceLink')}</span>
-                        </a>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleIgnoreUpdate}
-                        className="text-[11px] underline cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {t('settings.ignoreThisVersionShort')}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2 min-w-0 max-w-full">
-                    <p
-                      className="text-[11px] leading-relaxed break-words"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {isCheckingUpdate
-                        ? t('settings.checkingReleases')
-                        : currentUpdateInfo?.ignored
-                          ? t('settings.updateIgnoredShortDesc', {
-                              version: currentUpdateInfo.latestVersion,
-                            })
-                          : currentUpdateInfo
-                            ? t('settings.updateUpToDateDesc', {
-                                version: currentUpdateInfo.latestVersion,
-                              })
-                            : t('settings.clickToCheckHint')}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isCheckingUpdate}
-                        onClick={() => void handleCheckUpdate(true)}
-                        className="echo-btn-secondary !h-9 !text-xs disabled:opacity-60"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`}
-                        />
-                        <span>
-                          {isCheckingUpdate
-                            ? t('settings.checkingShort')
-                            : t('settings.checkUpdateTitle')}
-                        </span>
-                      </button>
-                      {currentUpdateInfo?.ignored && (
-                        <button
-                          type="button"
-                          onClick={handleRestoreUpdate}
-                          className="text-[11px] underline cursor-pointer"
-                          style={{ color: 'var(--accent-text)' }}
-                        >
-                          {t('settings.restoreReminderShort')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {isIosClient && (
-                  <div
-                    className="text-[11px] font-mono break-all pt-1 border-t"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                  >
-                    {t('settings.altStoreSourceLine', { url: ALTSTORE_SOURCE_URL })}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('update')}
+                  className="echo-btn-secondary !h-9 !text-xs shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t('settings.goCheckUpdate')}</span>
+                </button>
               </div>
             </div>
           )}

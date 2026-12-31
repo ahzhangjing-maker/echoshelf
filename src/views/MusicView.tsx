@@ -151,6 +151,7 @@ export const MusicView: React.FC = () => {
     restoredTimeSec = 0,
   } = useMusicPlayer();
   const [eqModalOpen, setEqModalOpen] = useState(false);
+  const [showPlaybackPopover, setShowPlaybackPopover] = useState(false);
   const duplicateTrackCount = useMemo(() => countDuplicateMusicTracks(tracks), [tracks]);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
@@ -1866,7 +1867,123 @@ export const MusicView: React.FC = () => {
           <p className="echo-page-desc">{t('music.subtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+        <div className="relative flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+          {toggleMusicShortcuts && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowPlaybackPopover((v) => !v)}
+                aria-expanded={showPlaybackPopover}
+                aria-haspopup="menu"
+                title={t('music.playbackSettingsBtn')}
+                className="echo-btn-secondary"
+                style={
+                  showPlaybackPopover || eqPreset !== 'flat' || duplicateTrackCount > 0
+                    ? {
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'color-mix(in srgb, var(--accent) 40%, transparent)',
+                        color: 'var(--accent-text)',
+                      }
+                    : undefined
+                }
+              >
+                <Sliders className="w-4 h-4" />
+                <span className="hidden sm:inline">{t('music.playbackSettingsBtn')}</span>
+              </button>
+              {showPlaybackPopover && (
+                <div
+                  role="menu"
+                  aria-label={t('music.playbackSettingsBtn')}
+                  className="absolute right-0 top-full mt-2 w-64 rounded-2xl border p-3 shadow-xl z-40 space-y-2 text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={musicShortcutsEnabled}
+                    onClick={toggleMusicShortcuts}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+                    style={{
+                      backgroundColor: musicShortcutsEnabled ? 'var(--accent-soft)' : 'var(--bg-app)',
+                      borderColor: musicShortcutsEnabled
+                        ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                        : 'var(--border-subtle)',
+                      color: musicShortcutsEnabled ? 'var(--accent-text)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Keyboard className="w-3.5 h-3.5" />
+                      <span>
+                        {musicShortcutsEnabled
+                          ? t('music.shortcutsEnabled')
+                          : t('music.shortcutsDisabled')}
+                      </span>
+                    </span>
+                  </button>
+                  <p className="text-[11px] leading-relaxed px-1" style={{ color: 'var(--text-muted)' }}>
+                    {t('music.shortcutsHintBar')}
+                  </p>
+                  {toggleCrossfade && (
+                    <button
+                      type="button"
+                      aria-pressed={crossfadeEnabled}
+                      onClick={toggleCrossfade}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors font-medium"
+                      style={{
+                        backgroundColor: crossfadeEnabled ? 'var(--accent-soft)' : 'var(--bg-app)',
+                        borderColor: crossfadeEnabled
+                          ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                          : 'var(--border-subtle)',
+                        color: crossfadeEnabled ? 'var(--accent-text)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <span>{crossfadeEnabled ? t('music.crossfadeOn') : t('music.crossfadeOff')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPlaybackPopover(false);
+                      setEqModalOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors font-medium"
+                    style={{
+                      backgroundColor: eqPreset !== 'flat' ? 'var(--accent-soft)' : 'var(--bg-app)',
+                      borderColor:
+                        eqPreset !== 'flat'
+                          ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
+                          : 'var(--border-subtle)',
+                      color: eqPreset !== 'flat' ? 'var(--accent-text)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5" />
+                      <span>{t('music.eqButton')}</span>
+                    </span>
+                  </button>
+                  {duplicateTrackCount > 0 && deduplicateTracks && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deduplicateTracks();
+                        setShowPlaybackPopover(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors font-medium"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      <span>{t('music.dedupBtn', { count: duplicateTrackCount })}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowSourceCenter((v) => !v)}
@@ -1890,7 +2007,7 @@ export const MusicView: React.FC = () => {
             disabled={busy}
             className="echo-btn-secondary"
           >
-            <FolderOpen className="w-4 h-4" style={{ color: 'var(--brand-coral)' }} />
+            <FolderOpen className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
             <span>{t('music.importLocal')}</span>
           </button>
           <button
@@ -1904,109 +2021,29 @@ export const MusicView: React.FC = () => {
         </div>
       </header>
 
-      {/* One-click Resume Last Session + Desktop Shortcuts Toggle */}
-      {(currentTrack && !isPlaying && restoredTimeSec > 0) || toggleMusicShortcuts ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          {currentTrack && !isPlaying && restoredTimeSec > 0 ? (
-            <button
-              type="button"
-              onClick={() => togglePlayPause?.()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors min-w-0 max-w-full"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
-                color: 'var(--accent-text)',
-              }}
-            >
-              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-              <span className="truncate">
-                {t('music.resumeLastSession', {
-                  title: currentTrack.title,
-                  time: formatTime(restoredTimeSec),
-                })}
-              </span>
-            </button>
-          ) : (
-            <span />
-          )}
-
-          {toggleMusicShortcuts && (
-            <div className="hidden sm:inline-flex items-center gap-2 ml-auto">
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {t('music.shortcutsHintBar')}
-              </span>
-              <button
-                type="button"
-                aria-pressed={musicShortcutsEnabled}
-                onClick={toggleMusicShortcuts}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                style={{
-                  backgroundColor: musicShortcutsEnabled ? 'var(--bg-surface)' : 'var(--bg-app)',
-                  borderColor: musicShortcutsEnabled
-                    ? 'var(--border-subtle)'
-                    : 'color-mix(in srgb, var(--text-muted) 25%, transparent)',
-                  color: musicShortcutsEnabled ? 'var(--text-secondary)' : 'var(--text-muted)',
-                }}
-              >
-                <Keyboard className="w-3 h-3" />
-                <span>
-                  {musicShortcutsEnabled
-                    ? t('music.shortcutsEnabled')
-                    : t('music.shortcutsDisabled')}
-                </span>
-              </button>
-              {toggleCrossfade && (
-                <button
-                  type="button"
-                  aria-pressed={crossfadeEnabled}
-                  onClick={toggleCrossfade}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                  style={{
-                    backgroundColor: crossfadeEnabled ? 'var(--accent-soft)' : 'var(--bg-app)',
-                    borderColor: crossfadeEnabled
-                      ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
-                      : 'var(--border-subtle)',
-                    color: crossfadeEnabled ? 'var(--accent-text)' : 'var(--text-muted)',
-                  }}
-                >
-                  <span>{crossfadeEnabled ? t('music.crossfadeOn') : t('music.crossfadeOff')}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setEqModalOpen(true)}
-                title={t('music.eqTitle')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                style={{
-                  backgroundColor: eqPreset !== 'flat' ? 'var(--accent-soft)' : 'var(--bg-app)',
-                  borderColor:
-                    eqPreset !== 'flat'
-                      ? 'color-mix(in srgb, var(--accent) 35%, transparent)'
-                      : 'var(--border-subtle)',
-                  color: eqPreset !== 'flat' ? 'var(--accent-text)' : 'var(--text-muted)',
-                }}
-              >
-                <Sliders className="w-3 h-3" />
-                <span>{t('music.eqButton')}</span>
-              </button>
-              {duplicateTrackCount > 0 && deduplicateTracks && (
-                <button
-                  type="button"
-                  onClick={() => deduplicateTracks()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                  style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
-                    color: 'var(--accent-text)',
-                  }}
-                >
-                  <span>{t('music.dedupBtn', { count: duplicateTrackCount })}</span>
-                </button>
-              )}
-            </div>
-          )}
+      {/* One-click Resume Last Session (only when paused with saved timestamp) */}
+      {currentTrack && !isPlaying && restoredTimeSec > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => togglePlayPause?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors min-w-0 max-w-full"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+            <span className="truncate">
+              {t('music.resumeLastSession', {
+                title: currentTrack.title,
+                time: formatTime(restoredTimeSec),
+              })}
+            </span>
+          </button>
         </div>
-      ) : null}
+      )}
       <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
 
       {/* EchoShelf Music Source Center (Plaza / My Sources / Add / Diagnostics) */}

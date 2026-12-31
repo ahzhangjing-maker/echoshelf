@@ -39,14 +39,14 @@ function getRankBadgeStyle(rank: number): React.CSSProperties {
   }
   if (rank === 2) {
     return {
-      backgroundColor: 'color-mix(in srgb, var(--brand-coral) 20%, var(--bg-elevated))',
+      backgroundColor: 'color-mix(in srgb, var(--brand-coral) 22%, var(--bg-elevated))',
       color: 'var(--brand-coral)',
     };
   }
   if (rank === 3) {
     return {
-      backgroundColor: 'var(--accent-soft)',
-      color: 'var(--accent-text)',
+      backgroundColor: 'color-mix(in srgb, var(--brand-coral) 12%, var(--bg-elevated))',
+      color: 'var(--brand-coral)',
     };
   }
   return {
@@ -187,8 +187,8 @@ export const MusicChartsSection: React.FC<MusicChartsSectionProps> = ({
                   style={
                     active
                       ? {
-                          backgroundColor: 'var(--brand-coral)',
-                          borderColor: 'var(--brand-coral)',
+                          backgroundColor: 'var(--accent)',
+                          borderColor: 'var(--accent)',
                           color: '#fff',
                         }
                       : {
@@ -233,7 +233,7 @@ export const MusicChartsSection: React.FC<MusicChartsSectionProps> = ({
                 type="button"
                 onClick={onOpenAddSource}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer shrink-0"
-                style={{ backgroundColor: 'var(--brand-coral)' }}
+                style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{t('music.chartsAddSourceAction')}</span>

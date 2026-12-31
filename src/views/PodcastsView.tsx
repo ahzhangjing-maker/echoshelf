@@ -17,6 +17,7 @@ import {
   ListPlus,
   Loader2,
   Moon,
+  MoreHorizontal,
   Play,
   Plus,
   Radio,
@@ -264,6 +265,9 @@ export const PodcastsView: React.FC = () => {
   }, [podcastBooks, showToast, t, updateBookChapters]);
 
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [showHeaderMoreMenu, setShowHeaderMoreMenu] = useState(false);
+  const [openSkipShowId, setOpenSkipShowId] = useState<string | null>(null);
+  const [openEpMenuKey, setOpenEpMenuKey] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
@@ -621,56 +625,14 @@ export const PodcastsView: React.FC = () => {
           <p className="echo-page-desc">{t('podcasts.subtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 max-w-full">
-          {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
-            <button
-              type="button"
-              onClick={() =>
-                void handleCheckPodcastSources(
-                  podcastBooks.map((b) => b.sourceUrl ?? '').filter(Boolean)
-                )
-              }
-              disabled={isProbingSources}
-              className="echo-btn-secondary"
-            >
-              {isProbingSources ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Activity className="w-4 h-4" />
-              )}
-              <span>
-                {isProbingSources ? t('podcasts.checkingSources') : t('podcasts.checkConnectivity')}
-              </span>
-            </button>
-          )}
-          {podcastBooks.length > 0 && (
-            <button
-              type="button"
-              aria-pressed={sleepTimer.type === 'end-of-chapter'}
-              onClick={() => {
-                if (sleepTimer.type === 'end-of-chapter') {
-                  setSleepTimer({ type: 'off' });
-                } else {
-                  setSleepTimer({ type: 'end-of-chapter' });
-                  showToast(t('podcasts.sleepEndOfEpisodeToast'), 'info');
-                }
-              }}
-              title={t('podcasts.sleepFadeHint')}
-              className="echo-btn-secondary"
-              style={
-                sleepTimer.type === 'end-of-chapter'
-                  ? {
-                      backgroundColor: 'var(--accent-soft)',
-                      borderColor: 'var(--accent)',
-                      color: 'var(--accent-text)',
-                    }
-                  : undefined
-              }
-            >
-              <Moon className="w-4 h-4" />
-              <span>{t('podcasts.sleepEndOfEpisode')}</span>
-            </button>
-          )}
+        <div className="relative flex flex-wrap items-center gap-2 max-w-full">
+          <input
+            ref={opmlInputRef}
+            type="file"
+            accept=".opml,.xml,text/xml,application/xml"
+            className="hidden"
+            onChange={(e) => void handleImportOpmlFile(e)}
+          />
           {podcastBooks.length > 0 && (
             <button
               type="button"
@@ -682,38 +644,130 @@ export const PodcastsView: React.FC = () => {
               <span>{t('podcasts.refreshAll')}</span>
             </button>
           )}
-          {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
+          <div className="relative">
             <button
               type="button"
-              onClick={handleExportOpml}
+              aria-expanded={showHeaderMoreMenu}
+              aria-haspopup="menu"
+              onClick={() => setShowHeaderMoreMenu((v) => !v)}
               className="echo-btn-secondary"
-              title={t('podcasts.exportOpmlTitle')}
+              style={
+                showHeaderMoreMenu || sleepTimer.type === 'end-of-chapter'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      borderColor: 'color-mix(in srgb, var(--accent) 40%, transparent)',
+                      color: 'var(--accent-text)',
+                    }
+                  : undefined
+              }
             >
-              <Download className="w-4 h-4" />
-              <span>{t('podcasts.exportOpml')}</span>
+              <MoreHorizontal className="w-4 h-4" />
+              <span>{t('podcasts.moreActions')}</span>
             </button>
-          )}
-          <input
-            ref={opmlInputRef}
-            type="file"
-            accept=".opml,.xml,text/xml,application/xml"
-            className="hidden"
-            onChange={(e) => void handleImportOpmlFile(e)}
-          />
-          <button
-            type="button"
-            onClick={() => opmlInputRef.current?.click()}
-            disabled={importingOpml}
-            className="echo-btn-secondary"
-            title="OPML 2.0"
-          >
-            {importingOpml ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Upload className="w-4 h-4" />
+            {showHeaderMoreMenu && (
+              <div
+                role="menu"
+                aria-label={t('podcasts.moreActions')}
+                className="absolute right-0 top-full mt-2 w-52 rounded-2xl border p-1.5 shadow-xl z-40 space-y-0.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowHeaderMoreMenu(false);
+                      void handleCheckPodcastSources(
+                        podcastBooks.map((b) => b.sourceUrl ?? '').filter(Boolean)
+                      );
+                    }}
+                    disabled={isProbingSources}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left disabled:opacity-50"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {isProbingSources ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Activity className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {isProbingSources
+                        ? t('podcasts.checkingSources')
+                        : t('podcasts.checkConnectivity')}
+                    </span>
+                  </button>
+                )}
+                {podcastBooks.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={sleepTimer.type === 'end-of-chapter'}
+                    onClick={() => {
+                      setShowHeaderMoreMenu(false);
+                      if (sleepTimer.type === 'end-of-chapter') {
+                        setSleepTimer({ type: 'off' });
+                      } else {
+                        setSleepTimer({ type: 'end-of-chapter' });
+                        showToast(t('podcasts.sleepEndOfEpisodeToast'), 'info');
+                      }
+                    }}
+                    title={t('podcasts.sleepFadeHint')}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                    style={{
+                      color:
+                        sleepTimer.type === 'end-of-chapter'
+                          ? 'var(--accent-text)'
+                          : 'var(--text-primary)',
+                      backgroundColor:
+                        sleepTimer.type === 'end-of-chapter' ? 'var(--accent-soft)' : undefined,
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Moon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('podcasts.sleepEndOfEpisode')}</span>
+                    </span>
+                    {sleepTimer.type === 'end-of-chapter' && <Check className="w-3.5 h-3.5" />}
+                  </button>
+                )}
+                {podcastBooks.some((b) => Boolean(b.sourceUrl)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowHeaderMoreMenu(false);
+                      handleExportOpml();
+                    }}
+                    title={t('podcasts.exportOpmlTitle')}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('podcasts.exportOpml')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMoreMenu(false);
+                    opmlInputRef.current?.click();
+                  }}
+                  disabled={importingOpml}
+                  title="OPML 2.0"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left disabled:opacity-50"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {importingOpml ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {importingOpml ? t('podcasts.importingOpml') : t('podcasts.importOpml')}
+                  </span>
+                </button>
+              </div>
             )}
-            <span>{importingOpml ? t('podcasts.importingOpml') : t('podcasts.importOpml')}</span>
-          </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -1650,127 +1704,129 @@ export const PodcastsView: React.FC = () => {
                               backgroundColor: 'var(--bg-app)',
                             }}
                           >
-                            {/* Per-Show Skip Intro / Outro Quick Presets & Custom Seconds */}
-                            <div
-                              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 border-b text-[11px] min-w-0"
-                              style={{
-                                borderColor: 'var(--border-subtle)',
-                                backgroundColor:
-                                  'color-mix(in srgb, var(--bg-surface) 72%, var(--bg-app))',
-                              }}
-                            >
+                            {/* Collapsible Per-Show Skip Intro / Outro Panel */}
+                            {openSkipShowId === show.id && (
                               <div
-                                className="inline-flex items-center gap-1 font-semibold shrink-0"
-                                style={{ color: 'var(--text-secondary)' }}
+                                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 border-b text-[11px] min-w-0"
+                                style={{
+                                  borderColor: 'var(--border-subtle)',
+                                  backgroundColor:
+                                    'color-mix(in srgb, var(--bg-surface) 72%, var(--bg-app))',
+                                }}
                               >
-                                <Scissors
-                                  className="w-3 h-3"
-                                  style={{ color: 'var(--accent-text)' }}
-                                />
-                                <span>{t('podcasts.skipIntroOutroTitle')}</span>
-                              </div>
-                              {(['intro', 'outro'] as const).map((edge) => {
-                                const currentSec =
-                                  edge === 'intro'
-                                    ? (show.skipIntroSec ?? 0)
-                                    : (show.skipOutroSec ?? 0);
-                                const applySkip = (sec: number) => {
-                                  const clamped = Math.max(0, Math.min(600, Math.round(sec)));
-                                  const nextIntro =
-                                    edge === 'intro' ? clamped : (show.skipIntroSec ?? 0);
-                                  const nextOutro =
-                                    edge === 'outro' ? clamped : (show.skipOutroSec ?? 0);
-                                  updateBookMeta(show.id, {
-                                    skipIntroSec: nextIntro,
-                                    skipOutroSec: nextOutro,
-                                  });
-                                  showToast(
-                                    t('podcasts.skipSavedToast', {
-                                      title: show.title,
-                                      intro: nextIntro,
-                                      outro: nextOutro,
-                                    }),
-                                    'success'
-                                  );
-                                };
-                                return (
-                                  <div
-                                    key={edge}
-                                    className="inline-flex flex-wrap items-center gap-1 min-w-0"
-                                  >
-                                    <span style={{ color: 'var(--text-muted)' }}>
-                                      {edge === 'intro'
-                                        ? t('podcasts.skipIntroLabel')
-                                        : t('podcasts.skipOutroLabel')}
-                                      :
-                                    </span>
-                                    {[0, 15, 30, 60].map((preset) => (
-                                      <button
-                                        key={preset}
-                                        type="button"
-                                        aria-pressed={currentSec === preset}
-                                        onClick={() => applySkip(preset)}
-                                        className="px-1.5 py-0.5 rounded-md border font-tabular cursor-pointer transition-colors"
-                                        style={
-                                          currentSec === preset
-                                            ? {
-                                                backgroundColor: 'var(--accent)',
-                                                borderColor: 'var(--accent)',
-                                                color: '#fff',
-                                              }
-                                            : {
-                                                backgroundColor: 'var(--bg-surface)',
-                                                borderColor: 'var(--border-subtle)',
-                                                color: 'var(--text-secondary)',
-                                              }
-                                        }
-                                      >
-                                        {preset}s
-                                      </button>
-                                    ))}
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={600}
-                                      step={5}
-                                      value={currentSec}
-                                      aria-label={
-                                        edge === 'intro'
+                                <div
+                                  className="inline-flex items-center gap-1 font-semibold shrink-0"
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  <Scissors
+                                    className="w-3 h-3"
+                                    style={{ color: 'var(--accent-text)' }}
+                                  />
+                                  <span>{t('podcasts.skipIntroOutroTitle')}</span>
+                                </div>
+                                {(['intro', 'outro'] as const).map((edge) => {
+                                  const currentSec =
+                                    edge === 'intro'
+                                      ? (show.skipIntroSec ?? 0)
+                                      : (show.skipOutroSec ?? 0);
+                                  const applySkip = (sec: number) => {
+                                    const clamped = Math.max(0, Math.min(600, Math.round(sec)));
+                                    const nextIntro =
+                                      edge === 'intro' ? clamped : (show.skipIntroSec ?? 0);
+                                    const nextOutro =
+                                      edge === 'outro' ? clamped : (show.skipOutroSec ?? 0);
+                                    updateBookMeta(show.id, {
+                                      skipIntroSec: nextIntro,
+                                      skipOutroSec: nextOutro,
+                                    });
+                                    showToast(
+                                      t('podcasts.skipSavedToast', {
+                                        title: show.title,
+                                        intro: nextIntro,
+                                        outro: nextOutro,
+                                      }),
+                                      'success'
+                                    );
+                                  };
+                                  return (
+                                    <div
+                                      key={edge}
+                                      className="inline-flex flex-wrap items-center gap-1 min-w-0"
+                                    >
+                                      <span style={{ color: 'var(--text-muted)' }}>
+                                        {edge === 'intro'
                                           ? t('podcasts.skipIntroLabel')
-                                          : t('podcasts.skipOutroLabel')
-                                      }
-                                      placeholder={t('podcasts.skipCustomPlaceholder')}
-                                      onChange={(e) => {
-                                        const num = Number(e.target.value);
-                                        if (Number.isFinite(num)) {
-                                          updateBookMeta(show.id, {
-                                            ...(edge === 'intro'
+                                          : t('podcasts.skipOutroLabel')}
+                                        :
+                                      </span>
+                                      {[0, 15, 30, 60].map((preset) => (
+                                        <button
+                                          key={preset}
+                                          type="button"
+                                          aria-pressed={currentSec === preset}
+                                          onClick={() => applySkip(preset)}
+                                          className="px-1.5 py-0.5 rounded-md border font-tabular cursor-pointer transition-colors"
+                                          style={
+                                            currentSec === preset
                                               ? {
-                                                  skipIntroSec: Math.max(
-                                                    0,
-                                                    Math.min(600, Math.round(num))
-                                                  ),
+                                                  backgroundColor: 'var(--accent)',
+                                                  borderColor: 'var(--accent)',
+                                                  color: '#fff',
                                                 }
                                               : {
-                                                  skipOutroSec: Math.max(
-                                                    0,
-                                                    Math.min(600, Math.round(num))
-                                                  ),
-                                                }),
-                                          });
+                                                  backgroundColor: 'var(--bg-surface)',
+                                                  borderColor: 'var(--border-subtle)',
+                                                  color: 'var(--text-secondary)',
+                                                }
+                                          }
+                                        >
+                                          {preset}s
+                                        </button>
+                                      ))}
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={600}
+                                        step={5}
+                                        value={currentSec}
+                                        aria-label={
+                                          edge === 'intro'
+                                            ? t('podcasts.skipIntroLabel')
+                                            : t('podcasts.skipOutroLabel')
                                         }
-                                      }}
-                                      className="w-14 px-1.5 py-0.5 rounded-md border font-tabular text-[11px] outline-none"
-                                      style={{
-                                        backgroundColor: 'var(--bg-surface)',
-                                        borderColor: 'var(--border-subtle)',
-                                        color: 'var(--text-primary)',
-                                      }}
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                        placeholder={t('podcasts.skipCustomPlaceholder')}
+                                        onChange={(e) => {
+                                          const num = Number(e.target.value);
+                                          if (Number.isFinite(num)) {
+                                            updateBookMeta(show.id, {
+                                              ...(edge === 'intro'
+                                                ? {
+                                                    skipIntroSec: Math.max(
+                                                      0,
+                                                      Math.min(600, Math.round(num))
+                                                    ),
+                                                  }
+                                                : {
+                                                    skipOutroSec: Math.max(
+                                                      0,
+                                                      Math.min(600, Math.round(num))
+                                                    ),
+                                                  }),
+                                            });
+                                          }
+                                        }}
+                                        className="w-14 px-1.5 py-0.5 rounded-md border font-tabular text-[11px] outline-none"
+                                        style={{
+                                          backgroundColor: 'var(--bg-surface)',
+                                          borderColor: 'var(--border-subtle)',
+                                          color: 'var(--text-primary)',
+                                        }}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
 
                             <div
                               className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b text-[11px]"
@@ -1793,6 +1849,41 @@ export const PodcastsView: React.FC = () => {
                                   : ''}
                               </span>
                               <div className="inline-flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-expanded={openSkipShowId === show.id}
+                                  onClick={() =>
+                                    setOpenSkipShowId((prev) => (prev === show.id ? null : show.id))
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                                  style={{
+                                    borderColor:
+                                      openSkipShowId === show.id ||
+                                      (show.skipIntroSec ?? 0) > 0 ||
+                                      (show.skipOutroSec ?? 0) > 0
+                                        ? 'var(--accent)'
+                                        : 'var(--border-subtle)',
+                                    backgroundColor:
+                                      openSkipShowId === show.id ||
+                                      (show.skipIntroSec ?? 0) > 0 ||
+                                      (show.skipOutroSec ?? 0) > 0
+                                        ? 'var(--accent-soft)'
+                                        : 'transparent',
+                                    color:
+                                      openSkipShowId === show.id ||
+                                      (show.skipIntroSec ?? 0) > 0 ||
+                                      (show.skipOutroSec ?? 0) > 0
+                                        ? 'var(--accent-text)'
+                                        : 'var(--text-secondary)',
+                                  }}
+                                >
+                                  <Scissors className="w-3 h-3" />
+                                  <span>
+                                    {(show.skipIntroSec ?? 0) > 0 || (show.skipOutroSec ?? 0) > 0
+                                      ? `${show.skipIntroSec ?? 0}s / ${show.skipOutroSec ?? 0}s`
+                                      : t('podcasts.skipIntroOutroTitle')}
+                                  </span>
+                                </button>
                                 {completedSet.size > 0 && (
                                   <button
                                     type="button"
@@ -1912,7 +2003,7 @@ export const PodcastsView: React.FC = () => {
                                         : undefined
                                     }
                                   >
-                                    <div className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors">
+                                    <div className="group/ep w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors">
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1957,6 +2048,17 @@ export const PodcastsView: React.FC = () => {
                                                 {t('podcasts.playedBadge')}
                                               </span>
                                             )}
+                                            {isRemoteEp && isCachedEp && (
+                                              <span
+                                                className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium"
+                                                style={{
+                                                  backgroundColor: 'var(--accent-soft)',
+                                                  color: 'var(--accent-text)',
+                                                }}
+                                              >
+                                                {t('audiobooks.offlineCachedTag')}
+                                              </span>
+                                            )}
                                           </div>
                                           {ch.textContent && !isNoteOpen && (
                                             <div
@@ -1968,53 +2070,38 @@ export const PodcastsView: React.FC = () => {
                                           )}
                                         </div>
                                       </button>
-                                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                        {ch.textContent && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setExpandedNotesKey(isNoteOpen ? null : noteKey)
-                                            }
-                                            aria-expanded={isNoteOpen}
-                                            title={
-                                              isNoteOpen
-                                                ? t('podcasts.shownotesHide')
-                                                : t('podcasts.shownotesToggle')
-                                            }
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer transition-colors"
-                                            style={{
-                                              backgroundColor: isNoteOpen
-                                                ? 'var(--accent-soft)'
-                                                : 'var(--bg-surface)',
-                                              borderColor: isNoteOpen
-                                                ? 'var(--accent)'
-                                                : 'var(--border-subtle)',
-                                              color: isNoteOpen
-                                                ? 'var(--accent-text)'
-                                                : 'var(--text-secondary)',
-                                            }}
-                                          >
-                                            <FileText className="w-3 h-3" />
-                                            <span className="hidden sm:inline">
-                                              {isNoteOpen
-                                                ? t('podcasts.shownotesHide')
-                                                : t('podcasts.shownotesToggle')}
-                                            </span>
-                                          </button>
-                                        )}
-                                        {isRemoteEp &&
-                                          (isCachedEp ? (
-                                            <span
-                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold"
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {/* Secondary Actions: hover-revealed on desktop or toggled via ··· menu */}
+                                        <div
+                                          className={`${
+                                            openEpMenuKey === noteKey
+                                              ? 'flex'
+                                              : 'hidden sm:flex sm:opacity-0 sm:group-hover/ep:opacity-100 sm:focus-within:opacity-100'
+                                          } items-center gap-1 transition-opacity`}
+                                        >
+                                          {ch.textContent && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setExpandedNotesKey(isNoteOpen ? null : noteKey)
+                                              }
+                                              aria-expanded={isNoteOpen}
+                                              title={
+                                                isNoteOpen
+                                                  ? t('podcasts.shownotesHide')
+                                                  : t('podcasts.shownotesToggle')
+                                              }
+                                              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
                                               style={{
-                                                backgroundColor: 'var(--accent-soft)',
-                                                color: 'var(--accent-text)',
+                                                color: isNoteOpen
+                                                  ? 'var(--accent-text)'
+                                                  : 'var(--text-muted)',
                                               }}
                                             >
-                                              <Check className="w-3 h-3" />
-                                              <span>{t('audiobooks.offlineCachedTag')}</span>
-                                            </span>
-                                          ) : cacheChapterAudio ? (
+                                              <FileText className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                          {isRemoteEp && !isCachedEp && cacheChapterAudio && (
                                             <button
                                               type="button"
                                               disabled={isCachingEp}
@@ -2025,116 +2112,98 @@ export const PodcastsView: React.FC = () => {
                                                   ? t('audiobooks.offlineCachingBtn')
                                                   : t('audiobooks.offlineCacheBtn')
                                               }
-                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
-                                              style={{
-                                                backgroundColor: 'var(--bg-surface)',
-                                                borderColor: 'var(--border-subtle)',
-                                                color: 'var(--text-secondary)',
-                                              }}
+                                              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer disabled:opacity-60 transition-colors"
+                                              style={{ color: 'var(--text-muted)' }}
                                             >
                                               {isCachingEp ? (
-                                                <Loader2 className="w-3 h-3 animate-spin" />
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                               ) : (
-                                                <Download className="w-3 h-3" />
+                                                <Download className="w-3.5 h-3.5" />
                                               )}
-                                              <span>
-                                                {isCachingEp
-                                                  ? t('audiobooks.offlineCachingBtn')
-                                                  : t('audiobooks.offlineCacheBtn')}
-                                              </span>
                                             </button>
-                                          ) : null)}
-                                        <button
-                                          type="button"
-                                          onClick={() => toggleChapterCompleted(show.id, idx)}
-                                          title={
-                                            isCompleted
-                                              ? t('podcasts.markEpUnplayed')
-                                              : t('podcasts.markEpPlayed')
-                                          }
-                                          aria-label={
-                                            isCompleted
-                                              ? t('podcasts.markEpUnplayed')
-                                              : t('podcasts.markEpPlayed')
-                                          }
-                                          aria-pressed={isCompleted}
-                                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                                          style={{
-                                            color: isCompleted
-                                              ? 'var(--accent-text)'
-                                              : 'var(--text-muted)',
-                                          }}
-                                        >
-                                          <Check className="w-3.5 h-3.5" />
-                                        </button>
-                                        {(isCachedEp || Boolean(ch.localBlobKey)) && (
+                                          )}
                                           <button
                                             type="button"
-                                            disabled={transcribingKey === noteKey}
-                                            onClick={() => void handleTranscribeEpisode(show, ch)}
+                                            onClick={() => toggleChapterCompleted(show.id, idx)}
                                             title={
-                                              transcribingKey === noteKey
-                                                ? t('podcasts.transcribingBtn')
-                                                : t('podcasts.transcribeBtn')
+                                              isCompleted
+                                                ? t('podcasts.markEpUnplayed')
+                                                : t('podcasts.markEpPlayed')
                                             }
                                             aria-label={
-                                              transcribingKey === noteKey
-                                                ? t('podcasts.transcribingBtn')
-                                                : t('podcasts.transcribeBtn')
+                                              isCompleted
+                                                ? t('podcasts.markEpUnplayed')
+                                                : t('podcasts.markEpPlayed')
                                             }
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border hover:border-[var(--accent)] cursor-pointer disabled:opacity-60 transition-colors"
+                                            aria-pressed={isCompleted}
+                                            className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
                                             style={{
-                                              backgroundColor: transcriptByKey[noteKey]
-                                                ? 'var(--accent-soft)'
-                                                : 'var(--bg-surface)',
-                                              borderColor: transcriptByKey[noteKey]
-                                                ? 'var(--accent)'
-                                                : 'var(--border-subtle)',
-                                              color: transcriptByKey[noteKey]
+                                              color: isCompleted
                                                 ? 'var(--accent-text)'
-                                                : 'var(--text-secondary)',
+                                                : 'var(--text-muted)',
                                             }}
                                           >
-                                            {transcribingKey === noteKey ? (
-                                              <Loader2 className="w-3 h-3 animate-spin" />
-                                            ) : (
-                                              <Captions className="w-3 h-3" />
-                                            )}
-                                            <span className="hidden sm:inline">
-                                              {transcribingKey === noteKey
-                                                ? t('podcasts.transcribingBtn')
-                                                : t('podcasts.transcribeBtn')}
-                                            </span>
+                                            <Check className="w-3.5 h-3.5" />
                                           </button>
-                                        )}
-                                        {isActiveEp ? (
-                                          <PodcastTimestampNoteButton
-                                            showTitle={show.title}
-                                            chapterTitle={ch.title}
-                                            fallbackSec={show.progress.positionSec ?? 0}
-                                            label={t('podcasts.quickNoteBtn')}
-                                            onSave={handleSaveTimestampNote}
-                                          />
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleSaveTimestampNote(
-                                                show.progress.chapterIndex === idx
-                                                  ? (show.progress.positionSec ?? 0)
-                                                  : 0,
-                                                show.title,
-                                                ch.title
-                                              )
-                                            }
-                                            title={t('podcasts.quickNoteBtn')}
-                                            aria-label={t('podcasts.quickNoteBtn')}
-                                            className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                                            style={{ color: 'var(--text-muted)' }}
-                                          >
-                                            <BookmarkPlus className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
+                                          {(isCachedEp || Boolean(ch.localBlobKey)) && (
+                                            <button
+                                              type="button"
+                                              disabled={transcribingKey === noteKey}
+                                              onClick={() => void handleTranscribeEpisode(show, ch)}
+                                              title={
+                                                transcribingKey === noteKey
+                                                  ? t('podcasts.transcribingBtn')
+                                                  : t('podcasts.transcribeBtn')
+                                              }
+                                              aria-label={
+                                                transcribingKey === noteKey
+                                                  ? t('podcasts.transcribingBtn')
+                                                  : t('podcasts.transcribeBtn')
+                                              }
+                                              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer disabled:opacity-60 transition-colors"
+                                              style={{
+                                                color: transcriptByKey[noteKey]
+                                                  ? 'var(--accent-text)'
+                                                  : 'var(--text-muted)',
+                                              }}
+                                            >
+                                              {transcribingKey === noteKey ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                              ) : (
+                                                <Captions className="w-3.5 h-3.5" />
+                                              )}
+                                            </button>
+                                          )}
+                                          {isActiveEp ? (
+                                            <PodcastTimestampNoteButton
+                                              showTitle={show.title}
+                                              chapterTitle={ch.title}
+                                              fallbackSec={show.progress.positionSec ?? 0}
+                                              label={t('podcasts.quickNoteBtn')}
+                                              onSave={handleSaveTimestampNote}
+                                            />
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleSaveTimestampNote(
+                                                  show.progress.chapterIndex === idx
+                                                    ? (show.progress.positionSec ?? 0)
+                                                    : 0,
+                                                  show.title,
+                                                  ch.title
+                                                )
+                                              }
+                                              title={t('podcasts.quickNoteBtn')}
+                                              aria-label={t('podcasts.quickNoteBtn')}
+                                              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                              style={{ color: 'var(--text-muted)' }}
+                                            >
+                                              <BookmarkPlus className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                        {/* Always-visible Primary Row Actions: Enqueue Next + More Toggle + Duration */}
                                         <button
                                           type="button"
                                           onClick={() => {
@@ -2151,8 +2220,28 @@ export const PodcastsView: React.FC = () => {
                                         >
                                           <ListPlus className="w-3.5 h-3.5" />
                                         </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setOpenEpMenuKey((prev) =>
+                                              prev === noteKey ? null : noteKey
+                                            )
+                                          }
+                                          aria-expanded={openEpMenuKey === noteKey}
+                                          aria-label={t('podcasts.episodeMoreActions')}
+                                          title={t('podcasts.episodeMoreActions')}
+                                          className="sm:hidden p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                          style={{
+                                            color:
+                                              openEpMenuKey === noteKey
+                                                ? 'var(--accent-text)'
+                                                : 'var(--text-muted)',
+                                          }}
+                                        >
+                                          <MoreHorizontal className="w-3.5 h-3.5" />
+                                        </button>
                                         <span
-                                          className="text-xs font-tabular"
+                                          className="text-xs font-tabular pl-0.5"
                                           style={{ color: 'var(--text-muted)' }}
                                         >
                                           {ch.durationSec ? formatTime(ch.durationSec) : '--:--'}

@@ -404,22 +404,23 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
       );
     });
 
-    // Default tab is 基本设置: shows dropdowns for theme, accent, and 12+ languages
-    const selects = Array.from(container.querySelectorAll('select'));
-    expect(selects.length).toBeGreaterThanOrEqual(3);
-    const themeSelect = container.querySelector('select[aria-label="外观主题"]') as HTMLSelectElement;
+    // Default tab is 基本设置: shows visual theme cards, accent swatches, and 12+ language dropdown (no redundant theme/accent selects)
+    const themeGroup = container.querySelector('[role="group"][aria-label="外观主题"]');
+    const accentGroup = container.querySelector('[role="group"][aria-label="主题强调色"]');
     const langSelect = container.querySelector('select[aria-label="界面语言"]') as HTMLSelectElement;
-    expect(themeSelect).not.toBeNull();
+    expect(themeGroup).not.toBeNull();
+    expect(accentGroup).not.toBeNull();
+    expect(container.querySelector('select[aria-label="外观主题"]')).toBeNull();
+    expect(container.querySelector('select[aria-label="主题强调色"]')).toBeNull();
     expect(langSelect).not.toBeNull();
     expect(langSelect.options.length).toBeGreaterThanOrEqual(13);
 
+    const vinylBtn = Array.from(themeGroup?.querySelectorAll('button') ?? []).find((b) =>
+      b.textContent?.includes('深夜夜读')
+    );
+    expect(vinylBtn).toBeDefined();
     await act(async () => {
-      const valueSetter = Object.getOwnPropertyDescriptor(
-        HTMLSelectElement.prototype,
-        'value'
-      )?.set;
-      valueSetter?.call(themeSelect, 'vinyl');
-      themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      vinylBtn?.click();
     });
     expect(mockUpdateSettings).toHaveBeenCalledWith({ theme: 'vinyl' });
 

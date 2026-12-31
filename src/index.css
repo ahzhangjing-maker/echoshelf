@@ -339,20 +339,6 @@ body,
   }
 }
 
-/* Subtle tactile card hover without distracting motion */
-.book-card-hover {
-  transition:
-    transform 0.18s var(--ease-standard),
-    box-shadow 0.18s var(--ease-standard),
-    border-color 0.18s var(--ease-standard);
-}
-
-.book-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-float);
-}
-
 /* Accessibility: Skip to main content & clear keyboard focus ring */
 .skip-to-content {
   position: fixed;
@@ -661,10 +647,9 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
    ========================================================================== */
 .echo-page {
   width: 100%;
-  max-width: 100%;
+  max-width: min(100%, var(--page-max-w, 78rem));
   min-width: 0;
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;

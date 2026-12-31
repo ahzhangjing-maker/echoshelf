@@ -725,10 +725,26 @@ export const AudiobooksView: React.FC = () => {
         </div>
       </header>
 
-      {/* Dedicated Audiobook Source Manager (Completely Separate from Reading Book Sources) */}
+      {/* Dedicated Audiobook Source Manager Modal (does not push library below the fold) */}
       {showImportPanel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('audiobooks.importSourceBtn')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowImportPanel(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowImportPanel(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+        >
         <section
-          className="rounded-2xl border p-5 space-y-4"
+          className="echo-modal-panel w-full max-w-3xl max-h-[85dvh] overflow-y-auto p-5 space-y-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -1417,6 +1433,7 @@ export const AudiobooksView: React.FC = () => {
             </div>
           )}
         </section>
+        </div>
       )}
 
       {/* Continue Listening Editorial Hero Card (Voice / Ting Reader / Audiobookshelf inspired) */}
@@ -1439,7 +1456,7 @@ export const AudiobooksView: React.FC = () => {
 
       {/* Filter Pills (Collections & Status) + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
           {(
             [
               { id: 'all', label: t('audiobooks.filterAll'), count: filterCounts.all },

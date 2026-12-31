@@ -178,6 +178,7 @@ export const BookReaderModal: React.FC = () => {
     loading: boolean;
     entry: DictionaryEntryResult | null;
     error: string | null;
+    anchor?: { left: number; top: number };
   } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1115,8 +1116,32 @@ export const BookReaderModal: React.FC = () => {
 
   const handleDefineWord = useCallback(
     async (word: string) => {
+      let anchor: { left: number; top: number } | undefined;
+      try {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          if (rect.width > 0 || rect.height > 0) {
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const popW = Math.min(320, vw - 32);
+            const popH = 240;
+            const rawLeft = rect.left + rect.width / 2 - popW / 2;
+            const clampedLeft = Math.max(16, Math.min(vw - popW - 16, rawLeft));
+            const preferBelow = rect.bottom + 12 + popH <= vh - 80;
+            const clampedTop = preferBelow
+              ? Math.max(56, rect.bottom + 12)
+              : Math.max(56, rect.top - popH - 12);
+            if (clampedTop + 120 <= vh - 72) {
+              anchor = { left: clampedLeft, top: clampedTop };
+            }
+          }
+        }
+      } catch {
+        // Fallback to bottom-right placement
+      }
       setTextSelection(null);
-      setDictState({ word, loading: true, entry: null, error: null });
+      setDictState({ word, loading: true, entry: null, error: null, anchor });
       try {
         const entry = await lookupEnglishWord(word);
         if (!entry) {
@@ -1125,16 +1150,18 @@ export const BookReaderModal: React.FC = () => {
             loading: false,
             entry: null,
             error: t('reader.lookupNotFound', { word }),
+            anchor,
           });
           return;
         }
-        setDictState({ word, loading: false, entry, error: null });
+        setDictState({ word, loading: false, entry, error: null, anchor });
       } catch (err) {
         setDictState({
           word,
           loading: false,
           entry: null,
           error: err instanceof Error ? err.message : t('reader.lookupNotFound', { word }),
+          anchor,
         });
       }
     },
@@ -1295,7 +1322,7 @@ export const BookReaderModal: React.FC = () => {
       className="fixed inset-0 z-50 flex flex-col transition-colors duration-200"
       style={{ backgroundColor: tokens.bg, color: tokens.text }}
     >
-      {/* Top Progress Hairline */}
+      {/* Top Progress Hairline (theme-aware single-color bar) */}
       <div
         aria-hidden="true"
         className="h-[2.5px] w-full shrink-0"
@@ -1305,7 +1332,12 @@ export const BookReaderModal: React.FC = () => {
           className="h-full transition-[width] duration-150"
           style={{
             width: `${Math.max(2, chapterPct)}%`,
-            background: 'linear-gradient(90deg, var(--accent) 0%, var(--brand-coral) 100%)',
+            backgroundColor:
+              effectiveTheme === 'eink'
+                ? '#4A4A4A'
+                : effectiveTheme === 'sage'
+                  ? '#345448'
+                  : 'var(--accent)',
           }}
         />
       </div>
@@ -1763,10 +1795,12 @@ export const BookReaderModal: React.FC = () => {
         t={t}
       />
 
-      {/* Jump-Back Origin Pill (after cross-chapter jump) */}
-      {jumpBackOrigin && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border shadow-lg backdrop-blur-md px-3 py-1.5 text-xs font-sans"
+      {/* Jump-Back Origin Pill (safe-area aware, yields when selection toolbar is open) */}
+      {jumpBackOrigin && !textSelection && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border shadow-lg backdrop-blur-md px-3 py-1.5 text-xs font-sans"
           style={{
+            bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))',
             backgroundColor: tokens.surface,
             borderColor: tokens.border,
             color: tokens.text,
@@ -1792,13 +1826,18 @@ export const BookReaderModal: React.FC = () => {
         </div>
       )}
 
-      {/* Inline English Dictionary Lookup Popover */}
+      {/* Inline English Dictionary Lookup Popover (anchors near selection, falls back to bottom-right) */}
       {dictState && (
         <div
           role="dialog"
           aria-label={dictState.word}
-          className="fixed bottom-20 right-4 sm:right-8 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl p-4 space-y-2.5 text-xs font-sans"
+          className={`fixed z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl p-4 space-y-2.5 text-xs font-sans ${
+            dictState.anchor ? '' : 'right-4 sm:right-8'
+          }`}
           style={{
+            ...(dictState.anchor
+              ? { left: `${dictState.anchor.left}px`, top: `${dictState.anchor.top}px` }
+              : { bottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }),
             backgroundColor: tokens.surface,
             borderColor: tokens.border,
             color: tokens.text,

@@ -690,11 +690,23 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <List className="w-4 h-4" />
               </button>
             </div>
+            {collections.length === 0 && !showNewCollection && (
+              <button
+                type="button"
+                onClick={() => setShowNewCollection(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-dashed text-xs cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors shrink-0"
+                style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t('shelf.newCollection')}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Custom Collections / Booklists Row */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {/* Custom Collections / Booklists Row (only shown when collections exist or creating one) */}
+        {(collections.length > 0 || showNewCollection) && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
           <span
             className="inline-flex items-center gap-1 mr-1 font-medium"
             style={{ color: 'var(--text-muted)' }}
@@ -719,7 +731,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedCollection(active ? null : col)}
-                  className="px-2.5 py-1 text-xs font-medium cursor-pointer"
+                  className="pl-2.5 pr-1 py-1 text-xs font-medium cursor-pointer"
                 >
                   {col} ({count})
                 </button>
@@ -731,7 +743,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                   }}
                   title={t('shelf.deleteCollectionTitle', { name: col })}
                   aria-label={t('shelf.deleteCollectionAria', { name: col })}
-                  className="pr-2 pl-0.5 py-1 opacity-0 group-hover/col:opacity-70 hover:!opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                  className="inline-flex items-center justify-center w-6 h-6 mr-0.5 rounded-full opacity-60 hover:opacity-100 hover:bg-[var(--bg-elevated)] focus-visible:opacity-100 transition-opacity cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -804,6 +816,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             </button>
           )}
         </div>
+        )}
         </div>
 
         {/* Batch Selection Action Bar */}

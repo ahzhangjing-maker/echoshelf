@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Copy,
@@ -16,10 +16,19 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import type { I18nKey } from '../i18n';
-import { PronunciationManagerPanel } from '../components/PronunciationManagerPanel';
-import { VoicePresetBindingPanel } from './voice/VoicePresetBindingPanel';
 import { VoiceWorkshopHeader } from './voice/VoiceWorkshopHeader';
 import type { TTSEngineId, VoicePreset } from '../types/book';
+
+const PronunciationManagerPanel = lazy(() =>
+  import('../components/PronunciationManagerPanel').then((m) => ({
+    default: m.PronunciationManagerPanel,
+  }))
+);
+const VoicePresetBindingPanel = lazy(() =>
+  import('./voice/VoicePresetBindingPanel').then((m) => ({
+    default: m.VoicePresetBindingPanel,
+  }))
+);
 import {
   COMPAT_TTS_PRESETS,
   type TTSEngineHealth,
@@ -1180,18 +1189,20 @@ export const VoiceWorkshopView: React.FC = () => {
       </div>
 
       {/* 4. Saved Voice Presets & Per-Book Voice Binding */}
-      <VoicePresetBindingPanel
-        voicePresets={voicePresets}
-        settings={settings}
-        books={books}
-        applyVoicePreset={applyVoicePreset}
-        deleteVoicePreset={deleteVoicePreset}
-        bindVoicePresetToBook={bindVoicePresetToBook}
-        t={t}
-      />
+      <Suspense fallback={null}>
+        <VoicePresetBindingPanel
+          voicePresets={voicePresets}
+          settings={settings}
+          books={books}
+          applyVoicePreset={applyVoicePreset}
+          deleteVoicePreset={deleteVoicePreset}
+          bindVoicePresetToBook={bindVoicePresetToBook}
+          t={t}
+        />
 
-      {/* Pronunciation & Polyphone Correction Dictionary */}
-      <PronunciationManagerPanel />
+        {/* Pronunciation & Polyphone Correction Dictionary */}
+        <PronunciationManagerPanel />
+      </Suspense>
     </div>
   );
 };

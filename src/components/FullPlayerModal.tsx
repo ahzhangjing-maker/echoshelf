@@ -1,10 +1,14 @@
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { PlayerWorkspace } from './PlayerWorkspace';
 
 export const FullPlayerModal: React.FC = () => {
   const { isPlayerExpanded, setIsPlayerExpanded, activeBook, activeChapter, t } = useEchoShelf();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(Boolean(isPlayerExpanded && activeBook && activeChapter), dialogRef);
 
   useEffect(() => {
     if (!isPlayerExpanded) return;
@@ -34,6 +38,7 @@ export const FullPlayerModal: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('mini.expandModal')}

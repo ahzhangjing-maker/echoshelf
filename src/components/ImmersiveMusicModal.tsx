@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Car,
@@ -38,7 +38,7 @@ import type { LrcLine, MusicQuality } from '../types/music';
 import { formatTime } from '../utils/format';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import { triggerHaptic } from '../utils/haptics';
-import { DriveModeModal } from './DriveModeModal';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
 import {
@@ -47,8 +47,17 @@ import {
 } from '../utils/coverPalette';
 import { useSharedExpandStyle } from '../utils/sharedExpandRect';
 import { InteractiveScrubber } from './player/InteractiveScrubber';
-import { MusicEqModal } from './music/MusicEqModal';
-import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
+import type { QuoteCardPayload } from './QuoteCardModal';
+
+const DriveModeModal = lazy(() =>
+  import('./DriveModeModal').then((m) => ({ default: m.DriveModeModal }))
+);
+const MusicEqModal = lazy(() =>
+  import('./music/MusicEqModal').then((m) => ({ default: m.MusicEqModal }))
+);
+const QuoteCardModal = lazy(() =>
+  import('./QuoteCardModal').then((m) => ({ default: m.QuoteCardModal }))
+);
 
 const LYRICS_SCALE_KEY = 'echoshelf_music_lyrics_scale_v1';
 type LyricsScale = 'sm' | 'md' | 'lg';
@@ -662,11 +671,13 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
     toggleSleepAfterTrack,
   } = useMusicPlayer();
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [stageView, setStageView] = useState<'cover' | 'lyrics' | 'queue' | 'source'>('cover');
   const [driveModeOpen, setDriveModeOpen] = useState(false);
   const [eqModalOpen, setEqModalOpen] = useState(false);
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [lyricPosterPayload, setLyricPosterPayload] = useState<QuoteCardPayload | null>(null);
+  useModalFocusTrap(open && Boolean(currentTrack), dialogRef);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: stageView === 'cover',
     onDismiss: onClose,
@@ -800,6 +811,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       data-music-immersive="true"
@@ -1669,21 +1681,31 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
           )}
         </div>
       </div>
-      <QuoteCardModal
-        payload={lyricPosterPayload}
-        onClose={() => setLyricPosterPayload(null)}
-      />
-      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+      {lyricPosterPayload && (
+        <Suspense fallback={null}>
+          <QuoteCardModal
+            payload={lyricPosterPayload}
+            onClose={() => setLyricPosterPayload(null)}
+          />
+        </Suspense>
+      )}
+      {eqModalOpen && (
+        <Suspense fallback={null}>
+          <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+        </Suspense>
+      )}
       {driveModeOpen && (
-        <MusicDriveModeBridge
-          title={currentTrack.title}
-          subtitle={`${currentTrack.artist}${currentTrack.album ? ` · ${currentTrack.album}` : ''}`}
-          isPlaying={isPlaying}
-          onTogglePlay={() => togglePlayPause()}
-          onPrev={playPrev}
-          onNext={playNext}
-          onClose={() => setDriveModeOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <MusicDriveModeBridge
+            title={currentTrack.title}
+            subtitle={`${currentTrack.artist}${currentTrack.album ? ` · ${currentTrack.album}` : ''}`}
+            isPlaying={isPlaying}
+            onTogglePlay={() => togglePlayPause()}
+            onPrev={playPrev}
+            onNext={playNext}
+            onClose={() => setDriveModeOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

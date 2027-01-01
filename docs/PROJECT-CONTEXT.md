@@ -61,7 +61,7 @@ main 分支 v3.4.2 之后已堆 7 个提交，全部为 **perf（lazy split / dy
 - L4 核心/数据迁移/原生/发布 → 全量 + npm run build + npm run preflight:release + 预先风险与回滚方案
 - 注：本项目单测极轻（全量约数秒），分级主要省的是 e2e 与 build（重项）。
 
-**环境注记（Node）**：engines 要求 ≥24；项目 .nvmrc=24（已匹配）。构建、测试均在 Node 24+ 环境运行。
+**环境注记（Node）**：项目要求 Node.js ≥24，.nvmrc=24。2027-01-01 的本地验证实际在 Node 22.23.4 下通过，但该环境低于项目声明支持线，不构成 Node 22 兼容性承诺。后续构建与测试应在 Node 24+ 环境运行。
 
 ## 更新协议
 

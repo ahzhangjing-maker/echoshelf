@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FolderOpen,
   Keyboard,
@@ -14,19 +14,12 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
-import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music/MusicAddSourcePanel';
-import {
-  MusicSourceCenter,
-  type MusicSourceCenterTab,
-} from '../components/music/MusicSourceCenter';
+import type { AddMusicSourceTab } from '../components/music/MusicAddSourcePanel';
+import type { MusicSourceCenterTab } from '../components/music/MusicSourceCenter';
 import { getRuntimeLocale } from '../i18n/bilingual';
 import { createNativeOpenSourceConfig } from '../music/adapters/openMusicAdapters';
 import { musicCache } from '../music/core/MusicCache';
 import type { SourceDiagnosticReport } from '../music/core/MusicTypes';
-import {
-  diagnoseAllMusicSources,
-  diagnoseMusicSource,
-} from '../music/diagnostics/SourceHealthCheck';
 import {
   applyPluginVersionRollback,
   mergeUpdatedSourcePreservingConfig,
@@ -39,14 +32,37 @@ import {
   retrySingleSourceSearch,
   searchMultiSources,
 } from '../music/search/MultiSourceSearch';
-import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
 import { MusicChartsSection } from '../components/music/MusicChartsSection';
-import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
-import { MusicEqModal } from '../components/music/MusicEqModal';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
 import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
+
+const MusicAddSourcePanel = lazy(() =>
+  import('../components/music/MusicAddSourcePanel').then((m) => ({
+    default: m.MusicAddSourcePanel,
+  }))
+);
+const MusicSourceCenter = lazy(() =>
+  import('../components/music/MusicSourceCenter').then((m) => ({
+    default: m.MusicSourceCenter,
+  }))
+);
+const MusicAlbumWall = lazy(() =>
+  import('../components/music/MusicAlbumWall').then((m) => ({
+    default: m.MusicAlbumWall,
+  }))
+);
+const MusicDownloadQueuePanel = lazy(() =>
+  import('../components/music/MusicDownloadQueuePanel').then((m) => ({
+    default: m.MusicDownloadQueuePanel,
+  }))
+);
+const MusicEqModal = lazy(() =>
+  import('../components/music/MusicEqModal').then((m) => ({
+    default: m.MusicEqModal,
+  }))
+);
 import {
   buildMusicDownloadFilename,
   downloadTrackToLocal,
@@ -110,7 +126,7 @@ import type {
 import { formatTime, generateId } from '../utils/format';
 import { exportTextFile } from '../utils/exportHelper';
 import { sanitizeFilename } from '../studio/audiobookBuilder';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+import type { SourceHealthResult } from '../utils/sourceHealth';
 
 
 export const MusicView: React.FC = () => {
@@ -1464,6 +1480,7 @@ export const MusicView: React.FC = () => {
   const handleDiagnoseSingle = async (src: MusicSourceConfig) => {
     setDiagnosingSourceId(src.id);
     try {
+      const { diagnoseMusicSource } = await import('../music/diagnostics/SourceHealthCheck');
       const report = await diagnoseMusicSource(src, { checkUpdate: Boolean(src.url) });
       setDiagnosticsMap((prev) => ({ ...prev, [src.id]: report }));
     } finally {
@@ -1475,6 +1492,7 @@ export const MusicView: React.FC = () => {
     if (isDiagnosingAll || sources.length === 0) return;
     setIsDiagnosingAll(true);
     try {
+      const { diagnoseAllMusicSources } = await import('../music/diagnostics/SourceHealthCheck');
       const reports = await diagnoseAllMusicSources(sources, {
         concurrency: 3,
         onProgress: (report) => {
@@ -1665,6 +1683,7 @@ export const MusicView: React.FC = () => {
       return next;
     });
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(remoteSourceUrls, (url, result) => {
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
@@ -2061,80 +2080,90 @@ export const MusicView: React.FC = () => {
           </button>
         </div>
       )}
-      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+      {eqModalOpen && (
+        <Suspense fallback={null}>
+          <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+        </Suspense>
+      )}
 
       {/* EchoShelf Music Source Center (Plaza / My Sources / Add / Diagnostics) */}
-      <MusicSourceCenter
-        open={showSourceCenter}
-        activeTab={sourceCenterTab}
-        sources={sources}
-        diagnosticsMap={diagnosticsMap}
-        sourceUpdateMap={sourceUpdateMap}
-        isDiagnosingAll={isDiagnosingAll}
-        diagnosingSourceId={diagnosingSourceId}
-        checkingUpdateSourceId={checkingUpdateSourceId}
-        locale={getRuntimeLocale() === 'en' ? 'en' : 'zh'}
-        t={t}
-        onTabChange={setSourceCenterTab}
-        onClose={() => setShowSourceCenter(false)}
-        onInstallNativeSource={handleInstallNativeSource}
-        onOpenAddFlow={(tab, triggerLocalFile) => {
-          setSourceTab(tab);
-          setShowSourceCenter(false);
-          setShowAddPanel(true);
-          if (triggerLocalFile === 'plugin') {
-            window.setTimeout(() => pluginFileInputRef.current?.click(), 50);
-          } else if (triggerLocalFile === 'audio') {
-            window.setTimeout(() => localFileInputRef.current?.click(), 50);
-          }
-        }}
-        onToggleSourceEnabled={handleToggleSourceEnabled}
-        onMoveSource={handleMoveSource}
-        onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
-        onApplyUpdate={handleApplySourceUpdate}
-        onRollbackSource={handleRollbackSource}
-        onRemoveSource={handleRequestRemoveSource}
-        onBatchEnable={handleBatchEnableSources}
-        onBatchDelete={handleBatchDeleteSources}
-        onDiagnoseSingle={(src) => void handleDiagnoseSingle(src)}
-        onDiagnoseAll={() => void handleDiagnoseAll()}
-      />
+      {showSourceCenter && (
+        <Suspense fallback={null}>
+          <MusicSourceCenter
+            open={showSourceCenter}
+            activeTab={sourceCenterTab}
+            sources={sources}
+            diagnosticsMap={diagnosticsMap}
+            sourceUpdateMap={sourceUpdateMap}
+            isDiagnosingAll={isDiagnosingAll}
+            diagnosingSourceId={diagnosingSourceId}
+            checkingUpdateSourceId={checkingUpdateSourceId}
+            locale={getRuntimeLocale() === 'en' ? 'en' : 'zh'}
+            t={t}
+            onTabChange={setSourceCenterTab}
+            onClose={() => setShowSourceCenter(false)}
+            onInstallNativeSource={handleInstallNativeSource}
+            onOpenAddFlow={(tab, triggerLocalFile) => {
+              setSourceTab(tab);
+              setShowSourceCenter(false);
+              setShowAddPanel(true);
+              if (triggerLocalFile === 'plugin') {
+                window.setTimeout(() => pluginFileInputRef.current?.click(), 50);
+              } else if (triggerLocalFile === 'audio') {
+                window.setTimeout(() => localFileInputRef.current?.click(), 50);
+              }
+            }}
+            onToggleSourceEnabled={handleToggleSourceEnabled}
+            onMoveSource={handleMoveSource}
+            onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
+            onApplyUpdate={handleApplySourceUpdate}
+            onRollbackSource={handleRollbackSource}
+            onRemoveSource={handleRequestRemoveSource}
+            onBatchEnable={handleBatchEnableSources}
+            onBatchDelete={handleBatchDeleteSources}
+            onDiagnoseSingle={(src) => void handleDiagnoseSingle(src)}
+            onDiagnoseAll={() => void handleDiagnoseAll()}
+          />
+        </Suspense>
+      )}
 
       {/* Add Music Source Panel */}
       {showAddPanel && (
-        <MusicAddSourcePanel
-          sourceTab={sourceTab}
-          sourceName={sourceName}
-          sourceUrl={sourceUrl}
-          subsonicUser={subsonicUser}
-          subsonicPass={subsonicPass}
-          inlinePayload={inlinePayload}
-          addSourceError={addSourceError}
-          duplicateSource={duplicateSource}
-          busy={busy}
-          pluginFileInputRef={pluginFileInputRef}
-          pluginMaxSizeMb={pluginMaxSizeMb}
-          t={t}
-          onSourceTabChange={setSourceTab}
-          onSourceNameChange={setSourceName}
-          onSourceUrlChange={setSourceUrl}
-          onSubsonicUserChange={setSubsonicUser}
-          onSubsonicPassChange={setSubsonicPass}
-          onInlinePayloadChange={setInlinePayload}
-          onPluginMaxSizeMbChange={handlePluginMaxSizeMbChange}
-          onClearError={() => setAddSourceError(null)}
-          onCopyError={(msg) => {
-            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-              void navigator.clipboard.writeText(msg).then(() => {
-                notify(t('music.copiedErrorInfo'), 'success');
-              });
-            }
-          }}
-          onPasteSourceUrl={() => void handlePasteSourceUrl()}
-          onRefreshDuplicate={(src) => void handleRefreshSource(src)}
-          onSubmit={(e) => void handleAddSource(e)}
-          onClose={() => setShowAddPanel(false)}
-        />
+        <Suspense fallback={null}>
+          <MusicAddSourcePanel
+            sourceTab={sourceTab}
+            sourceName={sourceName}
+            sourceUrl={sourceUrl}
+            subsonicUser={subsonicUser}
+            subsonicPass={subsonicPass}
+            inlinePayload={inlinePayload}
+            addSourceError={addSourceError}
+            duplicateSource={duplicateSource}
+            busy={busy}
+            pluginFileInputRef={pluginFileInputRef}
+            pluginMaxSizeMb={pluginMaxSizeMb}
+            t={t}
+            onSourceTabChange={setSourceTab}
+            onSourceNameChange={setSourceName}
+            onSourceUrlChange={setSourceUrl}
+            onSubsonicUserChange={setSubsonicUser}
+            onSubsonicPassChange={setSubsonicPass}
+            onInlinePayloadChange={setInlinePayload}
+            onPluginMaxSizeMbChange={handlePluginMaxSizeMbChange}
+            onClearError={() => setAddSourceError(null)}
+            onCopyError={(msg) => {
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(msg).then(() => {
+                  notify(t('music.copiedErrorInfo'), 'success');
+                });
+              }
+            }}
+            onPasteSourceUrl={() => void handlePasteSourceUrl()}
+            onRefreshDuplicate={(src) => void handleRefreshSource(src)}
+            onSubmit={(e) => void handleAddSource(e)}
+            onClose={() => setShowAddPanel(false)}
+          />
+        </Suspense>
       )}
 
       {/* Subscription Bundle Partial Skipped Details */}
@@ -2245,16 +2274,20 @@ export const MusicView: React.FC = () => {
       />
 
       {/* Lightweight Download & Offline Cache Queue */}
-      <MusicDownloadQueuePanel
-        tasks={downloadTasks}
-        includeLrc={downloadIncludeLrc}
-        t={t}
-        onToggleIncludeLrc={setDownloadIncludeLrc}
-        onCancelTask={handleCancelDownload}
-        onRetryTask={handleRetryDownload}
-        onRemoveTask={handleRemoveDownload}
-        onClearDone={handleClearDoneDownloads}
-      />
+      {downloadTasks.length > 0 && (
+        <Suspense fallback={null}>
+          <MusicDownloadQueuePanel
+            tasks={downloadTasks}
+            includeLrc={downloadIncludeLrc}
+            t={t}
+            onToggleIncludeLrc={setDownloadIncludeLrc}
+            onCancelTask={handleCancelDownload}
+            onRetryTask={handleRetryDownload}
+            onRemoveTask={handleRemoveDownload}
+            onClearDone={handleClearDoneDownloads}
+          />
+        </Suspense>
+      )}
 
       {/* Hot Charts & Discovery Section */}
       <MusicChartsSection
@@ -2279,15 +2312,17 @@ export const MusicView: React.FC = () => {
 
       {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
       {albums.length > 0 && (
-        <MusicAlbumWall
-          albums={albums}
-          selectedAlbum={selectedAlbum}
-          currentTrackId={currentTrackId}
-          isPlaying={isPlaying}
-          t={t}
-          onSelectAlbum={(key) => setSelectedAlbum(key)}
-          onPlayAlbum={(alb) => playTrack(alb.tracks[0], alb.tracks)}
-        />
+        <Suspense fallback={null}>
+          <MusicAlbumWall
+            albums={albums}
+            selectedAlbum={selectedAlbum}
+            currentTrackId={currentTrackId}
+            isPlaying={isPlaying}
+            t={t}
+            onSelectAlbum={(key) => setSelectedAlbum(key)}
+            onPlayAlbum={(alb) => playTrack(alb.tracks[0], alb.tracks)}
+          />
+        </Suspense>
       )}
 
       {/* Custom Playlists Strip */}

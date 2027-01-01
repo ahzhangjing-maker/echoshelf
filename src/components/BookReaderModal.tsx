@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   ChevronLeft,
@@ -29,25 +29,31 @@ import {
 } from '../studio/audiobookBuilder';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { splitIntoSentences } from '../utils/format';
-import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
+import type { QuoteCardPayload } from './QuoteCardModal';
 import { ReaderBottomBar } from './reader/ReaderBottomBar';
-import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
+import type { ReaderSearchHit } from './reader/ReaderDrawer';
 import { ReaderFooterNav } from './reader/ReaderFooterNav';
 import { ReaderParagraphRow } from './reader/ReaderParagraphRow';
-import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
+import type { TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderTopBar } from './reader/ReaderTopBar';
 import { convertChineseScript } from '../reader/chineseScript';
-import { searchBookChapters } from '../reader/bookSearch';
 import {
   loadChapterTranslations,
   removeParagraphTranslation,
   saveParagraphTranslation,
   translateReaderParagraph,
 } from '../reader/paragraphTranslate';
-import {
-  type DictionaryEntryResult,
-  lookupEnglishWord,
-} from '../reader/dictionaryLookup';
+import type { DictionaryEntryResult } from '../reader/dictionaryLookup';
+
+const QuoteCardModal = lazy(() =>
+  import('./QuoteCardModal').then((m) => ({ default: m.QuoteCardModal }))
+);
+const ReaderDrawer = lazy(() =>
+  import('./reader/ReaderDrawer').then((m) => ({ default: m.ReaderDrawer }))
+);
+const ReaderSelectionBar = lazy(() =>
+  import('./reader/ReaderSelectionBar').then((m) => ({ default: m.ReaderSelectionBar }))
+);
 import {
   listCustomFonts,
   registerCustomFontInDocument,
@@ -533,7 +539,10 @@ export const BookReaderModal: React.FC = () => {
     const runId = ++searchRunIdRef.current;
     setSearching(true);
     setSearchRan(true);
-    const chapterTexts = await loadBookChapterTexts(book.id, book.chapters);
+    const [chapterTexts, { searchBookChapters }] = await Promise.all([
+      loadBookChapterTexts(book.id, book.chapters),
+      import('../reader/bookSearch'),
+    ]);
     if (searchRunIdRef.current !== runId) return;
     const matches = searchBookChapters(
       {
@@ -1143,6 +1152,7 @@ export const BookReaderModal: React.FC = () => {
       setTextSelection(null);
       setDictState({ word, loading: true, entry: null, error: null, anchor });
       try {
+        const { lookupEnglishWord } = await import('../reader/dictionaryLookup');
         const entry = await lookupEnglishWord(word);
         if (!entry) {
           setDictState({
@@ -1448,29 +1458,31 @@ export const BookReaderModal: React.FC = () => {
       {/* Main Content + 3-Tab Slide-Over Drawer + Paged Edge Tap Zones */}
       <div className="flex-1 min-h-0 relative flex overflow-hidden">
         {showDrawer && (
-          <ReaderDrawer
-            book={book}
-            chapterIndex={chapterIndex}
-            drawerTab={drawerTab}
-            onChangeTab={setDrawerTab}
-            onClose={handleCloseDrawer}
-            tocQuery={tocQuery}
-            onChangeTocQuery={setTocQuery}
-            visibleChapters={visibleChapters}
-            highlights={highlights}
-            onExportHighlightsMd={handleExportHighlightsMd}
-            onRemoveHighlight={handleRemoveHighlight}
-            searchQuery={searchQuery}
-            onChangeSearchQuery={setSearchQuery}
-            searchInputRef={searchInputRef}
-            searching={searching}
-            searchRan={searchRan}
-            searchHits={searchHits}
-            onRunSearch={handleRunSearch}
-            onGoToChapter={goToChapter}
-            tokens={tokens}
-            t={t}
-          />
+          <Suspense fallback={null}>
+            <ReaderDrawer
+              book={book}
+              chapterIndex={chapterIndex}
+              drawerTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              onClose={handleCloseDrawer}
+              tocQuery={tocQuery}
+              onChangeTocQuery={setTocQuery}
+              visibleChapters={visibleChapters}
+              highlights={highlights}
+              onExportHighlightsMd={handleExportHighlightsMd}
+              onRemoveHighlight={handleRemoveHighlight}
+              searchQuery={searchQuery}
+              onChangeSearchQuery={setSearchQuery}
+              searchInputRef={searchInputRef}
+              searching={searching}
+              searchRan={searchRan}
+              searchHits={searchHits}
+              onRunSearch={handleRunSearch}
+              onGoToChapter={goToChapter}
+              tokens={tokens}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {/* Edge Tap Page-Turn Zones (Paged Mode Only) */}
@@ -1785,15 +1797,19 @@ export const BookReaderModal: React.FC = () => {
         />
       )}
 
-      <ReaderSelectionBar
-        selection={textSelection}
-        tokens={tokens}
-        onAskAi={handleAskAiSelection}
-        onDefineWord={(w) => void handleDefineWord(w)}
-        onQuoteCard={handleQuoteCardSelection}
-        onCopy={handleCopySelection}
-        t={t}
-      />
+      {textSelection && (
+        <Suspense fallback={null}>
+          <ReaderSelectionBar
+            selection={textSelection}
+            tokens={tokens}
+            onAskAi={handleAskAiSelection}
+            onDefineWord={(w) => void handleDefineWord(w)}
+            onQuoteCard={handleQuoteCardSelection}
+            onCopy={handleCopySelection}
+            t={t}
+          />
+        </Suspense>
+      )}
 
       {/* Jump-Back Origin Pill (safe-area aware, yields when selection toolbar is open) */}
       {jumpBackOrigin && !textSelection && (
@@ -1928,7 +1944,11 @@ export const BookReaderModal: React.FC = () => {
         <ReaderAmbientSleepWatcher onExpire={handleAmbientSleepExpire} />
       )}
 
-      <QuoteCardModal payload={quotePayload} onClose={handleCloseQuoteCard} />
+      {quotePayload && (
+        <Suspense fallback={null}>
+          <QuoteCardModal payload={quotePayload} onClose={handleCloseQuoteCard} />
+        </Suspense>
+      )}
     </div>
   );
 };

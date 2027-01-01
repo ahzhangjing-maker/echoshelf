@@ -125,6 +125,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
               <button
                 key={r}
                 type="button"
+                aria-pressed={Math.abs(activeRate - r) < 0.01}
                 onClick={() => onSetRate(r)}
                 className="py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors font-tabular"
                 style={
@@ -182,6 +183,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                   <button
                     key={sec}
                     type="button"
+                    aria-pressed={settings.skipBackSec === sec && settings.skipForwardSec === sec}
                     onClick={() => onUpdateSettings({ skipBackSec: sec, skipForwardSec: sec })}
                     className="px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
                     style={
@@ -213,6 +215,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
+              aria-pressed={sleepTimer.type === 'off'}
               onClick={() => onSetSleepTimer({ type: 'off' })}
               className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
               style={
@@ -227,6 +230,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
               <button
                 key={min}
                 type="button"
+                aria-pressed={sleepTimer.type === 'minutes' && sleepTimer.totalMinutes === min}
                 onClick={() =>
                   onSetSleepTimer({
                     type: 'minutes',
@@ -246,6 +250,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
             ))}
             <button
               type="button"
+              aria-pressed={sleepTimer.type === 'end-of-chapter'}
               onClick={() => onSetSleepTimer({ type: 'end-of-chapter' })}
               className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
               style={
@@ -272,6 +277,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
             {t('player.voicePickTitle', { n: availableVoices.length })}
           </div>
           <select
+            aria-label={t('player.voicePickTitle', { n: availableVoices.length })}
             value={bookBoundVoiceId ?? settings.ttsVoiceURI}
             onChange={(e) => {
               const nextVoice = e.target.value;
@@ -352,6 +358,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
+                  aria-pressed={Boolean(settings.voiceBoost)}
                   onClick={() =>
                     onUpdateSettings({
                       voiceBoost: !settings.voiceBoost,
@@ -383,6 +390,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={Boolean(settings.trimSilence)}
                   onClick={() => onUpdateSettings({ trimSilence: !settings.trimSilence })}
                   className="px-3 py-2 rounded-xl border text-left cursor-pointer transition-all"
                   style={{
@@ -433,6 +441,7 @@ export const PlayerControlSheets: React.FC<PlayerControlSheetsProps> = ({
                     <button
                       key={prof.id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() =>
                         onUpdateSettings({
                           voiceProfile: prof.id,

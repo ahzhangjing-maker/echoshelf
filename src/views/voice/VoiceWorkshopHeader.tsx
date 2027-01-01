@@ -52,6 +52,7 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
     <button
       type="button"
       disabled={isProbingLocal}
+      aria-busy={isProbingLocal}
       onClick={() => void onAutoProbeLocalServices()}
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-60"
       style={{
@@ -69,8 +70,9 @@ export const VoiceWorkshopHeader: React.FC<VoiceWorkshopHeaderProps> = ({
     <button
       type="button"
       disabled={isCheckingHealth}
+      aria-busy={isCheckingHealth}
       onClick={() => void onRefreshHealthAndVoices()}
-      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-60"
       style={{
         backgroundColor: 'var(--bg-app)',
         borderColor: 'var(--border-subtle)',

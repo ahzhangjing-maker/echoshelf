@@ -1,4 +1,4 @@
-import type { ResolvedLocale } from '../i18n';
+import { type ResolvedLocale, translate } from '../i18n';
 import React, { useState } from 'react';
 import { Headphones, FileText } from 'lucide-react';
 import type { Book } from '../types/book';
@@ -130,12 +130,12 @@ export const BookCover: React.FC<BookCoverProps> = React.memo(({
           {modeBadge === 'dual' ? (
             <>
               <Headphones className="w-3 h-3" />
-              <span>{locale === 'en' ? 'Dual' : '双模'}</span>
+              <span>{translate(locale, 'bookCover.dual')}</span>
             </>
           ) : modeBadge === 'audio' ? (
             <>
               <Headphones className="w-3 h-3" />
-              <span>{locale === 'en' ? 'Audio' : '音频'}</span>
+              <span>{translate(locale, 'bookCover.audio')}</span>
             </>
           ) : (
             <>

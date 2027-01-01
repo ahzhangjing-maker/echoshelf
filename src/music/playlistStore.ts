@@ -303,10 +303,10 @@ export function parseExternalPlaylistContent(
 ): ParsedExternalPlaylist {
   const trimmed = rawText.trim();
   if (!trimmed) {
-    throw new Error('Playlist content is empty.');
+    throw new Error('歌单内容为空。');
   }
   if (HTML_DOC_RE.test(trimmed)) {
-    throw new Error('Received an HTML webpage instead of JSON, M3U, or text playlist content.');
+    throw new Error('获取到的内容为 HTML 网页，而非 JSON、M3U 或文本歌单。');
   }
 
   const makeId = opts?.idGenerator ?? (() => generateId('mimp'));
@@ -320,7 +320,7 @@ export function parseExternalPlaylistContent(
       feedUrl: opts?.sourceUrl,
     });
     if (parsed.length === 0) {
-      throw new Error('No playable entries found in M3U playlist.');
+      throw new Error('M3U 歌单中未找到可播放条目。');
     }
     return {
       name: defaultName,
@@ -336,7 +336,7 @@ export function parseExternalPlaylistContent(
     try {
       parsedJson = JSON.parse(trimmed);
     } catch {
-      throw new Error('Invalid JSON playlist syntax.');
+      throw new Error('JSON 歌单语法无效。');
     }
 
     let playlistName = opts?.name?.trim() || '';
@@ -468,7 +468,7 @@ export function parseExternalPlaylistContent(
     }
 
     if (tracks.length === 0) {
-      throw new Error('No tracks found in JSON playlist.');
+      throw new Error('JSON 歌单中未找到曲目。');
     }
 
     return {
@@ -482,7 +482,7 @@ export function parseExternalPlaylistContent(
   // 3) Plain text "Title - Artist" checklist
   const textResult = parsePlaylistTextList(trimmed, { name: opts?.name, idGenerator: makeId });
   if (textResult.tracks.length === 0) {
-    throw new Error('No tracks recognized in playlist text.');
+    throw new Error('未能从歌单文本中识别出曲目。');
   }
   return {
     ...textResult,
@@ -499,7 +499,7 @@ export async function importExternalPlaylistFromInput(input: {
   if (trimmedUrl) {
     const safeUrl = sanitizeRemoteHttpUrl(trimmedUrl, { allowLocal: true });
     if (!safeUrl) {
-      throw new Error('Please enter a valid http(s):// playlist URL.');
+      throw new Error('请输入有效的 http:// 或 https:// 歌单链接。');
     }
     const res = await nativeFetch(safeUrl, { method: 'GET', timeoutMs: 15_000 });
     if (!res.ok) {

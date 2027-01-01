@@ -171,9 +171,9 @@ export async function extractCoverAmbientPalette(
 export function buildAmbientMeshBackground(palette: AmbientPalette): string {
   const [c1, c2, c3] = palette;
   return [
-    `radial-gradient(ellipse 72% 58% at 18% 22%, color-mix(in srgb, ${c1} 30%, transparent), transparent 72%)`,
-    `radial-gradient(ellipse 64% 54% at 84% 72%, color-mix(in srgb, ${c2} 26%, transparent), transparent 74%)`,
-    `radial-gradient(ellipse 56% 48% at 52% 96%, color-mix(in srgb, ${c3} 20%, transparent), transparent 70%)`,
+    `radial-gradient(ellipse 80% 65% at 16% 18%, color-mix(in srgb, ${c1} 17%, transparent), transparent 76%)`,
+    `radial-gradient(ellipse 75% 62% at 84% 74%, color-mix(in srgb, ${c2} 14%, transparent), transparent 78%)`,
+    `radial-gradient(ellipse 68% 55% at 50% 98%, color-mix(in srgb, ${c3} 11%, transparent), transparent 75%)`,
   ].join(', ');
 }
 

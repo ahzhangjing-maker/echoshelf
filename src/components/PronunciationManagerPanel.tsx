@@ -1,5 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { translate } from '../i18n/index';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, Download, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { exportTextFile } from '../utils/exportHelper';
@@ -11,7 +10,7 @@ import {
 } from '../tts/pronunciation';
 
 export const PronunciationManagerPanel: React.FC = React.memo(() => {
-  const { books, settings, updateSettings, showToast, resolvedLocale } = useEchoShelf();
+  const { books, settings, updateSettings, showToast, t } = useEchoShelf();
   const rules = settings.pronunciationRules ?? [];
 
   const bookTitleById = useMemo(() => new Map(books.map((b) => [b.id, b.title])), [books]);
@@ -25,9 +24,15 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
   const [isRegex, setIsRegex] = useState(false);
   const [scope, setScope] = useState<'global' | string>('global');
   const importFileRef = useRef<HTMLInputElement | null>(null);
-  const [sampleInput, setSampleInput] = useState(
-    '长老决定重启 SQL 引擎，带众人一起体验 Tauri 驱动的重生之旅。'
-  );
+  const sampleEditedRef = useRef(false);
+  const defaultSample = t('pron.samplePreviewText');
+  const [sampleInput, setSampleInput] = useState(defaultSample);
+
+  useEffect(() => {
+    if (!sampleEditedRef.current) {
+      setSampleInput(defaultSample);
+    }
+  }, [defaultSample]);
 
   const previewSpoken = useMemo(
     () =>
@@ -43,7 +48,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
     e.preventDefault();
     const check = validatePronunciationRule(pattern, isRegex);
     if (!check.valid) {
-      showToast(check.error || (translate(resolvedLocale, 'pron.invalidPattern')), 'warning');
+      showToast(check.error || t('pron.invalidPattern'), 'warning');
       return;
     }
     const nextRule = createPronunciationRule({
@@ -56,7 +61,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
     updateSettings({ pronunciationRules: [nextRule, ...rules] });
     setPattern('');
     setReplacement('');
-    showToast(translate(resolvedLocale, 'pron.pronunciationRuleAdded'), 'success');
+    showToast(t('pron.pronunciationRuleAdded'), 'success');
   };
 
   const handleExportJson = async () => {
@@ -82,10 +87,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
       'application/json;charset=utf-8'
     );
     if (out !== 'cancelled') {
-      showToast(
-        translate(resolvedLocale, 'pron.exportedJson', { count: rules.length }),
-        'success'
-      );
+      showToast(t('pron.exportedJson', { count: rules.length }), 'success');
     }
   };
 
@@ -103,7 +105,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           ? parsed.rules
           : null;
       if (!rawList) {
-        showToast(translate(resolvedLocale, 'pron.importInvalid'), 'warning');
+        showToast(t('pron.importInvalid'), 'warning');
         return;
       }
       const existingKeys = new Set(rules.map((r) => `${r.scope}:${r.pattern}`));
@@ -138,11 +140,11 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
         updateSettings({ pronunciationRules: [...toAdd, ...rules] });
       }
       showToast(
-        translate(resolvedLocale, 'pron.importedJson', { added: toAdd.length, skipped }),
+        t('pron.importedJson', { added: toAdd.length, skipped }),
         toAdd.length > 0 ? 'success' : 'info'
       );
     } catch {
-      showToast(translate(resolvedLocale, 'pron.importInvalid'), 'warning');
+      showToast(t('pron.importInvalid'), 'warning');
     }
   };
 
@@ -152,12 +154,12 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
       (ex) => !existingKeys.has(`${ex.scope}:${ex.pattern}`)
     ).map((ex) => createPronunciationRule(ex));
     if (toAdd.length === 0) {
-      showToast(translate(resolvedLocale, 'pron.exampleRulesAlreadyAdded'), 'info');
+      showToast(t('pron.exampleRulesAlreadyAdded'), 'info');
       return;
     }
     updateSettings({ pronunciationRules: [...toAdd, ...rules] });
     showToast(
-      translate(resolvedLocale, 'pron.addedStarterPronunciationExamples', { p0: toAdd.length }),
+      t('pron.addedStarterPronunciationExamples', { p0: toAdd.length }),
       'success'
     );
   };
@@ -175,12 +177,10 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
         <div>
           <h3 className="font-serif-editorial text-lg font-bold flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-[var(--accent-text)]" />
-            <span>
-              {translate(resolvedLocale, 'pron.ttsPronunciationPolyphoneDictionary')}
-            </span>
+            <span>{t('pron.ttsPronunciationPolyphoneDictionary')}</span>
           </h3>
           <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'pron.fixMispronouncedCharacterNamesPolyphones')}
+            {t('pron.fixMispronouncedCharacterNamesPolyphones')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -198,7 +198,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'pron.importJson')}</span>
+            <span>{t('pron.importJson')}</span>
           </button>
           {rules.length > 0 && (
             <button
@@ -208,7 +208,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{translate(resolvedLocale, 'pron.exportJson')}</span>
+              <span>{t('pron.exportJson')}</span>
             </button>
           )}
           <button
@@ -218,7 +218,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'pron.loadExamples')}</span>
+            <span>{t('pron.loadExamples')}</span>
           </button>
         </div>
       </div>
@@ -229,8 +229,8 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           type="text"
           value={pattern}
           onChange={(e) => setPattern(e.target.value)}
-          placeholder={translate(resolvedLocale, 'pron.originalTextRegexEG')}
-          aria-label={translate(resolvedLocale, 'pron.originalTextRegexEG')}
+          placeholder={t('pron.originalTextRegexEG')}
+          aria-label={t('pron.originalTextRegexEG')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -242,8 +242,8 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           type="text"
           value={replacement}
           onChange={(e) => setReplacement(e.target.value)}
-          placeholder={translate(resolvedLocale, 'pron.spokenAsEGTow')}
-          aria-label={translate(resolvedLocale, 'pron.spokenAsEGTow')}
+          placeholder={t('pron.spokenAsEGTow')}
+          aria-label={t('pron.spokenAsEGTow')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -254,7 +254,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
         <select
           value={scope}
           onChange={(e) => setScope(e.target.value)}
-          aria-label={translate(resolvedLocale, 'pron.scopeAllBooksGlobal')}
+          aria-label={t('pron.scopeAllBooksGlobal')}
           className="sm:col-span-3 px-3 py-2 rounded-xl border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-app)',
@@ -262,10 +262,10 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
             color: 'var(--text-primary)',
           }}
         >
-          <option value="global">{translate(resolvedLocale, 'pron.scopeAllBooksGlobal')}</option>
+          <option value="global">{t('pron.scopeAllBooksGlobal')}</option>
           {books.map((b) => (
             <option key={b.id} value={b.id}>
-              {translate(resolvedLocale, 'pron.book', { p0: b.title })}
+              {t('pron.book', { p0: b.title })}
             </option>
           ))}
         </select>
@@ -277,7 +277,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
               onChange={(e) => setIsRegex(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            <span>{translate(resolvedLocale, 'pron.regex')}</span>
+            <span>{t('pron.regex')}</span>
           </label>
           <button
             type="submit"
@@ -285,7 +285,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{translate(resolvedLocale, 'pron.add')}</span>
+            <span>{t('pron.add')}</span>
           </button>
         </div>
       </form>
@@ -297,17 +297,20 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'pron.liveSpokenPreview')}
+            {t('pron.liveSpokenPreview')}
           </span>
           <span style={{ color: 'var(--text-muted)' }}>
-            {translate(resolvedLocale, 'pron.activeRules', { p0: enabledRuleCount })}
+            {t('pron.activeRules', { p0: enabledRuleCount })}
           </span>
         </div>
         <input
           type="text"
           value={sampleInput}
-          onChange={(e) => setSampleInput(e.target.value)}
-          aria-label={translate(resolvedLocale, 'pron.liveSpokenPreview')}
+          onChange={(e) => {
+            sampleEditedRef.current = true;
+            setSampleInput(e.target.value);
+          }}
+          aria-label={t('pron.liveSpokenPreview')}
           className="w-full px-3 py-1.5 rounded-lg border text-xs outline-none"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -316,7 +319,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           }}
         />
         <div className="text-xs leading-relaxed">
-          <span style={{ color: 'var(--text-muted)' }}>{translate(resolvedLocale, 'pron.sentToTts')}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{t('pron.sentToTts')}</span>
           <span className="font-medium" style={{ color: 'var(--accent-text)' }}>
             {previewSpoken}
           </span>
@@ -329,8 +332,8 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
           {rules.map((r) => {
             const bookName =
               r.scope === 'global'
-                ? translate(resolvedLocale, 'pron.global')
-                : bookTitleById.get(r.scope) || translate(resolvedLocale, 'pron.book2');
+                ? t('pron.global')
+                : bookTitleById.get(r.scope) || t('pron.book2');
             return (
               <div
                 key={r.id}
@@ -360,7 +363,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
                   </code>
                   <span style={{ color: 'var(--text-muted)' }}>→</span>
                   <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
-                    {r.replacement || (translate(resolvedLocale, 'pron.silence'))}
+                    {r.replacement || t('pron.silence')}
                   </span>
                   {r.isRegex && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] font-mono">
@@ -378,7 +381,7 @@ export const PronunciationManagerPanel: React.FC = React.memo(() => {
                       pronunciationRules: rules.filter((item) => item.id !== r.id),
                     })
                   }
-                  aria-label={translate(resolvedLocale, 'pron.deleteRule')}
+                  aria-label={t('pron.deleteRule')}
                   className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                   style={{ color: 'var(--text-muted)' }}
                 >

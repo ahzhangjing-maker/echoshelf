@@ -38,7 +38,7 @@ export type CopyrightStatus =
 
 export type AppTheme = 'system' | 'paper' | 'sepia' | 'vinyl';
 
-export type AccentPresetId = 'terracotta' | 'clay' | 'coral' | 'forest' | 'indigo' | 'plum' | 'amber';
+export type AccentPresetId = 'wave' | 'terracotta' | 'clay' | 'coral' | 'forest' | 'indigo' | 'plum' | 'amber';
 
 export type TranscriptFontSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -163,6 +163,7 @@ export interface DailyListeningStat {
   seconds: number;
   sessions: number;
   chaptersCompleted: number;
+  musicSeconds?: number;
 }
 
 export interface ListeningHistoryEntry {

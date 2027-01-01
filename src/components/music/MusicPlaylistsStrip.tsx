@@ -473,7 +473,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
               e.preventDefault();
               onCommitRename(activePlaylist.id);
             }}
-            className="flex items-center gap-2 flex-1 min-w-[200px]"
+            className="flex items-center gap-2 flex-1 min-w-0 w-full sm:min-w-[200px]"
           >
             <input
               type="text"
@@ -646,7 +646,7 @@ export const MusicPlaylistsStrip: React.FC<MusicPlaylistsStripProps> = ({
             )}
             <span>
               {confirmingDeletePlaylistId === activePlaylist.id
-                ? '确认删除'
+                ? t('shelf.confirmDelete')
                 : t('playlist.delete')}
             </span>
           </button>

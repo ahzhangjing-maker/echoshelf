@@ -1,51 +1,41 @@
-import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BarChart3,
   BookOpen,
-  CheckCircle2,
   ChevronRight,
   Cloud,
   Compass,
   Copy,
   Download,
   ExternalLink,
+  FolderOpen,
   HardDriveDownload,
   Headphones,
   Info,
   Keyboard,
+  Loader2,
   Music,
   Palette,
+  Plus,
   Power,
   RefreshCw,
   RotateCcw,
   Rss,
   Sliders,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SourceManagementCenter } from '../components/SourceManagementCenter';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
-import { DEFAULT_SETTINGS } from '../storage/libraryStore';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
-import { getTodayDateKey } from '../utils/format';
-import { isTauriDesktop } from '../utils/nativeFetch';
-import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
-import { quitDesktopApp } from '../utils/desktopBridge';
-import {
-  ALTSTORE_SOURCE_URL,
-  APP_VERSION,
-  checkForAppUpdate,
-  detectClientChannel,
-  isUpdateVersionIgnored,
-  RELEASES_LATEST_URL,
-  setIgnoredUpdateVersion,
-  type AvailableUpdateInfo,
-} from '../utils/updater';
 import { SUPPORTED_LOCALES } from '../i18n';
-import { SourceManagementCenter } from '../components/SourceManagementCenter';
+import type { I18nKey } from '../i18n/zh';
 import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
+import { DEFAULT_SETTINGS } from '../storage/libraryStore';
+import type { AccentPresetId, AppLocale, AppTheme, KeyboardShortcutMap } from '../types/book';
 import {
   buildConfigBundle,
   mergeAiConfigSafe,
@@ -54,12 +44,29 @@ import {
   mergeMusicSourcesForImport,
   parseConfigBundle,
 } from '../utils/configBundle';
-import type {
-  AccentPresetId,
-  AppLocale,
-  AppTheme,
-  KeyboardShortcutMap,
-} from '../types/book';
+import {
+  listAuthorizedDesktopFolders,
+  quitDesktopApp,
+  revokeAuthorizedDesktopFolder,
+} from '../utils/desktopBridge';
+import {
+  pickAndImportDesktopFolder,
+  scanAndImportDesktopFolder,
+} from '../parsers/desktopFolderImport';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { getTodayDateKey } from '../utils/format';
+import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
+import { isTauriDesktop } from '../utils/nativeFetch';
+import {
+  ALTSTORE_SOURCE_URL,
+  APP_VERSION,
+  type AvailableUpdateInfo,
+  checkForAppUpdate,
+  detectClientChannel,
+  isUpdateVersionIgnored,
+  RELEASES_LATEST_URL,
+  setIgnoredUpdateVersion,
+} from '../utils/updater';
 import { SettingsAiApiSection } from './settings/SettingsAiApiSection';
 
 export interface SettingsViewProps {
@@ -82,65 +89,83 @@ type SettingsSectionId =
 
 const NAV_ITEMS: {
   id: SettingsSectionId;
-  label: string;
+  labelKey: I18nKey;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'basic', label: '基本设置', icon: Palette },
-  { id: 'aiApi', label: '自定义 AI API', icon: Sparkles },
-  { id: 'playback', label: '播放设置', icon: Sliders },
-  { id: 'shortcuts', label: '快捷键设置', icon: Keyboard },
-  { id: 'sources', label: '数据源与备份', icon: Cloud },
-  { id: 'update', label: '软件更新', icon: RefreshCw },
-  { id: 'about', label: '关于 EchoShelf', icon: Info },
+  { id: 'basic', labelKey: 'settings.navBasic', icon: Palette },
+  { id: 'aiApi', labelKey: 'settings.navAiApi', icon: Sparkles },
+  { id: 'playback', labelKey: 'settings.navPlayback', icon: Sliders },
+  { id: 'shortcuts', labelKey: 'settings.navShortcuts', icon: Keyboard },
+  { id: 'sources', labelKey: 'settings.navSources', icon: Cloud },
+  { id: 'update', labelKey: 'settings.navUpdate', icon: RefreshCw },
+  { id: 'about', labelKey: 'settings.navAbout', icon: Info },
 ];
 
 const THEME_OPTIONS: {
   id: AppTheme;
-  label: string;
-  shortLabel: string;
+  labelKey: I18nKey;
+  shortLabelKey: I18nKey;
   bg: string;
   surface: string;
   text: string;
 }[] = [
-  { id: 'system', label: '跟随系统（自动浅/深色）', shortLabel: '跟随系统', bg: 'linear-gradient(135deg, #F7F3EB 50%, #17191D 50%)', surface: '#FFFCF7', text: '#242220' },
-  { id: 'paper', label: '纸墨浅色（温暖宣纸）', shortLabel: '纸墨浅色', bg: '#F7F3EB', surface: '#FFFCF7', text: '#242220' },
-  { id: 'sepia', label: '护眼森绿（低蓝光舒缓）', shortLabel: '护眼森绿', bg: '#EEF2EC', surface: '#F9FBF7', text: '#1F2B26' },
-  { id: 'vinyl', label: '夜读深夜（深黑低眩光）', shortLabel: '夜读深夜', bg: '#17191D', surface: '#23262B', text: '#F7F3EB' },
+  {
+    id: 'system',
+    labelKey: 'settings.themeSystem',
+    shortLabelKey: 'settings.themeSystemShort',
+    bg: 'linear-gradient(135deg, #F7F3EB 50%, #17191D 50%)',
+    surface: '#FFFCF7',
+    text: '#242220',
+  },
+  {
+    id: 'paper',
+    labelKey: 'settings.themePaper',
+    shortLabelKey: 'settings.themePaperShort',
+    bg: '#F7F3EB',
+    surface: '#FFFCF7',
+    text: '#242220',
+  },
+  {
+    id: 'sepia',
+    labelKey: 'settings.themeSepia',
+    shortLabelKey: 'settings.themeSepiaShort',
+    bg: '#EEF2EC',
+    surface: '#F9FBF7',
+    text: '#1F2B26',
+  },
+  {
+    id: 'vinyl',
+    labelKey: 'settings.themeVinyl',
+    shortLabelKey: 'settings.themeVinylShort',
+    bg: '#17191D',
+    surface: '#23262B',
+    text: '#F7F3EB',
+  },
 ];
 
-const ACCENT_PRESETS: { id: AccentPresetId | 'custom'; label: string; swatch?: string }[] = [
-  { id: 'clay', label: '陶土橙（品牌同源）', swatch: '#C45D35' },
-  { id: 'terracotta', label: '品牌声波蓝', swatch: '#4F46E5' },
-  { id: 'coral', label: '珊瑚橙', swatch: '#FF622E' },
-  { id: 'forest', label: '森林绿', swatch: '#345448' },
-  { id: 'indigo', label: '靛青蓝', swatch: '#3B5BDB' },
-  { id: 'plum', label: '暮梅紫', swatch: '#8B4367' },
-  { id: 'amber', label: '琥珀金', swatch: '#B86B1A' },
-  { id: 'custom', label: '自定义色值...' },
+const ACCENT_PRESETS: { id: AccentPresetId | 'custom'; labelKey: I18nKey; swatch?: string }[] = [
+  { id: 'wave', labelKey: 'settings.accentWave', swatch: '#4F46E5' },
+  { id: 'terracotta', labelKey: 'settings.accentTerracotta', swatch: '#C45D35' },
+  { id: 'coral', labelKey: 'settings.accentCoral', swatch: '#FF622E' },
+  { id: 'forest', labelKey: 'settings.accentForest', swatch: '#345448' },
+  { id: 'indigo', labelKey: 'settings.accentIndigo', swatch: '#3B5BDB' },
+  { id: 'plum', labelKey: 'settings.accentPlum', swatch: '#8B4367' },
+  { id: 'amber', labelKey: 'settings.accentAmber', swatch: '#B86B1A' },
+  { id: 'custom', labelKey: 'settings.accentCustom' },
 ];
 
-const SHORTCUT_FIELDS: { key: keyof KeyboardShortcutMap; label: string }[] = [
-  { key: 'togglePlay', label: '播放 / 暂停' },
-  { key: 'skipBack', label: '快退 / 上一句' },
-  { key: 'skipForward', label: '快进 / 下一句' },
-  { key: 'quickBookmark', label: '快速添加书签笔记' },
-  { key: 'speedDown', label: '降低播放语速' },
-  { key: 'speedUp', label: '提高播放语速' },
-  { key: 'toggleImmersive', label: '进入 / 退出沉浸播放页' },
+const SHORTCUT_FIELDS: { key: keyof KeyboardShortcutMap; labelKey: I18nKey }[] = [
+  { key: 'togglePlay', labelKey: 'settings.shortcutTogglePlay' },
+  { key: 'skipBack', labelKey: 'settings.shortcutSkipBack' },
+  { key: 'skipForward', labelKey: 'settings.shortcutSkipForward' },
+  { key: 'quickBookmark', labelKey: 'settings.shortcutQuickBookmark' },
+  { key: 'speedDown', labelKey: 'settings.shortcutSpeedDown' },
+  { key: 'speedUp', labelKey: 'settings.shortcutSpeedUp' },
+  { key: 'toggleImmersive', labelKey: 'settings.shortcutToggleImmersive' },
 ];
-
-function formatKeyLabel(codeOrKey: string): string {
-  if (codeOrKey === 'Space') return '空格';
-  if (codeOrKey === 'ArrowLeft') return '←';
-  if (codeOrKey === 'ArrowRight') return '→';
-  if (codeOrKey === 'ArrowUp') return '↑';
-  if (codeOrKey === 'ArrowDown') return '↓';
-  return codeOrKey.toUpperCase();
-}
 
 const selectClass =
   'block w-full min-w-0 max-w-full sm:max-w-sm px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium outline-none cursor-pointer transition-colors focus:border-[var(--accent)]';
-
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   updateInfo,
@@ -150,8 +175,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onReplayOnboarding,
   onUpdateInfoChange,
 }) => {
-  const { settings, updateSettings, showToast, books, setActiveTab, exportBackupPayload, t } =
-    useEchoShelf();
+  const {
+    settings,
+    updateSettings,
+    showToast,
+    books,
+    addBook,
+    setActiveTab,
+    exportBackupPayload,
+    t,
+  } = useEchoShelf();
   const { sources: musicSources, setSources: setMusicSources } = useMusicPlayer();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('basic');
@@ -166,11 +199,87 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const configBundleInputRef = useRef<HTMLInputElement | null>(null);
 
+  const formatKeyLabel = (codeOrKey: string): string => {
+    if (codeOrKey === 'Space') return t('settings.keySpace');
+    if (codeOrKey === 'ArrowLeft') return '←';
+    if (codeOrKey === 'ArrowRight') return '→';
+    if (codeOrKey === 'ArrowUp') return '↑';
+    if (codeOrKey === 'ArrowDown') return '↓';
+    return codeOrKey.toUpperCase();
+  };
+
   useEffect(() => {
     setLocalUpdateInfo(updateInfo ?? null);
   }, [updateInfo]);
 
   const isDesktop = isTauriDesktop();
+  const [authorizedFolders, setAuthorizedFolders] = useState<string[]>([]);
+  const [rescanningFolder, setRescanningFolder] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isDesktop || activeSection !== 'sources') return;
+    void listAuthorizedDesktopFolders().then(setAuthorizedFolders);
+  }, [isDesktop, activeSection]);
+
+  const handleRescanAuthorizedFolder = async (folderPath: string) => {
+    if (rescanningFolder) return;
+    setRescanningFolder(folderPath);
+    try {
+      const { books: scanned } = await scanAndImportDesktopFolder(folderPath);
+      const existingPaths = new Set<string>();
+      for (const b of books) {
+        for (const ch of b.chapters) {
+          if (ch.localFilePath) existingPaths.add(ch.localFilePath);
+        }
+      }
+      let added = 0;
+      let skipped = 0;
+      for (const b of scanned) {
+        const hasDup = b.chapters.some(
+          (ch) => ch.localFilePath && existingPaths.has(ch.localFilePath)
+        );
+        if (hasDup) {
+          skipped += 1;
+        } else {
+          addBook(b, false);
+          added += 1;
+        }
+      }
+      showToast(t('settings.rescanFolderResult', { added, skipped }), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setRescanningFolder(null);
+    }
+  };
+
+  const handleAddAuthorizedFolder = async () => {
+    try {
+      const result = await pickAndImportDesktopFolder();
+      if (!result) return;
+      const next = await listAuthorizedDesktopFolders();
+      setAuthorizedFolders(next);
+      for (const b of result.books) {
+        addBook(b, false);
+      }
+      showToast(
+        t('settings.rescanFolderResult', { added: result.books.length, skipped: 0 }),
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
+
+  const handleRevokeAuthorizedFolder = async (folderPath: string) => {
+    try {
+      const remaining = await revokeAuthorizedDesktopFolder(folderPath);
+      setAuthorizedFolders(remaining);
+      showToast(t('settings.folderRevokedToast'), 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
   const clientChannel = detectClientChannel();
   const isIosClient = clientChannel === 'capacitor-ios';
   const currentUpdateInfo = localUpdateInfo ?? updateInfo ?? null;
@@ -178,6 +287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const updateLatestVersion = currentUpdateInfo?.latestVersion || null;
   const updateDownloadUrl =
     currentUpdateInfo?.directDownloadUrl || currentUpdateInfo?.releaseUrl || RELEASES_LATEST_URL;
+  const supportedLanguageCount = Math.max(1, SUPPORTED_LOCALES.length - 1);
 
   const applyUpdateInfo = (next: AvailableUpdateInfo | null) => {
     setLocalUpdateInfo(next);
@@ -195,14 +305,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       };
       applyUpdateInfo(next);
       if (!next.hasUpdate) {
-        showToast(`当前已是最新版本 v${APP_VERSION}`, 'success');
+        showToast(t('settings.toastUpToDate', { version: APP_VERSION }), 'success');
       } else if (next.ignored) {
-        showToast(`已忽略新版 v${next.latestVersion} 的更新提醒`, 'info');
+        showToast(t('settings.toastIgnored', { version: next.latestVersion }), 'info');
       } else {
-        showToast(`发现新版本 v${next.latestVersion}`, 'info');
+        showToast(t('settings.toastFound', { version: next.latestVersion }), 'info');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '检查更新失败，请检查网络连接', 'error');
+      showToast(err instanceof Error ? err.message : t('updateModal.checkFailed'), 'error');
     } finally {
       setIsCheckingUpdate(false);
     }
@@ -212,19 +322,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!updateLatestVersion) return;
     setIgnoredUpdateVersion(updateLatestVersion);
     applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: true } : null);
-    showToast(`已忽略新版 v${updateLatestVersion} 的更新提醒`, 'info');
+    showToast(t('settings.toastIgnored', { version: updateLatestVersion }), 'info');
   };
 
   const handleRestoreUpdate = () => {
     setIgnoredUpdateVersion(null);
     applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: false } : null);
-    showToast('已恢复新版本更新提醒', 'info');
+    showToast(t('settings.toastRestored'), 'info');
   };
 
   const handleCopyAltStoreSource = async () => {
     const ok = await copyTextToClipboard(ALTSTORE_SOURCE_URL);
     showToast(
-      ok ? '已复制 AltStore / SideStore 源地址' : '复制失败，请手动复制源地址',
+      ok ? t('settings.toastCopiedAltStore') : t('settings.toastCopyAltStoreFailed'),
       ok ? 'success' : 'error'
     );
   };
@@ -251,13 +361,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const filename = `echoshelf-sources-ai-${getTodayDateKey()}.json`;
       const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
       if (result === 'cancelled') return;
-      const secretNote = includeSecretsInBundle ? '含密钥' : '已脱敏';
+      const secretNote = includeSecretsInBundle
+        ? t('settings.secretNoteIncluded')
+        : t('settings.secretNoteRedacted');
       showToast(
-        `已导出源与 AI 配置（${bundle.bookSources.length} 个书源 · ${bundle.musicSources.length} 个音源 · ${secretNote}）`,
+        t('settings.exportedConfigToast', {
+          books: bundle.bookSources.length,
+          music: bundle.musicSources.length,
+          secretNote,
+        }),
         'success'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '导出配置失败', 'error');
+      showToast(err instanceof Error ? err.message : t('settings.exportConfigFailed'), 'error');
     }
   };
 
@@ -292,12 +408,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         updateSettings(nextPatch);
       }
 
-      const parts = [`书源 +${bookMerge.added}`, `音源 +${musicMerge.added}`];
-      if (bundle.aiConfig) parts.push('AI 配置已合并');
-      if (bundle.audiobookshelfConfig) parts.push('Audiobookshelf 已合并');
-      showToast(`已导入配置：${parts.join(' · ')}`, 'success');
+      const parts = [
+        t('settings.importedBooksPart', { count: bookMerge.added }),
+        t('settings.importedMusicPart', { count: musicMerge.added }),
+      ];
+      if (bundle.aiConfig) parts.push(t('settings.importedAiPart'));
+      if (bundle.audiobookshelfConfig) parts.push(t('settings.importedAbsPart'));
+      showToast(t('settings.importedConfigToast', { summary: parts.join(' · ') }), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '导入配置失败', 'error');
+      showToast(err instanceof Error ? err.message : t('settings.importConfigFailed'), 'error');
     }
   };
 
@@ -310,24 +429,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
       const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
       if (result === 'cancelled') return;
+      const booksCount = payload.books.length;
+      const notesCount = payload.notes.length;
       if (result === 'copied') {
         showToast(
-          `已复制备份 JSON（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`,
+          t('settings.backupCopiedToast', { books: booksCount, notes: notesCount }),
           'success'
         );
       } else if (result === 'shared') {
         showToast(
-          `已分享备份文件（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`,
+          t('settings.backupSharedToast', { books: booksCount, notes: notesCount }),
           'success'
         );
       } else {
         showToast(
-          `已导出完整备份（${payload.books.length} 本书 · ${payload.notes.length} 条笔记）`,
+          t('settings.backupExportedToast', { books: booksCount, notes: notesCount }),
           'success'
         );
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '导出备份失败', 'error');
+      showToast(err instanceof Error ? err.message : t('settings.backupFailedToast'), 'error');
     } finally {
       setIsExportingBackup(false);
     }
@@ -352,11 +473,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         },
       });
       setRecordingKey(null);
-      showToast(`已更新快捷键为 ${formatKeyLabel(captured)}`, 'success');
+      showToast(
+        t('settings.shortcutUpdatedToast', {
+          key:
+            captured === 'Space'
+              ? t('settings.keySpace')
+              : captured === 'ArrowLeft'
+                ? '←'
+                : captured === 'ArrowRight'
+                  ? '→'
+                  : captured === 'ArrowUp'
+                    ? '↑'
+                    : captured === 'ArrowDown'
+                      ? '↓'
+                      : captured.toUpperCase(),
+        }),
+        'success'
+      );
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [recordingKey, settings.shortcuts, showToast, updateSettings]);
+  }, [recordingKey, settings.shortcuts, showToast, t, updateSettings]);
 
   const moduleCounts = useMemo(() => {
     let reading = 0;
@@ -377,8 +514,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
     return { reading, audiobooks, podcasts, music: musicSources.length };
   }, [books, musicSources.length]);
-
-  const currentAccentSelectValue = settings.customAccentHex ? 'custom' : settings.accentPreset;
 
   const renderSectionTitle = (title: string, subtitle?: string) => (
     <div className="pb-3 mb-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -413,8 +548,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       >
         {/* Left Navigation Column (LX Music Style) */}
         <aside
-          aria-label="设置导航"
-          className="w-full min-w-0 max-w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar overscroll-x-contain"
+          aria-label={t('settings.navAria')}
+          className="w-full min-w-0 max-w-full md:w-52 shrink-0 border-b md:border-b-0 md:border-r p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible no-scrollbar overscroll-x-contain echo-scroll-fade-x"
           style={{
             backgroundColor: 'var(--bg-app)',
             borderColor: 'var(--border-subtle)',
@@ -428,8 +563,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={item.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => setActiveSection(item.id)}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setActiveSection(item.id);
+                }}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left"
                 style={
                   active
                     ? {
@@ -449,13 +587,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : (
                     <Icon className="w-3.5 h-3.5 shrink-0 opacity-75" />
                   )}
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                 </span>
-                {item.id === 'update' && updateAvailable && (
+                {item.id === 'update' && updateAvailable && updateLatestVersion && (
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: 'var(--accent)' }}
-                    title={`发现新版本 v${updateLatestVersion}`}
+                    title={t('updateModal.newVersionFound', { version: updateLatestVersion })}
                   />
                 )}
               </button>
@@ -465,48 +603,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Right Detail Panel */}
         <div className="flex-1 min-w-0 w-full max-w-full p-5 sm:p-6 overflow-y-auto overflow-x-clip">
-          {/* 1. 基本设置：外观主题、主题色、多国语言 */}
+          {/* 1. Basic Settings */}
           {activeSection === 'basic' && (
             <div className="space-y-5 min-w-0 max-w-full">
               {renderSectionTitle(
-                '基本设置',
-                '自定义外观主题、品牌强调色与多国界面语言（支持 12 种语言）。'
+                t('settings.navBasic'),
+                t('settings.basicSubtitle', { count: supportedLanguageCount })
               )}
 
               <div className="space-y-4 min-w-0 max-w-full">
-                <div className="space-y-2.5 min-w-0 max-w-full">
-                  <label className="block min-w-0 max-w-full space-y-1.5">
-                    <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                      外观主题
-                    </span>
-                    <select
-                      aria-label="外观主题"
-                      value={settings.theme}
-                      onChange={(e) => updateSettings({ theme: e.target.value as AppTheme })}
-                      className={selectClass}
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {THEME_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0 max-w-full">
+                <div className="space-y-2 min-w-0 max-w-full">
+                  <div
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.themeLabel')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('settings.themeLabel')}
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0 max-w-full"
+                  >
                     {THEME_OPTIONS.map((opt) => {
                       const active = settings.theme === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => updateSettings({ theme: opt.id })}
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            updateSettings({ theme: opt.id });
+                          }}
                           aria-pressed={active}
-                          className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
+                          title={t(opt.labelKey)}
+                          className="flex items-center gap-2 min-w-0 max-w-full overflow-hidden px-2.5 py-2.5 rounded-xl border text-left text-xs font-medium cursor-pointer transition-all hover:border-[var(--accent)]"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -515,62 +645,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         >
                           <span
                             aria-hidden="true"
-                            className="w-5 h-5 rounded-full shrink-0 border shadow-inner"
+                            className="w-5 h-5 rounded-full shrink-0 border border-black/20 dark:border-white/25 shadow-inner"
                             style={{
                               background: opt.bg,
-                              borderColor: 'var(--border-strong)',
                             }}
                           />
-                          <span className="min-w-0 truncate">{opt.shortLabel}</span>
+                          <span className="min-w-0 truncate">{t(opt.shortLabelKey)}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="space-y-2.5 min-w-0 max-w-full">
-                  <label className="block min-w-0 max-w-full space-y-1.5">
-                    <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                      主题强调色
-                    </span>
-                    <select
-                      aria-label="主题强调色"
-                      value={currentAccentSelectValue}
-                      onChange={(e) => {
-                        const val = e.target.value as AccentPresetId | 'custom';
-                        if (val === 'custom') {
-                          updateSettings({ customAccentHex: settings.customAccentHex || '#C45D35' });
-                        } else {
-                          updateSettings({ accentPreset: val, customAccentHex: undefined });
-                        }
-                      }}
-                      className={selectClass}
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {ACCENT_PRESETS.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2 w-full min-w-0 max-w-full">
+                <div className="space-y-2 min-w-0 max-w-full">
+                  <div
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.accentLabel')}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('settings.accentLabel')}
+                    className="flex flex-wrap items-center gap-2 w-full min-w-0 max-w-full"
+                  >
                     {ACCENT_PRESETS.filter((p) => p.swatch).map((preset) => {
-                      const active = !settings.customAccentHex && settings.accentPreset === preset.id;
+                      const active =
+                        !settings.customAccentHex &&
+                        (settings.accentPreset === preset.id ||
+                          (preset.id === 'terracotta' && settings.accentPreset === 'clay'));
                       return (
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            triggerHaptic('selection');
                             updateSettings({
                               accentPreset: preset.id as AccentPresetId,
                               customAccentHex: undefined,
-                            })
-                          }
+                            });
+                          }}
                           aria-pressed={active}
                           className="inline-flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
                           style={{
@@ -584,10 +698,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
                             style={{ backgroundColor: preset.swatch }}
                           />
-                          <span className="min-w-0 break-words text-left">{preset.label}</span>
+                          <span className="min-w-0 break-words text-left">
+                            {t(preset.labelKey)}
+                          </span>
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSettings({
+                          customAccentHex: settings.customAccentHex || '#4F46E5',
+                        })
+                      }
+                      aria-pressed={Boolean(settings.customAccentHex)}
+                      className="inline-flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-all hover:scale-[1.02]"
+                      style={{
+                        backgroundColor: settings.customAccentHex
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-app)',
+                        borderColor: settings.customAccentHex
+                          ? 'var(--accent)'
+                          : 'var(--border-subtle)',
+                        color: settings.customAccentHex
+                          ? 'var(--accent-text)'
+                          : 'var(--text-secondary)',
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-black/10"
+                        style={{
+                          background:
+                            settings.customAccentHex ||
+                            'conic-gradient(#4F46E5, #C45D35, #FF622E, #345448, #4F46E5)',
+                        }}
+                      />
+                      <span className="min-w-0 break-words text-left">
+                        {t('settings.accentCustom')}
+                      </span>
+                    </button>
                   </div>
                   {settings.customAccentHex && (
                     <div className="flex items-center gap-2 pt-1 min-w-0 max-w-full">
@@ -596,7 +746,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={settings.customAccentHex}
                         onChange={(e) => updateSettings({ customAccentHex: e.target.value })}
                         className="w-7 h-7 rounded-lg cursor-pointer border-0 bg-transparent p-0"
-                        aria-label="自定义主题色"
+                        aria-label={t('settings.customAccentAria')}
                       />
                       <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
                         {settings.customAccentHex}
@@ -606,11 +756,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <label className="block min-w-0 max-w-full space-y-1.5">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    界面语言（12 国语言）
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.languageLabel', { count: supportedLanguageCount })}
                   </span>
                   <select
-                    aria-label="界面语言"
+                    aria-label={t('settings.languageAria')}
                     value={settings.locale ?? 'auto'}
                     onChange={(e) => updateSettings({ locale: e.target.value as AppLocale })}
                     className={selectClass}
@@ -632,32 +785,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
 
                 {isDesktop && (
-                  <div className="pt-2 space-y-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <label className="flex items-start gap-2.5 text-xs cursor-pointer min-w-0 max-w-full">
-                      <input
-                        type="checkbox"
-                        checked={settings.closeToTray}
-                        onChange={(e) => updateSettings({ closeToTray: e.target.checked })}
-                        className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-                      />
-                      <span>关闭窗口时不退出软件，将其最小化到系统托盘</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => void quitDesktopApp()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-red-500/10"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--brand-coral)' }}
+                  <div
+                    className="pt-4 space-y-4 border-t"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-3 min-w-0 max-w-full">
+                      <span className="text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                        {t('settings.closeToTrayDesc')}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.closeToTray}
+                        aria-label={t('settings.closeToTrayDesc')}
+                        onClick={() => {
+                          triggerHaptic('selection');
+                          updateSettings({ closeToTray: !settings.closeToTray });
+                        }}
+                        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: settings.closeToTray
+                            ? 'var(--accent)'
+                            : 'var(--bg-subtle)',
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                            settings.closeToTray ? 'translate-x-[18px]' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div
+                      className="pt-4 mt-2 border-t space-y-2.5"
+                      style={{ borderColor: 'color-mix(in srgb, var(--danger) 24%, var(--border-subtle))' }}
                     >
-                      <Power className="w-3.5 h-3.5" />
-                      <span>彻底退出应用</span>
-                    </button>
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--danger)' }}
+                      >
+                        {t('settings.dangerZoneTitle')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void quitDesktopApp()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-rose-500/10 transition-colors"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)',
+                          color: 'var(--danger)',
+                        }}
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                        <span>{t('settings.quitCompletely')}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* 2. 自定义 AI API（封面更新 + 语音转文字） */}
+          {/* 2. Custom AI API */}
           {activeSection === 'aiApi' && (
             <SettingsAiApiSection
               aiConfig={settings.aiConfig}
@@ -667,18 +857,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           )}
 
-          {/* 3. 播放设置 */}
+          {/* 3. Playback Settings */}
           {activeSection === 'playback' && (
             <div className="space-y-5">
-              {renderSectionTitle('播放设置', '调整听书与播客的快进快退步长、定时淡出与预加载策略。')}
+              {renderSectionTitle(t('settings.navPlayback'), t('settings.playbackSubtitle'))}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    快退步长
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.skipBackLabel')}
                   </span>
                   <select
-                    aria-label="快退步长"
+                    aria-label={t('settings.skipBackLabel')}
                     value={settings.skipBackSec}
                     onChange={(e) => updateSettings({ skipBackSec: Number(e.target.value) })}
                     className={selectClass}
@@ -688,18 +881,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       color: 'var(--text-primary)',
                     }}
                   >
-                    <option value={10}>10 秒</option>
-                    <option value={15}>15 秒</option>
-                    <option value={30}>30 秒</option>
+                    <option value={10}>{t('settings.secondsOption', { sec: 10 })}</option>
+                    <option value={15}>{t('settings.secondsOption', { sec: 15 })}</option>
+                    <option value={30}>{t('settings.secondsOption', { sec: 30 })}</option>
                   </select>
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    快进步长
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.skipForwardLabel')}
                   </span>
                   <select
-                    aria-label="快进步长"
+                    aria-label={t('settings.skipForwardLabel')}
                     value={settings.skipForwardSec}
                     onChange={(e) => updateSettings({ skipForwardSec: Number(e.target.value) })}
                     className={selectClass}
@@ -709,18 +905,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       color: 'var(--text-primary)',
                     }}
                   >
-                    <option value={15}>15 秒</option>
-                    <option value={30}>30 秒</option>
-                    <option value={60}>60 秒</option>
+                    <option value={15}>{t('settings.secondsOption', { sec: 15 })}</option>
+                    <option value={30}>{t('settings.secondsOption', { sec: 30 })}</option>
+                    <option value={60}>{t('settings.secondsOption', { sec: 60 })}</option>
                   </select>
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    睡眠定时淡出
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.sleepFadeLabel')}
                   </span>
                   <select
-                    aria-label="睡眠定时淡出"
+                    aria-label={t('settings.sleepFadeLabel')}
                     value={settings.sleepFadeOutSec ?? 15}
                     onChange={(e) => updateSettings({ sleepFadeOutSec: Number(e.target.value) })}
                     className={selectClass}
@@ -730,19 +929,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       color: 'var(--text-primary)',
                     }}
                   >
-                    <option value={0}>关闭（立即暂停）</option>
-                    <option value={10}>10 秒平滑淡出</option>
-                    <option value={15}>15 秒平滑淡出</option>
-                    <option value={30}>30 秒平滑淡出</option>
+                    <option value={0}>{t('settings.sleepFadeOff')}</option>
+                    <option value={10}>{t('settings.sleepFadeOption', { sec: 10 })}</option>
+                    <option value={15}>{t('settings.sleepFadeOption', { sec: 15 })}</option>
+                    <option value={30}>{t('settings.sleepFadeOption', { sec: 30 })}</option>
                   </select>
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    久停智能回退
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {t('settings.smartRewindLabel')}
                   </span>
                   <select
-                    aria-label="久停智能回退"
+                    aria-label={t('settings.smartRewindLabel')}
                     value={settings.smartRewindSec ?? 8}
                     onChange={(e) => updateSettings({ smartRewindSec: Number(e.target.value) })}
                     className={selectClass}
@@ -752,10 +954,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       color: 'var(--text-primary)',
                     }}
                   >
-                    <option value={0}>关闭</option>
-                    <option value={5}>回退 5 秒</option>
-                    <option value={8}>回退 8 秒</option>
-                    <option value={15}>回退 15 秒</option>
+                    <option value={0}>{t('settings.smartRewindOff')}</option>
+                    <option value={5}>{t('settings.smartRewindOption', { sec: 5 })}</option>
+                    <option value={8}>{t('settings.smartRewindOption', { sec: 8 })}</option>
+                    <option value={15}>{t('settings.smartRewindOption', { sec: 15 })}</option>
                   </select>
                 </label>
               </div>
@@ -765,9 +967,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
                 <div>
-                  <div className="text-xs font-semibold">自动预加载下一章音频</div>
+                  <div className="text-xs font-semibold">{t('settings.preloadNextTitle')}</div>
                   <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    切换章节时无缝衔接，减少等待
+                    {t('settings.preloadNextDesc')}
                   </div>
                 </div>
                 <input
@@ -803,23 +1005,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* 4. 快捷键设置 */}
+          {/* 4. Keyboard Shortcuts */}
           {activeSection === 'shortcuts' && (
             <div className="space-y-4">
-              {renderSectionTitle('快捷键设置', '点击右侧按键即可重新录制，按 Esc 取消录制。')}
+              {renderSectionTitle(t('settings.navShortcuts'), t('settings.shortcutsSubtitle'))}
 
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => {
                     updateSettings({ shortcuts: { ...DEFAULT_SETTINGS.shortcuts } });
-                    showToast('已恢复默认快捷键', 'info');
+                    showToast(t('settings.resetShortcutsToast'), 'info');
                   }}
                   className="inline-flex items-center gap-1 text-xs cursor-pointer hover:underline"
                   style={{ color: 'var(--accent-text)' }}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>恢复默认快捷键</span>
+                  <span>{t('settings.resetShortcuts')}</span>
                 </button>
               </div>
 
@@ -835,7 +1037,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         borderColor: isRecording ? 'var(--accent)' : 'var(--border-subtle)',
                       }}
                     >
-                      <span className="text-xs font-medium">{item.label}</span>
+                      <span className="text-xs font-medium">{t(item.labelKey)}</span>
                       <button
                         type="button"
                         aria-pressed={isRecording}
@@ -844,10 +1046,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         style={
                           isRecording
                             ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                            : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                            : {
+                                backgroundColor: 'var(--bg-elevated)',
+                                color: 'var(--text-primary)',
+                              }
                         }
                       >
-                        {isRecording ? '请按键...' : formatKeyLabel(settings.shortcuts[item.key])}
+                        {isRecording
+                          ? t('settings.pressKey')
+                          : formatKeyLabel(settings.shortcuts[item.key])}
                       </button>
                     </div>
                   );
@@ -856,52 +1063,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* 5. 数据源与备份 */}
+          {/* 5. Sources & Backup */}
           {activeSection === 'sources' && (
             <div className="space-y-5">
-              {renderSectionTitle('数据源与备份', '统一管理四大板块的内容来源与全库云端同步备份。')}
+              {renderSectionTitle(t('settings.navSources'), t('settings.sourcesSubtitle'))}
 
               <div className="grid grid-cols-2 gap-3">
                 {(
                   [
                     {
-                      label: '阅读书库',
-                      count: `${moduleCounts.reading} 本`,
+                      label: t('settings.cardReading'),
+                      count: t('settings.countBooks', { count: moduleCounts.reading }),
                       icon: BookOpen,
                       sourceTab: 'import' as const,
-                      action: '导入书源',
+                      action: t('settings.actionImportBooks'),
                     },
                     {
-                      label: '听书空间',
-                      count: `${moduleCounts.audiobooks} 部`,
+                      label: t('settings.cardAudiobooks'),
+                      count: t('settings.countAudiobooks', { count: moduleCounts.audiobooks }),
                       icon: Headphones,
                       sourceTab: 'audiobooks' as const,
-                      action: '管理听书源',
+                      action: t('settings.actionManageAudiobooks'),
                     },
                     {
-                      label: '播客订阅',
-                      count: `${moduleCounts.podcasts} 档`,
+                      label: t('settings.cardPodcasts'),
+                      count: t('settings.countPodcasts', { count: moduleCounts.podcasts }),
                       icon: Rss,
                       sourceTab: 'podcasts' as const,
-                      action: '订阅播客源',
+                      action: t('settings.actionSubscribePodcasts'),
                     },
                     {
-                      label: '音乐音源',
-                      count: `${moduleCounts.music} 个`,
+                      label: t('settings.cardMusic'),
+                      count: t('settings.countMusic', { count: moduleCounts.music }),
                       icon: Music,
                       sourceTab: 'music' as const,
-                      action: '管理音源',
+                      action: t('settings.actionManageMusic'),
                     },
                   ] as const
                 ).map((card) => {
                   const Icon = card.icon;
                   return (
                     <button
-                      key={card.label}
+                      key={card.sourceTab}
                       type="button"
                       onClick={() => setActiveTab(card.sourceTab)}
                       className="p-3.5 rounded-xl border text-left cursor-pointer hover:border-[var(--accent)] transition-colors space-y-1"
-                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
                     >
                       <div
                         className="flex items-center justify-between text-xs"
@@ -929,8 +1139,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {settings.webdavConfig?.enabled && settings.webdavConfig?.endpointUrl
-                    ? `已连接 WebDAV（${settings.webdavConfig.endpointUrl.replace(/^https?:\/\//, '').split('/')[0]}）`
-                    : '支持一键导出全库 JSON 备份，或前往配置 WebDAV 云同步。'}
+                    ? t('settings.webdavConnected', {
+                        host: settings.webdavConfig.endpointUrl
+                          .replace(/^https?:\/\//, '')
+                          .split('/')[0],
+                      })
+                    : t('settings.webdavDisconnected')}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -940,7 +1154,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs disabled:opacity-60"
                   >
                     <HardDriveDownload className="w-3.5 h-3.5" />
-                    <span>{isExportingBackup ? '导出中...' : '一键导出备份'}</span>
+                    <span>
+                      {isExportingBackup
+                        ? t('settings.exportingBackup')
+                        : t('settings.exportBackupBtn')}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -948,7 +1166,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                    <span>WebDAV 与恢复</span>
+                    <span>{t('settings.webdavAndRestore')}</span>
                   </button>
                 </div>
               </div>
@@ -958,22 +1176,114 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
               />
 
+              {isDesktop && (
+                <div
+                  className="rounded-xl border p-4 space-y-3"
+                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-semibold flex items-center gap-1.5">
+                        <FolderOpen
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: 'var(--accent-text)' }}
+                        />
+                        <span>{t('settings.authorizedFoldersTitle')}</span>
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {t('settings.authorizedFoldersDesc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleAddAuthorizedFolder()}
+                      className="echo-btn-secondary !h-8 !px-2.5 !text-[11px] shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t('settings.addAuthorizedFolder')}</span>
+                    </button>
+                  </div>
+
+                  {authorizedFolders.length === 0 ? (
+                    <div
+                      className="rounded-lg border border-dashed py-4 px-3 text-center text-[11px]"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                    >
+                      {t('settings.authorizedFoldersEmpty')}
+                    </div>
+                  ) : (
+                    <div
+                      className="rounded-lg border divide-y overflow-hidden"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      {authorizedFolders.map((dir) => {
+                        const busy = rescanningFolder === dir;
+                        return (
+                          <div
+                            key={dir}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                          >
+                            <span className="font-mono text-[11px] truncate min-w-0 flex-1">
+                              {dir}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={Boolean(rescanningFolder)}
+                                onClick={() => void handleRescanAuthorizedFolder(dir)}
+                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] disabled:opacity-50"
+                              >
+                                {busy ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {busy
+                                    ? t('settings.rescanningFolder')
+                                    : t('settings.rescanFolder')}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleRevokeAuthorizedFolder(dir)}
+                                aria-label={t('settings.revokeFolder')}
+                                title={t('settings.revokeFolder')}
+                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] text-rose-500"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{t('settings.revokeFolder')}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div
                 className="rounded-xl border p-4 space-y-3"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
                 <div className="space-y-0.5">
-                  <div className="text-xs font-semibold">书源 / 音源 / 自定义 AI API 迁移</div>
+                  <div className="text-xs font-semibold">{t('settings.migrationTitle')}</div>
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    仅导出与合并已保存的书源、远程音源、AI API 与 Audiobookshelf 配置，方便多设备快速迁移；导入时自动去重且不会覆盖本地已有密钥。
+                    {t('settings.migrationDesc')}
                   </p>
                   <div
                     key={bookSourcesRevision}
                     className="text-[11px] font-tabular pt-0.5"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    当前可导出：{loadSavedBookSources().length} 个已存书源 ·{' '}
-                    {musicSources.filter((m) => m.type !== 'local').length} 个远程音源
+                    {t('settings.migrationExportable', {
+                      books: loadSavedBookSources().length,
+                      music: musicSources.filter((m) => m.type !== 'local').length,
+                    })}
                   </div>
                 </div>
 
@@ -985,7 +1295,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer"
                   />
                   <span style={{ color: 'var(--text-secondary)' }}>
-                    导出时包含 API Key / Token / 密码（默认脱敏）
+                    {t('settings.includeSecretsLabel')}
                   </span>
                 </label>
 
@@ -1008,7 +1318,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>导出源与 AI 配置</span>
+                    <span>{t('settings.exportConfigBtn')}</span>
                   </button>
                   <button
                     type="button"
@@ -1016,20 +1326,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <Upload className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                    <span>导入源与 AI 配置</span>
+                    <span>{t('settings.importConfigBtn')}</span>
                   </button>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 6. 软件更新 */}
+          {/* 6. Software Update */}
           {activeSection === 'update' && (
             <div className="space-y-5 min-w-0 max-w-full">
-              {renderSectionTitle(
-                '软件更新',
-                '查看当前版本并检查 GitHub Releases 最新稳定版；iOS 侧载版不支持后台静默自更新，需下载新版 IPA 覆盖安装。'
-              )}
+              {renderSectionTitle(t('settings.navUpdate'), t('settings.updateSubtitle'))}
 
               <div
                 className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
@@ -1037,17 +1344,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <div className="flex items-start justify-between gap-2 min-w-0">
                   <div className="min-w-0">
-                    <div className="text-sm font-bold">EchoShelf · 回声</div>
-                    <div className="text-xs mt-0.5 font-tabular" style={{ color: 'var(--text-muted)' }}>
-                      当前版本：v{APP_VERSION}
+                    <div className="text-sm font-bold">{t('mini.title')}</div>
+                    <div
+                      className="text-xs mt-0.5 font-tabular"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {t('settings.currentVersionLabel', { version: APP_VERSION })}
                     </div>
                   </div>
-                  {updateAvailable && (
+                  {updateAvailable && updateLatestVersion && (
                     <span
                       className="text-xs px-2.5 py-1 rounded-full font-semibold shrink-0"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-text)',
+                      }}
                     >
-                      发现新版 v{updateLatestVersion}
+                      {t('update.newVersionShort', { version: updateLatestVersion })}
                     </span>
                   )}
                   {currentUpdateInfo?.ignored && (
@@ -1055,7 +1368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="text-[11px] px-2 py-1 rounded-full font-medium shrink-0"
                       style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
                     >
-                      已忽略 v{currentUpdateInfo.latestVersion}
+                      {t('settings.ignoredBadge', { version: currentUpdateInfo.latestVersion })}
                     </span>
                   )}
                 </div>
@@ -1066,7 +1379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>正在检查 GitHub Releases 最新版本...</span>
+                    <span>{t('settings.checkingReleases')}</span>
                   </div>
                 )}
 
@@ -1075,20 +1388,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="text-xs leading-relaxed break-words"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    {updateAvailable
-                      ? `发现新版本 v${updateLatestVersion}（当前 v${APP_VERSION}），可通过下方入口下载并覆盖安装。`
+                    {updateAvailable && updateLatestVersion
+                      ? t('settings.updateFoundDesc', {
+                          latest: updateLatestVersion,
+                          current: APP_VERSION,
+                        })
                       : currentUpdateInfo.ignored
-                        ? `已忽略新版 v${currentUpdateInfo.latestVersion} 的更新提醒，可在下方恢复。`
-                        : `当前已是最新版本（v${currentUpdateInfo.latestVersion}）。`}
+                        ? t('settings.updateIgnoredDesc', {
+                            version: currentUpdateInfo.latestVersion,
+                          })
+                        : t('settings.updateUpToDateDesc', {
+                            version: currentUpdateInfo.latestVersion,
+                          })}
                   </div>
                 )}
 
-                {updateAvailable && (
+                {updateAvailable && updateLatestVersion && (
                   <div
                     className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
-                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
                   >
-                    <div className="text-xs font-semibold">更新入口</div>
+                    <div className="text-xs font-semibold">{t('settings.updateEntryTitle')}</div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1096,7 +1419,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="echo-btn-primary !h-9 !text-xs"
                       >
                         <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>查看更新详情</span>
+                        <span>{t('settings.viewUpdateDetails')}</span>
                       </button>
                       <a
                         href={updateDownloadUrl}
@@ -1105,7 +1428,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="echo-btn-secondary !h-9 !text-xs"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
+                        <span>
+                          {isIosClient
+                            ? t('updateModal.downloadLatestIpa')
+                            : t('updateModal.goDownloadNew')}
+                        </span>
                       </a>
                       {isIosClient && (
                         <>
@@ -1115,7 +1442,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className="echo-btn-secondary !h-9 !text-xs"
                           >
                             <Copy className="w-3.5 h-3.5" />
-                            <span>复制 AltStore 源</span>
+                            <span>{t('settings.copyAltStoreShort')}</span>
                           </button>
                           <a
                             href={ALTSTORE_SOURCE_URL}
@@ -1124,7 +1451,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className="echo-btn-secondary !h-9 !text-xs"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
-                            <span>打开 AltStore 源</span>
+                            <span>{t('updateModal.openAltStoreSource')}</span>
                           </a>
                         </>
                       )}
@@ -1136,7 +1463,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="text-[11px] underline cursor-pointer"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        忽略此版本（不再提醒 v{updateLatestVersion}）
+                        {t('updateModal.ignoreVersion', { version: updateLatestVersion })}
                       </button>
                     </div>
                   </div>
@@ -1145,7 +1472,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {currentUpdateInfo?.ignored && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span style={{ color: 'var(--text-muted)' }}>
-                      已忽略新版 v{currentUpdateInfo.latestVersion} 的提醒。
+                      {t('settings.updateIgnoredShortDesc', {
+                        version: currentUpdateInfo.latestVersion,
+                      })}
                     </span>
                     <button
                       type="button"
@@ -1153,7 +1482,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="underline cursor-pointer"
                       style={{ color: 'var(--accent-text)' }}
                     >
-                      恢复提醒
+                      {t('settings.restoreReminderShort')}
                     </button>
                   </div>
                 )}
@@ -1161,15 +1490,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {isIosClient && (
                   <div
                     className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
-                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
                   >
-                    <div className="text-xs font-semibold">iOS 侧载版更新说明</div>
+                    <div className="text-xs font-semibold">{t('updateModal.iosGuideTitle')}</div>
                     <p
                       className="text-[11px] leading-relaxed break-words"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      iOS 侧载 .ipa 无法后台静默自更新。请下载新版 IPA 后使用 AltStore / SideStore 或
-                      iloader 覆盖安装（保留本地数据）。
+                      {t('settings.iosUpdateDesc')}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <a
@@ -1179,7 +1510,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="echo-btn-secondary !h-9 !text-xs"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>下载最新 IPA</span>
+                        <span>{t('updateModal.downloadLatestIpa')}</span>
                       </a>
                       <button
                         type="button"
@@ -1187,7 +1518,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="echo-btn-secondary !h-9 !text-xs"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        <span>复制 AltStore 源地址</span>
+                        <span>{t('updateModal.copyAltStoreSource')}</span>
                       </button>
                       <a
                         href={ALTSTORE_SOURCE_URL}
@@ -1196,7 +1527,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="echo-btn-secondary !h-9 !text-xs"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>打开 AltStore 源</span>
+                        <span>{t('updateModal.openAltStoreSource')}</span>
                       </a>
                     </div>
                     <div
@@ -1215,7 +1546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={(e) => updateSettings({ autoCheckUpdate: e.target.checked })}
                     className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
                   />
-                  <span>启动时自动检查新版本更新</span>
+                  <span>{t('settings.autoCheckUpdateLabel')}</span>
                 </label>
 
                 <div className="pt-1 flex flex-wrap gap-2">
@@ -1225,8 +1556,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => void handleCheckUpdate(true)}
                     className="echo-btn-primary !h-9 !text-xs disabled:opacity-60"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                    <span>{isCheckingUpdate ? '检查中...' : '立即检查更新'}</span>
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`}
+                    />
+                    <span>
+                      {isCheckingUpdate
+                        ? t('settings.checkingShort')
+                        : t('settings.checkUpdateNow')}
+                    </span>
                   </button>
                   {onOpenInstall && (
                     <button
@@ -1235,7 +1572,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="echo-btn-secondary !h-9 !text-xs"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>客户端下载</span>
+                      <span>{t('settings.clientDownloads')}</span>
                     </button>
                   )}
                 </div>
@@ -1243,10 +1580,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* 7. 关于 EchoShelf */}
+          {/* 7. About EchoShelf */}
           {activeSection === 'about' && (
             <div className="space-y-5 min-w-0 max-w-full">
-              {renderSectionTitle('关于 EchoShelf', '开源跨平台数字阅读、有声书、播客与音乐工作空间。')}
+              {renderSectionTitle(t('settings.navAbout'), t('settings.aboutSubtitle'))}
 
               <div
                 className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
@@ -1256,7 +1593,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="text-xs leading-relaxed break-words"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  EchoShelf · 回声（v{APP_VERSION}）将电子书阅读、有声书聆听、播客订阅与音乐播放整合在统一轻盈的本地优先体验中。
+                  {t('settings.aboutIntro', { version: APP_VERSION })}
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
@@ -1265,7 +1602,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <BarChart3 className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                    <span>听读统计</span>
+                    <span>{t('settings.listeningStats')}</span>
                   </button>
                   <button
                     type="button"
@@ -1273,7 +1610,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <Compass className="w-3.5 h-3.5" />
-                    <span>快速引导</span>
+                    <span>{t('settings.quickGuide')}</span>
                   </button>
                   <button
                     type="button"
@@ -1281,124 +1618,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="echo-btn-secondary !h-9 !text-xs"
                   >
                     <Info className="w-3.5 h-3.5" />
-                    <span>版本详情与开源协议</span>
+                    <span>{t('settings.versionAndLicense')}</span>
                   </button>
                 </div>
               </div>
 
               <div
-                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
+                className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 w-full min-w-0 max-w-lg"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold min-w-0">
-                    <RefreshCw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                    <span>检查更新</span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <span>{t('settings.currentVersionShort', { version: APP_VERSION })}</span>
+                    {updateAvailable && updateLatestVersion && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                      >
+                        {t('updateModal.newVersionFound', { version: updateLatestVersion })}
+                      </span>
+                    )}
                   </div>
-                  <span
-                    className="text-[11px] font-tabular shrink-0"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    当前 v{APP_VERSION}
-                  </span>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings.navUpdate')}
+                  </p>
                 </div>
-
-                {updateAvailable ? (
-                  <div className="space-y-2 min-w-0 max-w-full">
-                    <div
-                      className="flex items-center gap-1.5 text-xs font-semibold"
-                      style={{ color: 'var(--accent-text)' }}
-                    >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>发现新版本 v{updateLatestVersion}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={onOpenUpdate}
-                        className="echo-btn-primary !h-9 !text-xs"
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>查看更新详情</span>
-                      </button>
-                      <a
-                        href={updateDownloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{isIosClient ? '下载最新 IPA' : '前往下载新版'}</span>
-                      </a>
-                      {isIosClient && (
-                        <a
-                          href={ALTSTORE_SOURCE_URL}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="echo-btn-secondary !h-9 !text-xs"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>AltStore / SideStore 源</span>
-                        </a>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleIgnoreUpdate}
-                        className="text-[11px] underline cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        忽略此版本
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2 min-w-0 max-w-full">
-                    <p
-                      className="text-[11px] leading-relaxed break-words"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {isCheckingUpdate
-                        ? '正在检查 GitHub Releases 最新版本...'
-                        : currentUpdateInfo?.ignored
-                          ? `已忽略新版 v${currentUpdateInfo.latestVersion} 的提醒。`
-                          : currentUpdateInfo
-                            ? `当前已是最新版本（v${currentUpdateInfo.latestVersion}）。`
-                            : '点击下方按钮检查新版 IPA / 客户端更新。'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isCheckingUpdate}
-                        onClick={() => void handleCheckUpdate(true)}
-                        className="echo-btn-secondary !h-9 !text-xs disabled:opacity-60"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                        <span>{isCheckingUpdate ? '检查中...' : '检查更新'}</span>
-                      </button>
-                      {currentUpdateInfo?.ignored && (
-                        <button
-                          type="button"
-                          onClick={handleRestoreUpdate}
-                          className="text-[11px] underline cursor-pointer"
-                          style={{ color: 'var(--accent-text)' }}
-                        >
-                          恢复提醒
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {isIosClient && (
-                  <div
-                    className="text-[11px] font-mono break-all pt-1 border-t"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                  >
-                    AltStore / SideStore 源：{ALTSTORE_SOURCE_URL}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('update')}
+                  className="echo-btn-secondary !h-9 !text-xs shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t('settings.goCheckUpdate')}</span>
+                </button>
               </div>
             </div>
           )}

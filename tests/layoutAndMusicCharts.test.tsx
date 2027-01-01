@@ -139,7 +139,7 @@ describe('Layout overflow guards, MiniPlayer scrim/clipping, and MusicView chart
     const text = container.textContent ?? '';
     expect(text).toContain('热门榜单 · 发现');
     expect(text).toContain('当前暂无可搜索音源');
-    expect(text).toContain('落雪 / 纯解析型 JS 音源仅支持解析播放');
+    expect(text).toContain('洛雪 / 纯解析型 JS 音源仅支持解析播放');
     expect(text).toContain('解析播放');
     expect(text).toContain('仅取流');
     expect(text).toContain('晴天');

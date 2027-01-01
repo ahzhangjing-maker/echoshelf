@@ -20,7 +20,7 @@ test('loads the bookshelf and navigates primary views', async ({ page }) => {
 
   await subNav.getByRole('button', { name: '导入书源' }).click();
   await expect(
-    page.getByPlaceholder('粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接...')
+    page.getByPlaceholder('粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接…')
   ).toBeVisible();
   await page.getByRole('button', { name: '本地文件', exact: true }).click();
   await expect(page.getByText('本地电子书拖拽导入')).toBeVisible();
@@ -156,13 +156,13 @@ test('switches appearance theme in Settings and persists across reload', async (
   await page.goto('/');
   await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '设置' }).click();
 
-  const themeSelect = page.locator('select[aria-label="外观主题"]');
-  await expect(themeSelect).toBeVisible();
+  const themeGroup = page.locator('[role="group"][aria-label="外观主题"]');
+  await expect(themeGroup).toBeVisible();
 
-  await themeSelect.selectOption('sepia');
+  await themeGroup.getByRole('button', { name: /护眼/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'sepia');
 
-  await themeSelect.selectOption('vinyl');
+  await themeGroup.getByRole('button', { name: /夜读/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'vinyl');
 
   await page.reload();
@@ -202,14 +202,16 @@ test('isolates Escape key on search input and opens/closes command palette', asy
 test('exposes OPML batch import controls in Podcasts view', async ({ page }) => {
   await page.goto('/');
   await page.locator('nav[aria-label="核心功能"]').getByRole('button', { name: '播客' }).click();
+  await page.getByRole('button', { name: '更多', exact: true }).click();
   await expect(page.getByRole('button', { name: '导入 OPML' })).toBeVisible({ timeout: 10_000 });
 });
 
 test('exposes Obsidian and Anki PKM export controls in Notes view', async ({ page }) => {
   await page.goto('/');
   await page.locator('nav[aria-label="板块内导航"]').getByRole('button', { name: '笔记划线' }).click();
-  await expect(page.getByRole('button', { name: 'Obsidian', exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole('button', { name: 'Anki', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '更多导出' }).click();
+  await expect(page.getByRole('button', { name: /Obsidian/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /Anki/ })).toBeVisible();
 });
 
 test('renders pre-synthesis estimate card in Audiobook Studio', async ({ page }) => {
@@ -228,7 +230,7 @@ test('exposes Book Mind Map outline, copy, and Markmap export in AI Companion', 
     timeout: 10_000,
   });
   await expect(page.getByRole('button', { name: '复制大纲' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '导出 Markmap / XMind (.md)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /导出 Markmap \/ XMind/ })).toBeVisible();
 });
 
 test('opens reader full-book search via Cmd/Ctrl+F and exposes custom font import', async ({

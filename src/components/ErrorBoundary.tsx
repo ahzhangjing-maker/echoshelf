@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { resolveLocale, translate } from '../i18n';
 import { BrandLogo } from './BrandLogo';
 
 interface ErrorBoundaryState {
@@ -19,7 +20,7 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error instanceof Error ? error.message : '页面渲染时发生意外异常',
+      message: error instanceof Error ? error.message : '',
     };
   }
 
@@ -29,6 +30,9 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const locale = resolveLocale('auto');
+      const fallbackMessage =
+        this.state.message || translate(locale, 'errorBoundary.unexpectedError');
       return (
         <div
           role="alert"
@@ -43,9 +47,12 @@ export class ErrorBoundary extends React.Component<
             <BrandLogo size={34} decorative />
             <AlertTriangle className="w-6 h-6 text-[var(--accent-text)]" />
           </div>
-          <h2 className="font-serif-editorial text-lg font-bold">EchoShelf · 回声视图遇到意外异常</h2>
+          <h2 className="font-serif-editorial text-lg font-bold">
+            {translate(locale, 'errorBoundary.title')}
+          </h2>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            {this.state.message}（你的本地书籍、播放进度和笔记均已安全保留）
+            {fallbackMessage}
+            {translate(locale, 'errorBoundary.dataSafeNote')}
           </p>
           <button
             type="button"
@@ -57,7 +64,7 @@ export class ErrorBoundary extends React.Component<
             style={{ backgroundColor: 'var(--accent)' }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>恢复视图</span>
+            <span>{translate(locale, 'errorBoundary.recoverBtn')}</span>
           </button>
         </div>
       );

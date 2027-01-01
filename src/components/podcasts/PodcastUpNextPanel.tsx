@@ -81,7 +81,7 @@ export const PodcastUpNextPanel: React.FC<PodcastUpNextPanelProps> = React.memo(
                       type="button"
                       disabled={qIdx === 0}
                       onClick={() => onMoveItem(item.id, 'up')}
-                      aria-label="上移"
+                      aria-label={translate(resolvedLocale, 'pQueue.moveUp')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
                       style={{ color: 'var(--text-muted)' }}
                     >
@@ -91,7 +91,7 @@ export const PodcastUpNextPanel: React.FC<PodcastUpNextPanelProps> = React.memo(
                       type="button"
                       disabled={qIdx === items.length - 1}
                       onClick={() => onMoveItem(item.id, 'down')}
-                      aria-label="下移"
+                      aria-label={translate(resolvedLocale, 'pQueue.moveDown')}
                       className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer disabled:opacity-30"
                       style={{ color: 'var(--text-muted)' }}
                     >
@@ -103,7 +103,7 @@ export const PodcastUpNextPanel: React.FC<PodcastUpNextPanelProps> = React.memo(
                   <button
                     type="button"
                     onClick={() => onRemoveItem(item.id)}
-                    aria-label="移除"
+                    aria-label={translate(resolvedLocale, 'pQueue.remove')}
                     className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >

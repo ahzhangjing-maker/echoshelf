@@ -132,7 +132,7 @@ export const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
 export const DEFAULT_SETTINGS: PlayerSettings = {
   locale: 'auto',
   theme: 'paper',
-  accentPreset: 'terracotta',
+  accentPreset: 'wave',
   playbackRate: 1.0,
   ttsRate: 1.0,
   ttsPitch: 1.0,

@@ -4,11 +4,13 @@ import {
   emitMiniBarState,
   listenDesktopTrayActions,
   listenMiniBarStateRequests,
-  showDesktopMainWindow,
   syncDesktopCloseToTray,
-  syncDesktopMediaHotkeys,
   type NativeTrayAction,
 } from '../utils/desktopBridge';
+import {
+  dispatchActiveMediaAction,
+  updateMediaChannelState,
+} from './activeMediaChannel';
 import {
   listenMobileMediaActions,
   stopAndroidMediaNotification,
@@ -134,18 +136,35 @@ export function usePlatformBridge(
     broadcastMiniBarState();
   }, [broadcastMiniBarState, currentSentenceIndex]);
 
+  // Keep unified active media channel synced for book/podcast playback + OS media hotkeys
+  useEffect(() => {
+    updateMediaChannelState('book', {
+      hasItem: Boolean(activeBook),
+      isPlaying,
+      lastPlayedAt: activeBook?.lastPlayedAt ?? 0,
+      handlers: {
+        togglePlay: () => nativeActionHandlersRef.current.togglePlay(),
+        play: () => {
+          void nativeActionHandlersRef.current.play();
+        },
+        pause: () => nativeActionHandlersRef.current.pause(),
+        prev: () => nativeActionHandlersRef.current.prevChapter(),
+        next: () => nativeActionHandlersRef.current.nextChapter(),
+        skipBack: () => nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec),
+        skipForward: () => nativeActionHandlersRef.current.skipBy(settingsRef.current.skipForwardSec),
+      },
+    });
+  }, [activeBook?.id, activeBook?.lastPlayedAt, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      updateMediaChannelState('book', { isPlaying: false, handlers: null });
+    };
+  }, []);
+
   useEffect(() => {
     const dispatch = (action: NativeTrayAction) => {
-      const h = nativeActionHandlersRef.current;
-      if (action === 'play') void h.play();
-      else if (action === 'pause') h.pause();
-      else if (action === 'toggle-play') h.togglePlay();
-      else if (action === 'prev-chapter') h.prevChapter();
-      else if (action === 'next-chapter') h.nextChapter();
-      else if (action === 'skip-back') h.skipBy(-settingsRef.current.skipBackSec);
-      else if (action === 'skip-forward') h.skipBy(settingsRef.current.skipForwardSec);
-      else if (action === 'show-main') void showDesktopMainWindow();
-      else if (action === 'stop') h.pause();
+      dispatchActiveMediaAction(action);
     };
     let disposed = false;
     let unlistenDesktop: (() => void) | null = null;
@@ -181,15 +200,6 @@ export function usePlatformBridge(
       unlistenMiniReq?.();
     };
   }, []);
-
-  // Register OS media keys only during active playback so idle EchoShelf never hijacks
-  // Spotify / browser media keys (P1-24).
-  useEffect(() => {
-    void syncDesktopMediaHotkeys(isPlaying);
-    return () => {
-      void syncDesktopMediaHotkeys(false);
-    };
-  }, [isPlaying]);
 
   const hasPlayedOnceRef = useRef(false);
   useEffect(() => {
@@ -301,7 +311,7 @@ export function usePlatformBridge(
   const hasActiveBook = Boolean(activeBook);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -326,7 +336,7 @@ export function usePlatformBridge(
       const sc = settingsRef.current.shortcuts;
       if (matchesShortcut(e, sc.togglePlay)) {
         e.preventDefault();
-        nativeActionHandlersRef.current.togglePlay();
+        dispatchActiveMediaAction('toggle-play');
       } else if (matchesShortcut(e, sc.skipBack)) {
         e.preventDefault();
         nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec);

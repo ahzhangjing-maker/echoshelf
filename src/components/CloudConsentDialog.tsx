@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
 import {
   type CloudConsentRequest,
@@ -13,7 +14,10 @@ interface PendingConsent {
 }
 
 export const CloudConsentDialog: React.FC = () => {
+  const { t } = useEchoShelf();
   const [queue, setQueue] = useState<PendingConsent[]>([]);
+  const queueRef = useRef<PendingConsent[]>([]);
+  queueRef.current = queue;
   const current = queue[0] ?? null;
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -26,6 +30,9 @@ export const CloudConsentDialog: React.FC = () => {
     );
     return () => {
       setCloudConsentHandler(null);
+      for (const item of queueRef.current) {
+        item.resolve(false);
+      }
     };
   }, []);
 
@@ -39,7 +46,8 @@ export const CloudConsentDialog: React.FC = () => {
 
   useEffect(() => {
     if (current) {
-      window.setTimeout(() => cancelBtnRef.current?.focus(), 0);
+      const timer = window.setTimeout(() => cancelBtnRef.current?.focus(), 0);
+      return () => window.clearTimeout(timer);
     }
   }, [current]);
 
@@ -74,18 +82,19 @@ export const CloudConsentDialog: React.FC = () => {
           </div>
           <div className="min-w-0 space-y-1">
             <h2 id="cloud-consent-title" className="text-sm font-semibold">
-              云端数据发送确认
+              {t('cloudConsent.title')}
             </h2>
             <p
               id="cloud-consent-desc"
               className="text-xs leading-relaxed"
               style={{ color: 'var(--text-secondary)' }}
             >
-              即将向外部云端服务{' '}
+              {t('cloudConsent.sendingPrefix')}{' '}
               <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                「{current.req.serviceLabel}」
+                {current.req.serviceLabel}
               </span>{' '}
-              <span className="font-mono text-[11px]">({current.req.host})</span> 发送数据：
+              <span className="font-mono text-[11px]">({current.req.host})</span>{' '}
+              {t('cloudConsent.sendingSuffix')}
             </p>
           </div>
         </div>
@@ -102,7 +111,7 @@ export const CloudConsentDialog: React.FC = () => {
         </div>
 
         <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          EchoShelf 默认本地优先。选择“允许发送”将记住对该服务的授权（可在设置中随时重置）。
+          {t('cloudConsent.localFirstFootnote')}
         </p>
 
         <div className="flex items-center justify-end gap-2 pt-1">
@@ -116,7 +125,7 @@ export const CloudConsentDialog: React.FC = () => {
               color: 'var(--text-secondary)',
             }}
           >
-            拒绝并取消
+            {t('cloudConsent.rejectBtn')}
           </button>
           <button
             type="button"
@@ -124,7 +133,7 @@ export const CloudConsentDialog: React.FC = () => {
             className="px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
             style={{ backgroundColor: 'var(--accent)' }}
           >
-            允许发送
+            {t('cloudConsent.allowBtn')}
           </button>
         </div>
       </div>

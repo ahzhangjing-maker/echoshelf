@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import type { I18nKey } from '../i18n';
 import { PronunciationManagerPanel } from '../components/PronunciationManagerPanel';
 import { VoicePresetBindingPanel } from './voice/VoicePresetBindingPanel';
 import { VoiceWorkshopHeader } from './voice/VoiceWorkshopHeader';
@@ -38,7 +39,7 @@ import { generateId } from '../utils/format';
 interface DiscoveredLocalService {
   id: string;
   kind: 'tts' | 'llm';
-  label: string;
+  labelKey: I18nKey;
   baseUrl: string;
   model: string;
   defaultVoice?: string;
@@ -48,7 +49,7 @@ interface DiscoveredLocalService {
 const LOCAL_PROBE_TARGETS: {
   id: string;
   kind: 'tts' | 'llm';
-  label: string;
+  labelKey: I18nKey;
   probeUrl: string;
   baseUrl: string;
   model: string;
@@ -57,7 +58,7 @@ const LOCAL_PROBE_TARGETS: {
   {
     id: 'kokoro',
     kind: 'tts',
-    label: 'Kokoro-FastAPI (本地开源神经语音)',
+    labelKey: 'voice.probeKokoro',
     probeUrl: 'http://127.0.0.1:8880/v1/models',
     baseUrl: 'http://127.0.0.1:8880/v1',
     model: 'kokoro',
@@ -66,7 +67,7 @@ const LOCAL_PROBE_TARGETS: {
   {
     id: 'piper',
     kind: 'tts',
-    label: 'OpenedAI-Speech / Piper (轻量本地 TTS)',
+    labelKey: 'voice.probePiper',
     probeUrl: 'http://127.0.0.1:8000/v1/models',
     baseUrl: 'http://127.0.0.1:8000/v1',
     model: 'tts-1',
@@ -75,7 +76,7 @@ const LOCAL_PROBE_TARGETS: {
   {
     id: 'edge-tts',
     kind: 'tts',
-    label: 'Edge-TTS OpenAI 兼容代理',
+    labelKey: 'voice.probeEdgeTts',
     probeUrl: 'http://127.0.0.1:5050/v1/models',
     baseUrl: 'http://127.0.0.1:5050/v1',
     model: 'tts-1',
@@ -84,7 +85,7 @@ const LOCAL_PROBE_TARGETS: {
   {
     id: 'ollama',
     kind: 'llm',
-    label: 'Ollama 本地开源大模型 (AI 伴读)',
+    labelKey: 'voice.probeOllama',
     probeUrl: 'http://127.0.0.1:11434/api/tags',
     baseUrl: 'http://127.0.0.1:11434/v1',
     model: 'qwen2.5:7b',
@@ -92,21 +93,18 @@ const LOCAL_PROBE_TARGETS: {
   {
     id: 'lmstudio',
     kind: 'llm',
-    label: 'LM Studio 本地大模型 (AI 伴读)',
+    labelKey: 'voice.probeLmStudio',
     probeUrl: 'http://127.0.0.1:1234/v1/models',
     baseUrl: 'http://127.0.0.1:1234/v1',
     model: 'local-model',
   },
 ];
 
-const DEFAULT_AUDITION_TEXT =
-  '欢迎来到 EchoShelf · 回声。让每一本书，都被听见。窗外细雨微凉，翻开一页好书，让声音陪你慢慢沉入故事之中。';
-
-const EMOTION_CHIPS = [
-  '温暖从容、富有叙事感',
-  '轻柔舒缓、适合深夜助眠',
-  '悬疑低沉、节奏紧凑',
-  '明快生动、富有对话表现力',
+const EMOTION_CHIP_KEYS: I18nKey[] = [
+  'voice.emotionWarm',
+  'voice.emotionSleep',
+  'voice.emotionSuspense',
+  'voice.emotionLively',
 ];
 
 const VoiceCatalogRow = React.memo<{
@@ -114,7 +112,8 @@ const VoiceCatalogRow = React.memo<{
   isSelected: boolean;
   onSelect: (voice: UnifiedVoice) => void;
   onAudition: (voice: UnifiedVoice) => void;
-}>(({ voice: v, isSelected, onSelect, onAudition }) => (
+  t: (key: I18nKey, params?: Record<string, string | number>) => string;
+}>(({ voice: v, isSelected, onSelect, onAudition, t }) => (
   <div
     onClick={() => onSelect(v)}
     className="p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all"
@@ -133,9 +132,9 @@ const VoiceCatalogRow = React.memo<{
           {v.category}
         </span>
         <span style={{ color: 'var(--text-muted)' }}>{v.lang}</span>
-        {v.isLocal && <span style={{ color: 'var(--success)' }}>· 本地</span>}
+        {v.isLocal && <span style={{ color: 'var(--success)' }}>{t('voice.badgeLocal')}</span>}
         {v.supportsAudioExport && (
-          <span style={{ color: 'var(--accent-text)' }}>· 可导出MP3</span>
+          <span style={{ color: 'var(--accent-text)' }}>{t('voice.badgeExportMp3')}</span>
         )}
       </div>
     </div>
@@ -149,7 +148,7 @@ const VoiceCatalogRow = React.memo<{
       style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)' }}
     >
       <Play className="w-3 h-3 fill-current" />
-      <span>试听</span>
+      <span>{t('voice.auditionBtn')}</span>
     </button>
   </div>
 ));
@@ -166,9 +165,12 @@ export const VoiceWorkshopView: React.FC = () => {
     applyVoicePreset,
     bindVoicePresetToBook,
     resolvedLocale,
+    t,
     showToast,
   } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
+  const defaultLang = resolvedLocale === 'en' ? 'en-US' : 'zh-CN';
+  const preferredVoiceLang = resolvedLocale === 'en' ? 'en' : 'zh';
 
   const [healthList, setHealthList] = useState<TTSEngineHealth[]>([]);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
@@ -185,26 +187,32 @@ export const VoiceWorkshopView: React.FC = () => {
 
   // Audition & Preset composer state
   const [selectedVoice, setSelectedVoice] = useState<UnifiedVoice | null>(null);
-  const [auditionText, setAuditionText] = useState(DEFAULT_AUDITION_TEXT);
+  const [auditionText, setAuditionText] = useState(() => t('voice.defaultAuditionText'));
   const [draftRate, setDraftRate] = useState(settings.ttsRate);
   const [draftPitch, setDraftPitch] = useState(settings.ttsPitch);
   const [draftVolume, setDraftVolume] = useState(settings.volume);
-  const [draftEmotion, setDraftEmotion] = useState('温暖从容、富有叙事感');
+  const [draftEmotion, setDraftEmotion] = useState(() => t('voice.emotionWarm'));
   const [presetName, setPresetName] = useState('');
   const [isAuditioning, setIsAuditioning] = useState(false);
   const [auditionNote, setAuditionNote] = useState<string | null>(null);
 
+  const refreshSeqRef = useRef(0);
+
   const runHealthAndVoicesRefresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     setIsCheckingHealth(true);
     try {
       const [h, v] = await Promise.all([
         checkAllTtsEnginesHealth(settings.ttsConfig),
         listAllUnifiedVoices(settings.ttsConfig),
       ]);
+      if (seq !== refreshSeqRef.current) return;
       setHealthList(h);
       setVoices(v);
     } finally {
-      setIsCheckingHealth(false);
+      if (seq === refreshSeqRef.current) {
+        setIsCheckingHealth(false);
+      }
     }
   }, [settings.ttsConfig]);
 
@@ -239,7 +247,7 @@ export const VoiceWorkshopView: React.FC = () => {
   const handleAudition = async (voiceOverride?: UnifiedVoice) => {
     const targetVoice = voiceOverride ?? selectedVoice;
     const engineId: TTSEngineId = targetVoice?.engineId ?? settings.ttsConfig.primaryEngine;
-    const sample = auditionText.trim() || DEFAULT_AUDITION_TEXT;
+    const sample = auditionText.trim() || t('voice.defaultAuditionText');
     setIsAuditioning(true);
     setAuditionNote(null);
     try {
@@ -248,7 +256,7 @@ export const VoiceWorkshopView: React.FC = () => {
         engineId,
         {
           voiceId: targetVoice?.id || undefined,
-          lang: targetVoice?.lang || 'zh-CN',
+          lang: targetVoice?.lang || defaultLang,
           rate: draftRate,
           pitch: draftPitch,
           volume: draftVolume,
@@ -257,12 +265,13 @@ export const VoiceWorkshopView: React.FC = () => {
         settings.ttsConfig
       );
       if (res.fellBack) {
-        const msg = `主引擎暂不可用（${res.fallbackReason || '连接失败'}），已自动切换备用引擎完成试听。`;
+        const reason = res.fallbackReason || t('voice.auditionFallbackReason');
+        const msg = t('voice.auditionFallbackToast', { reason });
         setAuditionNote(msg);
         showToast(msg, 'warning');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '语音试听失败';
+      const msg = err instanceof Error ? err.message : t('voice.auditionFailed');
       setAuditionNote(msg);
       showToast(msg, 'error');
     } finally {
@@ -285,19 +294,22 @@ export const VoiceWorkshopView: React.FC = () => {
 
   const handleSavePreset = (e: React.FormEvent) => {
     e.preventDefault();
-    const name = presetName.trim() || `${selectedVoice?.name.slice(0, 14) || '自定义'} · ${draftRate}x`;
+    const fallbackName = selectedVoice?.name.slice(0, 14) || t('voice.customPresetFallback');
+    const name = presetName.trim() || `${fallbackName} · ${draftRate}x`;
     const newPreset: VoicePreset = {
       id: generateId('vp'),
       name,
       engineId: selectedVoice?.engineId ?? settings.ttsConfig.primaryEngine,
       voiceId: selectedVoice?.id ?? settings.ttsVoiceURI,
-      lang: selectedVoice?.lang || 'zh-CN',
+      lang: selectedVoice?.lang || defaultLang,
       rate: draftRate,
       pitch: draftPitch,
       volume: draftVolume,
       emotion: draftEmotion.trim() || undefined,
       tags: [
-        selectedVoice?.engineId === 'openai-compat' ? '神经语音' : '系统音色',
+        selectedVoice?.engineId === 'openai-compat'
+          ? t('voice.tagNeural')
+          : t('voice.tagSystem'),
         `${draftRate}x`,
       ],
     };
@@ -315,18 +327,19 @@ export const VoiceWorkshopView: React.FC = () => {
   };
 
   const handleAutoPickNaturalVoice = () => {
-    const best = pickBestNaturalSystemVoice(availableVoices, 'zh');
+    const best = pickBestNaturalSystemVoice(availableVoices, preferredVoiceLang);
     if (!best) {
-      showToast('当前环境未检测到可用系统音色', 'warning');
+      showToast(t('voice.noSystemVoicesToast'), 'warning');
       return;
     }
     updateSettings({ ttsVoiceURI: best.voiceURI });
     const match = voices.find((v) => v.id === best.voiceURI);
     if (match) setSelectedVoice(match);
-    showToast(`已为你优选当前最自然系统人声：${best.name}`, 'success');
+    showToast(t('voice.pickedNaturalVoiceToast', { name: best.name }), 'success');
   };
 
   const handleAutoProbeLocalServices = async () => {
+    if (isProbingLocal) return;
     setIsProbingLocal(true);
     setHasProbedLocal(true);
     try {
@@ -356,7 +369,7 @@ export const VoiceWorkshopView: React.FC = () => {
             return {
               id: target.id,
               kind: target.kind,
-              label: target.label,
+              labelKey: target.labelKey,
               baseUrl: target.baseUrl,
               model: detectedModel,
               defaultVoice: target.defaultVoice,
@@ -372,9 +385,9 @@ export const VoiceWorkshopView: React.FC = () => {
       const found = results.filter((x): x is DiscoveredLocalService => x !== null);
       setDiscoveredServices(found);
       if (found.length > 0) {
-        showToast(`探测到 ${found.length} 个正在运行的本机开源 AI 服务，点击即可一键接入`, 'success');
+        showToast(t('voice.probeFoundToast', { count: found.length }), 'success');
       } else {
-        showToast('本机未探测到运行中的 Kokoro / Piper / Ollama 服务，可先使用优选系统自然语音或按下方 Docker 模板部署', 'info');
+        showToast(t('voice.probeNoneToast'), 'info');
       }
     } finally {
       setIsProbingLocal(false);
@@ -382,6 +395,7 @@ export const VoiceWorkshopView: React.FC = () => {
   };
 
   const handleApplyDiscoveredService = (svc: DiscoveredLocalService) => {
+    const label = t(svc.labelKey);
     if (svc.kind === 'tts') {
       updateTtsConfig({
         primaryEngine: 'openai-compat',
@@ -389,7 +403,7 @@ export const VoiceWorkshopView: React.FC = () => {
         compatModel: svc.model,
         compatDefaultVoice: svc.defaultVoice || settings.ttsConfig.compatDefaultVoice,
       });
-      showToast(`已一键接入并启用本地语音引擎：${svc.label}`, 'success');
+      showToast(t('voice.appliedLocalTtsToast', { label }), 'success');
     } else {
       updateSettings({
         aiConfig: {
@@ -399,7 +413,7 @@ export const VoiceWorkshopView: React.FC = () => {
           model: svc.model,
         },
       });
-      showToast(`已一键接入本地 AI 伴读大模型：${svc.label}（${svc.model}）`, 'success');
+      showToast(t('voice.appliedLocalLlmToast', { label, model: svc.model }), 'success');
     }
   };
 
@@ -429,8 +443,8 @@ export const VoiceWorkshopView: React.FC = () => {
               <Radar className="w-4 h-4 text-[var(--accent-text)]" />
               <span>
                 {discoveredServices.length > 0
-                  ? `已自动发现 ${discoveredServices.length} 个本机运行中的开源 AI 服务`
-                  : '本机常用开源 AI 端口（8880 / 8000 / 5050 / 11434 / 1234）暂未检测到运行服务'}
+                  ? t('voice.discoveredFoundTitle', { count: discoveredServices.length })
+                  : t('voice.discoveredNoneTitle')}
               </span>
             </span>
           </div>
@@ -446,8 +460,11 @@ export const VoiceWorkshopView: React.FC = () => {
                   }}
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{svc.label}</div>
-                    <div className="text-[11px] font-mono truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-xs font-semibold truncate">{t(svc.labelKey)}</div>
+                    <div
+                      className="text-[11px] font-mono truncate mt-0.5"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       {svc.baseUrl} · {svc.model} · {svc.latencyMs}ms
                     </div>
                   </div>
@@ -457,14 +474,14 @@ export const VoiceWorkshopView: React.FC = () => {
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0 cursor-pointer"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
-                    一键接入
+                    {t('voice.connectOneClick')}
                   </button>
                 </div>
               ))}
             </div>
           ) : (
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              提示：Windows 桌面版内置 Edge WebView2 通常自带高质量的 Microsoft Xiaoxiao / Yunxi Neural 自然人声，点击上方「一键优选自然人声」即可免费启用；如需离线自托管神经引擎，可在下方一键复制 Kokoro-FastAPI 或 Piper 的 Docker 命令。
+              {t('voice.discoveredHint')}
             </p>
           )}
         </section>
@@ -485,13 +502,13 @@ export const VoiceWorkshopView: React.FC = () => {
               style={{ color: 'var(--accent-text)' }}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>桌面端专属 · 零 Docker 开箱免费神经真人声</span>
+              <span>{t('voice.desktopBadge')}</span>
             </div>
             <h3 className="font-serif-editorial text-base sm:text-lg font-bold">
-              无需配置 Docker 或 API Key，直接启用内置自然神经人声（晓晓 / 云希 / 云健 / Ava）
+              {t('voice.desktopTitle')}
             </h3>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Rust 原生直连免费神经语音，同时支持实时逐句朗读、有声书工坊导出带封面 MP3/M4B 与广播剧整章混音；断网时自动降级到本机系统语音。
+              {t('voice.desktopDesc')}
             </p>
           </div>
           <button
@@ -502,7 +519,7 @@ export const VoiceWorkshopView: React.FC = () => {
                 desktopNeuralVoice:
                   settings.ttsConfig.desktopNeuralVoice || 'zh-CN-XiaoxiaoNeural',
               });
-              showToast('已启用桌面内置免费神经人声（晓晓 Neural）为默认主引擎', 'success');
+              showToast(t('voice.desktopEnabledToast'), 'success');
             }}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white shrink-0 cursor-pointer shadow-sm hover:opacity-95"
             style={{ backgroundColor: 'var(--accent)' }}
@@ -510,8 +527,8 @@ export const VoiceWorkshopView: React.FC = () => {
             <Sparkles className="w-4 h-4" />
             <span>
               {settings.ttsConfig.primaryEngine === 'desktop-neural'
-                ? '已启用内置神经人声 ✓'
-                : '一键启用免费真人声'}
+                ? t('voice.desktopBtnActive')
+                : t('voice.desktopBtnEnable')}
             </span>
           </button>
         </section>
@@ -527,6 +544,14 @@ export const VoiceWorkshopView: React.FC = () => {
               : h.status === 'degraded'
                 ? 'var(--warning)'
                 : 'var(--text-muted)';
+          const statusLabel =
+            h.status === 'ready'
+              ? h.latencyMs
+                ? t('voice.statusReadyLatency', { ms: h.latencyMs })
+                : t('voice.statusReady')
+              : h.status === 'degraded'
+                ? t('voice.statusDegraded')
+                : t('voice.statusOffline');
           return (
             <div
               key={h.engineId}
@@ -545,11 +570,7 @@ export const VoiceWorkshopView: React.FC = () => {
                     style={{ backgroundColor: 'var(--bg-elevated)', color: statusColor }}
                   >
                     <Activity className="w-2.5 h-2.5" />
-                    {h.status === 'ready'
-                      ? `就绪${h.latencyMs ? ` · ${h.latencyMs}ms` : ''}`
-                      : h.status === 'degraded'
-                        ? '待加载音色'
-                        : '未连接'}
+                    {statusLabel}
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -557,13 +578,19 @@ export const VoiceWorkshopView: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px]" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px]"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 <div className="flex flex-wrap gap-1.5">
                   <span
                     className="px-2 py-0.5 rounded-md"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
                   >
-                    {h.voiceCount} 音色
+                    {t('voice.voiceCountBadge', { count: h.voiceCount })}
                   </span>
                   <span
                     className="px-2 py-0.5 rounded-md"
@@ -574,14 +601,16 @@ export const VoiceWorkshopView: React.FC = () => {
                       color: h.supportsAudioExport ? 'var(--success)' : 'var(--text-muted)',
                     }}
                   >
-                    {h.supportsAudioExport ? '可导出 MP3' : '仅实时朗读'}
+                    {h.supportsAudioExport
+                      ? t('voice.exportableBadge')
+                      : t('voice.realtimeOnlyBadge')}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     updateTtsConfig({ primaryEngine: h.engineId });
-                    showToast(`已将默认主语音引擎设为：${h.name}`, 'success');
+                    showToast(t('voice.primarySetToast', { name: h.name }), 'success');
                   }}
                   className="px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
                   style={
@@ -590,7 +619,7 @@ export const VoiceWorkshopView: React.FC = () => {
                       : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
                   }
                 >
-                  {isPrimary ? '当前主引擎' : '设为主引擎'}
+                  {isPrimary ? t('voice.primaryActiveBtn') : t('voice.setPrimaryBtn')}
                 </button>
               </div>
             </div>
@@ -611,10 +640,10 @@ export const VoiceWorkshopView: React.FC = () => {
           <div>
             <h3 className="font-semibold text-base flex items-center gap-2">
               <Server className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>本地开源神经语音 / 兼容引擎与故障降级配置</span>
+              <span>{t('voice.compatTitle')}</span>
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              基础听书零配置免费使用系统语音；接入本地开源 Kokoro / Piper 等服务后即可解锁电影级音色与有声书 MP3 导出。
+              {t('voice.compatSubtitle')}
             </p>
           </div>
         </div>
@@ -640,11 +669,17 @@ export const VoiceWorkshopView: React.FC = () => {
                   </div>
                   <span
                     className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent-text)' }}
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--accent-text)',
+                    }}
                   >
                     {preset.badge}
                   </span>
-                  <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  <p
+                    className="text-[11px] mt-1.5 leading-relaxed"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {preset.description}
                   </p>
                 </div>
@@ -657,23 +692,33 @@ export const VoiceWorkshopView: React.FC = () => {
                         compatModel: preset.model,
                         compatDefaultVoice: preset.defaultVoice,
                       });
-                      showToast(`已载入「${preset.label}」连接模板`, 'info');
+                      showToast(t('voice.presetLoadedToast', { label: preset.label }), 'info');
                     }}
                     className="flex-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
                     style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
                   >
-                    填入模板
+                    {t('voice.fillTemplateBtn')}
                   </button>
                   {preset.setupCommand.startsWith('docker') && (
                     <button
                       type="button"
                       onClick={() => {
-                        void copyTextToClipboard(preset.setupCommand);
-                        showToast('已复制本地 Docker 启动命令', 'success');
+                        void copyTextToClipboard(preset.setupCommand).then((copied) => {
+                          showToast(
+                            copied
+                              ? t('voice.dockerCopiedToast')
+                              : t('voice.dockerCopyFailedToast'),
+                            copied ? 'success' : 'error'
+                          );
+                        });
                       }}
-                      title="复制本地 Docker 一键部署命令"
+                      title={t('voice.dockerCopyTitle')}
+                      aria-label={t('voice.dockerCopyTitle')}
                       className="p-1.5 rounded-lg cursor-pointer"
-                      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-secondary)',
+                      }}
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -687,8 +732,11 @@ export const VoiceWorkshopView: React.FC = () => {
         {/* Endpoint form */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              兼容接口 Base URL
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('voice.compatBaseUrlLabel')}
             </label>
             <input
               type="text"
@@ -704,8 +752,11 @@ export const VoiceWorkshopView: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              模型名称 (model)
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('voice.compatModelLabel')}
             </label>
             <input
               type="text"
@@ -721,8 +772,11 @@ export const VoiceWorkshopView: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              默认音色 ID (voice)
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('voice.compatDefaultVoiceLabel')}
             </label>
             <input
               type="text"
@@ -738,14 +792,17 @@ export const VoiceWorkshopView: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              API Key（本地服务可留空）
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('voice.compatApiKeyLabel')}
             </label>
             <input
               type="password"
               value={settings.ttsConfig.compatApiKey}
               onChange={(e) => updateTtsConfig({ compatApiKey: e.target.value })}
-              placeholder="仅保存在本机，不会随备份导出"
+              placeholder={t('voice.compatApiKeyPlaceholder')}
               className="w-full px-3 py-2 rounded-xl border text-xs font-mono outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -757,9 +814,14 @@ export const VoiceWorkshopView: React.FC = () => {
         </div>
 
         {/* Fallback & retry settings */}
-        <div className="flex flex-wrap items-center gap-4 pt-2 border-t text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div
+          className="flex flex-wrap items-center gap-4 pt-2 border-t text-xs"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div className="flex items-center gap-2">
-            <span style={{ color: 'var(--text-secondary)' }}>故障自动备用引擎：</span>
+            <span style={{ color: 'var(--text-secondary)' }}>
+              {t('voice.fallbackEngineLabel')}
+            </span>
             <select
               value={settings.ttsConfig.fallbackEngine}
               onChange={(e) => updateTtsConfig({ fallbackEngine: e.target.value as TTSEngineId })}
@@ -770,14 +832,14 @@ export const VoiceWorkshopView: React.FC = () => {
                 color: 'var(--text-primary)',
               }}
             >
-              <option value="browser-web-speech">系统 / 浏览器语音 (Web Speech)</option>
-              <option value="desktop-neural">桌面内置免费神经语音 (零 Docker)</option>
-              <option value="android-native">Android 原生语音</option>
-              <option value="openai-compat">本地神经语音 / 兼容引擎</option>
+              <option value="browser-web-speech">{t('voice.fallbackBrowser')}</option>
+              <option value="desktop-neural">{t('voice.fallbackDesktop')}</option>
+              <option value="android-native">{t('voice.fallbackAndroid')}</option>
+              <option value="openai-compat">{t('voice.fallbackCompat')}</option>
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <span style={{ color: 'var(--text-secondary)' }}>失败自动重试次数：</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{t('voice.maxRetriesLabel')}</span>
             {[0, 1, 2, 3].map((n) => (
               <button
                 key={n}
@@ -791,7 +853,7 @@ export const VoiceWorkshopView: React.FC = () => {
                     : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                 }
               >
-                {n} 次
+                {t('voice.retryTimes', { count: n })}
               </button>
             ))}
           </div>
@@ -810,14 +872,16 @@ export const VoiceWorkshopView: React.FC = () => {
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-base">音色库分类浏览（{filteredVoices.length}）</h3>
+            <h3 className="font-semibold text-base">
+              {t('voice.catalogTitle', { count: filteredVoices.length })}
+            </h3>
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: '全部引擎' },
-                  { id: 'desktop-neural', label: '桌面免费神经' },
-                  { id: 'browser-web-speech', label: '系统语音' },
-                  { id: 'openai-compat', label: '本地/兼容' },
+                  { id: 'all', labelKey: 'voice.filterAllEngines' },
+                  { id: 'desktop-neural', labelKey: 'voice.filterDesktopNeural' },
+                  { id: 'browser-web-speech', labelKey: 'voice.filterSystem' },
+                  { id: 'openai-compat', labelKey: 'voice.filterCompat' },
                 ] as const
               ).map((e) => (
                 <button
@@ -832,7 +896,7 @@ export const VoiceWorkshopView: React.FC = () => {
                       : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
                   }
                 >
-                  {e.label}
+                  {t(e.labelKey)}
                 </button>
               ))}
             </div>
@@ -854,15 +918,15 @@ export const VoiceWorkshopView: React.FC = () => {
                     setVoiceQuery('');
                   }
                 }}
-                placeholder="筛选音色名称或语言（zh / en / Xiaoxiao）..."
-                aria-label="筛选音色名称或语言"
+                placeholder={t('voice.searchPlaceholder')}
+                aria-label={t('voice.searchAria')}
                 className="bg-transparent text-xs outline-none w-full"
                 style={{ color: 'var(--text-primary)' }}
               />
               {voiceQuery && (
                 <button
                   type="button"
-                  aria-label="清空音色筛选"
+                  aria-label={t('voice.clearSearchAria')}
                   onClick={() => setVoiceQuery('')}
                   className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                   style={{ color: 'var(--text-muted)' }}
@@ -874,7 +938,7 @@ export const VoiceWorkshopView: React.FC = () => {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label="筛选音色分类"
+              aria-label={t('voice.categoryFilterAria')}
               className="px-3 py-1.5 rounded-xl border text-xs outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -884,7 +948,7 @@ export const VoiceWorkshopView: React.FC = () => {
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === 'all' ? '全部分类' : cat}
+                  {cat === 'all' ? t('voice.allCategories') : cat}
                 </option>
               ))}
             </select>
@@ -893,7 +957,7 @@ export const VoiceWorkshopView: React.FC = () => {
           <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
             {filteredVoices.length === 0 ? (
               <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                未找到匹配的音色，请调整筛选条件或点击右上角「检测引擎状态」刷新。
+                {t('voice.catalogEmpty')}
               </div>
             ) : (
               filteredVoices.map((v) => (
@@ -905,6 +969,7 @@ export const VoiceWorkshopView: React.FC = () => {
                   }
                   onSelect={setSelectedVoice}
                   onAudition={handleAuditionVoice}
+                  t={t}
                 />
               ))
             )}
@@ -923,7 +988,7 @@ export const VoiceWorkshopView: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-base flex items-center gap-1.5">
               <Volume2 className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>参数调校、试听与预设保存</span>
+              <span>{t('voice.auditionTitle')}</span>
             </h3>
             {selectedVoice && (
               <span
@@ -936,8 +1001,11 @@ export const VoiceWorkshopView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              试听文案
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('voice.auditionTextLabel')}
             </label>
             <textarea
               rows={3}
@@ -954,8 +1022,8 @@ export const VoiceWorkshopView: React.FC = () => {
 
           <div className="space-y-2.5 text-xs">
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0" style={{ color: 'var(--text-secondary)' }}>
-                语速 {draftRate.toFixed(2)}x
+              <span className="w-20 shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                {t('voice.rateLabel', { rate: draftRate.toFixed(2) })}
               </span>
               <input
                 type="range"
@@ -968,8 +1036,8 @@ export const VoiceWorkshopView: React.FC = () => {
               />
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0" style={{ color: 'var(--text-secondary)' }}>
-                音调 {draftPitch.toFixed(1)}
+              <span className="w-20 shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                {t('voice.pitchLabel', { pitch: draftPitch.toFixed(1) })}
               </span>
               <input
                 type="range"
@@ -982,8 +1050,8 @@ export const VoiceWorkshopView: React.FC = () => {
               />
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-16 shrink-0" style={{ color: 'var(--text-secondary)' }}>
-                音量 {Math.round(draftVolume * 100)}%
+              <span className="w-20 shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                {t('voice.volumeLabel', { pct: Math.round(draftVolume * 100) })}
               </span>
               <input
                 type="range"
@@ -1000,18 +1068,18 @@ export const VoiceWorkshopView: React.FC = () => {
           {/* Emotion / style instruction (transparently states engine support) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>情感 / 风格指令</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{t('voice.emotionLabel')}</span>
               <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {selectedVoice?.supportsEmotion
-                  ? '当前引擎支持情感指令'
-                  : '仅支持 instructions 的神经引擎生效'}
+                  ? t('voice.emotionSupported')
+                  : t('voice.emotionUnsupported')}
               </span>
             </div>
             <input
               type="text"
               value={draftEmotion}
               onChange={(e) => setDraftEmotion(e.target.value)}
-              placeholder="如：温暖从容、娓娓道来..."
+              placeholder={t('voice.emotionPlaceholder')}
               className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -1020,17 +1088,23 @@ export const VoiceWorkshopView: React.FC = () => {
               }}
             />
             <div className="flex flex-wrap gap-1">
-              {EMOTION_CHIPS.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setDraftEmotion(chip)}
-                  className="px-2 py-0.5 rounded-full text-[10px] cursor-pointer"
-                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                >
-                  {chip}
-                </button>
-              ))}
+              {EMOTION_CHIP_KEYS.map((chipKey) => {
+                const chip = t(chipKey);
+                return (
+                  <button
+                    key={chipKey}
+                    type="button"
+                    onClick={() => setDraftEmotion(chip)}
+                    className="px-2 py-0.5 rounded-full text-[10px] cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1060,7 +1134,7 @@ export const VoiceWorkshopView: React.FC = () => {
               ) : (
                 <Play className="w-4 h-4 fill-current" />
               )}
-              <span>{isAuditioning ? '正在试听...' : '试听当前调音'}</span>
+              <span>{isAuditioning ? t('voice.auditioningBtn') : t('voice.auditionNowBtn')}</span>
             </button>
             {isAuditioning && (
               <button
@@ -1070,7 +1144,7 @@ export const VoiceWorkshopView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>停止</span>
+                <span>{t('voice.stopBtn')}</span>
               </button>
             )}
           </div>
@@ -1085,7 +1159,7 @@ export const VoiceWorkshopView: React.FC = () => {
               type="text"
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
-              placeholder="输入预设名（如：悬疑深夜男声）"
+              placeholder={t('voice.presetNamePlaceholder')}
               className="flex-1 px-3 py-2 rounded-xl border text-xs outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -1099,7 +1173,7 @@ export const VoiceWorkshopView: React.FC = () => {
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>存为预设</span>
+              <span>{t('voice.savePresetBtn')}</span>
             </button>
           </form>
         </section>
@@ -1113,6 +1187,7 @@ export const VoiceWorkshopView: React.FC = () => {
         applyVoicePreset={applyVoicePreset}
         deleteVoicePreset={deleteVoicePreset}
         bindVoicePresetToBook={bindVoicePresetToBook}
+        t={t}
       />
 
       {/* Pronunciation & Polyphone Correction Dictionary */}

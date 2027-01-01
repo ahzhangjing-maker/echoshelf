@@ -1,5 +1,4 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
 import { useEffect, useRef, useState } from 'react';
 import { FolderUp, Loader2 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -12,7 +11,7 @@ const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.o
 const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
-  const { activeTab, addBook, importSingleBookBundle, showToast, resolvedLocale } = useEchoShelf();
+  const { activeTab, addBook, importSingleBookBundle, showToast, t } = useEchoShelf();
   const [isDragging, setIsDragging] = useState(false);
   const [busyText, setBusyText] = useState<string | null>(null);
   const dragCounterRef = useRef(0);
@@ -71,10 +70,7 @@ export const GlobalDropOverlay: React.FC = () => {
         ebookFiles.length === 0 &&
         bundleFiles.length === 0
       ) {
-        showToast(
-          translate(resolvedLocale, 'drop.unsupportedFileTypeDropMp3'),
-          'warning'
-        );
+        showToast(t('drop.unsupportedFileTypeDropMp3'), 'warning');
         return;
       }
 
@@ -98,9 +94,7 @@ export const GlobalDropOverlay: React.FC = () => {
         ]);
 
         if (audioFiles.length > 0 && localImportMod) {
-          setBusyText(
-            translate(resolvedLocale, 'drop.importingAudioFileS', { p0: audioFiles.length })
-          );
+          setBusyText(t('drop.importingAudioFileS', { p0: audioFiles.length }));
           const book = await localImportMod.importLocalAudioFiles(audioFiles);
           addBook(book, ebookFiles.length === 0 && zipAudioFiles.length === 0);
           importedCount++;
@@ -108,7 +102,7 @@ export const GlobalDropOverlay: React.FC = () => {
 
         for (let i = 0; i < zipAudioFiles.length; i++) {
           const zf = zipAudioFiles[i];
-          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: zf.name }));
+          setBusyText(t('drop.parsing', { p0: zf.name }));
           if (localImportMod) {
             const book = await localImportMod.importLocalAudioZip(zf);
             addBook(book, i === 0 && audioFiles.length === 0 && ebookFiles.length === 0);
@@ -119,7 +113,7 @@ export const GlobalDropOverlay: React.FC = () => {
         for (let i = 0; i < ebookFiles.length; i++) {
           const f = ebookFiles[i];
           const lower = f.name.toLowerCase();
-          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: f.name }));
+          setBusyText(t('drop.parsing', { p0: f.name }));
           let book: Book | null = null;
           if (lower.endsWith('.txt') && localImportMod) book = await localImportMod.importTxtFile(f);
           else if (lower.endsWith('.epub') && localImportMod) book = await localImportMod.importEpubFile(f);
@@ -133,12 +127,12 @@ export const GlobalDropOverlay: React.FC = () => {
         }
 
         for (const bf of bundleFiles) {
-          setBusyText(translate(resolvedLocale, 'drop.parsing', { p0: bf.name }));
+          setBusyText(t('drop.parsing', { p0: bf.name }));
           const bundle = parseSingleBookBundle(await bf.text());
           await importSingleBookBundle(bundle);
           importedCount++;
           showToast(
-            translate(resolvedLocale, 'book.importedSingleBundle', {
+            t('book.importedSingleBundle', {
               title: bundle.book.title,
               notes: bundle.notes.length,
               highlights: bundle.highlights.length,
@@ -148,16 +142,11 @@ export const GlobalDropOverlay: React.FC = () => {
         }
 
         if (importedCount > 0 && bundleFiles.length === 0) {
-          showToast(
-            translate(resolvedLocale, 'drop.importedBookSViaDrag', { p0: importedCount }),
-            'success'
-          );
+          showToast(t('drop.importedBookSViaDrag', { p0: importedCount }), 'success');
         }
       } catch (err) {
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate(resolvedLocale, 'drop.failedToImportDroppedFiles'),
+          err instanceof Error ? err.message : t('drop.failedToImportDroppedFiles'),
           'error'
         );
       } finally {
@@ -167,10 +156,7 @@ export const GlobalDropOverlay: React.FC = () => {
 
     registerPwaFileLaunchConsumer((launchedFiles) => {
       if (launchedFiles[0]) {
-        showToast(
-          translate(resolvedLocale, 'pwa.fileOpening', { name: launchedFiles[0].name }),
-          'info'
-        );
+        showToast(t('pwa.fileOpening', { name: launchedFiles[0].name }), 'info');
       }
       void processFiles(launchedFiles);
     });
@@ -188,18 +174,21 @@ export const GlobalDropOverlay: React.FC = () => {
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     return () => {
+      dragCounterRef.current = 0;
+      setIsDragging(false);
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [activeTab, addBook, importSingleBookBundle, resolvedLocale, showToast]);
+  }, [activeTab, addBook, importSingleBookBundle, showToast, t]);
 
   if (!isDragging && !busyText) return null;
 
   return (
     <div
       className="fixed inset-0 z-[85] flex items-center justify-center p-6 bg-black/50 backdrop-blur-sm pointer-events-none"
+      role="status"
       aria-live="polite"
     >
       <div
@@ -235,12 +224,10 @@ export const GlobalDropOverlay: React.FC = () => {
         </div>
         <h3 className="font-serif-editorial text-lg font-bold flex items-center justify-center gap-2">
           {!busyText && <FolderUp className="w-5 h-5 text-[var(--accent-text)]" />}
-          <span>
-            {busyText || (translate(resolvedLocale, 'drop.dropToImportIntoEchoshelf'))}
-          </span>
+          <span>{busyText || t('drop.dropToImportIntoEchoshelf')}</span>
         </h3>
         <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          {translate(resolvedLocale, 'drop.supportsMp3M4bNativeChapters')}
+          {t('drop.supportsMp3M4bNativeChapters')}
         </p>
       </div>
     </div>

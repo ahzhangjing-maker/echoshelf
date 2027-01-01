@@ -382,6 +382,48 @@ export async function convertDesktopFileToSrc(filePath: string): Promise<string>
   return convertFileSrc(filePath);
 }
 
+export async function listAuthorizedDesktopFolders(): Promise<string[]> {
+  if (!isTauriDesktop()) return [];
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string[]>('list_authorized_folders');
+  } catch {
+    return [];
+  }
+}
+
+export async function revokeAuthorizedDesktopFolder(dirPath: string): Promise<string[]> {
+  if (!isTauriDesktop()) return [];
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string[]>('revoke_authorized_folder', { dirPath });
+}
+
+export async function registerDesktopAudioProxyStream(
+  url: string,
+  headers?: Record<string, string>
+): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string>('register_audio_proxy_stream', {
+      url,
+      headers: headers && Object.keys(headers).length > 0 ? headers : undefined,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearDesktopAudioProxyStreams(): Promise<void> {
+  if (!isTauriDesktop()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('clear_audio_proxy_streams');
+  } catch {
+    // ignore
+  }
+}
+
 export async function fetchNativeNeuralVoices(): Promise<NativeNeuralVoiceInfo[]> {
   if (!isTauriDesktop()) return [];
   const { invoke } = await import('@tauri-apps/api/core');
@@ -395,7 +437,7 @@ export async function synthesizeNativeNeuralTts(params: {
   pitch?: number;
 }): Promise<Blob> {
   if (!isTauriDesktop()) {
-    throw new Error('Built-in desktop neural TTS is only available in the desktop app.');
+    throw new Error('内置免费神经语音仅在桌面客户端中可用。');
   }
   const { invoke } = await import('@tauri-apps/api/core');
   const b64 = await invoke<string>('native_neural_tts_synthesize', {

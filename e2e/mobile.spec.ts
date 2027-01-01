@@ -85,11 +85,54 @@ test('opens book reader and switches night theme on 390x844 mobile portrait clea
   await expect(dialog).toBeHidden({ timeout: 5_000 });
 
   await mobileNav.getByRole('button', { name: '设置', exact: true }).click();
-  const themeSelect = page.locator('select[aria-label="外观主题"]');
-  await expect(themeSelect).toBeVisible();
-  await themeSelect.selectOption('vinyl');
+  const themeGroup = page.locator('[role="group"][aria-label="外观主题"]');
+  await expect(themeGroup).toBeVisible();
+  await themeGroup.getByRole('button', { name: /夜读/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'vinyl');
   await assertNoHorizontalOverflow(page, 'mobile settings vinyl');
+
+  expect(pageErrors).toEqual([]);
+});
+
+test('has zero horizontal overflow across all 6 core views on 375x812 iPhone viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.goto('/');
+  const mobileNav = page.locator('nav[aria-label="移动端底部导航"]');
+  await expect(mobileNav).toBeVisible({ timeout: 10_000 });
+
+  // 1. 书架 (Reading / Bookshelf)
+  await assertNoHorizontalOverflow(page, '375px 书架');
+
+  // 2. 听书 (Audiobooks)
+  await mobileNav.getByRole('button', { name: '听书', exact: true }).click();
+  await page.waitForTimeout(200);
+  await assertNoHorizontalOverflow(page, '375px 听书');
+
+  // 3. 播客 (Podcasts)
+  await mobileNav.getByRole('button', { name: '播客', exact: true }).click();
+  await page.waitForTimeout(200);
+  await assertNoHorizontalOverflow(page, '375px 播客');
+
+  // 4. 音乐 (Music)
+  await mobileNav.getByRole('button', { name: '音乐', exact: true }).click();
+  await page.waitForTimeout(200);
+  await assertNoHorizontalOverflow(page, '375px 音乐');
+
+  // 5. 设置 (Settings)
+  await mobileNav.getByRole('button', { name: '设置', exact: true }).click();
+  await page.waitForTimeout(200);
+  await assertNoHorizontalOverflow(page, '375px 设置');
+
+  // 6. 听读统计 (Stats sub-tab under Settings)
+  const subNav = page.locator('nav[aria-label="板块内导航"]');
+  await subNav.getByRole('button', { name: '听读统计' }).click();
+  await page.waitForTimeout(250);
+  await assertNoHorizontalOverflow(page, '375px 听读统计');
 
   expect(pageErrors).toEqual([]);
 });

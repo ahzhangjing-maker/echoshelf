@@ -59,7 +59,8 @@ export const ImportErrorBanner: React.FC<{
   message: string | null;
   onDismiss?: () => void;
   onCopy?: (msg: string) => void;
-}> = ({ message, onDismiss, onCopy }) => {
+  t: (key: I18nKey) => string;
+}> = ({ message, onDismiss, onCopy, t }) => {
   if (!message) return null;
   return (
     <div
@@ -82,18 +83,18 @@ export const ImportErrorBanner: React.FC<{
             className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-black/10 transition-colors"
             style={{ color: 'var(--text-secondary)' }}
           >
-            复制
+            {t('import.copyErrorBtn')}
           </button>
         )}
         {onDismiss && (
           <button
             type="button"
-            aria-label="关闭提示"
+            aria-label={t('import.dismissErrorAria')}
             onClick={onDismiss}
             className="px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:bg-black/10 transition-colors"
             style={{ color: 'var(--text-muted)' }}
           >
-            关闭
+            {t('import.closeErrorBtn')}
           </button>
         )}
       </div>
@@ -102,7 +103,9 @@ export const ImportErrorBanner: React.FC<{
 };
 
 /** Static capability matrix explaining how each ebook format is parsed. */
-export const ImportCapabilityMatrix: React.FC = () => (
+export const ImportCapabilityMatrix: React.FC<{
+  t: (key: I18nKey) => string;
+}> = ({ t }) => (
   <details
     className="rounded-3xl border p-5 sm:p-6 group"
     style={{
@@ -113,10 +116,10 @@ export const ImportCapabilityMatrix: React.FC = () => (
     <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
       <div className="flex items-center gap-2">
         <Info className="w-4 h-4 text-[var(--accent-text)]" />
-        <h3 className="font-semibold text-sm">查看支持的电子书与音频格式说明</h3>
+        <h3 className="font-semibold text-sm">{t('import.matrixSummary')}</h3>
       </div>
       <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-        展开 / 收起
+        {t('import.matrixToggle')}
       </span>
     </summary>
     <div className="divide-y mt-3" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -137,7 +140,7 @@ export const ImportCapabilityMatrix: React.FC = () => (
               }
             >
               {row.level === 'full' && <CheckCircle2 className="w-2.5 h-2.5" />}
-              {row.level === 'full' ? '完整支持' : '基础支持'}
+              {row.level === 'full' ? t('import.matrixFullSupport') : t('import.matrixBasicSupport')}
             </span>
           </div>
           <div className="flex-1 space-y-0.5">

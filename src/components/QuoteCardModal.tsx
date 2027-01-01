@@ -1,8 +1,8 @@
 import type React from 'react';
-import { translate } from '../i18n/index';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, X } from 'lucide-react';
 import { useModalEscape } from '../hooks/useModalEscape';
+import type { I18nKey } from '../i18n/zh';
 import {
   renderQuoteCardPngBlob,
   renderQuoteCardToCanvas,
@@ -24,20 +24,27 @@ interface QuoteCardModalProps {
   onClose: () => void;
 }
 
-const THEME_CHIPS: { id: QuoteCardTheme; labelZh: string; labelEn: string; swatch: string }[] = [
-  { id: 'paper', labelZh: '纸墨清蓝', labelEn: 'Paper', swatch: '#4F46E5' },
-  { id: 'forest', labelZh: '护眼森绿', labelEn: 'Forest', swatch: '#345448' },
-  { id: 'night', labelZh: '深夜暗黑', labelEn: 'Midnight', swatch: '#17191D' },
+const THEME_CHIPS: { id: QuoteCardTheme; labelKey: I18nKey; swatch: string }[] = [
+  { id: 'paper', labelKey: 'quote.themePaper', swatch: '#4F46E5' },
+  { id: 'forest', labelKey: 'quote.themeForest', swatch: '#345448' },
+  { id: 'night', labelKey: 'quote.themeNight', swatch: '#17191D' },
 ];
 
 export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose }) => {
   useModalEscape(Boolean(payload), onClose);
-  const { resolvedLocale, showToast } = useEchoShelf();
-  const isEn = resolvedLocale === 'en';
+  const { resolvedLocale, t, showToast } = useEchoShelf();
   const [theme, setTheme] = useState<QuoteCardTheme>('paper');
   const [showNote, setShowNote] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!payload) return;
@@ -53,6 +60,8 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
   if (!payload) return null;
 
   const handleDownload = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
     try {
       const blob = await renderQuoteCardPngBlob({
         ...payload,
@@ -63,13 +72,17 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       const safeName = payload.bookTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 28) || 'echoshelf';
       const result = await exportBinaryFile(`EchoShelf-${safeName}-quote.png`, blob);
       if (result === 'cancelled') return;
-      showToast(translate(resolvedLocale, 'quote.quoteCardPngDownloaded'), 'success');
+      showToast(t('quote.quoteCardPngDownloaded'), 'success');
     } catch {
-      showToast(translate(resolvedLocale, 'quote.failedToExportQuoteCard'), 'error');
+      showToast(t('quote.failedToExportQuoteCard'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
   const handleCopyImage = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
     try {
       const blob = await renderQuoteCardPngBlob({
         ...payload,
@@ -80,13 +93,20 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       if (navigator.clipboard && 'ClipboardItem' in window) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         setCopied(true);
-        showToast(translate(resolvedLocale, 'quote.quoteCardImageCopiedTo'), 'success');
-        window.setTimeout(() => setCopied(false), 2200);
-      } else {
-        await handleDownload();
+        showToast(t('quote.quoteCardImageCopiedTo'), 'success');
+        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopied(false), 2200);
+        return;
+      }
+      const safeName = payload.bookTitle.replace(/[\\/:*?"<>|]/g, '_').slice(0, 28) || 'echoshelf';
+      const result = await exportBinaryFile(`EchoShelf-${safeName}-quote.png`, blob);
+      if (result !== 'cancelled') {
+        showToast(t('quote.quoteCardPngDownloaded'), 'success');
       }
     } catch {
-      await handleDownload();
+      showToast(t('quote.failedToExportQuoteCard'), 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -95,7 +115,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
       className="fixed inset-0 z-[76] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={translate(resolvedLocale, 'quote.generateShareableQuoteCard')}
+      aria-label={t('quote.generateShareableQuoteCard')}
       onClick={onClose}
     >
       <div
@@ -117,7 +137,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
         <button
           type="button"
           onClick={onClose}
-          aria-label={translate(resolvedLocale, 'chapEd.close')}
+          aria-label={t('chapEd.close')}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
           style={{ color: 'var(--text-muted)' }}
         >
@@ -132,12 +152,12 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
           {previewUrl ? (
             <img
               src={previewUrl}
-              alt="Quote Card Preview"
+              alt={t('quote.previewAlt')}
               className="w-full max-h-[420px] object-contain rounded-xl shadow-md"
             />
           ) : (
             <div className="py-24 text-xs" style={{ color: 'var(--text-muted)' }}>
-              {translate(resolvedLocale, 'quote.renderingPoster')}
+              {t('quote.renderingPoster')}
             </div>
           )}
         </div>
@@ -149,17 +169,17 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
               <ImageIcon className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
               <div>
                 <h2 className="font-serif-editorial text-lg font-bold leading-tight">
-                  {translate(resolvedLocale, 'quote.shareableQuoteCard')}
+                  {t('quote.shareableQuoteCard')}
                 </h2>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {translate(resolvedLocale, 'quote.10801350OfflinePngReady')}
+                  {t('quote.10801350OfflinePngReady')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'quote.posterTheme')}
+                {t('quote.posterTheme')}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {THEME_CHIPS.map((ch) => (
@@ -187,7 +207,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
                       className="w-3 h-3 rounded-full shrink-0 border border-black/15"
                       style={{ backgroundColor: ch.swatch }}
                     />
-                    <span>{isEn ? ch.labelEn : ch.labelZh}</span>
+                    <span>{t(ch.labelKey)}</span>
                   </button>
                 ))}
               </div>
@@ -195,7 +215,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
 
             {payload.note?.trim() && (
               <label className="flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
-                <span>{translate(resolvedLocale, 'quote.includePersonalNoteOnPoster')}</span>
+                <span>{t('quote.includePersonalNoteOnPoster')}</span>
                 <input
                   type="checkbox"
                   checked={showNote}
@@ -216,21 +236,23 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
           <div className="space-y-2">
             <button
               type="button"
+              disabled={isExporting}
               onClick={() => void handleDownload()}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition-opacity disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Download className="w-4 h-4" />
-              <span>{translate(resolvedLocale, 'quote.saveHdPng10801350')}</span>
+              <span>{t('quote.saveHdPng10801350')}</span>
             </button>
             <button
               type="button"
+              disabled={isExporting}
               onClick={() => void handleCopyImage()}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? (translate(resolvedLocale, 'quote.copied')) : translate(resolvedLocale, 'quote.copyImageToClipboard')}</span>
+              <span>{copied ? t('quote.copied') : t('quote.copyImageToClipboard')}</span>
             </button>
           </div>
         </div>

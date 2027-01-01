@@ -195,6 +195,11 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                       </p>
                       <div className="flex items-center gap-2 pt-0.5">
                         <div
+                          role="progressbar"
+                          aria-valuenow={book.progress.percent}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={book.title}
                           className="flex-1 h-1 rounded-full overflow-hidden"
                           style={{ backgroundColor: 'var(--bg-subtle)' }}
                         >
@@ -369,6 +374,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        aria-pressed={fav}
                         onClick={() => toggleMusicFavorite(track.id)}
                         aria-label={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
                         className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-elevated)] cursor-pointer"
@@ -442,6 +448,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                     <button
                       type="button"
                       onClick={() => (readable ? onReadBook(book.id) : onPlayBook(book.id))}
+                      aria-label={book.title}
                       className="w-full flex justify-center cursor-pointer"
                     >
                       <BookCover
@@ -482,7 +489,7 @@ export const HomeDiscoverySections: React.FC<HomeDiscoverySectionsProps> = React
                       <button
                         type="button"
                         onClick={() => onPlayBook(book.id)}
-                        aria-label={book.title}
+                        aria-label={`${t('mini.play')} ${book.title}`}
                         className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
                         style={{
                           backgroundColor: 'var(--accent-soft)',

@@ -41,6 +41,7 @@ interface NativeHttpResponse {
   ok: boolean;
   contentType: string;
   bodyBase64: string;
+  headers?: Record<string, string>;
 }
 
 interface CapacitorHttpResult {
@@ -256,9 +257,20 @@ async function tauriFetch(
     const bytes = res.bodyBase64 ? base64ToUint8Array(res.bodyBase64) : new Uint8Array(0);
     // Status codes 204/304 cannot carry a body in Fetch Response constructor
     const bodyArg = res.status === 204 || res.status === 304 ? null : (bytes.buffer as ArrayBuffer);
+    const responseHeaders: Record<string, string> = {};
+    if (res.headers && typeof res.headers === 'object') {
+      for (const [k, v] of Object.entries(res.headers)) {
+        if (typeof v === 'string' && v.length > 0) {
+          responseHeaders[k.toLowerCase()] = v;
+        }
+      }
+    }
+    if (res.contentType && !responseHeaders['content-type']) {
+      responseHeaders['content-type'] = res.contentType;
+    }
     return new Response(bodyArg, {
       status: res.status,
-      headers: res.contentType ? { 'Content-Type': res.contentType } : undefined,
+      headers: Object.keys(responseHeaders).length > 0 ? responseHeaders : undefined,
     });
   } catch (err) {
     if (signal?.aborted) throw createAbortError();

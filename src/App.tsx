@@ -544,7 +544,7 @@ const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen w-full max-w-full min-w-0 overflow-x-clip flex flex-col md:flex-row"
+      className="min-h-[100dvh] w-full max-w-full min-w-0 overflow-x-clip flex flex-col md:flex-row"
       style={{
         backgroundColor: 'var(--bg-app)',
         color: 'var(--text-primary)',
@@ -579,11 +579,11 @@ const AppShell: React.FC = () => {
             >
               <BrandLogo size={sidebarCollapsed ? 32 : 36} className="drop-shadow-xs shrink-0" decorative />
               {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <h1 className="font-brand font-bold text-[17px] leading-none tracking-tight">
+                <div className="min-w-0 flex-1 pr-1">
+                  <h1 className="font-brand font-bold text-[16px] leading-none tracking-tight">
                     EchoShelf
                   </h1>
-                  <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-[10px] mt-1 leading-tight truncate" style={{ color: 'var(--text-muted)' }}>
                     {t('app.subtitle')}
                   </p>
                 </div>
@@ -640,9 +640,19 @@ const AppShell: React.FC = () => {
               const Icon = pillar.icon;
               const isActive = activePillar === pillar.id;
               const label = t(pillar.labelKey);
+              const isPlayingPodcast = isPlaying && activeBook?.sourceKind === 'rss';
+              const isPlayingAudiobook = isPlaying && activeBook?.sourceKind !== 'rss';
+              const readingBookCount = books.filter(
+                (b) =>
+                  b.sourceKind !== 'rss' &&
+                  b.sourceKind !== 'local-audio' &&
+                  b.sourceKind !== 'audiobookshelf' &&
+                  b.sourceKind !== 'librivox' &&
+                  b.sourceKind !== 'studio-synthesized'
+              ).length;
               const badge =
                 pillar.id === 'shelf'
-                  ? books.length
+                  ? readingBookCount
                   : pillar.id === 'podcasts' && podcastCount > 0
                     ? podcastCount
                     : null;
@@ -678,16 +688,26 @@ const AppShell: React.FC = () => {
                     {!sidebarCollapsed && <span>{label}</span>}
                   </span>
                   {sidebarCollapsed ? (
-                    pillar.id === 'audiobooks' && isPlaying ? (
+                    pillar.id === 'audiobooks' && isPlayingAudiobook ? (
                       <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+                    ) : pillar.id === 'podcasts' && isPlayingPodcast ? (
+                      <span
+                        className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
+                        style={{ backgroundColor: 'var(--brand-terracotta)' }}
+                      />
                     ) : pillar.id === 'music' && isMusicPlaying ? (
                       <span
                         className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full animate-pulse"
                         style={{ backgroundColor: 'var(--brand-coral)' }}
                       />
                     ) : null
-                  ) : pillar.id === 'audiobooks' && isPlaying ? (
+                  ) : pillar.id === 'audiobooks' && isPlayingAudiobook ? (
                     <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  ) : pillar.id === 'podcasts' && isPlayingPodcast ? (
+                    <span
+                      className="w-2 h-2 rounded-full animate-pulse"
+                      style={{ backgroundColor: 'var(--brand-terracotta)' }}
+                    />
                   ) : pillar.id === 'music' && isMusicPlaying ? (
                     <span
                       className="w-2 h-2 rounded-full animate-pulse"
@@ -918,7 +938,7 @@ const AppShell: React.FC = () => {
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 min-w-0 echo-main-offset px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
+        className={`flex-1 min-w-0 echo-main-offset px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-main-safe ${mainBottomPad}`}
       >
         <div
           className={`w-full min-w-0 mx-auto ${
@@ -943,11 +963,6 @@ const AppShell: React.FC = () => {
               <span>{t('app.offlineHint')}</span>
             </div>
           )}
-        {activeTab === 'shelf' && (
-          <div className="mb-4">
-            <CrossPillarResumeStrip />
-          </div>
-        )}
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
@@ -963,7 +978,10 @@ const AppShell: React.FC = () => {
                   key={sub.id}
                   type="button"
                   aria-current={isSubActive ? 'page' : undefined}
-                  onClick={() => setActiveTab(sub.id)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setActiveTab(sub.id);
+                  }}
                   className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer hover:bg-[var(--bg-elevated)]"
                   style={
                     isSubActive
@@ -1004,6 +1022,11 @@ const AppShell: React.FC = () => {
             })}
           </nav>
         )}
+        {activeTab === 'shelf' && (
+          <div className="mb-4">
+            <CrossPillarResumeStrip />
+          </div>
+        )}
 
         <ErrorBoundary onReset={() => setActiveTab('shelf')}>
           <Suspense
@@ -1022,6 +1045,7 @@ const AppShell: React.FC = () => {
             {activeTab === 'shelf' && (
               <div key="shelf" className="animate-view-fade">
                 <BookshelfView
+                  hideContinueCard
                   onOpenSearch={() => setShowCommandPalette(true)}
                   onOpenPreferences={() => setActiveTab('settings')}
                 />

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { HardDrive } from 'lucide-react';
+import { useEchoShelf } from '../../context/EchoShelfContext';
 import type { Book } from '../../types/book';
 import { formatDurationHuman } from '../../utils/format';
 
@@ -35,6 +36,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
     onPreview,
     jobMap,
   }) => {
+    const { t, resolvedLocale } = useEchoShelf();
     const selectedSet = useMemo(() => new Set(selectedIndices), [selectedIndices]);
 
     return (
@@ -47,7 +49,10 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
       >
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold">
-            选择参与处理的章节（{selectedIndices.length}/{book.chapters.length}）
+            {t('studio.chapterSelectHeading', {
+              selected: selectedIndices.length,
+              total: book.chapters.length,
+            })}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -56,7 +61,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
               className="hover:underline cursor-pointer"
               style={{ color: 'var(--accent-text)' }}
             >
-              全选
+              {t('studio.selectAll')}
             </button>
             <button
               type="button"
@@ -64,7 +69,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
               className="hover:underline cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
             >
-              清空
+              {t('studio.clear')}
             </button>
           </div>
         </div>
@@ -94,7 +99,7 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
                   checked={checked}
                   onChange={() => onToggleIndex(idx)}
                   className="accent-[var(--accent)] cursor-pointer shrink-0"
-                  aria-label={`选择 ${ch.title}`}
+                  aria-label={t('studio.selectChapterAria', { title: ch.title })}
                 />
                 <button
                   type="button"
@@ -108,23 +113,30 @@ export const StudioChapterList: React.FC<StudioChapterListProps> = React.memo(
                     className="text-[10px] mt-0.5 flex items-center gap-1.5"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    <span>{ch.durationSec ? formatDurationHuman(ch.durationSec) : '待测'}</span>
+                    <span>
+                      {ch.durationSec
+                        ? formatDurationHuman(ch.durationSec, resolvedLocale)
+                        : t('studio.durationPending')}
+                    </span>
                     {hasAudio && (
                       <span className="inline-flex items-center gap-0.5 text-[var(--success)]">
                         <HardDrive className="w-2.5 h-2.5" />
-                        有音频
+                        {t('studio.hasAudio')}
                       </span>
                     )}
                     {job?.status === 'running' && (
                       <span className="text-[var(--accent-text)]">
-                        合成中 {job.chunkDone}/{job.chunkTotal}
+                        {t('studio.synthesizingProgress', {
+                          done: job.chunkDone,
+                          total: job.chunkTotal,
+                        })}
                       </span>
                     )}
                     {job?.status === 'done' && (
-                      <span className="text-[var(--success)]">✓ 已缓存</span>
+                      <span className="text-[var(--success)]">{t('studio.cachedDone')}</span>
                     )}
                     {job?.status === 'failed' && (
-                      <span className="text-[var(--danger)]">失败</span>
+                      <span className="text-[var(--danger)]">{t('studio.jobFailed')}</span>
                     )}
                   </div>
                 </button>

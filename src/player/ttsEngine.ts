@@ -235,6 +235,8 @@ export class TTSEngine {
       this.prefetchAbort = null;
     }
     if (this.httpAudio) {
+      this.httpAudio.onended = null;
+      this.httpAudio.onerror = null;
       this.httpAudio.pause();
       this.httpAudio.src = '';
       this.httpAudio = null;
@@ -280,6 +282,10 @@ export class TTSEngine {
     >
   ): void {
     if (!this.currentOptions) return;
+    const changed = (Object.keys(params) as Array<keyof typeof params>).some(
+      (k) => params[k] !== this.currentOptions![k]
+    );
+    if (!changed) return;
     this.currentOptions = { ...this.currentOptions, ...params };
     if (this.isActive) {
       const idx = this.currentIndex;
@@ -423,6 +429,13 @@ export class TTSEngine {
             });
         }
 
+        if (this.httpAudio) {
+          this.httpAudio.onended = null;
+          this.httpAudio.onerror = null;
+          this.httpAudio.pause();
+          this.httpAudio.src = '';
+          this.httpAudio = null;
+        }
         if (this.httpObjectUrl) {
           URL.revokeObjectURL(this.httpObjectUrl);
           this.httpObjectUrl = null;
@@ -632,6 +645,7 @@ export class TTSEngine {
     if (this.currentIndex >= this.sentences.length) {
       this.isActive = false;
       this.stopKeepAlive();
+      this.stopHttpAudio();
       this.currentOptions.onChapterComplete();
       return;
     }

@@ -48,6 +48,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({ isEn, book, books, o
       {translate(isEn ? 'en' : 'zh', 'studioHdr.targetBook')}
     </label>
     <select
+      aria-label={translate(isEn ? 'en' : 'zh', 'studioHdr.targetBook')}
       value={book.id}
       onChange={(e) => onSelectBook(e.target.value)}
       className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium outline-none max-w-[240px]"

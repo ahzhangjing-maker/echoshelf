@@ -93,7 +93,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
   const payload: DesktopLyricsSyncState = useMemo(
     () => ({
       trackId: currentTrack?.id ?? null,
-      title: currentTrack?.title ?? 'EchoShelf · 桌面歌词',
+      title: currentTrack?.title ?? `EchoShelf · ${t('lyrics.desktopTitle')}`,
       artist: currentTrack?.artist ?? '',
       currentLine: display.currentLine,
       translationLine: display.translationLine ?? '',
@@ -118,6 +118,7 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
       computedAccent,
       lyricsOffsetSec,
       resolvedLocale,
+      t,
     ]
   );
 
@@ -169,6 +170,10 @@ export const DesktopLyricsSyncBridge: React.FC = () => {
         void setDesktopLyricsClickThrough(loadDesktopLyricsPrefs().locked);
       }
     }).then((fn) => {
+      if (!active) {
+        fn();
+        return;
+      }
       unlisten = fn;
     });
     return () => {
@@ -283,6 +288,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       className={`group fixed z-40 w-[min(92vw,600px)] rounded-2xl border backdrop-blur-xl px-4 py-2.5 select-none transition-shadow ${
         prefs.locked ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing'
       }`}
@@ -331,6 +337,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
                 type="button"
                 onClick={() => nudgeLyricsOffset(-0.5)}
                 title={t('music.lyricsOffsetEarly')}
+                aria-label={t('music.lyricsOffsetEarly')}
                 className="px-1 py-0.5 rounded hover:text-[var(--accent-text)] cursor-pointer"
               >
                 -0.5s
@@ -339,6 +346,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
                 type="button"
                 onClick={resetLyricsOffset}
                 title={t('music.lyricsOffsetReset')}
+                aria-label={t('music.lyricsOffsetReset')}
                 className="px-1 py-0.5 font-semibold cursor-pointer"
                 style={{
                   color: lyricsOffsetSec !== 0 ? 'var(--brand-coral)' : 'var(--text-muted)',
@@ -350,6 +358,7 @@ export const WebFloatingLyricsBar: React.FC = () => {
                 type="button"
                 onClick={() => nudgeLyricsOffset(0.5)}
                 title={t('music.lyricsOffsetLate')}
+                aria-label={t('music.lyricsOffsetLate')}
                 className="px-1 py-0.5 rounded hover:text-[var(--accent-text)] cursor-pointer"
               >
                 +0.5s
@@ -393,9 +402,14 @@ export const WebFloatingLyricsBar: React.FC = () => {
               type="button"
               onClick={() => {
                 if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                  void navigator.clipboard.writeText(display.currentLine).then(() => {
-                    showToast(t('lyrics.copiedCurrent'), 'success');
-                  });
+                  void navigator.clipboard
+                    .writeText(display.currentLine)
+                    .then(() => {
+                      showToast(t('lyrics.copiedCurrent'), 'success');
+                    })
+                    .catch(() => {
+                      // ignore clipboard permission errors
+                    });
                 }
               }}
               title={t('lyrics.copyCurrent')}
@@ -542,17 +556,23 @@ export const WebFloatingLyricsBar: React.FC = () => {
  * Standalone Tauri always-on-top frameless Desktop Lyrics window (`index.html?mode=desktop-lyrics`).
  */
 export const DesktopLyricsWindowApp: React.FC = () => {
-  const [state, setState] = useState<DesktopLyricsSyncState>({
-    trackId: null,
-    title: 'EchoShelf · 桌面歌词',
-    artist: '',
-    currentLine: '等待音乐播放…',
-    nextLine: '',
-    hasLyrics: false,
-    isPlaying: false,
-    theme: 'vinyl',
-    lyricsOffsetSec: 0,
-    locale: 'zh',
+  const [state, setState] = useState<DesktopLyricsSyncState>(() => {
+    const initialLocale: 'zh' | 'en' =
+      typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('en')
+        ? 'en'
+        : 'zh';
+    return {
+      trackId: null,
+      title: `EchoShelf · ${translate(initialLocale, 'lyrics.desktopTitle')}`,
+      artist: '',
+      currentLine: translate(initialLocale, 'lyrics.waiting'),
+      nextLine: '',
+      hasLyrics: false,
+      isPlaying: false,
+      theme: 'vinyl',
+      lyricsOffsetSec: 0,
+      locale: initialLocale,
+    };
   });
   const [prefs, setPrefs] = useState(() => loadDesktopLyricsPrefs());
 
@@ -574,14 +594,20 @@ export const DesktopLyricsWindowApp: React.FC = () => {
   }, [state.theme, state.accentHex]);
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void listenDesktopLyricsState((next) => {
       setState(next);
     }).then((fn) => {
+      if (disposed) {
+        fn();
+        return;
+      }
       unlisten = fn;
       void requestDesktopLyricsInitialState();
     });
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);
@@ -645,6 +671,8 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void emitDesktopMusicAction('nudge-early')}
+                title={translate(locale, 'music.lyricsOffsetEarly')}
+                aria-label={translate(locale, 'music.lyricsOffsetEarly')}
                 className="px-1 py-0.5 hover:text-[var(--accent-text)] cursor-pointer"
               >
                 -0.5s
@@ -652,6 +680,8 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void emitDesktopMusicAction('reset-offset')}
+                title={translate(locale, 'music.lyricsOffsetReset')}
+                aria-label={translate(locale, 'music.lyricsOffsetReset')}
                 className="px-1 py-0.5 font-semibold cursor-pointer"
                 style={{
                   color: state.lyricsOffsetSec !== 0 ? 'var(--brand-coral)' : 'var(--text-muted)',
@@ -664,6 +694,8 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void emitDesktopMusicAction('nudge-late')}
+                title={translate(locale, 'music.lyricsOffsetLate')}
+                aria-label={translate(locale, 'music.lyricsOffsetLate')}
                 className="px-1 py-0.5 hover:text-[var(--accent-text)] cursor-pointer"
               >
                 +0.5s
@@ -673,6 +705,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopMusicAction('prev-track')}
+            title={translate(locale, 'music.prevTrack')}
             aria-label={translate(locale, 'music.prevTrack')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
@@ -682,6 +715,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopMusicAction('toggle-play')}
+            title={translate(locale, state.isPlaying ? 'mini.pause' : 'mini.play')}
             aria-label={translate(locale, state.isPlaying ? 'mini.pause' : 'mini.play')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--accent-text)' }}
@@ -695,6 +729,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void emitDesktopMusicAction('next-track')}
+            title={translate(locale, 'music.nextTrack')}
             aria-label={translate(locale, 'music.nextTrack')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
@@ -771,6 +806,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
           <button
             type="button"
             onClick={() => void showDesktopMainWindow()}
+            title={translate(locale, 'lyrics.openMainWindow')}
             aria-label={translate(locale, 'lyrics.openMainWindow')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
@@ -783,6 +819,7 @@ export const DesktopLyricsWindowApp: React.FC = () => {
               void emitDesktopMusicAction('close-lyrics');
               void toggleDesktopLyricsWindow(false);
             }}
+            title={translate(locale, 'lyrics.close')}
             aria-label={translate(locale, 'lyrics.close')}
             className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}

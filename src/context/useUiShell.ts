@@ -120,7 +120,7 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
     }
 
     root.setAttribute('data-theme', resolvedTheme);
-    root.setAttribute('data-accent', settings.accentPreset || 'terracotta');
+    root.setAttribute('data-accent', settings.accentPreset || 'wave');
     root.style.colorScheme = resolvedTheme === 'vinyl' ? 'dark' : 'light';
 
     const rgb = settings.customAccentHex ? hexToRgb(settings.customAccentHex) : null;
@@ -151,7 +151,10 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
       const raf = window.requestAnimationFrame(() => {
         root.classList.remove('theme-switching');
       });
-      return () => window.cancelAnimationFrame(raf);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        root.classList.remove('theme-switching');
+      };
     }
   }, [resolvedTheme, settings.accentPreset, settings.customAccentHex]);
 

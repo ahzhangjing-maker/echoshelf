@@ -108,7 +108,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭"
+          aria-label={t('reader.close')}
           className="p-1 rounded-lg cursor-pointer hover:opacity-75"
           style={{ color: tokens.muted }}
         >
@@ -260,7 +260,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                 onUpdatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize - 1) })
               }
               className="p-1 rounded-lg cursor-pointer hover:opacity-75"
-              aria-label="Decrease font size"
+              aria-label={t('reader.decreaseFontSize')}
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
@@ -271,7 +271,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                 onUpdatePrefs({ fontSize: clampReaderFontSize(prefs.fontSize + 1) })
               }
               className="p-1 rounded-lg cursor-pointer hover:opacity-75"
-              aria-label="Increase font size"
+              aria-label={t('reader.increaseFontSize')}
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -338,7 +338,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
       {/* Chinese Script Toggle */}
       <div className="space-y-1.5">
         <div className="text-[11px] font-medium" style={{ color: tokens.muted }}>
-          繁简转换
+          {t('reader.scriptLabel')}
         </div>
         <div
           className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border"
@@ -346,9 +346,9 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
         >
           {(
             [
-              { id: 'original', label: '原文' },
-              { id: 'simplified', label: '简体' },
-              { id: 'traditional', label: '繁體' },
+              { id: 'original', labelKey: 'reader.scriptOriginal' as const },
+              { id: 'simplified', labelKey: 'reader.scriptSimplified' as const },
+              { id: 'traditional', labelKey: 'reader.scriptTraditional' as const },
             ] as const
           ).map((opt) => (
             <button
@@ -363,7 +363,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                   : { color: tokens.muted }
               }
             >
-              {opt.label}
+              {t(opt.labelKey)}
             </button>
           ))}
         </div>
@@ -499,6 +499,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                 >
                   <button
                     type="button"
+                    aria-pressed={active}
                     onClick={() =>
                       onUpdatePrefs({ customFontId: active ? undefined : font.id })
                     }
@@ -510,7 +511,7 @@ export const ReaderSettingsPopover: React.FC<ReaderSettingsPopoverProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleDeleteFont(font.id)}
-                    aria-label={`Remove ${font.name}`}
+                    aria-label={t('reader.removeFontAria', { name: font.name })}
                     className="p-0.5 rounded opacity-60 hover:opacity-100 cursor-pointer shrink-0"
                     style={{ color: tokens.muted }}
                   >

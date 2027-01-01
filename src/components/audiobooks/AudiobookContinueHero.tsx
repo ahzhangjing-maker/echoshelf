@@ -106,6 +106,11 @@ export const AudiobookContinueHero: React.FC<AudiobookContinueHeroProps> = React
 
             <div className="space-y-1.5 pt-0.5 max-w-xl">
               <div
+                role="progressbar"
+                aria-valuenow={Math.round(metrics.percent)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={book.title}
                 className="h-1.5 w-full rounded-full overflow-hidden"
                 style={{ backgroundColor: 'var(--bg-elevated)' }}
               >

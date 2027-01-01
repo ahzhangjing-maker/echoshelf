@@ -3,7 +3,6 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
-import { translate } from '../../i18n';
 import { computeCrossPillarAnalytics } from '../../utils/crossPillarStats';
 
 const PILLAR_COLORS: Record<'reading' | 'audiobook' | 'podcast' | 'music', string> = {
@@ -14,7 +13,7 @@ const PILLAR_COLORS: Record<'reading' | 'audiobook' | 'podcast' | 'music', strin
 };
 
 export const CrossPillarAnalyticsCard: React.FC = () => {
-  const { books, resolvedLocale } = useEchoShelf();
+  const { books, t } = useEchoShelf();
   const { tracks: musicTracks, favoriteIds } = useMusicPlayer();
 
   const analytics = useMemo(
@@ -28,10 +27,10 @@ export const CrossPillarAnalyticsCard: React.FC = () => {
   );
 
   const pillarMeta = {
-    reading: { label: translate(resolvedLocale, 'stats.pillarReading'), Icon: BookOpen },
-    audiobook: { label: translate(resolvedLocale, 'stats.pillarAudiobook'), Icon: Headphones },
-    podcast: { label: translate(resolvedLocale, 'stats.pillarPodcast'), Icon: Radio },
-    music: { label: translate(resolvedLocale, 'stats.pillarMusic'), Icon: Music },
+    reading: { label: t('stats.pillarReading'), Icon: BookOpen },
+    audiobook: { label: t('stats.pillarAudiobook'), Icon: Headphones },
+    podcast: { label: t('stats.pillarPodcast'), Icon: Radio },
+    music: { label: t('stats.pillarMusic'), Icon: Music },
   } as const;
 
   if (analytics.totalItems === 0) return null;
@@ -47,10 +46,10 @@ export const CrossPillarAnalyticsCard: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-base flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
-          <span>{translate(resolvedLocale, 'stats.crossPillarTitle')}</span>
+          <span>{t('stats.crossPillarTitle')}</span>
         </h3>
         <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-          {translate(resolvedLocale, 'stats.crossPillarTotal', { count: analytics.totalItems })}
+          {t('stats.crossPillarTotal', { count: analytics.totalItems })}
         </span>
       </div>
 
@@ -111,7 +110,7 @@ export const CrossPillarAnalyticsCard: React.FC = () => {
           {analytics.topArtists.length > 0 && (
             <div className="space-y-1.5 min-w-0">
               <div className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'stats.topArtistsTitle')}
+                {t('stats.topArtistsTitle')}
               </div>
               <div className="space-y-1">
                 {analytics.topArtists.map((entry, idx) => (
@@ -138,7 +137,7 @@ export const CrossPillarAnalyticsCard: React.FC = () => {
           {analytics.topPodcasts.length > 0 && (
             <div className="space-y-1.5 min-w-0">
               <div className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-                {translate(resolvedLocale, 'stats.topPodcastsTitle')}
+                {t('stats.topPodcastsTitle')}
               </div>
               <div className="space-y-1">
                 {analytics.topPodcasts.map((entry, idx) => (

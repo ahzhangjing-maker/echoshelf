@@ -124,7 +124,8 @@
   --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.56);
 }
 
-/* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default) */
+/* Custom Accent Presets (preserving Brand Wave Blue #4F46E5 as default 'wave') */
+[data-accent="terracotta"],
 [data-accent="clay"] {
   --accent: #C45D35;
   --accent-text: var(--accent);
@@ -132,6 +133,7 @@
   --accent-soft: rgba(196, 93, 53, 0.13);
   --accent-ring: rgba(196, 93, 53, 0.32);
 }
+[data-theme="vinyl"][data-accent="terracotta"],
 [data-theme="vinyl"][data-accent="clay"] {
   --accent: #E07A52;
   --accent-text: #F2A07E;
@@ -335,20 +337,6 @@ body,
     grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
     gap: 0.9rem;
   }
-}
-
-/* Subtle tactile card hover without distracting motion */
-.book-card-hover {
-  transition:
-    transform 0.18s var(--ease-standard),
-    box-shadow 0.18s var(--ease-standard),
-    border-color 0.18s var(--ease-standard);
-}
-
-.book-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-float);
 }
 
 /* Accessibility: Skip to main content & clear keyboard focus ring */
@@ -659,10 +647,9 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
    ========================================================================== */
 .echo-page {
   width: 100%;
-  max-width: 100%;
+  max-width: min(100%, var(--page-max-w, 78rem));
   min-width: 0;
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -713,47 +700,55 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   gap: 0.5rem;
 }
 
-.echo-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  height: var(--control-h-md);
-  padding: 0 0.95rem;
-  border-radius: var(--radius-md);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #ffffff;
-  background-color: var(--accent);
-  cursor: pointer;
-  transition: opacity 0.15s var(--ease-standard);
-}
+  .echo-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: var(--control-h-md);
+    padding: 0 0.95rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #ffffff;
+    background-color: var(--accent);
+    cursor: pointer;
+    transition: opacity 0.15s var(--ease-standard), transform 0.12s var(--ease-standard);
+  }
 
-.echo-btn-primary:hover {
-  opacity: 0.94;
-}
+  .echo-btn-primary:hover {
+    opacity: 0.94;
+  }
 
-.echo-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  height: var(--control-h-md);
-  padding: 0 0.85rem;
-  border-radius: var(--radius-md);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text-primary);
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard);
-}
+  .echo-btn-primary:active {
+    transform: scale(0.97);
+  }
 
-.echo-btn-secondary:hover {
-  background-color: var(--bg-elevated);
-  border-color: var(--border-strong);
-}
+  .echo-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: var(--control-h-md);
+    padding: 0 0.85rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard), transform 0.12s var(--ease-standard);
+  }
+
+  .echo-btn-secondary:hover {
+    background-color: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+
+  .echo-btn-secondary:active {
+    transform: scale(0.97);
+  }
 
 .echo-input-wrap {
   display: flex;
@@ -776,6 +771,93 @@ input[type="range"].echo-reader-slider::-moz-range-thumb {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
+}
+
+/* ==========================================================================
+   Mobile Ergonomics, Overflow Guard & Coarse Pointer Slider Polish
+   ========================================================================== */
+html,
+body,
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .echo-page,
+  .echo-card,
+  .echo-page-header,
+  .echo-modal-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .echo-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .echo-scroll-fade-x {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+  }
+}
+
+@media (pointer: coarse) {
+  input[type="range"].echo-slider,
+  input[type="range"].echo-reader-slider {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-webkit-slider-runnable-track,
+  input[type="range"].echo-reader-slider::-webkit-slider-runnable-track {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-moz-range-track,
+  input[type="range"].echo-reader-slider::-moz-range-track {
+    height: 6px;
+  }
+
+  input[type="range"].echo-slider::-webkit-slider-thumb,
+  input[type="range"].echo-reader-slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -7px;
+  }
+
+  input[type="range"].echo-slider::-moz-range-thumb,
+  input[type="range"].echo-reader-slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 /* Editorial Hardcover & Frosted Surface Polish */

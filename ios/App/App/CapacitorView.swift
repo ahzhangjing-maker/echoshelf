@@ -120,7 +120,7 @@ public class NativeTtsPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
             let estimatedDuration = TimeInterval(text.count) / max(1.0, Double(jsRate) * 4.5)
             MediaSessionBridge.shared.updateNowPlaying(
                 title: call.getString("title") ?? "EchoShelf · 回音",
-                rate: mappedRate,
+                rate: Float(max(0.5, min(2.0, jsRate))),
                 isPlaying: true,
                 duration: estimatedDuration
             )

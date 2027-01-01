@@ -66,7 +66,17 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
   }) => (
     <div
       ref={isCurrent ? activeSentenceRef : null}
+      role="button"
+      tabIndex={0}
+      aria-current={isCurrent ? 'true' : undefined}
       onClick={() => onJumpSentence(idx)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onJumpSentence(idx);
+        }
+      }}
       className={`group relative rounded-xl px-4 py-2.5 pr-16 transition-[opacity,background-color,color] duration-300 cursor-pointer font-serif-editorial ${fontSizeClass} hover:!opacity-100 ${
         isCurrent ? 'font-semibold' : ''
       }`}
@@ -104,6 +114,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
             onShareQuote(sentence);
           }}
           title={shareTitle}
+          aria-label={shareTitle}
           className="p-1.5 rounded-lg cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -120,6 +131,7 @@ const TranscriptSentenceRow: React.FC<TranscriptSentenceRowProps> = React.memo(
             onBookmarkSentence(sentence);
           }}
           title={bookmarkTitle}
+          aria-label={bookmarkTitle}
           className="p-1.5 rounded-lg cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -195,13 +207,13 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
         <span>
           {translate(locale, 'pTranscript.clickAnySentenceToJump')}
         </span>
-        <div className="flex items-center gap-2 font-tabular">
+        <div className="flex flex-wrap items-center gap-2 font-tabular">
           <button
             type="button"
             onClick={toggleFocusMode}
             aria-pressed={focusMode}
             title={translate(locale, 'pTranscript.focusModeTitle')}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             style={
               focusMode
                 ? {
@@ -216,14 +228,14 @@ export const PlayerTranscriptPane: React.FC<PlayerTranscriptPaneProps> = React.m
                   }
             }
           >
-            <Eye className="w-3 h-3" />
+            <Eye className="w-3 h-3 shrink-0" />
             <span>{translate(locale, 'pTranscript.focusMode')}</span>
           </button>
           {isWindowed ? (
             <button
               type="button"
               onClick={onShowFull}
-              className="text-[11px] font-medium hover:underline cursor-pointer"
+              className="text-[11px] font-medium hover:underline cursor-pointer text-left"
               style={{ color: 'var(--accent-text)' }}
             >
               {translate(locale, 'pTranscript.windowedExpandAll', { p0: winStart + 1, p1: winEnd, p2: sentences.length })}

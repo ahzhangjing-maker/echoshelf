@@ -12,6 +12,8 @@ import {
   Code2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FolderOpen,
   Library,
   Link2,
@@ -44,6 +46,7 @@ import {
 } from '../sources/smartBookImport';
 import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
+import { copyTextToClipboard } from '../utils/exportHelper';
 import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
 import {
   ImportErrorBanner,
@@ -61,6 +64,7 @@ const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
 export const ImportSourcesView: React.FC = () => {
   const { addBook, importSingleBookBundle, showToast, setActiveTab, t } = useEchoShelf();
   const [tab, setTab] = useState<ImportMode>('smart');
+  const [showOpdsPass, setShowOpdsPass] = useState(false);
 
   // Smart single-URL & saved book sources state (pure book sources only; RSS podcasts live in Podcasts pillar)
   const [smartUrl, setSmartUrl] = useState('');
@@ -95,6 +99,7 @@ export const ImportSourcesView: React.FC = () => {
   const [confirmingRemoveSourceId, setConfirmingRemoveSourceId] = useState<string | null>(null);
   const confirmRemoveTimerRef = useRef<number | null>(null);
   const opdsPanelRef = useRef<HTMLElement | null>(null);
+  const opdsFetchSeqRef = useRef(0);
 
   useEffect(() => {
     if (opdsFeed && opdsPanelRef.current) {
@@ -167,14 +172,16 @@ export const ImportSourcesView: React.FC = () => {
   const handleSmartImportUrl = async (targetUrl = smartUrl, customName?: string) => {
     const trimmed = targetUrl.trim();
     if (!trimmed) {
-      setImportError('请先粘贴一个电子书源或网页文章链接。');
+      setImportError(t('import.enterUrlError'));
       return;
     }
+    const reqSeq = ++opdsFetchSeqRef.current;
     setImportError(null);
     setSmartLoading(true);
     setActiveLoadingUrl(trimmed);
     try {
       const result = await detectAndImportBookUrl(trimmed);
+      if (reqSeq !== opdsFetchSeqRef.current) return;
       if (result.kind === 'opds') {
         setOpdsHistory([]);
         setOpdsFilterQuery('');
@@ -188,14 +195,17 @@ export const ImportSourcesView: React.FC = () => {
           }).filter((s) => s.kind !== 'rss')
         );
         showToast(
-          `已打开电子书库「${result.feed.title}」（${result.feed.entries.length} 项），点击任意书籍即可导入`,
+          t('import.opdsOpenedToast', {
+            title: result.feed.title,
+            count: result.feed.entries.length,
+          }),
           'success'
         );
         return;
       }
 
       if (result.sourceType === 'rss') {
-        setImportError('检测到这是播客 / 音频 RSS 源，请前往左侧「播客」板块订阅管理。');
+        setImportError(t('import.rssPodcastRedirectError'));
         return;
       }
 
@@ -213,20 +223,24 @@ export const ImportSourcesView: React.FC = () => {
         );
       }
 
-      const typeLabel = result.sourceType === 'json' ? '开放 JSON 书单' : '网页文章';
+      const typeLabel =
+        result.sourceType === 'json' ? t('import.typeJsonBooklist') : t('import.typeWebArticle');
       showToast(
         result.books.length === 1
-          ? `已识别为${typeLabel}并导入《${result.books[0].title}》`
-          : `已识别为${typeLabel}并导入 ${result.books.length} 本书籍`,
+          ? t('import.importedSingleBookToast', { type: typeLabel, title: result.books[0].title })
+          : t('import.importedMultiBooksToast', { type: typeLabel, count: result.books.length }),
         'success'
       );
       setSmartUrl('');
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '书源识别或导入失败，请检查链接。');
+      if (reqSeq !== opdsFetchSeqRef.current) return;
+      setImportError(err instanceof Error ? err.message : t('import.detectFailedError'));
     } finally {
-      setSmartLoading(false);
-      setActiveLoadingUrl(null);
+      if (reqSeq === opdsFetchSeqRef.current) {
+        setSmartLoading(false);
+        setActiveLoadingUrl(null);
+      }
     }
   };
 
@@ -234,23 +248,19 @@ export const ImportSourcesView: React.FC = () => {
     try {
       const clip = (await navigator.clipboard.readText()).trim();
       if (!clip) {
-        showToast('剪贴板为空', 'info');
+        showToast(t('import.clipboardEmptyToast'), 'info');
         return;
       }
       setSmartUrl(clip);
-      showToast('已粘贴链接，点击「一键识别导入」即可', 'info');
+      showToast(t('import.pastedLinkToast'), 'info');
     } catch {
-      showToast('请直接在输入框按 Ctrl/Cmd+V 粘贴', 'info');
+      showToast(t('import.pasteManualToast'), 'info');
     }
   };
 
   const handleCopyText = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      showToast(label, 'success');
-    } catch {
-      showToast('剪贴板写入失败，请手动复制', 'info');
-    }
+    const ok = await copyTextToClipboard(value);
+    showToast(ok ? label : t('import.copyFailedToast'), ok ? 'success' : 'info');
   };
 
   const handleRequestRemoveSavedSource = (src: SavedBookSource) => {
@@ -261,14 +271,14 @@ export const ImportSourcesView: React.FC = () => {
       }
       setConfirmingRemoveSourceId(null);
       setSavedSources(removeSavedBookSource(src.id).filter((s) => s.kind !== 'rss'));
-      showToast(`已移除书源「${src.name}」`, 'info');
+      showToast(t('import.removedSourceToast', { name: src.name }), 'info');
       return;
     }
     if (confirmRemoveTimerRef.current !== null) {
       window.clearTimeout(confirmRemoveTimerRef.current);
     }
     setConfirmingRemoveSourceId(src.id);
-    showToast(`再次点击确认移除书源「${src.name}」`, 'info');
+    showToast(t('import.confirmRemoveSourceToast', { name: src.name }), 'info');
     confirmRemoveTimerRef.current = window.setTimeout(() => {
       setConfirmingRemoveSourceId(null);
       confirmRemoveTimerRef.current = null;
@@ -295,7 +305,7 @@ export const ImportSourcesView: React.FC = () => {
         if (result.status === 'ok') okCount++;
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
-      showToast(`连通性检测完成：${okCount} / ${allUrls.length} 个书源可用`, 'info');
+      showToast(t('import.probeDoneToast', { ok: okCount, total: allUrls.length }), 'info');
     } finally {
       setIsProbingSources(false);
     }
@@ -312,18 +322,19 @@ export const ImportSourcesView: React.FC = () => {
       });
       showToast(
         books.length === 1
-          ? `已导入 JSON 书籍《${books[0].title}》`
-          : `已导入 ${books.length} 本 JSON 书籍`,
+          ? t('import.jsonSingleImportedToast', { title: books[0].title })
+          : t('import.jsonMultiImportedToast', { count: books.length }),
         'success'
       );
       setPasteContent('');
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'JSON 书单解析失败，请检查格式。');
+      setImportError(err instanceof Error ? err.message : t('import.jsonParseFailedError'));
     }
   };
 
   const handleFetchOpds = async (targetUrl = opdsUrl, pushHistory = false, saveToList = false) => {
+    const reqSeq = ++opdsFetchSeqRef.current;
     setOpdsLoading(true);
     setImportError(null);
     try {
@@ -335,6 +346,7 @@ export const ImportSourcesView: React.FC = () => {
         opdsUser.trim() ? { username: opdsUser, password: opdsPass } : undefined,
         pushHistory ? opdsFeed?.feedUrl || opdsUrl : targetUrl
       );
+      if (reqSeq !== opdsFetchSeqRef.current) return;
       setOpdsUrl(targetUrl);
       setOpdsFilterQuery('');
       setOpdsFeed(feed);
@@ -347,11 +359,17 @@ export const ImportSourcesView: React.FC = () => {
           }).filter((s) => s.kind !== 'rss')
         );
       }
-      showToast(`已加载书库：${feed.title}（${feed.entries.length} 项）`, 'success');
+      showToast(
+        t('import.opdsLoadedToast', { title: feed.title, count: feed.entries.length }),
+        'success'
+      );
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'OPDS 书库加载失败');
+      if (reqSeq !== opdsFetchSeqRef.current) return;
+      setImportError(err instanceof Error ? err.message : t('import.opdsLoadFailedError'));
     } finally {
-      setOpdsLoading(false);
+      if (reqSeq === opdsFetchSeqRef.current) {
+        setOpdsLoading(false);
+      }
     }
   };
 
@@ -368,7 +386,7 @@ export const ImportSourcesView: React.FC = () => {
       addBook(book, false);
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'OPDS 电子书下载解析失败');
+      setImportError(err instanceof Error ? err.message : t('import.opdsDownloadFailedError'));
     } finally {
       setOpdsDownloadingHref(null);
     }
@@ -377,7 +395,7 @@ export const ImportSourcesView: React.FC = () => {
   const handleDesktopFolderScan = async () => {
     setImportError(null);
     setIsImporting(true);
-    setImportProgressText('等待选择本机电子书文件夹...');
+    setImportProgressText(t('import.progressWaitFolder'));
     try {
       const res = await pickAndImportDesktopFolder((msg) => setImportProgressText(msg));
       if (!res) return;
@@ -385,16 +403,16 @@ export const ImportSourcesView: React.FC = () => {
         (b) => b.sourceKind !== 'local-audio' && b.sourceKind !== 'rss'
       );
       if (ebookBooks.length === 0) {
-        setImportError('所选文件夹内未解析到可入库的电子书文件（EPUB / TXT / PDF / DOCX / MOBI）。');
+        setImportError(t('import.folderNoEbooksError'));
         return;
       }
       ebookBooks.forEach((book) => {
         addBook(book, false);
       });
-      showToast(`扫描完成：已入库 ${ebookBooks.length} 本电子书`, 'success');
+      showToast(t('import.folderScanDoneToast', { count: ebookBooks.length }), 'success');
       setActiveTab('shelf');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '本机文件夹扫描失败');
+      setImportError(err instanceof Error ? err.message : t('import.folderScanFailedError'));
     } finally {
       setIsImporting(false);
       setImportProgressText('');
@@ -407,7 +425,7 @@ export const ImportSourcesView: React.FC = () => {
 
     setImportError(null);
     setIsImporting(true);
-    setImportProgressText('正在识别电子书格式并本地解析...');
+    setImportProgressText(t('import.progressDetecting'));
 
     try {
       const epubFiles = files.filter((f) => f.name.toLowerCase().endsWith('.epub'));
@@ -420,7 +438,7 @@ export const ImportSourcesView: React.FC = () => {
       let importedCount = 0;
 
       for (const epub of epubFiles) {
-        setImportProgressText(`正在解包 EPUB：${epub.name}...`);
+        setImportProgressText(t('import.progressUnpackEpub', { name: epub.name }));
         const book = await importEpubFile(epub, {
           title: epubFiles.length === 1 && customTitle ? customTitle : undefined,
           author: epubFiles.length === 1 && customAuthor ? customAuthor : undefined,
@@ -432,7 +450,7 @@ export const ImportSourcesView: React.FC = () => {
       }
 
       for (const txt of txtFiles) {
-        setImportProgressText(`正在识别编码并分章：${txt.name}...`);
+        setImportProgressText(t('import.progressParseTxt', { name: txt.name }));
         const book = await importTxtFile(txt, {
           title: txtFiles.length === 1 && customTitle ? customTitle : undefined,
           author: txtFiles.length === 1 && customAuthor ? customAuthor : undefined,
@@ -444,7 +462,7 @@ export const ImportSourcesView: React.FC = () => {
       }
 
       for (const pdf of pdfFiles) {
-        setImportProgressText(`正在解析 PDF：${pdf.name}...`);
+        setImportProgressText(t('import.progressParsePdf', { name: pdf.name }));
         const book = await importPdfFile(
           pdf,
           {
@@ -452,14 +470,16 @@ export const ImportSourcesView: React.FC = () => {
             author: pdfFiles.length === 1 && customAuthor ? customAuthor : undefined,
           },
           (cur, total) =>
-            setImportProgressText(`正在提取 PDF 文本层：${pdf.name}（第 ${cur}/${total} 页）`)
+            setImportProgressText(
+              t('import.progressParsePdfPage', { name: pdf.name, cur, total })
+            )
         );
         addBook(book, false);
         importedCount++;
       }
 
       for (const docx of docxFiles) {
-        setImportProgressText(`正在解析 DOCX 文档：${docx.name}...`);
+        setImportProgressText(t('import.progressParseDocx', { name: docx.name }));
         const book = await importDocxFile(docx, {
           title: docxFiles.length === 1 && customTitle ? customTitle : undefined,
           author: docxFiles.length === 1 && customAuthor ? customAuthor : undefined,
@@ -469,7 +489,7 @@ export const ImportSourcesView: React.FC = () => {
       }
 
       for (const mobi of mobiFiles) {
-        setImportProgressText(`正在解压 PalmDOC/MOBI：${mobi.name}...`);
+        setImportProgressText(t('import.progressParseMobi', { name: mobi.name }));
         const book = await importMobiFile(mobi, {
           title: mobiFiles.length === 1 && customTitle ? customTitle : undefined,
           author: mobiFiles.length === 1 && customAuthor ? customAuthor : undefined,
@@ -479,7 +499,7 @@ export const ImportSourcesView: React.FC = () => {
       }
 
       for (const bf of bundleFiles) {
-        setImportProgressText(`正在还原单书迁移包：${bf.name}...`);
+        setImportProgressText(t('import.progressRestoreBundle', { name: bf.name }));
         const bundle = parseSingleBookBundle(await bf.text());
         await importSingleBookBundle(bundle);
         importedCount++;
@@ -494,16 +514,14 @@ export const ImportSourcesView: React.FC = () => {
       }
 
       if (importedCount === 0) {
-        setImportError(
-          '当前阅读板块仅支持电子书格式：EPUB、TXT、PDF、DOCX、无 DRM 的 MOBI。音频有声书请前往左侧「听书」板块导入。'
-        );
+        setImportError(t('import.unsupportedFormatError'));
       } else {
         setCustomTitle('');
         setCustomAuthor('');
         setActiveTab('shelf');
       }
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : '文件解析失败，请确认文件未损坏。');
+      setImportError(err instanceof Error ? err.message : t('import.fileParseFailedError'));
     } finally {
       setIsImporting(false);
       setImportProgressText('');
@@ -512,6 +530,9 @@ export const ImportSourcesView: React.FC = () => {
 
   const renderOpdsCatalogPanel = () => {
     if (!opdsFeed) return null;
+    const opdsCountText = opdsFilterQuery.trim()
+      ? `${filteredOpdsEntries.length} / ${opdsFeed.entries.length}`
+      : String(opdsFeed.entries.length);
     return (
       <section
         ref={opdsPanelRef}
@@ -536,16 +557,12 @@ export const ImportSourcesView: React.FC = () => {
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>返回上级</span>
+                <span>{t('import.opdsBackParent')}</span>
               </button>
             )}
             <Library className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
             <h3 className="font-semibold text-sm truncate">
-              {opdsFeed.title}（
-              {opdsFilterQuery.trim()
-                ? `${filteredOpdsEntries.length} / ${opdsFeed.entries.length}`
-                : opdsFeed.entries.length}{' '}
-              项）
+              {t('import.opdsTitleCount', { title: opdsFeed.title, count: opdsCountText })}
             </h3>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -560,7 +577,7 @@ export const ImportSourcesView: React.FC = () => {
                       kind: 'opds',
                     }).filter((s) => s.kind !== 'rss')
                   );
-                  showToast(`已收藏书源「${opdsFeed.title}」`, 'success');
+                  showToast(t('import.savedSourceToast', { title: opdsFeed.title }), 'success');
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer hover:border-[var(--accent)]"
                 style={{
@@ -569,7 +586,7 @@ export const ImportSourcesView: React.FC = () => {
                 }}
               >
                 <Bookmark className="w-3.5 h-3.5" />
-                <span>收藏书源</span>
+                <span>{t('import.saveSourceBtn')}</span>
               </button>
             )}
             <button
@@ -583,7 +600,7 @@ export const ImportSourcesView: React.FC = () => {
               style={{ color: 'var(--text-muted)' }}
             >
               <X className="w-3.5 h-3.5" />
-              <span>收起</span>
+              <span>{t('import.collapseBtn')}</span>
             </button>
           </div>
         </div>
@@ -607,15 +624,15 @@ export const ImportSourcesView: React.FC = () => {
                   setOpdsFilterQuery('');
                 }
               }}
-              placeholder="在当前书库目录内筛选书名、作者或简介..."
-              aria-label="在当前书库目录内筛选书名、作者或简介"
+              placeholder={t('import.opdsFilterPlaceholder')}
+              aria-label={t('import.opdsFilterAria')}
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: 'var(--text-primary)' }}
             />
             {opdsFilterQuery && (
               <button
                 type="button"
-                aria-label="清空筛选"
+                aria-label={t('import.clearFilterAria')}
                 onClick={() => setOpdsFilterQuery('')}
                 className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
@@ -632,7 +649,7 @@ export const ImportSourcesView: React.FC = () => {
               className="rounded-2xl border border-dashed py-8 text-center text-xs space-y-2.5"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
             >
-              <div>没有匹配「{opdsFilterQuery}」的书目，换个关键词试试</div>
+              <div>{t('import.opdsFilterEmpty', { query: opdsFilterQuery })}</div>
               {opdsFilterQuery && (
                 <button
                   type="button"
@@ -645,7 +662,7 @@ export const ImportSourcesView: React.FC = () => {
                   }}
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>清空筛选条件</span>
+                  <span>{t('import.clearFilterBtn')}</span>
                 </button>
               )}
             </div>
@@ -703,29 +720,29 @@ export const ImportSourcesView: React.FC = () => {
                     className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
                     style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                   >
-                    进入目录 →
+                    {t('import.opdsEnterFolder')}
                   </button>
                 )}
                 {entry.acquisitions
                   .filter((acq) => acq.label !== 'AUDIO')
                   .slice(0, 3)
                   .map((acq) => (
-                  <button
-                    key={acq.href}
-                    type="button"
-                    disabled={opdsDownloadingHref === acq.href}
-                    onClick={() => void handleDownloadOpdsBook(entry, acq)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-                    style={{ backgroundColor: 'var(--accent)' }}
-                  >
-                    {opdsDownloadingHref === acq.href ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Download className="w-3 h-3" />
-                    )}
-                    <span>导入 {acq.label}</span>
-                  </button>
-                ))}
+                    <button
+                      key={acq.href}
+                      type="button"
+                      disabled={opdsDownloadingHref === acq.href}
+                      onClick={() => void handleDownloadOpdsBook(entry, acq)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      {opdsDownloadingHref === acq.href ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Download className="w-3 h-3" />
+                      )}
+                      <span>{t('import.opdsImportFormat', { label: acq.label })}</span>
+                    </button>
+                  ))}
               </div>
             </div>
           ))}
@@ -749,7 +766,8 @@ export const ImportSourcesView: React.FC = () => {
       <ImportErrorBanner
         message={importError}
         onDismiss={() => setImportError(null)}
-        onCopy={(msg) => void handleCopyText(msg, '已复制报错信息')}
+        onCopy={(msg) => void handleCopyText(msg, t('import.copiedErrorToast'))}
+        t={t}
       />
 
       {/* TAB 1 (Default): Smart Single-URL & Online Ebook Sources (Book-only) */}
@@ -767,50 +785,96 @@ export const ImportSourcesView: React.FC = () => {
               <div>
                 <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
                   <Link2 className="w-5 h-5 text-[var(--accent-text)]" />
-                  <span>粘贴电子书源链接，自动识别导入</span>
+                  <span>{t('import.smartHeroTitle')}</span>
                 </h2>
                 <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  不知道去哪找链接？直接点下面「精选免费书库」就行，点进去选书就能读。
+                  {t('import.smartHeroDesc')}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handlePasteFromClipboard()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer border hover:border-[var(--accent)] transition-colors"
-                style={{
-                  backgroundColor: 'var(--bg-app)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>粘贴剪贴板</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isProbingSources}
+                  onClick={() => void handleCheckAllSources()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer border hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {isProbingSources ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Activity className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isProbingSources
+                      ? t('import.checkingSources')
+                      : t('import.checkConnectivity')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePasteFromClipboard()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer border hover:border-[var(--accent)] transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>{t('import.pasteClipboardBtn')}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>1</span>
-                <span>点下方免费书库或贴链接</span>
+            {savedSources.length === 0 && (
+            <div
+              className="flex flex-wrap items-center gap-2 text-[11px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <span
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+                style={{ backgroundColor: 'var(--bg-elevated)' }}
+              >
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+                  1
+                </span>
+                <span>{t('import.step1Hint')}</span>
               </span>
               <span aria-hidden="true">→</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
-                <span>在弹出的目录里点「导入」</span>
+              <span
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+                style={{ backgroundColor: 'var(--bg-elevated)' }}
+              >
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+                  2
+                </span>
+                <span>{t('import.step2Hint')}</span>
               </span>
               <span aria-hidden="true">→</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
-                <span>自动回到书架开始看书</span>
+              <span
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full"
+                style={{ backgroundColor: 'var(--bg-elevated)' }}
+              >
+                <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+                  3
+                </span>
+                <span>{t('import.step3Hint')}</span>
               </span>
             </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <div
                 className="flex-1 flex items-center gap-2 px-4 py-2.5 rounded-2xl border transition-colors focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
-                  borderColor: duplicateSavedSource ? 'var(--brand-coral)' : 'var(--border-subtle)',
+                  borderColor: duplicateSavedSource
+                    ? 'var(--brand-coral)'
+                    : 'var(--border-subtle)',
                 }}
               >
                 <input
@@ -827,15 +891,15 @@ export const ImportSourcesView: React.FC = () => {
                       setSmartUrl('');
                     }
                   }}
-                  placeholder="粘贴 OPDS 电子书库、开放 JSON 书单或网页文章链接..."
-                  aria-label="电子书源或网页文章链接"
+                  placeholder={t('import.smartUrlPlaceholder')}
+                  aria-label={t('import.smartUrlAria')}
                   className="flex-1 bg-transparent text-sm outline-none min-w-0"
                   style={{ color: 'var(--text-primary)' }}
                 />
                 {smartUrl && (
                   <button
                     type="button"
-                    aria-label="清空链接"
+                    aria-label={t('import.clearUrlAria')}
                     onClick={() => setSmartUrl('')}
                     className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                     style={{ color: 'var(--text-muted)' }}
@@ -855,7 +919,9 @@ export const ImportSourcesView: React.FC = () => {
                 ) : (
                   <Sparkles className="w-4 h-4" />
                 )}
-                <span>{smartLoading ? '识别导入中...' : '一键识别导入'}</span>
+                <span>
+                  {smartLoading ? t('import.smartImportingBtn') : t('import.smartImportBtn')}
+                </span>
               </button>
             </div>
 
@@ -865,7 +931,9 @@ export const ImportSourcesView: React.FC = () => {
                 style={{ color: 'var(--brand-terracotta)' }}
               >
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>该地址已保存在「{duplicateSavedSource.name}」</span>
+                <span>
+                  {t('import.duplicateSourceNotice', { name: duplicateSavedSource.name })}
+                </span>
                 <button
                   type="button"
                   disabled={smartLoading || opdsLoading}
@@ -875,7 +943,7 @@ export const ImportSourcesView: React.FC = () => {
                   className="underline font-medium cursor-pointer disabled:opacity-60"
                   style={{ color: 'var(--accent-text)' }}
                 >
-                  直接打开
+                  {t('import.openDirectlyBtn')}
                 </button>
               </div>
             )}
@@ -889,35 +957,20 @@ export const ImportSourcesView: React.FC = () => {
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     <Bookmark className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-                    <span>我保存的电子书源（点一下直接打开）</span>
+                    <span>{t('import.savedSourcesHeading')}</span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isProbingSources}
-                    onClick={() => void handleCheckAllSources()}
-                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {isProbingSources ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Activity className="w-3 h-3" />
-                    )}
-                    <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
-                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {savedSources.map((src) => {
                     const isConfirming = confirmingRemoveSourceId === src.id;
+                    const lastUsedText = src.lastUsedAt
+                      ? new Date(src.lastUsedAt).toLocaleString()
+                      : '';
                     const tooltip = [
                       src.name,
-                      `类型：${SOURCE_KIND_LABELS[src.kind]}`,
-                      `地址：${src.url}`,
-                      src.lastUsedAt ? `最近使用：${new Date(src.lastUsedAt).toLocaleString()}` : '',
+                      t('import.tooltipType', { kind: SOURCE_KIND_LABELS[src.kind] }),
+                      t('import.tooltipUrl', { url: src.url }),
+                      lastUsedText ? t('import.tooltipLastUsed', { time: lastUsedText }) : '',
                     ]
                       .filter(Boolean)
                       .join('\n');
@@ -956,9 +1009,14 @@ export const ImportSourcesView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          title={`复制书源地址：${src.name}`}
-                          aria-label={`复制书源地址 ${src.name}`}
-                          onClick={() => void handleCopyText(src.url, `已复制书源地址：${src.name}`)}
+                          title={t('import.copySourceUrlTitle', { name: src.name })}
+                          aria-label={t('import.copySourceUrlAria', { name: src.name })}
+                          onClick={() =>
+                            void handleCopyText(
+                              src.url,
+                              t('import.copiedSourceUrlToast', { name: src.name })
+                            )
+                          }
                           className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
                           style={{ color: 'var(--text-muted)' }}
                         >
@@ -966,11 +1024,21 @@ export const ImportSourcesView: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          title={isConfirming ? `再次点击确认移除「${src.name}」` : `移除书源 ${src.name}`}
-                          aria-label={isConfirming ? `确认移除书源 ${src.name}` : `移除书源 ${src.name}`}
+                          title={
+                            isConfirming
+                              ? t('import.removeSourceConfirmTitle', { name: src.name })
+                              : t('import.removeSourceTitle', { name: src.name })
+                          }
+                          aria-label={
+                            isConfirming
+                              ? t('import.removeSourceConfirmAria', { name: src.name })
+                              : t('import.removeSourceAria', { name: src.name })
+                          }
                           onClick={() => handleRequestRemoveSavedSource(src)}
                           className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
-                          style={{ color: isConfirming ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+                          style={{
+                            color: isConfirming ? 'var(--brand-coral)' : 'var(--text-muted)',
+                          }}
                         >
                           {isConfirming ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                         </button>
@@ -997,36 +1065,18 @@ export const ImportSourcesView: React.FC = () => {
               <div>
                 <h3 className="font-semibold text-sm flex items-center gap-1.5">
                   <Library className="w-4 h-4 text-[var(--accent-text)]" />
-                  <span>精选公版与开放电子书库（点一下即用）</span>
+                  <span>{t('import.presetsTitle')}</span>
                 </h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  覆盖中文公版古籍、全球经典名著、精排英文与开放获取学术专著，纯书籍内容无播客干扰
+                  {t('import.presetsDesc')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isProbingSources}
-                  onClick={() => void handleCheckAllSources()}
-                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-medium border cursor-pointer hover:border-[var(--accent)] disabled:opacity-60 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {isProbingSources ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Activity className="w-3 h-3" />
-                  )}
-                  <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
-                </button>
                 <span
                   className="text-[11px] px-2.5 py-1 rounded-full font-medium"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
-                  {OPDS_PUBLIC_PRESETS.length} 个开放书库
+                  {t('import.presetsCountBadge', { count: OPDS_PUBLIC_PRESETS.length })}
                 </span>
               </div>
             </div>
@@ -1035,16 +1085,58 @@ export const ImportSourcesView: React.FC = () => {
               {OPDS_PUBLIC_PRESETS.map((preset) => {
                 const isCardLoading = activeLoadingUrl === preset.url;
                 return (
-                <div
-                  key={preset.id}
-                  title={`${preset.name}\n${preset.url}`}
-                  className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors flex flex-col gap-1"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: isCardLoading ? 'var(--accent)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
+                  <div
+                    key={preset.id}
+                    title={`${preset.name}\n${preset.url}`}
+                    className="p-3.5 rounded-2xl border text-left hover:border-[var(--accent)] transition-colors flex flex-col gap-1"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: isCardLoading ? 'var(--accent)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={smartLoading || opdsLoading}
+                        onClick={() => {
+                          setSmartUrl(preset.url);
+                          void handleSmartImportUrl(preset.url, preset.name);
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] text-left truncate cursor-pointer disabled:opacity-60 flex-1"
+                      >
+                        {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
+                        <span className="truncate">{preset.name}</span>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <SourceHealthBadge health={sourceHealthMap[preset.url]} compact />
+                        {preset.category && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: 'var(--bg-elevated)',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {preset.category}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          title={t('import.copyPresetUrlTitle', { name: preset.name })}
+                          aria-label={t('import.copyPresetUrlAria', { name: preset.name })}
+                          onClick={() =>
+                            void handleCopyText(
+                              preset.url,
+                              t('import.copiedPresetUrlToast', { name: preset.name })
+                            )
+                          }
+                          className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       disabled={smartLoading || opdsLoading}
@@ -1052,52 +1144,18 @@ export const ImportSourcesView: React.FC = () => {
                         setSmartUrl(preset.url);
                         void handleSmartImportUrl(preset.url, preset.name);
                       }}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] text-left truncate cursor-pointer disabled:opacity-60 flex-1"
+                      className="text-[11px] text-left line-clamp-2 cursor-pointer disabled:opacity-60"
+                      style={{ color: 'var(--text-muted)' }}
                     >
-                      {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
-                      <span className="truncate">{preset.name}</span>
+                      {preset.description}
                     </button>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <SourceHealthBadge health={sourceHealthMap[preset.url]} compact />
-                      {preset.category && (
-                        <span
-                          className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                          style={{
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          {preset.category}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        title={`复制地址：${preset.name}`}
-                        aria-label={`复制地址 ${preset.name}`}
-                        onClick={() => void handleCopyText(preset.url, `已复制地址：${preset.name}`)}
-                        className="p-1 rounded-md hover:bg-black/10 cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Copy className="w-3 h-3" />
-                      </button>
+                    <div
+                      className="text-[10px] font-medium mt-0.5"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      {isCardLoading ? t('import.openingCatalog') : t('import.browseCatalogCta')}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={smartLoading || opdsLoading}
-                    onClick={() => {
-                      setSmartUrl(preset.url);
-                      void handleSmartImportUrl(preset.url, preset.name);
-                    }}
-                    className="text-[11px] text-left line-clamp-2 cursor-pointer disabled:opacity-60"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {preset.description}
-                  </button>
-                  <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--accent-text)' }}>
-                    {isCardLoading ? '正在打开书目...' : '点这里浏览书目 →'}
-                  </div>
-                </div>
                 );
               })}
             </div>
@@ -1114,9 +1172,7 @@ export const ImportSourcesView: React.FC = () => {
             <summary className="flex items-center justify-between gap-2 cursor-pointer list-none">
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
-                <span className="font-semibold text-sm">
-                  高级：手动粘贴开放 JSON 书单原文（离线可用）
-                </span>
+                <span className="font-semibold text-sm">{t('import.rawJsonSummary')}</span>
               </div>
               <ChevronDown className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
             </summary>
@@ -1124,18 +1180,18 @@ export const ImportSourcesView: React.FC = () => {
             <form onSubmit={handlePasteRawSubmit} className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  支持单本 JSON 对象、数组或 &#123;&quot;books&quot;: [...]&#125; 批量书单
+                  {t('import.rawJsonHint')}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
                     setPasteContent(SAMPLE_CUSTOM_JSON);
-                    showToast('已填入公版诗词 JSON 示例书单', 'info');
+                    showToast(t('import.sampleJsonLoadedToast'), 'info');
                   }}
                   className="text-xs font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--accent-text)' }}
                 >
-                  填入示例 JSON
+                  {t('import.fillSampleJsonBtn')}
                 </button>
               </div>
 
@@ -1144,8 +1200,8 @@ export const ImportSourcesView: React.FC = () => {
                 required
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
-                placeholder='{"title": "我的书单", "author": "作者", "chapters": [{"title": "第一章", "textContent": "..."}]}'
-                aria-label="开放 JSON 书单原文"
+                placeholder={t('import.rawJsonPlaceholder')}
+                aria-label={t('import.rawJsonAria')}
                 className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -1160,7 +1216,7 @@ export const ImportSourcesView: React.FC = () => {
                 style={{ backgroundColor: 'var(--accent)' }}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>解析并加入书架</span>
+                <span>{t('import.parseAndAddBtn')}</span>
               </button>
             </form>
           </details>
@@ -1206,10 +1262,10 @@ export const ImportSourcesView: React.FC = () => {
             <div>
               <h2 className="font-serif-editorial text-xl font-bold flex items-center gap-2">
                 <Library className="w-5 h-5 text-[var(--accent-text)]" />
-                <span>私有 OPDS 电子书库（Calibre-Web / Kavita / Komga）</span>
+                <span>{t('import.privateOpdsTitle')}</span>
               </h2>
               <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                直连自托管 NAS / Docker 部署的电子书库，支持 Basic Auth 账号密码认证。公开 OPDS 书库直接在「一键链接」粘贴即可。
+                {t('import.privateOpdsDesc')}
               </p>
             </div>
 
@@ -1233,15 +1289,15 @@ export const ImportSourcesView: React.FC = () => {
                       setOpdsUrl('');
                     }
                   }}
-                  placeholder="输入私有 OPDS 目录地址（如局域网 IP:8083/opds）"
-                  aria-label="私有 OPDS 目录地址"
+                  placeholder={t('import.privateOpdsUrlPlaceholder')}
+                  aria-label={t('import.privateOpdsUrlAria')}
                   className="flex-1 bg-transparent text-xs font-mono outline-none min-w-0"
                   style={{ color: 'var(--text-primary)' }}
                 />
                 {opdsUrl && (
                   <button
                     type="button"
-                    aria-label="清空 OPDS 地址"
+                    aria-label={t('import.clearOpdsUrlAria')}
                     onClick={() => setOpdsUrl('')}
                     className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                     style={{ color: 'var(--text-muted)' }}
@@ -1261,7 +1317,7 @@ export const ImportSourcesView: React.FC = () => {
                 ) : (
                   <Library className="w-4 h-4" />
                 )}
-                <span>连接书库</span>
+                <span>{t('import.connectOpdsBtn')}</span>
               </button>
             </div>
 
@@ -1270,8 +1326,8 @@ export const ImportSourcesView: React.FC = () => {
                 type="text"
                 value={opdsUser}
                 onChange={(e) => setOpdsUser(e.target.value)}
-                placeholder="用户名（可选）"
-                aria-label="OPDS 用户名"
+                placeholder={t('import.opdsUserPlaceholder')}
+                aria-label={t('import.opdsUserAria')}
                 className="px-3 py-2 rounded-xl border text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -1279,19 +1335,36 @@ export const ImportSourcesView: React.FC = () => {
                   color: 'var(--text-primary)',
                 }}
               />
-              <input
-                type="password"
-                value={opdsPass}
-                onChange={(e) => setOpdsPass(e.target.value)}
-                placeholder="密码（可选，不保存）"
-                aria-label="OPDS 密码"
-                className="px-3 py-2 rounded-xl border text-xs outline-none"
+              <div
+                className="flex items-center gap-1.5 px-3 py-1 rounded-xl border focus-within:border-[var(--accent)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
                 }}
-              />
+              >
+                <input
+                  type={showOpdsPass ? 'text' : 'password'}
+                  value={opdsPass}
+                  onChange={(e) => setOpdsPass(e.target.value)}
+                  placeholder={t('import.opdsPassPlaceholder')}
+                  aria-label={t('import.opdsPassAria')}
+                  className="flex-1 bg-transparent text-xs outline-none min-w-0 py-1"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowOpdsPass((v) => !v)}
+                  aria-label={t('music.togglePasswordVisibility')}
+                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {showOpdsPass ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
             </div>
           </form>
 

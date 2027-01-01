@@ -695,7 +695,7 @@ module.exports = {
     expect(probeFail.resolveStatus).toBe('fail');
   });
 
-  it('deduplicates multi-source search results by normalized title+artist and supports platform/source filtering', () => {
+  it('deduplicates multi-source search results by normalized title+artist while keeping Live versions separate and supporting platform/source filtering', () => {
     const tracks = [
       {
         id: 'a1',
@@ -708,6 +708,15 @@ module.exports = {
       },
       {
         id: 'b1',
+        title: '晴天',
+        artist: '周杰伦',
+        streamUrl: '',
+        sourceId: 'src-high',
+        sourceName: 'HighPrioritySrc',
+        platform: 'tx',
+      },
+      {
+        id: 'b1-live',
         title: '晴天 (Live)',
         artist: '周杰伦',
         streamUrl: '',
@@ -727,17 +736,19 @@ module.exports = {
     ];
 
     const groups = deduplicateSearchTracks(tracks, ['src-high', 'src-low']);
-    expect(groups).toHaveLength(2);
-    // Higher-priority source becomes primary for the merged "晴天" group
+    // Studio "晴天" merges (b1 wins over a1), while "晴天 (Live)" and "稻香" stay separate => 3 groups
+    expect(groups).toHaveLength(3);
     expect(groups[0].primary.id).toBe('b1');
     expect(groups[0].alternatives.map((a) => a.id)).toEqual(['a1']);
     expect(groups[0].platforms).toEqual(['wy', 'tx']);
-    expect(groups[1].primary.id).toBe('b2');
+    expect(groups[1].primary.id).toBe('b1-live');
+    expect(groups[2].primary.id).toBe('b2');
 
     // Platform & source filters operate cleanly on the raw results
     expect(filterOnlineSearchTracks(tracks, { platform: 'WY' }).map((t) => t.id)).toEqual(['a1']);
     expect(filterOnlineSearchTracks(tracks, { sourceId: 'src-high' }).map((t) => t.id)).toEqual([
       'b1',
+      'b1-live',
       'b2',
     ]);
   });

@@ -12,6 +12,7 @@ import {
   mergeMusicBackupSlices,
   type EchoShelfBackupPayload,
 } from '../storage/libraryStore';
+import type { ReaderBackupSlice, ReaderHighlight, ReaderPosition } from '../reader/readerPrefs';
 
 function pickProgressSource(current: Book, incoming: Book): Book {
   const curTime = current.lastPlayedAt ?? 0;
@@ -195,6 +196,8 @@ export function mergeDailyStatsMax(
       cur.seconds = Math.max(cur.seconds, s.seconds);
       cur.sessions = Math.max(cur.sessions, s.sessions);
       cur.chaptersCompleted = Math.max(cur.chaptersCompleted, s.chaptersCompleted);
+      const maxMusic = Math.max(cur.musicSeconds ?? 0, s.musicSeconds ?? 0);
+      if (maxMusic > 0) cur.musicSeconds = maxMusic;
     }
   }
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
@@ -266,61 +269,63 @@ export function shouldTriggerAutoWebDavSync(
 }
 
 /**
- * Merge a remote (incoming) WebDAV backup into the local snapshot WITHOUT clobbering
- * locally-managed media pointers. A whole-book replacement (as done by
- * `mergeBooksByRecency`) would drop `localBlobKey` / `cachedAudioKey` / `localFilePath`
- * that only exist on this device, silently orphaning local audio caches and NAS zero-copy
- * references. We therefore:
- *  - keep the local book when it has local media the remote lacks,
- *  - otherwise take the book with the newer `lastPlayedAt`,
- *  - and always union per-chapter media pointers so neither side loses its cache.
+ * Merge reader positions and highlights across devices without losing highlights
+ * or newer reading positions on either side.
  */
-function preserveLocalMediaBook(current: Book, incoming: Book): Book {
-  const hasLocalMediaBook = (b: Book): boolean =>
-    b.chapters.some(
-      (ch) => ch.localBlobKey || ch.cachedAudioKey || ch.localFilePath
-    );
+export function mergeReaderState(
+  local?: ReaderBackupSlice,
+  remote?: ReaderBackupSlice
+): ReaderBackupSlice | undefined {
+  if (!local && !remote) return undefined;
+  if (!local) return remote;
+  if (!remote) return local;
 
-  const localMedia = hasLocalMediaBook(current);
-  const remoteMedia = hasLocalMediaBook(incoming);
-
-  const winner: Book =
-    localMedia && !remoteMedia
-      ? current
-      : (incoming.lastPlayedAt ?? 0) >= (current.lastPlayedAt ?? 0)
-        ? incoming
-        : current;
-
-  if (winner === current && !remoteMedia) return current;
-
-  // Union media pointers per chapter id across BOTH books so neither side's local
-  // cache / zero-copy reference is lost.
-  const pointerById = new Map<string, BookChapter>();
-  for (const b of [current, incoming]) {
-    for (const ch of b.chapters) {
-      const prev = pointerById.get(ch.id);
-      if (!prev) {
-        pointerById.set(ch.id, ch);
-      } else if (
-        !prev.localBlobKey && ch.localBlobKey ||
-        !prev.cachedAudioKey && ch.cachedAudioKey ||
-        !prev.localFilePath && ch.localFilePath
-      ) {
-        pointerById.set(ch.id, {
-          ...prev,
-          localBlobKey: prev.localBlobKey || ch.localBlobKey,
-          cachedAudioKey: prev.cachedAudioKey || ch.cachedAudioKey,
-          localFilePath: prev.localFilePath || ch.localFilePath,
-        });
-      }
+  const positions: Record<string, ReaderPosition> = { ...(local.positions ?? {}) };
+  for (const [bookId, rPos] of Object.entries(remote.positions ?? {})) {
+    const lPos = positions[bookId];
+    if (!lPos) {
+      positions[bookId] = rPos;
+    } else if ((rPos.updatedAt ?? 0) > (lPos.updatedAt ?? 0)) {
+      positions[bookId] = rPos;
+    } else if (
+      (rPos.updatedAt ?? 0) === (lPos.updatedAt ?? 0) &&
+      (rPos.chapterIndex > lPos.chapterIndex ||
+        (rPos.chapterIndex === lPos.chapterIndex && rPos.scrollRatio > lPos.scrollRatio))
+    ) {
+      positions[bookId] = rPos;
     }
   }
-  const chapters = winner.chapters.map((ch) => pointerById.get(ch.id) ?? ch);
+
+  const highlights: Record<string, ReaderHighlight[]> = {};
+  const allBookIds = new Set([
+    ...Object.keys(local.highlights ?? {}),
+    ...Object.keys(remote.highlights ?? {}),
+  ]);
+  for (const bookId of allBookIds) {
+    const byId = new Map<string, ReaderHighlight>();
+    for (const h of local.highlights?.[bookId] ?? []) {
+      byId.set(h.id, h);
+    }
+    for (const h of remote.highlights?.[bookId] ?? []) {
+      const existing = byId.get(h.id);
+      if (!existing) {
+        byId.set(h.id, h);
+      } else if ((h.createdAt ?? 0) > (existing.createdAt ?? 0)) {
+        byId.set(h.id, h);
+      } else if (!existing.note && h.note) {
+        byId.set(h.id, { ...existing, note: h.note });
+      }
+    }
+    highlights[bookId] = Array.from(byId.values()).sort(
+      (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
+    );
+  }
 
   return {
-    ...winner,
-    coverUrl: winner.coverUrl || current.coverUrl || incoming.coverUrl,
-    chapters,
+    prefs: local.prefs ?? remote.prefs,
+    positions,
+    highlights,
+    dailyGoalMinutes: local.dailyGoalMinutes ?? remote.dailyGoalMinutes,
   };
 }
 
@@ -390,7 +395,7 @@ export function mergeWebDavBackups(
   const remoteById = new Map(remote.books.map((b) => [b.id, b]));
   const localBooks = local.books.map((b) => {
     const r = remoteById.get(b.id);
-    return r ? preserveLocalMediaBook(b, r) : b;
+    return r ? mergeBookForSync(b, r) : b;
   });
   const localIds = new Set(local.books.map((b) => b.id));
   const mergedBooks = [
@@ -417,6 +422,7 @@ export function mergeWebDavBackups(
     collections: Array.from(
       new Set([...(local.collections ?? []), ...(remote.collections ?? [])])
     ),
+    readerState: mergeReaderState(local.readerState, remote.readerState),
     bookSpeeds: { ...(remote.bookSpeeds ?? {}), ...(local.bookSpeeds ?? {}) },
     lyricsOffsets: { ...(remote.lyricsOffsets ?? {}), ...(local.lyricsOffsets ?? {}) },
     musicSync: mergedMusicSync,

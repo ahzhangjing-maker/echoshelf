@@ -12,7 +12,7 @@ export interface CustomFontMeta {
   addedAt: number;
 }
 
-const loadedFontIds = new Set<string>();
+const loadedFontFaces = new Map<string, FontFace>();
 
 export function customFontBlobKey(id: string): string {
   return `font:${id}`;
@@ -33,10 +33,10 @@ export function validateCustomFontFile(file: { name: string; size: number }): {
   reason?: string;
 } {
   if (!ALLOWED_FONT_EXT_RE.test(file.name)) {
-    return { valid: false, reason: 'Unsupported font extension' };
+    return { valid: false, reason: '不支持该字体格式（仅支持 .ttf / .otf / .woff2 / .woff）' };
   }
   if (file.size <= 0 || file.size > MAX_CUSTOM_FONT_BYTES) {
-    return { valid: false, reason: 'Font file size out of range (max 25 MB)' };
+    return { valid: false, reason: '字体文件大小超出限制（最大 25 MB）' };
   }
   return { valid: true };
 }
@@ -69,7 +69,7 @@ function saveCustomFontsMeta(list: CustomFontMeta[]): void {
 }
 
 export async function registerCustomFontInDocument(meta: CustomFontMeta): Promise<boolean> {
-  if (loadedFontIds.has(meta.id)) return true;
+  if (loadedFontFaces.has(meta.id)) return true;
   if (typeof FontFace === 'undefined' || typeof document === 'undefined') return false;
   const blob = await getAudioBlob(customFontBlobKey(meta.id)).catch(() => null);
   if (!blob) return false;
@@ -77,14 +77,14 @@ export async function registerCustomFontInDocument(meta: CustomFontMeta): Promis
   const face = new FontFace(meta.familyName, buffer);
   await face.load();
   document.fonts.add(face);
-  loadedFontIds.add(meta.id);
+  loadedFontFaces.set(meta.id, face);
   return true;
 }
 
 export async function importCustomFontFile(file: File): Promise<CustomFontMeta> {
   const check = validateCustomFontFile(file);
   if (!check.valid) {
-    throw new Error(check.reason || 'Invalid font file');
+    throw new Error(check.reason || '字体文件无效');
   }
   const id = `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const meta: CustomFontMeta = {
@@ -105,6 +105,10 @@ export async function importCustomFontFile(file: File): Promise<CustomFontMeta> 
 export async function removeCustomFont(id: string): Promise<void> {
   const next = listCustomFonts().filter((f) => f.id !== id);
   saveCustomFontsMeta(next);
-  loadedFontIds.delete(id);
+  const face = loadedFontFaces.get(id);
+  loadedFontFaces.delete(id);
+  if (face && typeof document !== 'undefined') {
+    document.fonts.delete(face);
+  }
   await deleteAudioBlob(customFontBlobKey(id)).catch(() => {});
 }

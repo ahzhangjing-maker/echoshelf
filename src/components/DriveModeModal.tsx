@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { formatTime } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -33,6 +34,8 @@ export interface DriveModeModalProps {
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
+  addEventListener?: (type: 'release', listener: () => void) => void;
+  removeEventListener?: (type: 'release', listener: () => void) => void;
 }
 
 /**
@@ -57,10 +60,19 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
   const { t } = useEchoShelf();
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
+  useModalEscape(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     let sentinel: WakeLockSentinelLike | null = null;
     let disposed = false;
+
+    const handleRelease = () => {
+      sentinel = null;
+      if (!disposed) {
+        setWakeLockActive(false);
+      }
+    };
 
     const requestLock = async () => {
       try {
@@ -77,6 +89,7 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
           return;
         }
         sentinel = lock;
+        lock.addEventListener?.('release', handleRelease);
         setWakeLockActive(true);
       } catch {
         setWakeLockActive(false);
@@ -97,6 +110,7 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
       setWakeLockActive(false);
       if (sentinel) {
+        sentinel.removeEventListener?.('release', handleRelease);
         void sentinel.release().catch(() => {});
         sentinel = null;
       }
@@ -161,6 +175,11 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
 
         <div className="w-full space-y-2.5">
           <div
+            role="progressbar"
+            aria-valuenow={Math.round(progressPct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={title}
             className="h-3 w-full rounded-full overflow-hidden"
             style={{ backgroundColor: 'rgba(255,255,255,0.14)' }}
           >

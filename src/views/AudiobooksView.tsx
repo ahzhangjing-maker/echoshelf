@@ -138,6 +138,7 @@ export const AudiobooksView: React.FC = () => {
   const [absLoadingItems, setAbsLoadingItems] = useState(false);
   const [absImportingId, setAbsImportingId] = useState<string | null>(null);
   const [absSearch, setAbsSearch] = useState('');
+  const absLoadSeqRef = useRef(0);
 
   // LibriVox public audiobooks state (scoped to Audiobooks pillar only)
   const [lvQuery, setLvQuery] = useState('');
@@ -153,6 +154,7 @@ export const AudiobooksView: React.FC = () => {
   const [zhLoading, setZhLoading] = useState(false);
   const [zhImportingId, setZhImportingId] = useState<string | null>(null);
   const zhLoadedOnceRef = useRef(false);
+  const zhSearchSeqRef = useRef(0);
 
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceHealthMap, setSourceHealthMap] = useState<Record<string, SourceHealthResult>>({});
@@ -403,12 +405,12 @@ export const AudiobooksView: React.FC = () => {
     try {
       const clip = (await navigator.clipboard.readText()).trim();
       if (!clip) {
-        showToast('剪贴板为空，请先复制服务器地址', 'info');
+        showToast(t('audiobooks.absClipboardEmptyToast'), 'info');
         return;
       }
       setAbsUrl(clip);
     } catch {
-      showToast('无法读取剪贴板，请直接粘贴', 'error');
+      showToast(t('audiobooks.absClipboardFailedToast'), 'error');
     }
   };
 
@@ -440,29 +442,38 @@ export const AudiobooksView: React.FC = () => {
           },
         }));
       }
-      showToast(`已连接 Audiobookshelf（${res.libraries.length} 个书库，${res.latencyMs}ms）`, 'success');
+      showToast(
+        t('audiobooks.absConnectedToast', { libs: res.libraries.length, ms: res.latencyMs }),
+        'success'
+      );
       if (nextLibId) {
+        const seq = ++absLoadSeqRef.current;
         setAbsLoadingItems(true);
         try {
           const items = await fetchAudiobookshelfItems(absUrl, absToken, nextLibId, absSearch);
+          if (seq !== absLoadSeqRef.current) return;
           setAbsItems(items);
         } finally {
-          setAbsLoadingItems(false);
+          if (seq === absLoadSeqRef.current) {
+            setAbsLoadingItems(false);
+          }
         }
       }
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : 'Audiobookshelf 连接失败');
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.absConnectFailed'));
     } finally {
       setAbsTesting(false);
     }
   };
 
   const handleLoadAbsLibrary = async (libraryId: string, q = absSearch) => {
+    const seq = ++absLoadSeqRef.current;
     setAbsSelectedLib(libraryId);
     setAbsLoadingItems(true);
     setSourceError(null);
     try {
       const items = await fetchAudiobookshelfItems(absUrl, absToken, libraryId, q);
+      if (seq !== absLoadSeqRef.current) return;
       setAbsItems(items);
       updateSettings({
         audiobookshelfConfig: {
@@ -472,9 +483,12 @@ export const AudiobooksView: React.FC = () => {
         },
       });
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : '拉取 Audiobookshelf 书库列表失败');
+      if (seq !== absLoadSeqRef.current) return;
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.absLoadLibraryFailed'));
     } finally {
-      setAbsLoadingItems(false);
+      if (seq === absLoadSeqRef.current) {
+        setAbsLoadingItems(false);
+      }
     }
   };
 
@@ -484,9 +498,12 @@ export const AudiobooksView: React.FC = () => {
     try {
       const book = await importAudiobookshelfItemToBook(absUrl, absToken, item.id);
       addBook(book, false);
-      showToast(`已导入有声书「${book.title}」（${book.chapters.length} 章）`, 'success');
+      showToast(
+        t('audiobooks.importedToast', { title: book.title, count: book.chapters.length }),
+        'success'
+      );
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : '导入 Audiobookshelf 有声书失败');
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.absImportFailed'));
     } finally {
       setAbsImportingId(null);
     }
@@ -533,17 +550,22 @@ export const AudiobooksView: React.FC = () => {
   const runZhPublicDomainSearch = async (rawQuery: string) => {
     const provider = sourceRegistry.get('zh-public-domain');
     if (!provider) return;
+    const seq = ++zhSearchSeqRef.current;
     setZhLoading(true);
     setSourceError(null);
     try {
       const trimmed = rawQuery.trim();
       const items = trimmed ? await provider.search(trimmed) : await provider.getFeatured();
+      if (seq !== zhSearchSeqRef.current) return;
       setZhItems(items);
       zhLoadedOnceRef.current = true;
     } catch (err) {
+      if (seq !== zhSearchSeqRef.current) return;
       setSourceError(err instanceof Error ? err.message : t('audiobooks.zhLoadFailed'));
     } finally {
-      setZhLoading(false);
+      if (seq === zhSearchSeqRef.current) {
+        setZhLoading(false);
+      }
     }
   };
 
@@ -597,9 +619,9 @@ export const AudiobooksView: React.FC = () => {
     try {
       const resolved = await provider.resolveBook(item);
       addBook(resolved, false);
-      showToast(`已导入公版有声书「${resolved.title}」`, 'success');
+      showToast(t('audiobooks.librivoxImportedToast', { title: resolved.title }), 'success');
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : '导入 LibriVox 有声书失败');
+      setSourceError(err instanceof Error ? err.message : t('audiobooks.librivoxImportFailed'));
     } finally {
       setLvImportingId(null);
     }
@@ -673,11 +695,9 @@ export const AudiobooksView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <Headphones className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
-            <h2 className="font-serif-editorial echo-page-title">听书空间</h2>
+            <h2 className="font-serif-editorial echo-page-title">{t('audiobooks.title')}</h2>
           </div>
-          <p className="echo-page-desc">
-            独立管理本地有声书、Audiobookshelf 私有有声书库与 LibriVox 公开有声书源。
-          </p>
+          <p className="echo-page-desc">{t('audiobooks.subtitle')}</p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -692,7 +712,7 @@ export const AudiobooksView: React.FC = () => {
             ) : (
               <FolderOpen className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
             )}
-            <span>导入本地有声书</span>
+            <span>{t('audiobooks.importLocalBtn')}</span>
           </button>
           <button
             type="button"
@@ -700,15 +720,31 @@ export const AudiobooksView: React.FC = () => {
             className="echo-btn-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>导入听书源</span>
+            <span>{t('audiobooks.importSourceBtn')}</span>
           </button>
         </div>
       </header>
 
-      {/* Dedicated Audiobook Source Manager (Completely Separate from Reading Book Sources) */}
+      {/* Dedicated Audiobook Source Manager Modal (does not push library below the fold) */}
       {showImportPanel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('audiobooks.importSourceBtn')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowImportPanel(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowImportPanel(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+        >
         <section
-          className="rounded-2xl border p-5 space-y-4"
+          className="echo-modal-panel w-full max-w-3xl max-h-[85dvh] overflow-y-auto p-5 space-y-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -717,7 +753,7 @@ export const AudiobooksView: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Headphones className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
-              <h3 className="text-sm font-semibold">专属听书源中心</h3>
+              <h3 className="text-sm font-semibold">{t('audiobooks.sourceCenterTitle')}</h3>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -736,11 +772,15 @@ export const AudiobooksView: React.FC = () => {
                 ) : (
                   <Activity className="w-3.5 h-3.5" />
                 )}
-                <span>{isProbingSources ? '检测中...' : '检测连通性'}</span>
+                <span>
+                  {isProbingSources
+                    ? t('audiobooks.checkingSources')
+                    : t('audiobooks.checkConnectivity')}
+                </span>
               </button>
               <button
                 type="button"
-                aria-label="关闭导入面板"
+                aria-label={t('audiobooks.closeImportPanel')}
                 onClick={() => setShowImportPanel(false)}
                 className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
@@ -758,12 +798,12 @@ export const AudiobooksView: React.FC = () => {
             <span aria-hidden="true">→</span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
               <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>2</span>
-              <span>挑选有声书点「加入 / 导入」</span>
+              <span>{t('audiobooks.step2Hint')}</span>
             </span>
             <span aria-hidden="true">→</span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
               <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>3</span>
-              <span>回到听书页直接播放</span>
+              <span>{t('audiobooks.step3Hint')}</span>
             </span>
           </div>
 
@@ -771,10 +811,10 @@ export const AudiobooksView: React.FC = () => {
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: 'abs', label: 'Audiobookshelf 私有书库', icon: Server },
-                { id: 'librivox', label: 'LibriVox 公开有声书', icon: Globe },
+                { id: 'abs', label: t('audiobooks.tabAbs'), icon: Server },
+                { id: 'librivox', label: t('audiobooks.tabLibriVox'), icon: Globe },
                 { id: 'zh-public-domain', label: t('audiobooks.tabZhPublicDomain'), icon: BookOpen },
-                { id: 'local', label: '本地有声书 / AI 合成', icon: FolderOpen },
+                { id: 'local', label: t('audiobooks.tabLocal'), icon: FolderOpen },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -838,7 +878,7 @@ export const AudiobooksView: React.FC = () => {
               </span>
               <button
                 type="button"
-                aria-label="关闭错误提示"
+                aria-label={t('audiobooks.dismissError')}
                 onClick={() => setSourceError(null)}
                 className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer shrink-0"
               >
@@ -852,7 +892,7 @@ export const AudiobooksView: React.FC = () => {
             <div className="space-y-3.5">
               <form onSubmit={(e) => void handleConnectAbs(e)} className="space-y-3">
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  连接自托管 Audiobookshelf 有声书服务器，直连播放 M4B / MP3 章节并支持进度同步。
+                  {t('audiobooks.absIntro')}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div
@@ -868,14 +908,14 @@ export const AudiobooksView: React.FC = () => {
                       required
                       value={absUrl}
                       onChange={(e) => setAbsUrl(e.target.value)}
-                      placeholder="服务器地址（如局域网 IP:13378）"
+                      placeholder={t('audiobooks.absUrlPlaceholder')}
                       className="flex-1 bg-transparent text-xs font-mono outline-none min-w-0 py-0.5"
                       style={{ color: 'var(--text-primary)' }}
                     />
                     {absUrl && (
                       <button
                         type="button"
-                        aria-label="清空服务器地址"
+                        aria-label={t('audiobooks.absClearUrl')}
                         onClick={() => setAbsUrl('')}
                         className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                         style={{ color: 'var(--text-muted)' }}
@@ -885,8 +925,8 @@ export const AudiobooksView: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      aria-label="从剪贴板粘贴服务器地址"
-                      title="从剪贴板粘贴"
+                      aria-label={t('audiobooks.absPasteUrlAria')}
+                      title={t('audiobooks.absPasteUrlTitle')}
                       onClick={() => void handlePasteAbsUrl()}
                       className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                       style={{ color: 'var(--text-muted)' }}
@@ -899,7 +939,7 @@ export const AudiobooksView: React.FC = () => {
                     required
                     value={absToken}
                     onChange={(e) => setAbsToken(e.target.value)}
-                    placeholder="API Token（网页端 设置 → 用户 中复制）"
+                    placeholder={t('audiobooks.absTokenPlaceholder')}
                     className="px-3.5 py-2 rounded-xl border text-xs font-mono outline-none"
                     style={{
                       backgroundColor: 'var(--bg-app)',
@@ -920,7 +960,9 @@ export const AudiobooksView: React.FC = () => {
                     ) : (
                       <Server className="w-3.5 h-3.5" />
                     )}
-                    <span>{absTesting ? '连接中...' : '连接并加载有声书库'}</span>
+                    <span>
+                      {absTesting ? t('audiobooks.absConnecting') : t('audiobooks.absConnectBtn')}
+                    </span>
                   </button>
                   {absLibraries.length > 0 && (
                     <select
@@ -962,15 +1004,15 @@ export const AudiobooksView: React.FC = () => {
                             if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, '');
                           }
                         }}
-                        placeholder="筛选有声书..."
-                        aria-label="筛选有声书"
+                        placeholder={t('audiobooks.absFilterPlaceholder')}
+                        aria-label={t('audiobooks.absFilterAria')}
                         className="flex-1 bg-transparent text-xs outline-none min-w-0 py-0.5"
                         style={{ color: 'var(--text-primary)' }}
                       />
                       {absSearch && (
                         <button
                           type="button"
-                          aria-label="清空有声书筛选"
+                          aria-label={t('audiobooks.absClearFilter')}
                           onClick={() => {
                             setAbsSearch('');
                             if (absSelectedLib) void handleLoadAbsLibrary(absSelectedLib, '');
@@ -989,7 +1031,7 @@ export const AudiobooksView: React.FC = () => {
               {absLoadingItems ? (
                 <div className="py-6 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>正在加载书库条目...</span>
+                  <span>{t('audiobooks.absLoadingItems')}</span>
                 </div>
               ) : absItems.length > 0 ? (
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -1008,7 +1050,10 @@ export const AudiobooksView: React.FC = () => {
                           <div className="text-xs font-semibold truncate">{item.title}</div>
                           <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                             {item.author}
-                            {item.narrator ? ` · 演播：${item.narrator}` : ''} · {item.numChapters} 章
+                            {item.narrator
+                              ? t('audiobooks.absNarratorMeta', { narrator: item.narrator })
+                              : ''}{' '}
+                            · {t('audiobooks.chaptersCount', { count: item.numChapters })}
                           </div>
                         </div>
                         <button
@@ -1029,7 +1074,9 @@ export const AudiobooksView: React.FC = () => {
                           ) : (
                             <Download className="w-3 h-3" />
                           )}
-                          <span>{added ? '已导入' : '导入'}</span>
+                          <span>
+                            {added ? t('audiobooks.absImportedBadge') : t('audiobooks.absImportBtn')}
+                          </span>
                         </button>
                       </div>
                     );
@@ -1068,7 +1115,7 @@ export const AudiobooksView: React.FC = () => {
                   {lvQuery && (
                     <button
                       type="button"
-                      aria-label="清空 LibriVox 搜索"
+                      aria-label={t('audiobooks.librivoxClearSearch')}
                       onClick={() => void handleResetLibriVox()}
                       className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                       style={{ color: 'var(--text-muted)' }}
@@ -1084,14 +1131,14 @@ export const AudiobooksView: React.FC = () => {
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
                   {lvLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                  <span>搜索</span>
+                  <span>{t('audiobooks.librivoxSearchBtn')}</span>
                 </button>
               </form>
 
               {lvLoading ? (
                 <div className="py-6 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>正在加载 LibriVox 有声书目录...</span>
+                  <span>{t('audiobooks.librivoxLoading')}</span>
                 </div>
               ) : lvItems.length === 0 ? (
                 <div
@@ -1366,7 +1413,7 @@ export const AudiobooksView: React.FC = () => {
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
                 <FolderOpen className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
-                <div className="text-sm font-semibold">本地音频 / M4B / ZIP 有声书</div>
+                <div className="text-sm font-semibold">{t('audiobooks.localAudioTitle')}</div>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   {t('audiobooks.zipImportHint')}
                 </p>
@@ -1378,14 +1425,15 @@ export const AudiobooksView: React.FC = () => {
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
               >
                 <Wrench className="w-5 h-5" style={{ color: 'var(--brand-coral)' }} />
-                <div className="text-sm font-semibold">AI 有声书合成制作</div>
+                <div className="text-sm font-semibold">{t('audiobooks.studioTitle')}</div>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  将任意电子书章节批量合成为高质量离线 MP3 有声书。
+                  {t('audiobooks.studioDesc')}
                 </p>
               </button>
             </div>
           )}
         </section>
+        </div>
       )}
 
       {/* Continue Listening Editorial Hero Card (Voice / Ting Reader / Audiobookshelf inspired) */}
@@ -1408,7 +1456,7 @@ export const AudiobooksView: React.FC = () => {
 
       {/* Filter Pills (Collections & Status) + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
           {(
             [
               { id: 'all', label: t('audiobooks.filterAll'), count: filterCounts.all },
@@ -1524,15 +1572,15 @@ export const AudiobooksView: React.FC = () => {
                 setQuery('');
               }
             }}
-            placeholder="搜索有声书..."
-            aria-label="搜索有声书"
+            placeholder={t('audiobooks.searchPlaceholder')}
+            aria-label={t('audiobooks.searchAria')}
             className="bg-transparent text-xs outline-none w-full"
             style={{ color: 'var(--text-primary)' }}
           />
           {query && (
             <button
               type="button"
-              aria-label="清空搜索"
+              aria-label={t('audiobooks.clearSearch')}
               onClick={() => setQuery('')}
               className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
@@ -1548,7 +1596,7 @@ export const AudiobooksView: React.FC = () => {
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold flex items-center gap-1.5">
             <Headphones className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
-            <span>原声有声书 ({nativeAudiobooks.length})</span>
+            <span>{t('audiobooks.nativeSectionTitle', { count: nativeAudiobooks.length })}</span>
           </h3>
         </div>
 
@@ -1562,17 +1610,17 @@ export const AudiobooksView: React.FC = () => {
             </div>
             <div className="text-sm font-semibold">
               {allNativeAudiobooksCount > 0 && query.trim()
-                ? '没有匹配的有声书'
+                ? t('audiobooks.emptySearchTitle')
                 : allNativeAudiobooksCount > 0 && selectedFilter !== 'all'
                   ? t('audiobooks.filterEmptyTitle')
-                  : '暂无原声有声书'}
+                  : t('audiobooks.emptyNoBooksTitle')}
             </div>
             <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
               {allNativeAudiobooksCount > 0 && query.trim()
-                ? '试试更换书名、作者、演播者或标签关键词，或一键清空当前搜索。'
+                ? t('audiobooks.emptySearchDesc')
                 : allNativeAudiobooksCount > 0 && selectedFilter !== 'all'
                   ? t('audiobooks.filterEmptyDesc')
-                  : '没有现成的有声书文件？可以直接去免费公开库里挑，或者上传本地 MP3 / M4B / ZIP 有声书。'}
+                  : t('audiobooks.emptyNoBooksDesc')}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {allNativeAudiobooksCount > 0 && query.trim() ? (
@@ -1582,7 +1630,7 @@ export const AudiobooksView: React.FC = () => {
                   className="echo-btn-secondary !h-8 !text-xs"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>清空搜索条件</span>
+                  <span>{t('audiobooks.clearSearchBtn')}</span>
                 </button>
               ) : allNativeAudiobooksCount > 0 && selectedFilter !== 'all' ? (
                 <button
@@ -1615,7 +1663,7 @@ export const AudiobooksView: React.FC = () => {
                     className="echo-btn-secondary !h-8 !text-xs"
                   >
                     <Globe className="w-3.5 h-3.5" />
-                    <span>浏览免费有声书</span>
+                    <span>{t('audiobooks.browseFreeAudiobooks')}</span>
                   </button>
                   <button
                     type="button"
@@ -1623,7 +1671,7 @@ export const AudiobooksView: React.FC = () => {
                     className="echo-btn-secondary !h-8 !text-xs"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
-                    <span>选择本地音频</span>
+                    <span>{t('audiobooks.pickLocalAudio')}</span>
                   </button>
                 </>
               )}
@@ -1675,7 +1723,7 @@ export const AudiobooksView: React.FC = () => {
                         className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        <span>{book.chapters.length} 章</span>
+                        <span>{t('audiobooks.chaptersCount', { count: book.chapters.length })}</span>
                         {showSpeedChip && (
                           <span
                             className="px-1.5 py-0.5 rounded-md font-tabular font-medium text-[10px]"
@@ -1732,7 +1780,7 @@ export const AudiobooksView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => playBook(book.id, { autoPlay: true, expandPlayer: false })}
-                      aria-label={`播放 ${book.title}`}
+                      aria-label={t('audiobooks.playBookAria', { title: book.title })}
                       className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       style={{ backgroundColor: 'var(--accent)' }}
                     >

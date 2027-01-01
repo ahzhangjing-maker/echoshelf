@@ -55,7 +55,7 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭"
+          aria-label={t('reader.close')}
           className="p-1 rounded-lg cursor-pointer hover:opacity-75"
           style={{ color: tokens.muted }}
         >

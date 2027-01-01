@@ -1,4 +1,9 @@
 import type { MusicRepeatMode, MusicSourceConfig, MusicTrack } from '../types/music';
+import {
+  INLINE_PLUGIN_STORAGE_THRESHOLD_BYTES,
+  savePluginCodeIndependent,
+} from './runtime/PluginRuntime';
+import { stripEphemeralStreamUrlForStorage } from './core/SongNormalizer';
 
 const MUSIC_SOURCES_STORAGE_KEY = 'echoshelf_music_sources_v1';
 const MUSIC_TRACKS_STORAGE_KEY = 'echoshelf_music_tracks_v1';
@@ -24,8 +29,23 @@ export function loadSavedMusicSources(): MusicSourceConfig[] {
 
 export function saveMusicSources(sources: MusicSourceConfig[]): void {
   try {
-    // Local blob sources are session-scoped and expire on page reload
-    const persistable = sources.filter((s) => s.type !== 'local');
+    // Local blob sources are session-scoped and expire on page reload.
+    // Large JS plugin scripts (> 180 KB) are persisted independently in IndexedDB so
+    // multiple 5 MB–10 MB plugins never hit localStorage's ~5 MB quota.
+    const persistable = sources
+      .filter((s) => s.type !== 'local')
+      .map((s) => {
+        if (
+          s.type === 'plugin-js' &&
+          typeof s.pluginCode === 'string' &&
+          s.pluginCode.length > INLINE_PLUGIN_STORAGE_THRESHOLD_BYTES
+        ) {
+          void savePluginCodeIndependent(s.id, s.pluginCode);
+          const { pluginCode: _offloaded, ...metaOnly } = s;
+          return metaOnly;
+        }
+        return s;
+      });
     localStorage.setItem(MUSIC_SOURCES_STORAGE_KEY, JSON.stringify(persistable));
   } catch {
     // Ignore quota errors in local cache
@@ -54,7 +74,9 @@ export function loadSavedMusicTracks(): MusicTrack[] {
 
 export function saveMusicTracks(tracks: MusicTrack[]): void {
   try {
-    const persistable = tracks.filter((tr) => !tr.streamUrl.startsWith('blob:'));
+    const persistable = tracks
+      .filter((tr) => !tr.streamUrl.startsWith('blob:'))
+      .map((tr) => stripEphemeralStreamUrlForStorage(tr));
     localStorage.setItem(MUSIC_TRACKS_STORAGE_KEY, JSON.stringify(persistable));
   } catch {
     // Ignore quota errors in local cache

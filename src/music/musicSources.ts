@@ -249,7 +249,7 @@ export function parseCustomMusicJson(
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error('Invalid JSON music source format.');
+    throw new Error('JSON 音源格式无效。');
   }
 
   let feedName: string | undefined;
@@ -338,7 +338,7 @@ export function parseCustomMusicJson(
   }
 
   if (tracks.length === 0) {
-    throw new Error('No valid playable tracks found in JSON source.');
+    throw new Error('该 JSON 音源中未找到可播放的曲目。');
   }
 
   return { name: feedName, tracks };
@@ -384,11 +384,11 @@ function buildSubsonicUrl(
 export async function fetchSubsonicTracks(cfg: MusicSourceConfig): Promise<MusicTrack[]> {
   const safeBase = sanitizeRemoteHttpUrl(cfg.url, { allowLocal: true });
   if (!safeBase) {
-    throw new Error('Invalid OpenSubsonic / Navidrome server URL.');
+    throw new Error('OpenSubsonic / Navidrome 服务器地址无效。');
   }
   const username = (cfg.username || '').trim();
   if (!username) {
-    throw new Error('OpenSubsonic username is required.');
+    throw new Error('请填写 OpenSubsonic 用户名。');
   }
   const password = cfg.password || '';
 
@@ -420,7 +420,7 @@ export async function fetchSubsonicTracks(cfg: MusicSourceConfig): Promise<Music
   }
 
   if (songs.length === 0) {
-    throw new Error('Connected to OpenSubsonic server, but no songs were returned.');
+    throw new Error('已连接到 OpenSubsonic 服务器，但未返回任何曲目。');
   }
 
   return songs
@@ -460,7 +460,7 @@ export async function fetchMusicSourceTracks(cfg: MusicSourceConfig): Promise<Mu
 
   const safeUrl = sanitizeRemoteHttpUrl(cfg.url, { allowLocal: true });
   if (!safeUrl) {
-    throw new Error('Please enter a valid HTTP(S) source URL.');
+    throw new Error('请输入有效的 http:// 或 https:// 音源地址。');
   }
 
   const res = await nativeFetch(safeUrl, { timeoutMs: 20_000 });
@@ -476,7 +476,7 @@ export async function fetchMusicSourceTracks(cfg: MusicSourceConfig): Promise<Mu
       feedUrl: safeUrl,
     });
     if (tracks.length === 0) {
-      throw new Error('No playable streams found in M3U playlist.');
+      throw new Error('M3U 歌单中未找到可播放的音频流。');
     }
     return tracks;
   }

@@ -82,6 +82,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
       {batchMode && (
         <button
           type="button"
+          aria-pressed={isSelected}
           onClick={() => onToggleSelect(book.id)}
           aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}
           className="absolute top-2 left-2 z-20 w-7 h-7 rounded-lg flex items-center justify-center shadow cursor-pointer"
@@ -201,6 +202,11 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
             <span className="font-tabular font-medium shrink-0 ml-1">{book.progress.percent}%</span>
           </div>
           <div
+            role="progressbar"
+            aria-valuenow={book.progress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={book.title}
             className="h-1 w-full rounded-full overflow-hidden"
             style={{ backgroundColor: 'var(--bg-subtle)' }}
           >
@@ -240,6 +246,7 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
               </button>
               <button
                 type="button"
+                aria-pressed={book.isFavorite}
                 onClick={() => onToggleFavorite(book.id)}
                 className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                 style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}
@@ -292,12 +299,19 @@ export const BookGridCard: React.FC<BookGridCardProps> = React.memo(({
   );
 });
 
-export type BookListRowProps = BookCardBaseProps;
+export interface BookListRowProps extends BookCardBaseProps {
+  batchMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (bookId: string) => void;
+}
 
 /** Compact list row for one book in the Reading shelf. */
 export const BookListRow: React.FC<BookListRowProps> = React.memo(({
   book,
   isCurrent,
+  batchMode = false,
+  isSelected = false,
+  onToggleSelect,
   t,
   locale,
   onPlay,
@@ -320,11 +334,26 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
       key={book.id}
       className="echo-cv-row rounded-2xl border p-2.5 sm:p-3.5 flex items-center gap-3 sm:gap-4 transition-all hover:border-[var(--border-strong)]"
       style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+        backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
+        borderColor: isSelected || isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
         boxShadow: 'var(--shadow-card)',
       }}
     >
+      {batchMode && onToggleSelect && (
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          onClick={() => onToggleSelect(book.id)}
+          aria-label={isSelected ? t('shelf.unselectBook') : t('shelf.selectBook')}
+          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+          style={{
+            backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg-elevated)',
+            color: isSelected ? '#fff' : 'var(--text-secondary)',
+          }}
+        >
+          {isSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+        </button>
+      )}
       <BookCover
         title={book.title}
         author={book.author}
@@ -368,6 +397,11 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
         </p>
         <div className="mt-2 flex items-center gap-3 max-w-sm">
           <div
+            role="progressbar"
+            aria-valuenow={book.progress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={book.title}
             className="flex-1 h-1.5 rounded-full overflow-hidden"
             style={{ backgroundColor: 'var(--bg-subtle)' }}
           >
@@ -397,6 +431,7 @@ export const BookListRow: React.FC<BookListRowProps> = React.memo(({
         </button>
         <button
           type="button"
+          aria-pressed={book.isFavorite}
           onClick={() => onToggleFavorite(book.id)}
           className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
           style={{ color: book.isFavorite ? '#DC4C4C' : 'var(--text-muted)' }}

@@ -1,6 +1,3 @@
-import type React from 'react';
-import { translate } from '../i18n/index';
-import { useRef, useState } from 'react';
 import {
   Download,
   FolderHeart,
@@ -14,50 +11,50 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useModalEscape } from '../hooks/useModalEscape';
-import type { Book, CopyrightStatus } from '../types/book';
-import { useEchoShelf } from '../context/EchoShelfContext';
-import { BookCover } from './BookCover';
-import { ChapterEditorModal } from './ChapterEditorModal';
-import { compressImageBlobToDataUrl } from '../utils/imageHelper';
-import { searchBookCovers, type CoverCandidate } from '../utils/coverSearch';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { generateCoverWithAi } from '../ai/customAiApi';
+import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalEscape } from '../hooks/useModalEscape';
+import type { I18nKey } from '../i18n/zh';
 import { loadBookHighlights } from '../reader/readerPrefs';
 import { buildSingleBookBundle } from '../storage/singleBookBundle';
 import { loadBookChapterTexts, sanitizeFilename } from '../studio/audiobookBuilder';
+import type { Book, CopyrightStatus } from '../types/book';
+import { type CoverCandidate, searchBookCovers } from '../utils/coverSearch';
 import { exportTextFile } from '../utils/exportHelper';
+import { compressImageBlobToDataUrl } from '../utils/imageHelper';
+import { BookCover } from './BookCover';
+import { ChapterEditorModal } from './ChapterEditorModal';
 
 interface EditBookModalProps {
   book: Book | null;
   onClose: () => void;
 }
 
-const COPYRIGHT_OPTIONS: { value: CopyrightStatus; label: string }[] = [
-  { value: 'public-domain', label: '公版书目（Public Domain）' },
-  { value: 'cc-licensed', label: '知识共享许可（CC）' },
-  { value: 'personal-local', label: '个人本地自有文件' },
-  { value: 'custom-source', label: '外部订阅 / 自定义书源' },
+const COPYRIGHT_OPTIONS: { value: CopyrightStatus; labelKey: I18nKey }[] = [
+  { value: 'public-domain', labelKey: 'editBook.copyrightPublicDomain' },
+  { value: 'cc-licensed', labelKey: 'editBook.copyrightCc' },
+  { value: 'personal-local', labelKey: 'editBook.copyrightPersonal' },
+  { value: 'custom-source', labelKey: 'editBook.copyrightCustom' },
 ];
 
 export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) => {
-  useModalEscape(Boolean(book), onClose);
   const {
     updateBookMeta,
     voicePresets,
     collections,
     createCollection,
     notes,
-    resolvedLocale,
+    t,
     settings,
     showToast,
   } = useEchoShelf();
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
-  const [tagsText, setTagsText] = useState((book?.tags ?? []).join('，'));
-  const [selectedCollections, setSelectedCollections] = useState<string[]>(
-    book?.collections ?? []
-  );
+  const [tagsText, setTagsText] = useState((book?.tags ?? []).join(', '));
+  const [selectedCollections, setSelectedCollections] = useState<string[]>(book?.collections ?? []);
   const [quickColName, setQuickColName] = useState('');
   const [description, setDescription] = useState(book?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(book?.coverUrl ?? '');
@@ -75,7 +72,29 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const [isExportingBundle, setIsExportingBundle] = useState(false);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
+  useModalEscape(Boolean(book) && !showChapterEditor, onClose);
+
+  useEffect(() => {
+    if (!book) return;
+    setTitle(book.title);
+    setAuthor(book.author);
+    setNarrator(book.narrator ?? '');
+    setTagsText((book.tags ?? []).join(', '));
+    setSelectedCollections(book.collections ?? []);
+    setQuickColName('');
+    setDescription(book.description ?? '');
+    setCoverUrl(book.coverUrl ?? '');
+    setCopyrightStatus(book.copyrightStatus ?? 'personal-local');
+    setBoundVoicePresetId(book.boundVoicePresetId ?? '');
+    setSkipIntroSec(book.skipIntroSec ?? 0);
+    setSkipOutroSec(book.skipOutroSec ?? 0);
+    setCoverCandidates([]);
+    setShowChapterEditor(false);
+  }, [book?.id]);
+
   if (!book) return null;
+
+  const isDataCover = coverUrl.startsWith('data:');
 
   const handleExportSingleBundle = async () => {
     setIsExportingBundle(true);
@@ -103,10 +122,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         'application/json;charset=utf-8'
       );
       if (result !== 'cancelled') {
-        showToast(
-          translate(resolvedLocale, 'book.exportedSingleBundle', { title: book.title }),
-          'success'
-        );
+        showToast(t('book.exportedSingleBundle', { title: book.title }), 'success');
       }
     } finally {
       setIsExportingBundle(false);
@@ -117,15 +133,15 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
     try {
       const dataUrl = await compressImageBlobToDataUrl(file, 360, 0.82);
       setCoverUrl(dataUrl);
-      showToast('封面已压缩载入，点击保存即可生效', 'success');
+      showToast(t('editBook.coverCompressedToast'), 'success');
     } catch {
-      showToast('封面图片解析失败，请换一张 JPG/PNG/WebP 图片', 'error');
+      showToast(t('editBook.coverParseFailedToast'), 'error');
     }
   };
 
   const handleAutoSearchCovers = async () => {
     if (!title.trim()) {
-      showToast('请先输入书名再搜索封面', 'warning');
+      showToast(t('editBook.enterTitleBeforeSearch'), 'warning');
       return;
     }
     setIsSearchingCovers(true);
@@ -133,12 +149,12 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       const results = await searchBookCovers(title, author);
       setCoverCandidates(results);
       if (results.length === 0) {
-        showToast('Open Library 未检索到匹配封面，可尝试英文书名或本地上传', 'info');
+        showToast(t('editBook.noCoversFound'), 'info');
       } else {
-        showToast(`找到 ${results.length} 个候选封面，点击即可选用`, 'success');
+        showToast(t('editBook.coversFoundToast', { count: results.length }), 'success');
       }
     } catch {
-      showToast('封面检索服务暂不可达，请检查网络或改用本地上传', 'error');
+      showToast(t('editBook.coverSearchFailed'), 'error');
     } finally {
       setIsSearchingCovers(false);
     }
@@ -146,7 +162,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
   const handleAiGenerateCover = async () => {
     if (!title.trim()) {
-      showToast('请先输入书名再生成封面', 'warning');
+      showToast(t('editBook.enterTitleBeforeAiCover'), 'warning');
       return;
     }
     setIsGeneratingAiCover(true);
@@ -157,12 +173,9 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         description: description.trim(),
       });
       setCoverUrl(dataUrl);
-      showToast('AI 封面已生成，点击保存即可生效', 'success');
+      showToast(t('editBook.aiCoverReadyToast'), 'success');
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'AI 生成封面失败，请检查设置中的自定义 API 配置',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : t('editBook.aiCoverFailedToast'), 'error');
     } finally {
       setIsGeneratingAiCover(false);
     }
@@ -172,9 +185,12 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
     e.preventDefault();
     const tags = tagsText
       .split(/[,，、\s]+/)
-      .map((t) => t.trim())
+      .map((tag) => tag.trim())
       .filter(Boolean)
       .slice(0, 8);
+
+    const clampedIntro = Math.min(600, Math.max(0, Math.round(skipIntroSec)));
+    const clampedOutro = Math.min(600, Math.max(0, Math.round(skipOutroSec)));
 
     updateBookMeta(book.id, {
       title: title.trim() || book.title,
@@ -186,33 +202,39 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       coverUrl: coverUrl.trim() || undefined,
       copyrightStatus,
       boundVoicePresetId: boundVoicePresetId || undefined,
-      skipIntroSec: Math.max(0, Math.round(skipIntroSec)) || undefined,
-      skipOutroSec: Math.max(0, Math.round(skipOutroSec)) || undefined,
+      skipIntroSec: clampedIntro || undefined,
+      skipOutroSec: clampedOutro || undefined,
     });
     onClose();
   };
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="编辑书籍信息与封面"
+      aria-label={t('editBook.dialogAria')}
       onClick={onClose}
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="echo-modal-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4"
+        className="echo-modal-panel w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe sm:pb-6 space-y-4"
       >
+        <div className="sm:hidden flex justify-center -mt-2 pb-1" aria-hidden="true">
+          <span
+            className="w-10 h-1 rounded-full opacity-35"
+            style={{ backgroundColor: 'var(--text-muted)' }}
+          />
+        </div>
         <div className="flex items-center justify-between">
           <h3 className="font-serif-editorial text-lg font-bold">
-            {translate(resolvedLocale, 'editBook.editBookDetailsCoverVoice')}
+            {t('editBook.editBookDetailsCoverVoice')}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t('editBook.close')}
             className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -221,10 +243,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         </div>
 
         {/* Cover Preview + Upload + Auto Fetch */}
-        <div
-          className="space-y-3 p-3.5 rounded-2xl"
-          style={{ backgroundColor: 'var(--bg-app)' }}
-        >
+        <div className="space-y-3 p-3.5 rounded-2xl" style={{ backgroundColor: 'var(--bg-app)' }}>
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <div className="w-24 shrink-0">
               <BookCover
@@ -235,15 +254,21 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               />
             </div>
             <div className="flex-1 w-full space-y-2">
-              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                封面来源（支持自动检索、本地上传、外链或自动生成纸墨书封）
+              <label
+                className="block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {t('editBook.coverSourceLabel')}
               </label>
               <input
                 type="text"
-                value={coverUrl.startsWith('data:') ? '（已选择本地压缩封面图）' : coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                placeholder="https://... 留空则自动生成默认纸墨排版书封"
-                className="w-full px-3 py-2 rounded-xl border text-xs outline-none"
+                readOnly={isDataCover}
+                value={isDataCover ? t('editBook.coverLocalPlaceholder') : coverUrl}
+                onChange={(e) => {
+                  if (!isDataCover) setCoverUrl(e.target.value);
+                }}
+                placeholder={t('editBook.coverUrlPlaceholder')}
+                className="w-full px-3 py-2 rounded-xl border text-xs outline-none read-only:opacity-75"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -274,7 +299,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   ) : (
                     <Search className="w-3.5 h-3.5" />
                   )}
-                  <span>自动获取封面</span>
+                  <span>{t('editBook.autoFetchCover')}</span>
                 </button>
                 <button
                   type="button"
@@ -292,7 +317,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   ) : (
                     <Sparkles className="w-3.5 h-3.5" />
                   )}
-                  <span>{isGeneratingAiCover ? 'AI 生成中...' : 'AI 生成封面'}</span>
+                  <span>
+                    {isGeneratingAiCover
+                      ? t('editBook.aiGeneratingCover')
+                      : t('editBook.aiGenerateCover')}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -301,17 +330,20 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
-                  <span>上传本地图片</span>
+                  <span>{t('editBook.uploadLocalImage')}</span>
                 </button>
                 {coverUrl && (
                   <button
                     type="button"
                     onClick={() => setCoverUrl('')}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-secondary)',
+                    }}
                   >
                     <RotateCcw className="w-3 h-3" />
-                    <span>默认生成封面</span>
+                    <span>{t('editBook.resetDefaultCover')}</span>
                   </button>
                 )}
               </div>
@@ -319,9 +351,12 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
           </div>
 
           {coverCandidates.length > 0 && (
-            <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div
+              className="pt-2 border-t space-y-2"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                来自 Open Library 公共书目（点击选用）：
+                {t('editBook.openLibraryCandidates')}
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {coverCandidates.map((cand) => (
@@ -330,7 +365,10 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                     type="button"
                     onClick={() => {
                       setCoverUrl(cand.coverUrl);
-                      showToast(`已选用《${cand.title}》的封面`, 'success');
+                      showToast(
+                        t('editBook.selectedCoverToast', { title: cand.title }),
+                        'success'
+                      );
                     }}
                     className="group rounded-lg overflow-hidden border p-1 text-left cursor-pointer hover:border-[var(--accent)] transition-colors"
                     style={{
@@ -355,8 +393,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         {/* Fields */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              书名
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.titleLabel')}
             </label>
             <input
               type="text"
@@ -372,8 +413,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              作者
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.authorLabel')}
             </label>
             <input
               type="text"
@@ -388,8 +432,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              播讲者 / 朗读方式
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.narratorLabel')}
             </label>
             <input
               type="text"
@@ -404,14 +451,17 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              标签（用逗号或空格分隔）
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.tagsLabel')}
             </label>
             <input
               type="text"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              placeholder="经典，历史，睡前"
+              placeholder={t('editBook.tagsPlaceholder')}
               className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -421,8 +471,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              来源与版权状态标记
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.copyrightLabel')}
             </label>
             <select
               value={copyrightStatus}
@@ -436,14 +489,17 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             >
               {COPYRIGHT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              本书专属绑定音色预设
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.voicePresetLabel')}
             </label>
             <select
               value={boundVoicePresetId}
@@ -455,7 +511,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                 color: 'var(--text-primary)',
               }}
             >
-              <option value="">跟随全局默认音色</option>
+              <option value="">{t('editBook.voicePresetDefault')}</option>
               {voicePresets.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.rate}x)
@@ -472,7 +528,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             style={{ color: 'var(--text-secondary)' }}
           >
             <FolderHeart className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-            <span>加入自定义书单分组（可多选）</span>
+            <span>{t('editBook.collectionsLabel')}</span>
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
             {collections.map((col) => {
@@ -520,8 +576,8 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                     setQuickColName('');
                   }
                 }}
-                placeholder="新建书单..."
-                aria-label="新建书单"
+                placeholder={t('editBook.newCollectionPlaceholder')}
+                aria-label={t('editBook.newCollectionAria')}
                 className="px-2.5 py-1 rounded-full border text-xs outline-none w-28"
                 style={{
                   backgroundColor: 'var(--bg-app)',
@@ -542,8 +598,8 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
                   }}
                   className="p-1 rounded-full cursor-pointer"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-                  title="添加并勾选新书单"
-                  aria-label="添加并勾选新书单"
+                  title={t('editBook.addAndCheckCollection')}
+                  aria-label={t('editBook.addAndCheckCollection')}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -555,15 +611,20 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         {/* Per-Book Skip Intro / Outro */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              {translate(resolvedLocale, 'editBook.skipIntroSecondsPerChapter')}
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.skipIntroSecondsPerChapter')}
             </label>
             <input
               type="number"
               min={0}
               max={600}
               value={skipIntroSec}
-              onChange={(e) => setSkipIntroSec(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) =>
+                setSkipIntroSec(Math.min(600, Math.max(0, Number(e.target.value) || 0)))
+              }
               className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none font-tabular"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -573,15 +634,20 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              {translate(resolvedLocale, 'editBook.skipOutroSecondsBeforeEnd')}
+            <label
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {t('editBook.skipOutroSecondsBeforeEnd')}
             </label>
             <input
               type="number"
               min={0}
               max={600}
               value={skipOutroSec}
-              onChange={(e) => setSkipOutroSec(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) =>
+                setSkipOutroSec(Math.min(600, Math.max(0, Number(e.target.value) || 0)))
+              }
               className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none font-tabular"
               style={{
                 backgroundColor: 'var(--bg-app)',
@@ -593,14 +659,17 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-            {translate(resolvedLocale, 'editBook.description')}
+          <label
+            className="block text-xs font-medium mb-1"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {t('editBook.description')}
           </label>
           <textarea
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            aria-label={translate(resolvedLocale, 'editBook.description')}
+            aria-label={t('editBook.description')}
             className="w-full px-3.5 py-2 rounded-xl border text-sm outline-none resize-none"
             style={{
               backgroundColor: 'var(--bg-app)',
@@ -622,9 +691,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               }}
             >
               <ListOrdered className="w-4 h-4" />
-              <span>
-                {translate(resolvedLocale, 'editBook.manageChapters', { p0: book.chapters.length })}
-              </span>
+              <span>{t('editBook.manageChapters', { p0: book.chapters.length })}</span>
             </button>
             <button
               type="button"
@@ -641,7 +708,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               ) : (
                 <Download className="w-4 h-4" />
               )}
-              <span>{translate(resolvedLocale, 'book.exportSingleBundle')}</span>
+              <span>{t('book.exportSingleBundle')}</span>
             </button>
           </div>
           <div className="flex items-center gap-2">
@@ -651,7 +718,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               className="px-4 py-2 rounded-xl text-sm font-medium cursor-pointer"
               style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
             >
-              {translate(resolvedLocale, 'chapEd.cancel')}
+              {t('chapEd.cancel')}
             </button>
             <button
               type="submit"
@@ -659,7 +726,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <Save className="w-4 h-4" />
-              <span>{translate(resolvedLocale, 'editBook.saveChanges')}</span>
+              <span>{t('editBook.saveChanges')}</span>
             </button>
           </div>
         </div>

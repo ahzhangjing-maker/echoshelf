@@ -14,7 +14,6 @@ import {
   Save,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { translate } from '../i18n/index';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { chapterTextKey, saveChapterTexts } from '../storage/mediaDb';
 import {
@@ -49,6 +48,7 @@ export const StudioView: React.FC = () => {
     updateBookChapters,
     setActiveTab,
     resolvedLocale,
+    t,
     showToast,
   } = useEchoShelf();
   const isEn = resolvedLocale === 'en';
@@ -90,6 +90,15 @@ export const StudioView: React.FC = () => {
   const stopRequestedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  // Abort any in-flight synthesis cleanly if the user navigates away.
+  useEffect(() => {
+    return () => {
+      stopRequestedRef.current = true;
+      pauseFlagRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
+
   // Keep the default synthesis voice aligned with the active TTS engine.
   useEffect(() => {
     setSynthVoiceId(resolveDefaultSynthVoice(settings.ttsConfig));
@@ -113,7 +122,7 @@ export const StudioView: React.FC = () => {
 
     void loadBookChapterTexts(book.id, targets).then((texts) => {
       if (cancelled) return;
-      const charCounts = texts.map((t) => t.trim().length);
+      const charCounts = texts.map((text) => text.trim().length);
       setBatchEstimate(
         estimateSynthesisJob({
           charCounts,
@@ -190,7 +199,7 @@ export const StudioView: React.FC = () => {
   }, []);
 
   const handleApplyCleanToBook = async () => {
-    if (!book || selectedIndices.length === 0) return;
+    if (!book || selectedIndices.length === 0 || isApplyingClean) return;
     setIsApplyingClean(true);
     let cleanedCount = 0;
     let totalRemovedLines = 0;
@@ -240,19 +249,22 @@ export const StudioView: React.FC = () => {
           cleanedByIdx.get(previewChapterIdx) ?? (await loadBookChapterText(book.id, curCh));
         setRawPreviewText(latest);
       }
-      showToast(`已清洗 ${cleanedCount} 个章节（移除 ${totalRemovedLines} 行页码/干扰文本）`, 'success');
+      showToast(
+        t('studio.cleanSuccessToast', { cleaned: cleanedCount, removed: totalRemovedLines }),
+        'success'
+      );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '文本清洗写入失败', 'error');
+      showToast(err instanceof Error ? err.message : t('studio.cleanFailedError'), 'error');
     } finally {
       setIsApplyingClean(false);
     }
   };
 
   const runBatchSynthesis = async (targetIndices: number[]) => {
-    if (!book || targetIndices.length === 0) return;
+    if (!book || targetIndices.length === 0 || isBatchRunning) return;
     const canUseDesktopNeural = isTauriDesktop();
     if (!canUseDesktopNeural && !settings.ttsConfig.compatBaseUrl.trim()) {
-      showToast('请先在 AI 音色工坊配置本地开源 Kokoro / Piper 接口，或在桌面端直接启用内置免费神经语音', 'warning');
+      showToast(t('studio.needEngineWarning'), 'warning');
       return;
     }
 
@@ -262,7 +274,7 @@ export const StudioView: React.FC = () => {
       return Boolean(c) && !c.cachedAudioKey;
     });
     if (pendingIndices.length === 0) {
-      showToast('所选章节均已有合成缓存音频，无需重复合成（如需重做请先清除这些章节的缓存音频）', 'info');
+      showToast(t('studio.allCachedInfo'), 'info');
       return;
     }
 
@@ -303,7 +315,7 @@ export const StudioView: React.FC = () => {
       try {
         const raw = await loadBookChapterText(book.id, ch);
         const cleaned = cleanChapterTextForSpeech(raw, cleaningRules).cleanedText;
-        if (!cleaned) throw new Error('该章节无文稿文本');
+        if (!cleaned) throw new Error(t('studio.chapterEmptyTextError'));
 
         const { blob, durationSec } = await synthesizeChapterToMp3Blob({
           book,
@@ -333,7 +345,12 @@ export const StudioView: React.FC = () => {
         if (err instanceof DOMException && err.name === 'AbortError') {
           setJobMap((prev) => ({
             ...prev,
-            [idx]: { status: 'failed', chunkDone: 0, chunkTotal: 1, error: '已手动中止' },
+            [idx]: {
+              status: 'failed',
+              chunkDone: 0,
+              chunkTotal: 1,
+              error: t('studio.abortedError'),
+            },
           }));
           break;
         }
@@ -344,7 +361,7 @@ export const StudioView: React.FC = () => {
             status: 'failed',
             chunkDone: 0,
             chunkTotal: 1,
-            error: err instanceof Error ? err.message : '合成失败',
+            error: err instanceof Error ? err.message : t('studio.synthFailedError'),
           },
         }));
       } finally {
@@ -359,11 +376,13 @@ export const StudioView: React.FC = () => {
 
     if (successCount > 0) {
       showToast(
-        `批量合成完成：成功 ${successCount} 章${failCount > 0 ? `，失败 ${failCount} 章（再次点击「批量合成」可仅重试失败章节，已缓存章节会自动跳过）` : '，已写入本地音频缓存！'}`,
+        failCount > 0
+          ? t('studio.batchDonePartial', { success: successCount, fail: failCount })
+          : t('studio.batchDoneSuccess', { success: successCount }),
         failCount > 0 ? 'warning' : 'success'
       );
     } else if (failCount > 0) {
-      showToast('批量合成失败，请确认本地 Kokoro/Piper 语音服务已启动并允许跨域访问。', 'error');
+      showToast(t('studio.batchAllFailedError'), 'error');
     }
   };
 
@@ -371,7 +390,7 @@ export const StudioView: React.FC = () => {
     const next = !isPaused;
     setIsPaused(next);
     pauseFlagRef.current = next;
-    showToast(next ? '当前分片完成后将暂停队列' : '已恢复批量合成队列', 'info');
+    showToast(next ? t('studio.pauseQueuedToast') : t('studio.resumeQueueToast'), 'info');
   };
 
   const handleStopBatch = () => {
@@ -382,7 +401,7 @@ export const StudioView: React.FC = () => {
   };
 
   const handleExportSubtitles = async (format: 'srt' | 'vtt') => {
-    if (!book || selectedIndices.length === 0) return;
+    if (!book || selectedIndices.length === 0 || isExporting) return;
     setIsExporting(true);
     try {
       const targets = selectedIndices
@@ -397,7 +416,7 @@ export const StudioView: React.FC = () => {
       const res =
         format === 'srt' ? exportChaptersToSrt(inputs) : exportChaptersToVtt(inputs);
       if (res.cueCount === 0) {
-        showToast('所选章节暂无文稿内容，无法生成字幕', 'warning');
+        showToast(t('studio.subtitlesNoTextWarning'), 'warning');
         return;
       }
       const filename = `${sanitizeFilename(book.title)}.${format}`;
@@ -405,7 +424,7 @@ export const StudioView: React.FC = () => {
       const out = await exportTextFile(filename, res.content, mime);
       if (out !== 'cancelled') {
         showToast(
-          translate(resolvedLocale, 'studio.exportedSubtitles', {
+          t('studio.exportedSubtitles', {
             format: format.toUpperCase(),
             cues: res.cueCount,
           }),
@@ -413,39 +432,42 @@ export const StudioView: React.FC = () => {
         );
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '字幕导出失败', 'error');
+      showToast(err instanceof Error ? err.message : t('studio.subtitlesFailedError'), 'error');
     } finally {
       setIsExporting(false);
     }
   };
 
   const handleExportMp3 = async () => {
-    if (!book) return;
+    if (!book || isExporting) return;
     setIsExporting(true);
     try {
       const res = await exportMergedBookMp3(book, selectedIndices);
       showToast(
-        `已导出带封面与 ID3 元数据的 MP3（${res.exportedChapters} 章 · ${(res.sizeBytes / 1024 / 1024).toFixed(2)} MB）`,
+        t('studio.mp3ExportSuccess', {
+          chapters: res.exportedChapters,
+          mb: (res.sizeBytes / 1024 / 1024).toFixed(2),
+        }),
         'success'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'MP3 导出失败', 'error');
+      showToast(err instanceof Error ? err.message : t('studio.mp3ExportFailed'), 'error');
     } finally {
       setIsExporting(false);
     }
   };
 
   const handleExportM4bBundle = async () => {
-    if (!book) return;
+    if (!book || isExporting) return;
     setIsExporting(true);
     try {
       const res = await exportM4bChapterPackage(book, selectedIndices);
       showToast(
-        `已导出 M4B 章节制作包（${res.exportedChapters} 章 + 封面 + chapters.ffmetadata + 封装脚本）`,
+        t('studio.m4bExportSuccess', { chapters: res.exportedChapters }),
         'success'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'M4B 制作包导出失败', 'error');
+      showToast(err instanceof Error ? err.message : t('studio.m4bExportFailed'), 'error');
     } finally {
       setIsExporting(false);
     }
@@ -454,7 +476,7 @@ export const StudioView: React.FC = () => {
   if (!book) {
     return (
       <div className="p-10 text-center rounded-3xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-        <p className="font-medium">书架中还没有书籍，请先导入电子书或音频文件。</p>
+        <p className="font-medium">{t('studio.noBookEmpty')}</p>
       </div>
     );
   }
@@ -463,19 +485,17 @@ export const StudioView: React.FC = () => {
     (idx) => jobMap[idx]?.status === 'done'
   ).length;
   const failedIndices = selectedIndices.filter((idx) => jobMap[idx]?.status === 'failed');
+  const coverStatusLabel = book.coverUrl ? t('studio.coverConfigured') : t('studio.coverNone');
 
   return (
     <div className="echo-page max-w-6xl">
       {/* Header + Book Picker */}
-      {/* Header + Book Picker */}
       <StudioHeader isEn={isEn} book={book} books={books} onSelectBook={setSelectedBookId} />
 
-      {/* Mode Switch Tabs */}
       {/* Mode Switch Tabs */}
       <StudioTabs studioTab={studioTab} onSelect={setStudioTab} isEn={isEn} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column: Chapter Selector */}
         {/* Left Column: Chapter Selector */}
         <StudioChapterList
           book={book}
@@ -502,63 +522,96 @@ export const StudioView: React.FC = () => {
           {studioTab === 'clean' && (
             <>
               <div>
-                <h3 className="font-semibold text-base">朗读前文本清洗管线</h3>
+                <h3 className="font-semibold text-base">{t('studio.cleanTitle')}</h3>
                 <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                  清除 PDF/TXT 常见页码、断行、水印广告与异常标点，显著提升 AI 语音断句自然度。点击左侧章节可实时对比清洗效果。
+                  {t('studio.cleanDesc')}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 {(
                   [
-                    { key: 'removePageNumbers', label: '移除孤立页码行（如 - 12 - / 第12页 / Page 12）' },
-                    { key: 'mergeBrokenLines', label: '智能合并 PDF 硬断行（保留真实自然段）' },
-                    { key: 'stripBoilerplate', label: '过滤网址、扫码与常见广告水印行' },
-                    { key: 'normalizePunctuation', label: '规范连续重复标点与多余空白' },
-                    { key: 'removeFootnoteMarkers', label: '移除 [1]、① 等学术角标编号' },
+                    { key: 'removePageNumbers', label: t('studio.ruleRemovePageNumbers') },
+                    { key: 'mergeBrokenLines', label: t('studio.ruleMergeBrokenLines') },
+                    { key: 'stripBoilerplate', label: t('studio.ruleStripBoilerplate') },
+                    { key: 'normalizePunctuation', label: t('studio.ruleNormalizePunctuation') },
+                    { key: 'removeFootnoteMarkers', label: t('studio.ruleRemoveFootnoteMarkers') },
                   ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer"
-                    style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={cleaningRules[item.key]}
-                      onChange={(e) =>
-                        setCleaningRules((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                ).map((item) => {
+                  const enabled = cleaningRules[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() =>
+                        setCleaningRules((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
                       }
-                      className="accent-[var(--accent)]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
+                      className="flex items-center justify-between gap-2.5 p-3 rounded-xl border cursor-pointer text-left hover:border-[var(--accent)] transition-colors"
+                      style={{
+                        backgroundColor: enabled ? 'var(--accent-soft)' : 'var(--bg-app)',
+                        borderColor: enabled
+                          ? 'color-mix(in srgb, var(--accent) 40%, transparent)'
+                          : 'var(--border-subtle)',
+                      }}
+                    >
+                      <span
+                        className="text-xs font-medium"
+                        style={{ color: enabled ? 'var(--accent-text)' : 'var(--text-primary)' }}
+                      >
+                        {item.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors"
+                        style={{
+                          backgroundColor: enabled ? 'var(--accent)' : 'var(--bg-subtle)',
+                        }}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 rounded-full bg-white shadow transition-transform ${
+                            enabled ? 'translate-x-3.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Cleaning Metrics */}
               <div className="grid grid-cols-3 gap-2.5 text-center">
                 <div className="p-2.5 rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>原文字数</div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('studio.metricOriginalChars')}
+                  </div>
                   <div className="font-bold text-sm mt-0.5">{cleanedPreview.stats.originalChars}</div>
                 </div>
                 <div className="p-2.5 rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>移除干扰行</div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('studio.metricRemovedLines')}
+                  </div>
                   <div className="font-bold text-sm mt-0.5 text-[var(--accent-text)]">
-                    {cleanedPreview.stats.removedLines} 行
+                    {t('studio.metricRemovedLinesVal', { count: cleanedPreview.stats.removedLines })}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>合并断行</div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {t('studio.metricMergedLines')}
+                  </div>
                   <div className="font-bold text-sm mt-0.5 text-[var(--success)]">
-                    {cleanedPreview.stats.mergedLines} 处
+                    {t('studio.metricMergedLinesVal', { count: cleanedPreview.stats.mergedLines })}
                   </div>
                 </div>
               </div>
 
               <div>
                 <div className="text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                  清洗后预览（第 {previewChapterIdx + 1} 章：{book.chapters[previewChapterIdx]?.title}）
+                  {t('studio.cleanPreviewLabel', {
+                    num: previewChapterIdx + 1,
+                    title: book.chapters[previewChapterIdx]?.title ?? '',
+                  })}
                 </div>
                 <pre
                   className="w-full h-48 overflow-y-auto p-3.5 rounded-2xl border text-xs whitespace-pre-wrap leading-relaxed font-serif-editorial"
@@ -568,7 +621,7 @@ export const StudioView: React.FC = () => {
                     color: 'var(--text-primary)',
                   }}
                 >
-                  {cleanedPreview.cleanedText || '（当前章节暂无可清洗文本，纯音频章节可直接切至「打包导出」页）'}
+                  {cleanedPreview.cleanedText || t('studio.cleanPreviewEmpty')}
                 </pre>
               </div>
 
@@ -585,7 +638,7 @@ export const StudioView: React.FC = () => {
                   ) : (
                     <Save className="w-4 h-4" />
                   )}
-                  <span>将清洗规则应用并写回已选 {selectedIndices.length} 章</span>
+                  <span>{t('studio.applyCleanBtn', { count: selectedIndices.length })}</span>
                 </button>
               </div>
             </>
@@ -596,9 +649,9 @@ export const StudioView: React.FC = () => {
             <>
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-base">章节语音批量合成（写入本地音频缓存）</h3>
+                  <h3 className="font-semibold text-base">{t('studio.synthTitle')}</h3>
                   <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                    调用你配置的本地开源 Kokoro-FastAPI / Piper / Edge-TTS 代理或兼容语音引擎，按句自动分片合成并自动拼接成带 ID3 元数据的 MP3 存入本机 IndexedDB。合成后该书将自动支持「原声音频」离线播放与导出。
+                    {t('studio.synthDesc')}
                   </p>
                 </div>
                 <button
@@ -607,7 +660,7 @@ export const StudioView: React.FC = () => {
                   className="px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                 >
-                  配置语音引擎
+                  {t('studio.configureEngineBtn')}
                 </button>
               </div>
 
@@ -621,32 +674,36 @@ export const StudioView: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">
-                    当前合成接口：<code className="font-mono text-[var(--accent-text)]">{settings.ttsConfig.compatBaseUrl || '未配置'}</code>
-                    （模型：{settings.ttsConfig.compatModel}）
+                    {t('studio.currentEndpointPrefix')}
+                    <code className="font-mono text-[var(--accent-text)]">
+                      {settings.ttsConfig.compatBaseUrl || t('studio.endpointUnconfigured')}
+                    </code>
+                    {t('studio.endpointModelSuffix', { model: settings.ttsConfig.compatModel })}
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      void copyTextToClipboard(COMPAT_TTS_PRESETS[0].setupCommand);
-                      showToast('已复制本地开源 Kokoro-FastAPI 启动命令', 'success');
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(COMPAT_TTS_PRESETS[0].setupCommand);
+                      showToast(
+                        ok ? t('studio.kokoroCopiedToast') : t('studio.copyFailedToast'),
+                        ok ? 'success' : 'error'
+                      );
                     }}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] cursor-pointer"
                     style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                   >
                     <Copy className="w-3 h-3" />
-                    <span>复制免费本地 Kokoro 命令</span>
+                    <span>{t('studio.copyKokoroBtn')}</span>
                   </button>
                 </div>
-                <p style={{ color: 'var(--text-muted)' }}>
-                  说明：受浏览器安全沙盒限制，系统内置 Web Speech 仅支持实时朗读而无法导出原始音频流；本工坊通过标准 OpenAI 兼容语音接口实现 100% 真实音频合成。
-                </p>
+                <p style={{ color: 'var(--text-muted)' }}>{t('studio.sandboxNotice')}</p>
               </div>
 
               {/* Synthesis Params */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    合成音色 ID
+                    {t('studio.voiceIdLabel')}
                   </label>
                   <input
                     type="text"
@@ -663,7 +720,7 @@ export const StudioView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    语速（{synthRate.toFixed(2)}x）
+                    {t('studio.rateLabel', { rate: synthRate.toFixed(2) })}
                   </label>
                   <input
                     type="range"
@@ -677,13 +734,13 @@ export const StudioView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    情感提示（可选）
+                    {t('studio.emotionLabel')}
                   </label>
                   <input
                     type="text"
                     value={synthEmotion}
                     onChange={(e) => setSynthEmotion(e.target.value)}
-                    placeholder="温暖从容、娓娓道来"
+                    placeholder={t('studio.emotionPlaceholder')}
                     className="w-full px-3 py-2 rounded-xl border outline-none"
                     style={{
                       backgroundColor: 'var(--bg-app)',
@@ -699,17 +756,17 @@ export const StudioView: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>
-                      {translate(resolvedLocale, 'studio.estPendingChars')}
+                      {t('studio.estPendingChars')}
                     </div>
                     <div className="font-bold text-sm mt-0.5 font-tabular">
                       {batchEstimate.totalChars.toLocaleString()}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {translate(resolvedLocale, 'studio.estPendingMeta', {
+                      {t('studio.estPendingMeta', {
                         pending: batchEstimate.pendingChapters,
                       })}
                       {batchEstimate.cachedChapters > 0
-                        ? translate(resolvedLocale, 'studio.estSkippedCached', {
+                        ? t('studio.estSkippedCached', {
                             cached: batchEstimate.cachedChapters,
                           })
                         : ''}
@@ -717,7 +774,7 @@ export const StudioView: React.FC = () => {
                   </div>
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>
-                      {translate(resolvedLocale, 'studio.estDuration')}
+                      {t('studio.estDuration')}
                     </div>
                     <div className="font-bold text-sm mt-0.5 font-tabular">
                       {batchEstimate.estimatedDurationSec > 0
@@ -725,28 +782,25 @@ export const StudioView: React.FC = () => {
                         : '0m'}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {translate(resolvedLocale, 'studio.estRateMeta', {
+                      {t('studio.estRateMeta', {
                         rate: synthRate.toFixed(2),
                       })}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl" style={{ backgroundColor: 'var(--bg-app)' }}>
                     <div style={{ color: 'var(--text-muted)' }}>
-                      {translate(resolvedLocale, 'studio.estCost')}
+                      {t('studio.estCost')}
                     </div>
                     <div
                       className="font-bold text-sm mt-0.5 font-tabular"
                       style={{ color: batchEstimate.isFreeLocal ? 'var(--success)' : 'var(--text-primary)' }}
                     >
                       {batchEstimate.isFreeLocal
-                        ? translate(resolvedLocale, 'studio.estFreeLocal')
+                        ? t('studio.estFreeLocal')
                         : `≈ $${batchEstimate.estimatedCostUsd.toFixed(3)}`}
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {translate(
-                        resolvedLocale,
-                        batchEstimate.isFreeLocal ? 'studio.estLocalHint' : 'studio.estCloudHint'
-                      )}
+                      {t(batchEstimate.isFreeLocal ? 'studio.estLocalHint' : 'studio.estCloudHint')}
                     </div>
                   </div>
                 </div>
@@ -756,10 +810,15 @@ export const StudioView: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span>
-                    队列进度：{completedJobCount} / {selectedIndices.length} 章完成
+                    {t('studio.queueProgress', {
+                      done: completedJobCount,
+                      total: selectedIndices.length,
+                    })}
                   </span>
                   {failedIndices.length > 0 && (
-                    <span style={{ color: 'var(--danger)' }}>失败 {failedIndices.length} 章</span>
+                    <span style={{ color: 'var(--danger)' }}>
+                      {t('studio.queueFailedCount', { count: failedIndices.length })}
+                    </span>
                   )}
                 </div>
                 <div
@@ -789,7 +848,7 @@ export const StudioView: React.FC = () => {
                       style={{ backgroundColor: 'var(--accent)' }}
                     >
                       <Play className="w-4 h-4 fill-current" />
-                      <span>开始批量合成（{selectedIndices.length} 章）</span>
+                      <span>{t('studio.startBatchBtn', { count: selectedIndices.length })}</span>
                     </button>
                   ) : (
                     <>
@@ -800,7 +859,7 @@ export const StudioView: React.FC = () => {
                         style={{ backgroundColor: 'var(--accent)' }}
                       >
                         {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                        <span>{isPaused ? '继续合成' : '暂停队列'}</span>
+                        <span>{isPaused ? t('studio.resumeBatchBtn') : t('studio.pauseBatchBtn')}</span>
                       </button>
                       <button
                         type="button"
@@ -808,7 +867,7 @@ export const StudioView: React.FC = () => {
                         className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border cursor-pointer"
                         style={{ borderColor: 'var(--border-subtle)' }}
                       >
-                        中止任务
+                        {t('studio.abortBatchBtn')}
                       </button>
                     </>
                   )}
@@ -821,7 +880,7 @@ export const StudioView: React.FC = () => {
                       style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>仅重试失败章节（{failedIndices.length}）</span>
+                      <span>{t('studio.retryFailedBtn', { count: failedIndices.length })}</span>
                     </button>
                   )}
                 </div>
@@ -842,7 +901,10 @@ export const StudioView: React.FC = () => {
                       <span className="flex items-center gap-1.5 truncate">
                         <AlertCircle className="w-3.5 h-3.5 text-[var(--danger)] shrink-0" />
                         <span className="truncate">
-                          第 {idx + 1} 章：{jobMap[idx]?.error}
+                          {t('studio.chapterErrorRow', {
+                            num: idx + 1,
+                            error: jobMap[idx]?.error ?? '',
+                          })}
                         </span>
                       </span>
                       <button
@@ -852,7 +914,7 @@ export const StudioView: React.FC = () => {
                         className="px-2 py-1 rounded-lg text-[11px] font-medium shrink-0 cursor-pointer"
                         style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-text)' }}
                       >
-                        单章重试
+                        {t('studio.retrySingleBtn')}
                       </button>
                     </div>
                   ))}
@@ -865,9 +927,9 @@ export const StudioView: React.FC = () => {
           {studioTab === 'export' && (
             <>
               <div>
-                <h3 className="font-semibold text-base">有声书音频与元数据导出</h3>
+                <h3 className="font-semibold text-base">{t('studio.exportTitle')}</h3>
                 <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  支持导出已合成或本地导入的有声书章节，自动写入 ID3v2.3 书名、作者、分章编号与封面图片（APIC），并提供标准 M4B 章节时间轴制作包。
+                  {t('studio.exportDesc')}
                 </p>
               </div>
 
@@ -882,10 +944,17 @@ export const StudioView: React.FC = () => {
                   />
                   <div>
                     <div className="font-semibold text-sm">
-                      已选章节中有 {audioReadyIndices.length} / {selectedIndices.length} 章具备可导出音频
+                      {t('studio.exportReadySummary', {
+                        ready: audioReadyIndices.length,
+                        total: selectedIndices.length,
+                      })}
                     </div>
                     <div style={{ color: 'var(--text-muted)' }}>
-                      书籍元数据：《{book.title}》 · 作者：{book.author} · 封面：{book.coverUrl ? '已配置（将自动内嵌）' : '无外链/上传封面'}
+                      {t('studio.exportBookMeta', {
+                        title: book.title,
+                        author: book.author,
+                        cover: coverStatusLabel,
+                      })}
                     </div>
                   </div>
                 </div>
@@ -899,10 +968,10 @@ export const StudioView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 font-semibold text-sm">
                       <FileAudio className="w-4 h-4 text-[var(--accent-text)]" />
-                      <span>导出合并 MP3（含 ID3v2.3 + 封面）</span>
+                      <span>{t('studio.exportMp3Title')}</span>
                     </div>
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      纯前端合并所选章节并自动剥离中间冗余头，写入 UTF-16 Unicode 中文标题、作者、专辑与封面图，所有手机/车载播放器即拷即播。
+                      {t('studio.exportMp3Desc')}
                     </p>
                   </div>
                   <button
@@ -913,7 +982,7 @@ export const StudioView: React.FC = () => {
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                    <span>导出完整 MP3</span>
+                    <span>{t('studio.exportMp3Btn')}</span>
                   </button>
                 </div>
 
@@ -924,10 +993,10 @@ export const StudioView: React.FC = () => {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 font-semibold text-sm">
                       <FolderArchive className="w-4 h-4 text-[var(--accent-text)]" />
-                      <span>导出 M4B 章节制作包 (.zip)</span>
+                      <span>{t('studio.exportM4bTitle')}</span>
                     </div>
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      内含逐章 ID3v2 标注 MP3、原书封面、标准 <code className="font-mono">chapters.ffmetadata</code> 章节时间轴及一键无损封装 <code className="font-mono">build-m4b.sh / .ps1</code> 脚本，直接适配 Apple Books / Audiobookshelf。
+                      {t('studio.exportM4bDesc')}
                     </p>
                   </div>
                   <button
@@ -938,7 +1007,7 @@ export const StudioView: React.FC = () => {
                     style={{ borderColor: 'var(--accent)', color: 'var(--accent-text)' }}
                   >
                     {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderArchive className="w-4 h-4" />}
-                    <span>导出 M4B 章节包</span>
+                    <span>{t('studio.exportM4bBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -949,10 +1018,10 @@ export const StudioView: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-sm">
-                    {translate(resolvedLocale, 'studio.exportSrt')} / VTT
+                    {t('studio.exportSrt')} / VTT
                   </div>
                   <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    按所选章节时长与分句自动生成时间轴字幕，适用于外语精听与视频剪辑。
+                    {t('studio.exportSubtitleDesc')}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

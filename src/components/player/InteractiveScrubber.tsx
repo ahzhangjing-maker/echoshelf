@@ -104,6 +104,7 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         step={step}
         value={Math.min(effectiveVal, max > 0 ? max : 1)}
         aria-label={ariaLabel}
+        aria-valuetext={tooltipText}
         onPointerDown={() => {
           setScrubbing(true);
           setDraftValue(value);
@@ -120,6 +121,7 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         onPointerUp={commitEnd}
         onPointerCancel={commitEnd}
         onTouchEnd={commitEnd}
+        onTouchCancel={commitEnd}
         onBlur={commitEnd}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 m-0"
       />

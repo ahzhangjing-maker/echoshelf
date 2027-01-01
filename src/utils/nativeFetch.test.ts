@@ -291,3 +291,43 @@ describe('nativeFetch (iOS Capacitor native path)', () => {
     await expect(nativeFetch('https://music.example.com/fail')).rejects.toThrow('Load failed');
   });
 });
+
+describe('nativeFetch Tauri desktop response headers (R3 P0)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
+  });
+
+  it('preserves ETag and Last-Modified headers from Rust native_http_request', async () => {
+    invokeMock.mockResolvedValue({
+      status: 200,
+      ok: true,
+      contentType: 'application/json',
+      bodyBase64: btoa('{"ok":true}'),
+      headers: {
+        etag: '"abc-123"',
+        'last-modified': 'Wed, 21 Oct 2026 07:28:00 GMT',
+        'content-type': 'application/json',
+      },
+    });
+
+    const res = await nativeFetch('https://dav.example.com/echoshelf-sync.json');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('etag')).toBe('"abc-123"');
+    expect(res.headers.get('last-modified')).toBe('Wed, 21 Oct 2026 07:28:00 GMT');
+    expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it('handles 204/304 responses with ETag without throwing on null body', async () => {
+    invokeMock.mockResolvedValue({
+      status: 304,
+      ok: false,
+      contentType: '',
+      bodyBase64: '',
+      headers: { etag: '"v2-etag"' },
+    });
+
+    const res = await nativeFetch('https://dav.example.com/echoshelf-sync.json');
+    expect(res.status).toBe(304);
+    expect(res.headers.get('etag')).toBe('"v2-etag"');
+  });
+});

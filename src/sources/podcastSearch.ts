@@ -45,7 +45,7 @@ export function normalizeItunesPodcastResults(rawResults: unknown): PodcastSearc
     if (!title) continue;
 
     const author =
-      (typeof item.artistName === 'string' && item.artistName.trim()) || 'Podcast Creator';
+      (typeof item.artistName === 'string' && item.artistName.trim()) || '未知播客创作者';
     const rawArtwork = item.artworkUrl600 || item.artworkUrl100 || '';
     const artworkUrl = rawArtwork
       ? sanitizeRemoteHttpUrl(rawArtwork, { allowLocal: false }) ?? undefined

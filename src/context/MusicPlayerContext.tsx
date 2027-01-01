@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useEchoShelf } from './EchoShelfContext';
+import { updateMediaChannelState } from './activeMediaChannel';
 import { MusicProgressContext, type MusicProgressValue } from './MusicProgressContext';
 import {
   loadDesktopLyricsPrefs,
@@ -37,13 +38,20 @@ import {
   savePlaylists,
 } from '../music/playlistStore';
 import {
+  canDynamicallyResolveSource,
+  DEFAULT_DYNAMIC_STREAM_TTL_MS,
+  isTrackStreamExpired,
+  resolvePlayableResourceUnified,
+  resolveTrackOnSpecificSource,
+} from '../music/core/MusicService';
+import { musicTrackToEchoSong } from '../music/core/MusicTypes';
+import {
   clearPluginRuntimeCache,
   cycleMusicQuality,
   diagnoseMusicSourceError,
   findFallbackTrackStream,
   MAX_AUTO_FALLBACK_SOURCES,
   MAX_HOT_RERESOLVE_ATTEMPTS,
-  resolveDynamicTrackStream,
 } from '../music/pluginEngine';
 import {
   clampLyricsOffsetSec,
@@ -54,6 +62,7 @@ import {
   saveMusicSources,
   saveMusicTracks,
 } from '../music/musicStore';
+import { hydrateLargePluginSources } from '../music/runtime/PluginRuntime';
 import { MUSIC_SYNC_RESTORED_EVENT } from '../storage/libraryStore';
 import { schedulePersist } from '../storage/persistScheduler';
 import type {
@@ -64,7 +73,9 @@ import type {
   MusicTrack,
 } from '../types/music';
 import {
+  clearDesktopAudioProxyStreams,
   listenDesktopMusicActions,
+  registerDesktopAudioProxyStream,
   setDesktopLyricsClickThrough,
   showDesktopMainWindow,
   toggleDesktopLyricsWindow,
@@ -125,6 +136,10 @@ export interface MusicPlayerContextValue {
   currentTrackId: string | null;
   currentTrack: MusicTrack | null;
   resolvingTrackId: string | null;
+  switchingSourceId: string | null;
+  refreshCurrentTrackStream: () => Promise<boolean>;
+  switchCurrentTrackSource: (targetSourceId: string) => Promise<boolean>;
+  switchToNextFallbackSource: () => Promise<boolean>;
   matchingLyricsTrackId: string | null;
   autoMatchLyrics: (track?: MusicTrack, opts?: { silent?: boolean; skipCache?: boolean }) => Promise<boolean>;
   isPlaying: boolean;
@@ -183,6 +198,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     isPlayerExpanded,
     setIsPlayerExpanded,
     pause: pauseBook,
+    recordMusicListeningDelta,
     t,
     showToast,
   } = useEchoShelf();
@@ -190,14 +206,30 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const initialPrefs = useMemo(() => loadSavedPrefs(), []);
   const initialSession = useMemo(() => loadSavedMusicSession(), []);
   const [sources, setSources] = useState<MusicSourceConfig[]>(() => loadSavedMusicSources());
+
+  // Hydrate large (>180 KB) JS plugin scripts stored independently in IndexedDB
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateLargePluginSources(sourcesRef.current).then((hydrated) => {
+      if (!cancelled && hydrated !== sourcesRef.current) {
+        sourcesRef.current = hydrated;
+        setSources(hydrated);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const sourcesRef = useRef<MusicSourceConfig[]>(sources);
   sourcesRef.current = sources;
   const [tracks, setTracks] = useState<MusicTrack[]>(() => loadSavedMusicTracks());
   const tracksRef = useRef<MusicTrack[]>(tracks);
   tracksRef.current = tracks;
   const [resolvingTrackId, setResolvingTrackId] = useState<string | null>(null);
+  const [switchingSourceId, setSwitchingSourceId] = useState<string | null>(null);
   const [matchingLyricsTrackId, setMatchingLyricsTrackId] = useState<string | null>(null);
   const lyricRequestIdRef = useRef(0);
+  const lyricAbortRef = useRef<AbortController | null>(null);
   const playRequestIdRef = useRef(0);
   const failedSourcesForPlayRef = useRef<Set<string>>(new Set());
   const fallbackAttemptsForPlayRef = useRef<number>(0);
@@ -265,6 +297,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<MusicRepeatMode>(initialPrefs.repeatMode);
   const [eqPreset, setEqPresetState] = useState<MusicEqPreset>(initialPrefs.eqPreset);
+  const eqPresetRef = useRef(eqPreset);
+  eqPresetRef.current = eqPreset;
   const [eqCustomBands, setEqCustomBands] = useState<number[]>(initialPrefs.eqCustomBands);
   const [audioQuality, setAudioQualityState] = useState<MusicQuality>(initialPrefs.audioQuality);
   const audioQualityRef = useRef<MusicQuality>(audioQuality);
@@ -350,6 +384,17 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     },
     []
   );
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+      lyricAbortRef.current?.abort();
+      lyricAbortRef.current = null;
+    };
+  }, []);
 
   const toggleMusicShortcuts = useCallback(() => {
     setMusicShortcutsEnabled((prev) => {
@@ -577,7 +622,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
       if (!activeTrack) return;
       const source = sourcesRef.current.find((s) => s.id === activeTrack.sourceId);
-      if (!source || (source.type !== 'plugin-js' && source.type !== 'api-manifest')) return;
+      if (!canDynamicallyResolveSource(source)) return;
       const el = audioRef.current;
       if (!el) return;
 
@@ -585,27 +630,42 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
       const reqId = ++playRequestIdRef.current;
       setResolvingTrackId(activeTrack.id);
-      void resolveDynamicTrackStream(source, activeTrack, nextQuality, {
-        onDowngrade: (_from, to) => {
-          if (playRequestIdRef.current === reqId) {
-            showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
-          }
-        },
-      })
-        .then((resolvedUrl) => {
+      void resolvePlayableResourceUnified(
+        musicTrackToEchoSong(activeTrack),
+        source,
+        nextQuality,
+        {
+          forceRefresh: true,
+          onDowngrade: (_from, to) => {
+            if (playRequestIdRef.current === reqId) {
+              showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
+            }
+          },
+        }
+      )
+        .then((resource) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
-          setTracks((prev) =>
-            prev.map((tr) => (tr.id === activeTrack.id ? { ...tr, streamUrl: resolvedUrl } : tr))
-          );
-          updateQueue(
-            queueRef.current.map((tr) =>
-              tr.id === activeTrack.id ? { ...tr, streamUrl: resolvedUrl } : tr
-            )
-          );
-          if (el.src !== resolvedUrl) {
+          if (!resource?.url) {
+            showToast(t('music.playError'), 'error');
+            return;
+          }
+          const patch = (tr: MusicTrack): MusicTrack =>
+            tr.id === activeTrack.id
+              ? {
+                  ...tr,
+                  streamUrl: resource.url,
+                  quality: resource.quality,
+                  expiresAt: resource.expiresAt,
+                  headers: resource.headers ?? tr.headers,
+                }
+              : tr;
+          tracksRef.current = tracksRef.current.map(patch);
+          setTracks(tracksRef.current);
+          updateQueue(queueRef.current.map(patch));
+          if (el.src !== resource.url) {
             pendingRestoreTimeRef.current = resumeSec > 0 ? resumeSec : null;
-            el.src = resolvedUrl;
+            el.src = resource.url;
           }
           if (wasPlaying) {
             el.volume = volumeRef.current;
@@ -818,11 +878,15 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           : null);
       if (!track) return false;
       const reqId = ++lyricRequestIdRef.current;
+      lyricAbortRef.current?.abort();
+      const controller = new AbortController();
+      lyricAbortRef.current = controller;
       setMatchingLyricsTrackId(track.id);
       try {
         const source = sourcesRef.current.find((s) => s.id === track.sourceId);
         const result = await resolveAutoLyrics(track, source, {
           skipCache: opts?.skipCache,
+          signal: controller.signal,
         });
         if (lyricRequestIdRef.current !== reqId) return false;
         if (!result) {
@@ -866,14 +930,6 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     () => tracks.find((tr) => tr.id === currentTrackId) ?? null,
     [tracks, currentTrackId]
   );
-
-  // Mutual exclusion: pause music automatically when audiobook playback starts
-  useEffect(() => {
-    if (isBookPlaying && isPlaying) {
-      audioRef.current?.pause();
-      setIsPlaying(false);
-    }
-  }, [isBookPlaying, isPlaying]);
 
   const persistSessionNow = useCallback(
     (overrides?: Partial<MusicSessionState>) => {
@@ -950,6 +1006,8 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       favoriteIds
     );
     if (removedCount === 0) return 0;
+    const dedupedById = new Map(dedupedTracks.map((tr) => [tr.id, tr]));
+    tracksRef.current = dedupedTracks;
     setTracks(dedupedTracks);
     setFavoriteIds((prev) => {
       const remapped = prev.map((id) => idRemap[id] ?? id);
@@ -962,9 +1020,37 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         updatedAt: Date.now(),
       }))
     );
+    const seenQueueIds = new Set<string>();
+    const nextQueue: MusicTrack[] = [];
+    for (const tr of queueRef.current) {
+      const mappedId = idRemap[tr.id] ?? tr.id;
+      if (seenQueueIds.has(mappedId)) continue;
+      const kept = dedupedById.get(mappedId);
+      if (kept) {
+        seenQueueIds.add(mappedId);
+        nextQueue.push(kept);
+      }
+    }
+    updateQueue(nextQueue);
+    const nextRecent = Array.from(
+      new Set(recentTrackIdsRef.current.map((id) => idRemap[id] ?? id))
+    );
+    recentTrackIdsRef.current = nextRecent;
+    setRecentTrackIds(nextRecent);
+    const activeId = currentTrackIdRef.current;
+    const remappedActiveId = activeId ? (idRemap[activeId] ?? activeId) : null;
+    if (activeId && remappedActiveId && remappedActiveId !== activeId) {
+      currentTrackIdRef.current = remappedActiveId;
+      setCurrentTrackId(remappedActiveId);
+    }
+    persistSessionNow({
+      lastTrackId: remappedActiveId,
+      recentTrackIds: nextRecent,
+      queueTrackIds: nextQueue.map((tr) => tr.id).slice(0, 200),
+    });
     showToast(t('music.dedupDone', { count: removedCount }), 'success');
     return removedCount;
-  }, [favoriteIds, showToast, t]);
+  }, [favoriteIds, persistSessionNow, showToast, t, updateQueue]);
 
   const sleepTimerActive = sleepRemainingSec !== null;
 
@@ -992,33 +1078,62 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => window.clearInterval(timer);
   }, [isPlaying, sleepTimerActive, showToast, t]);
 
+  const mergeAlternateSource = useCallback((tr: MusicTrack): MusicTrack['alternateSources'] => {
+    const existing = tr.alternateSources ?? [];
+    if (!tr.sourceId || existing.some((a) => a.sourceId === tr.sourceId)) return existing;
+    return [
+      ...existing,
+      {
+        sourceId: tr.sourceId,
+        sourceName: tr.sourceName,
+        platform: tr.platform,
+        quality: tr.quality,
+        track: { ...tr, alternateSources: undefined },
+      },
+    ];
+  }, []);
+
   const tryHotReResolveCurrentTrack = useCallback(
-    async (track: MusicTrack, reqId: number, resumeSec: number): Promise<boolean> => {
+    async (
+      track: MusicTrack,
+      reqId: number,
+      resumeSec: number,
+      opts?: { force?: boolean; showRefreshToast?: boolean; autoPlay?: boolean }
+    ): Promise<boolean> => {
       const el = audioRef.current;
       if (!el || playRequestIdRef.current !== reqId) return false;
       if (hotReResolveInFlightRef.current) return false;
-      if (hotReResolveAttemptsRef.current >= MAX_HOT_RERESOLVE_ATTEMPTS) return false;
+      if (!opts?.force && hotReResolveAttemptsRef.current >= MAX_HOT_RERESOLVE_ATTEMPTS) {
+        return false;
+      }
       if (track.streamUrl?.startsWith('blob:')) return false;
 
       const source = sourcesRef.current.find((s) => s.id === track.sourceId);
-      if (
-        !source ||
-        (source.type !== 'plugin-js' && source.type !== 'api-manifest') ||
-        !source.capabilities?.resolveStream
-      ) {
+      if (!canDynamicallyResolveSource(source)) {
         return false;
       }
 
       hotReResolveInFlightRef.current = true;
-      hotReResolveAttemptsRef.current += 1;
+      if (!opts?.force) hotReResolveAttemptsRef.current += 1;
       setResolvingTrackId(track.id);
       try {
-        const freshUrl = await resolveDynamicTrackStream(source, track, audioQualityRef.current, {
-          allowDowngrade: true,
-        });
-        if (playRequestIdRef.current !== reqId) return false;
+        const resource = await resolvePlayableResourceUnified(
+          musicTrackToEchoSong(track),
+          source,
+          audioQualityRef.current,
+          { forceRefresh: true }
+        );
+        if (playRequestIdRef.current !== reqId || !resource?.url) return false;
         const patch = (tr: MusicTrack): MusicTrack =>
-          tr.id === track.id ? { ...tr, streamUrl: freshUrl } : tr;
+          tr.id === track.id
+            ? {
+                ...tr,
+                streamUrl: resource.url,
+                quality: resource.quality,
+                expiresAt: resource.expiresAt ?? Date.now() + DEFAULT_DYNAMIC_STREAM_TTL_MS,
+                headers: resource.headers ?? tr.headers,
+              }
+            : tr;
         tracksRef.current = tracksRef.current.map(patch);
         setTracks(tracksRef.current);
         updateQueue(queueRef.current.map(patch));
@@ -1026,13 +1141,22 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (resumeSec > 1) {
           pendingRestoreTimeRef.current = resumeSec;
         }
-        el.src = freshUrl;
+        el.src = resource.url;
         el.volume = volumeRef.current;
         el.muted = mutedRef.current;
+        if (opts?.autoPlay === false) {
+          if (opts?.showRefreshToast) {
+            showToast(t('music.streamRefreshed'), 'success');
+          }
+          return true;
+        }
         try {
           await el.play();
           if (playRequestIdRef.current === reqId) {
             setIsPlaying(true);
+            if (opts?.showRefreshToast) {
+              showToast(t('music.streamRefreshed'), 'success');
+            }
           }
           return true;
         } catch {
@@ -1048,20 +1172,29 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     },
-    [updateQueue]
+    [showToast, t, updateQueue]
   );
 
   const tryAutoSwitchSource = useCallback(
     async (
       track: MusicTrack,
       reqId: number,
-      opts?: { failedSourceId?: string; resumeSec?: number; silentSwitchToast?: boolean }
+      opts?: {
+        failedSourceId?: string;
+        resumeSec?: number;
+        silentSwitchToast?: boolean;
+        resetAttempts?: boolean;
+        autoPlay?: boolean;
+      }
     ): Promise<boolean> => {
       const el = audioRef.current;
       if (!el || playRequestIdRef.current !== reqId) return false;
       if (fallbackInFlightRef.current) return false;
       if (track.streamUrl?.startsWith('blob:')) return false;
 
+      if (opts?.resetAttempts) {
+        fallbackAttemptsForPlayRef.current = 0;
+      }
       if (opts?.failedSourceId) {
         failedSourcesForPlayRef.current.add(opts.failedSourceId);
       } else if (track.sourceId) {
@@ -1096,7 +1229,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 sourceName: hit.source.name,
                 rawTrack: hit.matchedTrack.rawTrack,
                 platform: hit.matchedTrack.platform,
+                quality: hit.downgradedTo ?? audioQualityRef.current,
+                expiresAt: hit.expiresAt ?? Date.now() + DEFAULT_DYNAMIC_STREAM_TTL_MS,
                 coverUrl: tr.coverUrl || hit.matchedTrack.coverUrl,
+                alternateSources: mergeAlternateSource(tr),
                 lazyResolve: true,
               }
             : tr;
@@ -1104,6 +1240,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         tracksRef.current = tracksRef.current.map(patchTrack);
         setTracks(tracksRef.current);
         updateQueue(queueRef.current.map(patchTrack));
+        const switchedTrack = tracksRef.current.find((tr) => tr.id === track.id);
+        if (switchedTrack && !switchedTrack.lrcContent && !isLikelyLiveRadioStream(switchedTrack)) {
+          void autoMatchLyrics(switchedTrack, { silent: true });
+        }
 
         if (opts?.resumeSec && opts.resumeSec > 1) {
           pendingRestoreTimeRef.current = opts.resumeSec;
@@ -1113,6 +1253,12 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
         el.volume = volumeRef.current;
         el.muted = mutedRef.current;
+        if (opts?.autoPlay === false) {
+          if (!opts?.silentSwitchToast) {
+            showToast(t('music.autoSwitchedSource', { name: hit.source.name }), 'info');
+          }
+          return true;
+        }
         try {
           await el.play();
           if (playRequestIdRef.current === reqId) {
@@ -1135,16 +1281,205 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     },
-    [showToast, t, updateQueue]
+    [autoMatchLyrics, mergeAlternateSource, showToast, t, updateQueue]
   );
+
+  const refreshCurrentTrackStream = useCallback(async (): Promise<boolean> => {
+    const activeId = currentTrackIdRef.current;
+    const el = audioRef.current;
+    if (!activeId || !el) return false;
+    const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
+    if (!activeTrack) return false;
+    const source = sourcesRef.current.find((s) => s.id === activeTrack.sourceId);
+    if (!canDynamicallyResolveSource(source)) {
+      showToast(t('music.streamRefreshUnsupported'), 'info');
+      return false;
+    }
+    const wasPlaying = isPlayingRef.current;
+    const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
+    const reqId = ++playRequestIdRef.current;
+    setSwitchingSourceId('refresh');
+    try {
+      const ok = await tryHotReResolveCurrentTrack(activeTrack, reqId, resumeSec, {
+        force: true,
+        showRefreshToast: true,
+        autoPlay: wasPlaying,
+      });
+      if (!ok && playRequestIdRef.current === reqId) {
+        showToast(t('music.streamRefreshFailed'), 'error');
+      }
+      return ok;
+    } finally {
+      if (playRequestIdRef.current === reqId) {
+        setSwitchingSourceId(null);
+      }
+    }
+  }, [showToast, t, tryHotReResolveCurrentTrack]);
+
+  const switchCurrentTrackSource = useCallback(
+    async (targetSourceId: string): Promise<boolean> => {
+      const activeId = currentTrackIdRef.current;
+      const el = audioRef.current;
+      if (!activeId || !el) return false;
+      const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
+      if (!activeTrack) return false;
+      const targetSource = sourcesRef.current.find((s) => s.id === targetSourceId);
+      if (!targetSource || targetSource.enabled === false) return false;
+      if (targetSource.id === activeTrack.sourceId) {
+        return refreshCurrentTrackStream();
+      }
+
+      const wasPlaying = isPlayingRef.current;
+      const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
+      const reqId = ++playRequestIdRef.current;
+      setResolvingTrackId(activeTrack.id);
+      setSwitchingSourceId(targetSourceId);
+      try {
+        const hit = await resolveTrackOnSpecificSource({
+          track: activeTrack,
+          targetSource,
+          quality: audioQualityRef.current,
+          forceRefresh: true,
+          onDowngrade: (_from, to) => {
+            if (playRequestIdRef.current === reqId) {
+              showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
+            }
+          },
+        });
+        if (playRequestIdRef.current !== reqId) return false;
+        if (!hit?.streamUrl) {
+          showToast(t('music.switchSourceFailed', { name: targetSource.name }), 'error');
+          return false;
+        }
+
+        const patchTrack = (tr: MusicTrack): MusicTrack =>
+          tr.id === activeTrack.id
+            ? {
+                ...tr,
+                streamUrl: hit.streamUrl,
+                sourceId: hit.source.id,
+                sourceName: hit.source.name,
+                rawTrack: hit.matchedTrack.rawTrack,
+                platform: hit.matchedTrack.platform,
+                quality: hit.quality,
+                expiresAt: hit.expiresAt ?? Date.now() + DEFAULT_DYNAMIC_STREAM_TTL_MS,
+                headers: hit.headers ?? tr.headers,
+                coverUrl: tr.coverUrl || hit.matchedTrack.coverUrl,
+                alternateSources: mergeAlternateSource(tr),
+                lazyResolve: true,
+              }
+            : tr;
+
+        // Patch in-place so the current playback queue order and track IDs stay intact
+        tracksRef.current = tracksRef.current.map(patchTrack);
+        setTracks(tracksRef.current);
+        updateQueue(queueRef.current.map(patchTrack));
+        const switchedTrack = tracksRef.current.find((tr) => tr.id === activeTrack.id);
+        if (switchedTrack && !switchedTrack.lrcContent && !isLikelyLiveRadioStream(switchedTrack)) {
+          void autoMatchLyrics(switchedTrack, { silent: true });
+        }
+
+        if (resumeSec > 1) {
+          pendingRestoreTimeRef.current = resumeSec;
+        }
+        el.src = hit.streamUrl;
+        el.volume = volumeRef.current;
+        el.muted = mutedRef.current;
+        if (wasPlaying) {
+          try {
+            await el.play();
+            if (playRequestIdRef.current === reqId) setIsPlaying(true);
+          } catch {
+            if (playRequestIdRef.current === reqId) {
+              setIsPlaying(false);
+              showToast(t('music.switchSourceFailed', { name: targetSource.name }), 'error');
+            }
+            return false;
+          }
+        }
+        if (playRequestIdRef.current === reqId) {
+          showToast(t('music.switchedSourceSuccess', { name: hit.source.name }), 'success');
+        }
+        return true;
+      } catch (err) {
+        if (playRequestIdRef.current === reqId) {
+          showToast(
+            t('music.resolveStreamError', {
+              msg: diagnoseMusicSourceError(err),
+            }),
+            'error'
+          );
+        }
+        return false;
+      } finally {
+        if (playRequestIdRef.current === reqId) {
+          setResolvingTrackId(null);
+          setSwitchingSourceId(null);
+        }
+      }
+    },
+    [
+      autoMatchLyrics,
+      getQualityLabel,
+      mergeAlternateSource,
+      refreshCurrentTrackStream,
+      showToast,
+      t,
+      updateQueue,
+    ]
+  );
+
+  const switchToNextFallbackSource = useCallback(async (): Promise<boolean> => {
+    const activeId = currentTrackIdRef.current;
+    const el = audioRef.current;
+    if (!activeId || !el) return false;
+    const activeTrack = tracksRef.current.find((tr) => tr.id === activeId);
+    if (!activeTrack) return false;
+    const wasPlaying = isPlayingRef.current;
+    const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : currentTimeRef.current;
+    const reqId = ++playRequestIdRef.current;
+    setSwitchingSourceId('auto');
+    try {
+      const switched = await tryAutoSwitchSource(activeTrack, reqId, {
+        failedSourceId: activeTrack.sourceId,
+        resumeSec,
+        silentSwitchToast: false,
+        resetAttempts: true,
+        autoPlay: wasPlaying,
+      });
+      if (!switched && playRequestIdRef.current === reqId) {
+        showToast(t('music.autoFallbackExhausted'), 'warning');
+      }
+      return switched;
+    } finally {
+      if (playRequestIdRef.current === reqId) {
+        setSwitchingSourceId(null);
+      }
+    }
+  }, [showToast, t, tryAutoSwitchSource]);
 
   const playTrack = useCallback(
     (track: MusicTrack, nextQueue?: MusicTrack[]) => {
-      // Ensure dynamic search tracks are present in the active library so MiniPlayer & lyrics see them
-      if (!tracksRef.current.some((tr) => tr.id === track.id)) {
+      // Ensure dynamic search tracks are present in the active library (and merge any fresh alternateSources)
+      const existingIdx = tracksRef.current.findIndex((tr) => tr.id === track.id);
+      if (existingIdx < 0) {
         const nextTracks = [track, ...tracksRef.current];
         tracksRef.current = nextTracks;
         setTracks(nextTracks);
+      } else if (track.alternateSources && track.alternateSources.length > 0) {
+        const existing = tracksRef.current[existingIdx];
+        const seen = new Set((existing.alternateSources ?? []).map((a) => a.sourceId));
+        const extra = track.alternateSources.filter(
+          (a) => a.sourceId !== existing.sourceId && !seen.has(a.sourceId)
+        );
+        if (extra.length > 0) {
+          const mergedAlts = [...(existing.alternateSources ?? []), ...extra];
+          const nextTracks = tracksRef.current.map((tr) =>
+            tr.id === track.id ? { ...tr, alternateSources: mergedAlts } : tr
+          );
+          tracksRef.current = nextTracks;
+          setTracks(nextTracks);
+        }
       }
       let resolvedQueue = queueRef.current;
       if (nextQueue && nextQueue.length > 0) {
@@ -1187,46 +1522,70 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       hotReResolveInFlightRef.current = false;
 
       const source = sourcesRef.current.find((s) => s.id === track.sourceId);
-      const isDynamicSource = Boolean(
-        source && (source.type === 'plugin-js' || source.type === 'api-manifest')
-      );
+      const canResolve = canDynamicallyResolveSource(source);
       const isSearchOnlyDynamic = Boolean(
-        isDynamicSource && !source?.capabilities?.resolveStream && !track.streamUrl
+        source &&
+          (source.type === 'plugin-js' || source.type === 'api-manifest') &&
+          !source.capabilities?.resolveStream &&
+          !track.streamUrl
       );
-      const needsResolve = Boolean(
-        isDynamicSource &&
-          source?.capabilities?.resolveStream &&
-          (track.lazyResolve || !track.streamUrl)
-      );
-      const needsSearchMatch = (!isDynamicSource && !track.streamUrl) || isSearchOnlyDynamic;
+      const streamExpired = isTrackStreamExpired(track);
+      const needsResolve = Boolean(canResolve && (track.lazyResolve || streamExpired));
+      const needsSearchMatch = (!canResolve && !track.streamUrl) || isSearchOnlyDynamic;
 
-      const startAudioPlayback = (streamUrl: string) => {
+      const startAudioPlayback = (streamUrl: string, headersOverride?: Record<string, string>) => {
         if (playRequestIdRef.current !== reqId) return;
-        if (el.src !== streamUrl) {
-          el.src = streamUrl;
-        }
-        el.volume = volumeRef.current;
-        el.muted = mutedRef.current;
-        void el
-          .play()
-          .then(() => {
-            if (playRequestIdRef.current === reqId) setIsPlaying(true);
-          })
-          .catch((playErr) => {
-            if (playRequestIdRef.current !== reqId) return;
-            const errName =
-              playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
-            if (errName === 'AbortError') return;
-            setIsPlaying(false);
-            void tryAutoSwitchSource(track, reqId, {
-              failedSourceId: track.sourceId,
-              silentSwitchToast: true,
-            }).then((switched) => {
-              if (!switched && playRequestIdRef.current === reqId) {
-                showToast(diagnoseMusicSourceError(playErr) || t('music.playError'), 'error');
-              }
+        const effectiveHeaders = headersOverride ?? track.headers;
+        const hasCustomHeaders = Boolean(
+          effectiveHeaders && Object.keys(effectiveHeaders).length > 0
+        );
+        const shouldUseDesktopProxy =
+          isTauriDesktop() &&
+          /^https?:\/\//i.test(streamUrl) &&
+          (hasCustomHeaders || eqPresetRef.current !== 'flat');
+
+        const launchUrl = (finalUrl: string, proxied: boolean) => {
+          if (playRequestIdRef.current !== reqId) return;
+          el.crossOrigin = proxied ? 'anonymous' : null;
+          if (el.src !== finalUrl) {
+            el.src = finalUrl;
+          }
+          el.volume = volumeRef.current;
+          el.muted = mutedRef.current;
+          void el
+            .play()
+            .then(() => {
+              if (playRequestIdRef.current === reqId) setIsPlaying(true);
+            })
+            .catch((playErr) => {
+              if (playRequestIdRef.current !== reqId) return;
+              const errName =
+                playErr && typeof playErr === 'object' ? (playErr as { name?: string }).name : '';
+              if (errName === 'AbortError') return;
+              setIsPlaying(false);
+              void tryAutoSwitchSource(track, reqId, {
+                failedSourceId: track.sourceId,
+                silentSwitchToast: false,
+              }).then((switched) => {
+                if (!switched && playRequestIdRef.current === reqId) {
+                  showToast(diagnoseMusicSourceError(playErr) || t('music.playError'), 'error');
+                }
+              });
             });
+        };
+
+        if (shouldUseDesktopProxy) {
+          void registerDesktopAudioProxyStream(streamUrl, effectiveHeaders).then((proxiedUrl) => {
+            if (proxiedUrl) {
+              launchUrl(proxiedUrl, true);
+            } else {
+              launchUrl(streamUrl, false);
+            }
           });
+        } else {
+          if (isTauriDesktop()) void clearDesktopAudioProxyStreams();
+          launchUrl(streamUrl, false);
+        }
       };
 
       // Auto-match synced .lrc lyrics in the background (plugin -> LRCLIB -> cache)
@@ -1257,33 +1616,47 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       el.pause();
       setIsPlaying(false);
       setResolvingTrackId(track.id);
-      void resolveDynamicTrackStream(source!, track, audioQualityRef.current, {
-        onDowngrade: (_from, to) => {
-          if (playRequestIdRef.current === reqId) {
-            showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
-          }
-        },
-      })
-        .then((resolvedUrl) => {
+      void resolvePlayableResourceUnified(
+        musicTrackToEchoSong(track),
+        source,
+        audioQualityRef.current,
+        {
+          forceRefresh: streamExpired,
+          onDowngrade: (_from, to) => {
+            if (playRequestIdRef.current === reqId) {
+              showToast(t('music.qualityDowngraded', { quality: getQualityLabel(to) }), 'info');
+            }
+          },
+        }
+      )
+        .then((resource) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
-          setTracks((prev) =>
-            prev.map((tr) => (tr.id === track.id ? { ...tr, streamUrl: resolvedUrl } : tr))
-          );
-          updateQueue(
-            queueRef.current.map((tr) =>
-              tr.id === track.id ? { ...tr, streamUrl: resolvedUrl } : tr
-            )
-          );
-          startAudioPlayback(resolvedUrl);
+          if (!resource?.url) {
+            throw new Error(t('music.playError'));
+          }
+          const patch = (tr: MusicTrack): MusicTrack =>
+            tr.id === track.id
+              ? {
+                  ...tr,
+                  streamUrl: resource.url,
+                  quality: resource.quality,
+                  expiresAt: resource.expiresAt ?? Date.now() + DEFAULT_DYNAMIC_STREAM_TTL_MS,
+                  headers: resource.headers ?? tr.headers,
+                }
+              : tr;
+          tracksRef.current = tracksRef.current.map(patch);
+          setTracks(tracksRef.current);
+          updateQueue(queueRef.current.map(patch));
+          startAudioPlayback(resource.url);
         })
         .catch((err) => {
           if (playRequestIdRef.current !== reqId) return;
           setResolvingTrackId(null);
           setIsPlaying(false);
           void tryAutoSwitchSource(track, reqId, {
-            failedSourceId: source!.id,
-            silentSwitchToast: true,
+            failedSourceId: source?.id ?? track.sourceId,
+            silentSwitchToast: false,
           }).then((switched) => {
             if (!switched && playRequestIdRef.current === reqId) {
               showToast(
@@ -1384,6 +1757,33 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           playTrack(currentTrack);
           return;
         }
+        const activeSource = sourcesRef.current.find((s) => s.id === currentTrack.sourceId);
+        // Proactively refresh expired temporary stream URLs before resuming playback
+        if (isTrackStreamExpired(currentTrack) && canDynamicallyResolveSource(activeSource)) {
+          const reqId = ++playRequestIdRef.current;
+          const resumeSec = Math.max(
+            pendingRestoreTimeRef.current ?? 0,
+            el.currentTime || 0,
+            currentTimeRef.current || 0
+          );
+          void tryHotReResolveCurrentTrack(currentTrack, reqId, resumeSec, {
+            force: true,
+            showRefreshToast: true,
+            autoPlay: true,
+          }).then((refreshed) => {
+            if (refreshed || playRequestIdRef.current !== reqId) return;
+            void tryAutoSwitchSource(currentTrack, reqId, {
+              failedSourceId: currentTrack.sourceId,
+              resumeSec,
+              silentSwitchToast: false,
+            }).then((switched) => {
+              if (!switched && playRequestIdRef.current === reqId) {
+                showToast(t('music.playError'), 'error');
+              }
+            });
+          });
+          return;
+        }
         if (!el.src || el.src !== currentTrack.streamUrl) {
           el.src = currentTrack.streamUrl;
         }
@@ -1414,7 +1814,7 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
               void tryAutoSwitchSource(currentTrack, reqId, {
                 failedSourceId: currentTrack.sourceId,
                 resumeSec,
-                silentSwitchToast: true,
+                silentSwitchToast: false,
               }).then((switched) => {
                 if (!switched && playRequestIdRef.current === reqId) {
                   showToast(t('music.playError'), 'error');
@@ -1424,7 +1824,19 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
           });
       }
     },
-    [currentTrack, isBookPlaying, isPlaying, pauseBook, persistSessionNow, playTrack, showToast, t]
+    [
+      currentTrack,
+      fadeAudioVolume,
+      isBookPlaying,
+      isPlaying,
+      pauseBook,
+      persistSessionNow,
+      playTrack,
+      showToast,
+      t,
+      tryAutoSwitchSource,
+      tryHotReResolveCurrentTrack,
+    ]
   );
 
   const getActiveQueue = useCallback(() => {
@@ -1473,6 +1885,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const setVolume = useCallback((vol: number) => {
+    if (fadeTimerRef.current !== null) {
+      window.clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
     const clamped = Math.max(0, Math.min(1, vol));
     setVolumeState(clamped);
     if (clamped > 0) setMuted(false);
@@ -1511,7 +1927,17 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const nextQueue = queueRef.current.filter((tr) => tr.sourceId !== sourceId);
       updateQueue(nextQueue);
       if (currentTrack?.sourceId === sourceId) {
-        audioRef.current?.pause();
+        playRequestIdRef.current += 1;
+        lyricAbortRef.current?.abort();
+        lyricAbortRef.current = null;
+        setResolvingTrackId(null);
+        setSwitchingSourceId(null);
+        setMatchingLyricsTrackId(null);
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.removeAttribute('src');
+          audioRef.current.load();
+        }
         setIsPlaying(false);
         currentTrackIdRef.current = null;
         setCurrentTrackId(null);
@@ -1529,8 +1955,94 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [currentTrack?.sourceId, persistSessionNow, tracks, updateQueue]
   );
 
-  // Keyboard shortcuts when viewing the Music workspace
-  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Desktop Lyrics
+  // Low-frequency music listening duration tracker: flushes to dailyStats every 30s or on pause/track switch
+  const musicPlayStartMsRef = useRef<number | null>(null);
+  const recordMusicDeltaRef = useRef(recordMusicListeningDelta);
+  recordMusicDeltaRef.current = recordMusicListeningDelta;
+
+  useEffect(() => {
+    const flushElapsed = () => {
+      if (musicPlayStartMsRef.current === null) return;
+      const elapsedSec = Math.floor((Date.now() - musicPlayStartMsRef.current) / 1000);
+      if (elapsedSec >= 5) {
+        recordMusicDeltaRef.current?.(Math.min(elapsedSec, 600));
+        musicPlayStartMsRef.current = Date.now();
+      }
+    };
+
+    if (!isPlaying || !currentTrackId) {
+      flushElapsed();
+      musicPlayStartMsRef.current = null;
+      return;
+    }
+
+    musicPlayStartMsRef.current = Date.now();
+    const timer = window.setInterval(flushElapsed, 30_000);
+    return () => {
+      window.clearInterval(timer);
+      flushElapsed();
+      musicPlayStartMsRef.current = null;
+    };
+  }, [isPlaying, currentTrackId]);
+
+  // Register music channel into unified active media channel (tray, OS media hotkeys & global Space)
+  const musicChannelHandlersRef = useRef({
+    togglePlay: () => {
+      togglePlayPause();
+    },
+    play: () => {
+      if (!isPlayingRef.current) togglePlayPause();
+    },
+    pause: () => {
+      pauseMusic();
+    },
+    prev: () => {
+      playPrev();
+    },
+    next: () => {
+      playNext();
+    },
+  });
+  musicChannelHandlersRef.current = {
+    togglePlay: () => {
+      togglePlayPause();
+    },
+    play: () => {
+      if (!isPlayingRef.current) togglePlayPause();
+    },
+    pause: () => {
+      pauseMusic();
+    },
+    prev: () => {
+      playPrev();
+    },
+    next: () => {
+      playNext();
+    },
+  };
+
+  useEffect(() => {
+    updateMediaChannelState('music', {
+      hasItem: Boolean(currentTrack),
+      isPlaying,
+      handlers: {
+        togglePlay: () => musicChannelHandlersRef.current.togglePlay(),
+        play: () => musicChannelHandlersRef.current.play(),
+        pause: () => musicChannelHandlersRef.current.pause(),
+        prev: () => musicChannelHandlersRef.current.prev(),
+        next: () => musicChannelHandlersRef.current.next(),
+      },
+    });
+  }, [currentTrack?.id, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      updateMediaChannelState('music', { isPlaying: false, handlers: null });
+    };
+  }, []);
+
+  // Keyboard shortcuts when viewing the Music workspace (aligned with KeyboardShortcutsModal)
+  // Space = Play/Pause, Arrows = Seek ±5s, Shift+Arrows = Prev/Next, M = Mute, L = Favorite, D = Desktop Lyrics, R = Repeat
   useEffect(() => {
     if (activeTab !== 'music' || !musicShortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1566,19 +2078,29 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         e.preventDefault();
         toggleMute();
       } else if (e.key === 'l' || e.key === 'L') {
+        if (currentTrackIdRef.current) {
+          e.preventDefault();
+          toggleFavorite(currentTrackIdRef.current);
+        }
+      } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         void toggleDesktopLyrics();
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        cycleRepeatMode();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeTab,
+    cycleRepeatMode,
     musicShortcutsEnabled,
     playNext,
     playPrev,
     seekTo,
     toggleDesktopLyrics,
+    toggleFavorite,
     toggleMute,
     togglePlayPause,
   ]);
@@ -1675,6 +2197,44 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [mediaSessionSecond, currentTrack?.id, duration, isBookPlaying, isPlaying]);
 
+  // Proactively pre-refresh temporary stream URLs in the background shortly before expiry
+  // so resuming or CDN reconnects use a fresh link without interrupting smooth playback.
+  useEffect(() => {
+    if (!isPlaying || !currentTrack?.expiresAt) return;
+    const timer = window.setInterval(() => {
+      const active = tracksRef.current.find((tr) => tr.id === currentTrackIdRef.current);
+      if (!active || !isTrackStreamExpired(active)) return;
+      const source = sourcesRef.current.find((s) => s.id === active.sourceId);
+      if (!canDynamicallyResolveSource(source) || hotReResolveInFlightRef.current) return;
+      void resolvePlayableResourceUnified(
+        musicTrackToEchoSong(active),
+        source,
+        audioQualityRef.current,
+        { forceRefresh: true }
+      )
+        .then((resource) => {
+          if (!resource?.url || currentTrackIdRef.current !== active.id) return;
+          const patch = (tr: MusicTrack): MusicTrack =>
+            tr.id === active.id
+              ? {
+                  ...tr,
+                  streamUrl: resource.url,
+                  quality: resource.quality,
+                  expiresAt: resource.expiresAt ?? Date.now() + DEFAULT_DYNAMIC_STREAM_TTL_MS,
+                  headers: resource.headers ?? tr.headers,
+                }
+              : tr;
+          tracksRef.current = tracksRef.current.map(patch);
+          setTracks(tracksRef.current);
+          updateQueue(queueRef.current.map(patch));
+        })
+        .catch(() => {
+          // Silent pre-refresh failure; onError fallback will handle if stream drops
+        });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [currentTrack?.expiresAt, currentTrack?.id, isPlaying, updateQueue]);
+
   const value: MusicPlayerContextValue = useMemo(
     () => ({
       sources,
@@ -1699,6 +2259,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTrackId,
       currentTrack,
       resolvingTrackId,
+      switchingSourceId,
+      refreshCurrentTrackStream,
+      switchCurrentTrackSource,
+      switchToNextFallbackSource,
       matchingLyricsTrackId,
       autoMatchLyrics,
       isPlaying,
@@ -1768,6 +2332,10 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
       currentTrackId,
       currentTrack,
       resolvingTrackId,
+      switchingSourceId,
+      refreshCurrentTrackStream,
+      switchCurrentTrackSource,
+      switchToNextFallbackSource,
       matchingLyricsTrackId,
       autoMatchLyrics,
       isPlaying,
@@ -1887,12 +2455,14 @@ export const MusicPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 e.currentTarget.currentTime || 0,
                 currentTimeRef.current || 0
               );
-              void tryHotReResolveCurrentTrack(activeTrack, reqId, resumeSec).then((refreshed) => {
+              void tryHotReResolveCurrentTrack(activeTrack, reqId, resumeSec, {
+                showRefreshToast: true,
+              }).then((refreshed) => {
                 if (refreshed || playRequestIdRef.current !== reqId) return;
                 void tryAutoSwitchSource(activeTrack, reqId, {
                   failedSourceId: activeTrack.sourceId,
                   resumeSec,
-                  silentSwitchToast: true,
+                  silentSwitchToast: false,
                 }).then((switched) => {
                   if (!switched && playRequestIdRef.current === reqId) {
                     showToast(t('music.streamLoadError'), 'warning');

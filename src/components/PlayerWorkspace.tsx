@@ -6,6 +6,7 @@ import {
   BookmarkPlus,
   Car,
   ChevronDown,
+  ChevronRight,
   FileText,
   Gauge,
   Headphones,
@@ -20,8 +21,12 @@ import {
   Rss,
   Scissors,
   Search,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Type,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
@@ -154,11 +159,12 @@ const ScrubberBookmarkPins: React.FC<{
 const PlayerAudioScrubber: React.FC<{
   onSeek: (sec: number) => void;
   ariaLabel: string;
+  accentColor?: string;
   notes: ReadonlyArray<BookmarkNote>;
   chapterIndex: number;
   getPinTitle: (pin: BookmarkPinMarker) => string;
   emptyExcerptLabel: string;
-}> = ({ onSeek, ariaLabel, notes, chapterIndex, getPinTitle, emptyExcerptLabel }) => {
+}> = ({ onSeek, ariaLabel, accentColor, notes, chapterIndex, getPinTitle, emptyExcerptLabel }) => {
   const { currentTime, duration } = usePlaybackProgress();
   const maxDur = Math.max(1, duration);
   const pins = useMemo(
@@ -179,6 +185,7 @@ const PlayerAudioScrubber: React.FC<{
         max={maxDur}
         step={0.5}
         ariaLabel={ariaLabel}
+        accentColor={accentColor}
         onChange={onSeek}
         overlay={
           <ScrubberBookmarkPins
@@ -350,21 +357,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     }, 30);
   }, []);
 
-  useEffect(() => {
-    setChapterQuery('');
-    setChapterDesc(false);
-    setFullTextQuery('');
-    setSearchHits([]);
-    setHasSearchedBook(false);
-  }, [activeBook?.id]);
-
   // Keyboard ergonomics inside immersive player workspace (panels 1-5, S sleep, V voice, R reader, L favorite, Esc popover)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openPopover !== 'none') {
+      if (e.key === 'Escape' && (openPopover !== 'none' || showPodcastSkipSheet)) {
         e.preventDefault();
         e.stopPropagation();
         setOpenPopover('none');
+        setShowPodcastSkipSheet(false);
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -378,29 +378,37 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      const openDialogCount = document.querySelectorAll('[role="dialog"]').length;
+      if (openDialogCount > (variant === 'modal' ? 1 : 0)) return;
 
       const k = e.key.toLowerCase();
       if (k === '1') {
         e.preventDefault();
         setPanelTab('transcript');
+        setStageView('panel');
       } else if (k === '2') {
         e.preventDefault();
         setPanelTab('chapters');
+        setStageView('panel');
       } else if (k === '3') {
         e.preventDefault();
         setPanelTab('search');
+        setStageView('panel');
       } else if (k === '4') {
         e.preventDefault();
         setPanelTab('queue');
+        setStageView('panel');
       } else if (k === '5') {
         e.preventDefault();
         setPanelTab('notes');
+        setStageView('panel');
       } else if (k === 's') {
         e.preventDefault();
+        setShowPodcastSkipSheet(false);
         setOpenPopover((prev) => (prev === 'sleep' ? 'none' : 'sleep'));
       } else if (k === 'v' && mode === 'tts') {
         e.preventDefault();
+        setShowPodcastSkipSheet(false);
         setOpenPopover((prev) => (prev === 'voice' ? 'none' : 'voice'));
       } else if (k === 'r' && canUseTts && activeBook?.id) {
         e.preventDefault();
@@ -412,7 +420,16 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openPopover, mode, canUseTts, activeBook?.id, openBookReader, toggleFavorite]);
+  }, [
+    openPopover,
+    showPodcastSkipSheet,
+    variant,
+    mode,
+    canUseTts,
+    activeBook?.id,
+    openBookReader,
+    toggleFavorite,
+  ]);
 
   useEffect(() => {
     setShowFullTranscript(false);
@@ -423,12 +440,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
     // Switching books clears stale chapter filter, in-book search hits, and cancels any in-flight search
     searchRunIdRef.current += 1;
     setChapterQuery('');
+    setChapterDesc(false);
     setFullTextQuery('');
     setSearchHits([]);
     setHasSearchedBook(false);
     setIsSearchingBook(false);
     setOpenPopover('none');
     setShowPodcastSkipSheet(false);
+    setDriveModeOpen(false);
     setStageView('cover');
   }, [activeBook?.id]);
 
@@ -705,7 +724,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             type="button"
             onClick={stageView === 'panel' ? () => setStageView('cover') : onBack}
             aria-label={stageView === 'panel' ? t('player.backToCover') : t('player.collapse')}
-            className="inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            className={`${stageView === 'cover' ? 'inline-flex lg:hidden' : 'inline-flex lg:hidden'} items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0`}
             style={{ color: 'var(--text-secondary)' }}
           >
             <ChevronDown className="w-5 h-5" />
@@ -714,10 +733,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             )}
           </button>
 
-          <div className="flex flex-col items-center min-w-0 flex-1">
+          <div className="flex flex-col items-center lg:items-start min-w-0 flex-1">
             <span
               aria-hidden="true"
-              className="w-8 h-1 rounded-full mb-1 opacity-35"
+              className="lg:hidden w-8 h-1 rounded-full mb-1 opacity-35"
               style={{ backgroundColor: 'var(--text-muted)' }}
             />
             <div className="flex items-center gap-1.5 min-w-0">
@@ -738,7 +757,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {isPodcast ? <Rss className="w-2.5 h-2.5" /> : <Headphones className="w-2.5 h-2.5" />}
                 <span>{isPodcast ? t('mini.channelPodcast') : t('mini.channelAudiobook')}</span>
               </span>
-              <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+              <span className="lg:hidden text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                 {t('player.swipeDownHint')}
               </span>
             </div>
@@ -750,7 +769,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               onClick={() => setDriveModeOpen(true)}
               aria-label={t('drive.enterBtn')}
               title={t('drive.enterBtn')}
-              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              className="inline-flex lg:hidden items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
               <Car className="w-4 h-4" />
@@ -789,9 +808,14 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
         />
       )}
 
-      {/* Unified Single-Screen Stage: Cover View ↔ Full-Screen Transcript / Shownotes / Chapters View */}
-      {stageView === 'cover' ? (
-        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-between px-5 sm:px-8 py-3 sm:py-5 max-w-lg w-full mx-auto overflow-hidden">
+      {/* Unified Responsive Stage: Mobile Single-Column Toggle ↔ Desktop Widescreen Two-Column Split */}
+      <div className="relative z-10 flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5 lg:py-6 grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden">
+        {/* Left Column: Cover + Title + Preview + Scrubber + Transport + Desktop Volume + Toolbar */}
+        <div
+          className={`${
+            stageView === 'cover' ? 'flex' : 'hidden lg:flex'
+          } flex-col items-center justify-between h-full min-h-0 w-full max-w-lg mx-auto overflow-hidden`}
+        >
           {/* 1. Centered Adaptive Square Cover (Pause Scale + Horizontal Swipe Chapter + Tap to Transcript/Shownotes) */}
           <div className="relative flex-1 min-h-0 flex items-center justify-center w-full py-1 touch-pan-y">
             <div
@@ -806,7 +830,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                   toggleCoverPanel('transcript');
                 }}
                 aria-label={isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript')}
-                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
+                className="echo-cover-scale group relative w-44 h-44 sm:w-56 sm:h-56 lg:w-64 lg:h-64 max-h-[28dvh] max-w-[28dvh] sm:max-h-[34dvh] sm:max-w-[34dvh] lg:max-h-[36dvh] lg:max-w-[36dvh] aspect-square rounded-2xl overflow-hidden border cursor-pointer"
                 style={{
                   borderColor: isPlaying
                     ? isPodcast
@@ -848,14 +872,19 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             </div>
           </div>
 
-          {/* 2. Title + Subtitle / Chapter */}
+          {/* 2. Title + Subtitle / Chapter (Podcast prioritizes episode title with 2-line clamp) */}
           <div className="w-full text-center space-y-1 shrink-0 mt-1">
-            <h2 className="font-serif-editorial text-lg sm:text-xl font-bold leading-snug line-clamp-1">
-              {activeBook.title}
+            <h2
+              className={`font-serif-editorial text-lg sm:text-xl font-bold leading-snug ${
+                isPodcast ? 'line-clamp-2' : 'line-clamp-1'
+              }`}
+            >
+              {isPodcast ? activeChapter.title : activeBook.title}
             </h2>
             <p className="text-xs sm:text-sm truncate" style={{ color: 'var(--text-secondary)' }}>
-              {activeChapter.title}
-              {activeBook.author ? ` · ${activeBook.author}` : ''}
+              {isPodcast
+                ? `${activeBook.title}${activeBook.author ? ` · ${activeBook.author}` : ''}`
+                : `${activeChapter.title}${activeBook.author ? ` · ${activeBook.author}` : ''}`}
             </p>
             {boundPreset && mode === 'tts' && (
               <div className="flex justify-center pt-0.5">
@@ -874,19 +903,24 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           <button
             type="button"
             onClick={() => toggleCoverPanel('transcript')}
-            className="w-full my-2 px-3.5 py-2 rounded-xl border text-center cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors shrink-0 min-h-[44px] flex items-center justify-center"
+            className="group/preview w-full my-2 px-3.5 py-2 rounded-xl border text-left cursor-pointer hover:bg-[var(--bg-elevated)] hover:border-[var(--accent)] transition-colors shrink-0 min-h-[44px] flex items-center justify-between gap-2"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--bg-surface) 75%, transparent)',
               borderColor: 'var(--border-subtle)',
             }}
           >
             <span
-              className="text-xs leading-relaxed line-clamp-2"
+              className="text-xs leading-relaxed line-clamp-2 flex-1 text-center"
               style={{ color: currentPreviewLine ? 'var(--text-primary)' : 'var(--text-muted)' }}
             >
               {currentPreviewLine ||
                 (isPodcast ? t('player.tapToViewShownotes') : t('player.tapToViewTranscript'))}
             </span>
+            <ChevronRight
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0 opacity-55 group-hover/preview:opacity-100 group-hover/preview:translate-x-0.5 transition-all"
+              style={{ color: 'var(--text-muted)' }}
+            />
           </button>
 
           {/* Error Banner (compact) */}
@@ -905,12 +939,13 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             </div>
           )}
 
-          {/* 4. Unified Progress Bar (with Bookmark Pins) */}
+          {/* 4. Unified Progress Bar (with Channel Accent Color & Bookmark Pins) */}
           <div className="w-full shrink-0 my-1.5">
             {mode === 'audio' ? (
               <PlayerAudioScrubber
                 onSeek={seekAudio}
                 ariaLabel={t('player.audioProgressAria')}
+                accentColor={isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)'}
                 notes={bookNotes}
                 chapterIndex={activeChapterIndex}
                 emptyExcerptLabel={t('player.bookmarkPinNoExcerpt')}
@@ -933,6 +968,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
                     className="echo-slider w-full"
                     aria-label={t('player.ttsProgressAria')}
+                    aria-valuetext={t('player.lineOf', {
+                      current: sentences.length > 0 ? currentSentenceIndex + 1 : 0,
+                      total: sentences.length,
+                    })}
                   />
                   <ScrubberBookmarkPins
                     pins={ttsPins}
@@ -965,11 +1004,31 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             )}
           </div>
 
-          {/* 5. Centered Primary Transport Controls (Back 15s / Play-Pause / Forward 30s; >=44x44px hit targets) */}
-          <div className="flex items-center justify-center gap-6 sm:gap-8 my-2 shrink-0">
+          {/* 5. Centered Primary Transport Controls (Desktop adds Prev/Next Chapter + Volume) */}
+          <div className="flex items-center justify-center gap-4 sm:gap-6 my-2 shrink-0">
+            {activeBook.chapters.length > 1 && (
+              <button
+                type="button"
+                disabled={activeChapterIndex <= 0}
+                onClick={() => {
+                  triggerHaptic('light');
+                  selectChapter(Math.max(0, activeChapterIndex - 1), isPlaying);
+                }}
+                title={t('player.prevChapter')}
+                aria-label={t('player.prevChapter')}
+                className="hidden lg:flex items-center justify-center w-10 h-10 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => skipBy(-skipBackSec)}
+              onClick={() => {
+                triggerHaptic('light');
+                skipBy(-skipBackSec);
+              }}
               title={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
               aria-label={mode === 'audio' ? t('player.rewindSec', { sec: skipBackSec }) : t('player.prevSentence')}
               className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -984,7 +1043,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             <button
               type="button"
               disabled={isLoadingChapter}
-              onClick={togglePlay}
+              onClick={() => {
+                triggerHaptic('medium');
+                togglePlay();
+              }}
               className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full text-white shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor: isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)',
@@ -1002,7 +1064,10 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
 
             <button
               type="button"
-              onClick={() => skipBy(skipForwardSec)}
+              onClick={() => {
+                triggerHaptic('light');
+                skipBy(skipForwardSec);
+              }}
               title={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
               aria-label={mode === 'audio' ? t('player.forwardSec', { sec: skipForwardSec }) : t('player.nextSentence')}
               className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
@@ -1013,6 +1078,59 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {mode === 'audio' ? `${skipForwardSec}s` : t('player.nextSentenceShort')}
               </span>
             </button>
+
+            {activeBook.chapters.length > 1 && (
+              <button
+                type="button"
+                disabled={activeChapterIndex >= activeBook.chapters.length - 1}
+                onClick={() => {
+                  triggerHaptic('light');
+                  selectChapter(
+                    Math.min(activeBook.chapters.length - 1, activeChapterIndex + 1),
+                    isPlaying
+                  );
+                }}
+                title={t('player.nextChapter')}
+                aria-label={t('player.nextChapter')}
+                className="hidden lg:flex items-center justify-center w-10 h-10 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Desktop Volume Slider */}
+          <div className="hidden lg:flex items-center gap-2.5 w-full max-w-[240px] mx-auto mb-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => updateSettings({ volume: settings.volume > 0 ? 0 : 0.9 })}
+              aria-label={t('player.muteAria')}
+              className="flex items-center justify-center w-7 h-7 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {settings.volume === 0 ? (
+                <VolumeX className="w-3.5 h-3.5" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.volume}
+              onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
+              aria-label={t('player.volumeAria')}
+              className="flex-1 echo-slider cursor-pointer"
+            />
+            <span
+              className="text-[11px] font-tabular w-8 text-right shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {Math.round(settings.volume * 100)}%
+            </span>
           </div>
 
           {/* Inline Popover Sheet (Speed / Sleep / Podcast Skip Intro-Outro) */}
@@ -1073,7 +1191,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 <button
                   type="button"
                   onClick={() => setShowPodcastSkipSheet(false)}
-                  aria-label={t('shelf.cancel')}
+                  aria-label={t('chapEd.close')}
                   className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
@@ -1094,6 +1212,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                       <button
                         key={sec}
                         type="button"
+                        aria-pressed={curSec === sec}
                         onClick={() => {
                           const nextIntro =
                             edge === 'intro' ? sec : (activeBook.skipIntroSec ?? 0);
@@ -1163,6 +1282,8 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             {isPodcast ? (
               <button
                 type="button"
+                aria-haspopup="true"
+                aria-expanded={showPodcastSkipSheet}
                 onClick={() => {
                   setOpenPopover('none');
                   setShowPodcastSkipSheet((v) => !v);
@@ -1246,11 +1367,15 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             </button>
           </div>
         </div>
-      ) : (
-        /* Full-Screen Scrollable Transcript / Shownotes / Chapters / Notes View */
+        {/* Right Column: Persistent Switchable Transcript / Chapters / Notes Panel on lg+, Full-stage on <lg */}
         <section
-          className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden backdrop-blur-md"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--bg-surface) 90%, transparent)' }}
+          className={`${
+            stageView === 'panel' ? 'flex' : 'hidden lg:flex'
+          } flex-col h-full min-h-0 w-full rounded-2xl border overflow-hidden backdrop-blur-md`}
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--bg-surface) 84%, transparent)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
           {/* Sub-Tabs Bar + Back to Cover */}
           <div
@@ -1301,6 +1426,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                     <button
                       key={sz}
                       type="button"
+                      aria-pressed={settings.transcriptFontSize === sz}
                       onClick={() => updateSettings({ transcriptFontSize: sz })}
                       className="px-1.5 py-0.5 rounded text-[10px] uppercase cursor-pointer"
                       style={
@@ -1317,7 +1443,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               <button
                 type="button"
                 onClick={() => setStageView('cover')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
                 style={{
                   backgroundColor: 'var(--bg-app)',
                   borderColor: 'var(--border-subtle)',
@@ -1412,9 +1538,9 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             )}
           </div>
 
-          {/* Compact Docked Transport Bar in Panel Mode */}
+          {/* Compact Docked Transport Bar in Mobile Panel Mode */}
           <div
-            className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-t shrink-0"
+            className="flex lg:hidden items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-t shrink-0"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -1467,7 +1593,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             </div>
           </div>
         </section>
-      )}
+      </div>
       <QuoteCardModal
         payload={quoteCardPayload}
         onClose={handleCloseQuoteCard}

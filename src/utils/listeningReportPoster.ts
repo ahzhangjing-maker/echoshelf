@@ -60,7 +60,7 @@ export async function generateListeningReportPosterBlob(
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context unavailable');
+  if (!ctx) throw new Error('无法初始化画布，请重试');
 
   const labels = REPORT_LABELS[data.locale];
   const dateLabel = data.generatedDateLabel ?? new Date().toISOString().slice(0, 10);
@@ -209,7 +209,7 @@ export async function generateListeningReportPosterBlob(
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error('Failed to encode report poster PNG'));
+      else reject(new Error('生成听读报告海报失败，请重试'));
     }, 'image/png');
   });
 }

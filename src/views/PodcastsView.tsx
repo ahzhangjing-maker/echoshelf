@@ -35,6 +35,7 @@ import { PodcastUpNextPanel } from '../components/podcasts/PodcastUpNextPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
 import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
@@ -86,6 +87,7 @@ export const PodcastsView: React.FC = () => {
     activeBook,
     isPlaying,
     settings,
+    updateSettings,
     resolvedLocale,
     t,
     cachingChapterKey = null,
@@ -120,7 +122,7 @@ export const PodcastsView: React.FC = () => {
     [books]
   );
 
-  const [showImportPanel, setShowImportPanel] = useState(() => podcastBooks.length === 0);
+  const [showImportPanel, setShowImportPanel] = useState(false);
   const [viewMode, setViewMode] = useState<'shows' | 'inbox'>('shows');
   const [inboxUnplayedOnly, setInboxUnplayedOnly] = useState(true);
   const [directoryQuery, setDirectoryQuery] = useState('');
@@ -271,6 +273,7 @@ export const PodcastsView: React.FC = () => {
 
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [showHeaderMoreMenu, setShowHeaderMoreMenu] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
   const [importTab, setImportTab] = useState<'search' | 'curated' | 'rss'>('search');
   const [openSkipShowId, setOpenSkipShowId] = useState<string | null>(null);
   const [openEpMenuKey, setOpenEpMenuKey] = useState<string | null>(null);
@@ -278,6 +281,20 @@ export const PodcastsView: React.FC = () => {
   const seekTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
   const [importingOpml, setImportingOpml] = useState(false);
+
+  useModalEscape(showHeaderMoreMenu, () => setShowHeaderMoreMenu(false));
+  useModalEscape(showImportPanel, () => setShowImportPanel(false));
+
+  useEffect(() => {
+    if (!showHeaderMoreMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setShowHeaderMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showHeaderMoreMenu]);
 
   const subscribedFeedUrlSet = useMemo(
     () =>
@@ -663,7 +680,7 @@ export const PodcastsView: React.FC = () => {
               <span>{t('podcasts.refreshAll')}</span>
             </button>
           )}
-          <div className="relative">
+          <div ref={headerMenuRef} className="relative">
             <button
               type="button"
               aria-expanded={showHeaderMoreMenu}
@@ -784,6 +801,57 @@ export const PodcastsView: React.FC = () => {
                     {importingOpml ? t('podcasts.importingOpml') : t('podcasts.importOpml')}
                   </span>
                 </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+                <button
+                  type="button"
+                  aria-pressed={Boolean(settings.podcastAutoCacheNext)}
+                  onClick={() => {
+                    const next = !settings.podcastAutoCacheNext;
+                    updateSettings({ podcastAutoCacheNext: next });
+                    showToast(
+                      next
+                        ? bi('已开启：播放时自动离线缓存下一集', 'Enabled: auto-cache next episode')
+                        : bi('已关闭自动缓存下一集', 'Disabled auto-cache next episode'),
+                      'info'
+                    );
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{
+                    color: settings.podcastAutoCacheNext ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: settings.podcastAutoCacheNext ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>{bi('自动缓存下一集', 'Auto-cache next')}</span>
+                  </span>
+                  {settings.podcastAutoCacheNext && <Check className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(settings.podcastAutoCleanPlayed)}
+                  onClick={() => {
+                    const next = !settings.podcastAutoCleanPlayed;
+                    updateSettings({ podcastAutoCleanPlayed: next });
+                    showToast(
+                      next
+                        ? bi('已开启：播完自动清理离线缓存', 'Enabled: auto-clean played cache')
+                        : bi('已关闭播完自动清理缓存', 'Disabled auto-clean played cache'),
+                      'info'
+                    );
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{
+                    color: settings.podcastAutoCleanPlayed ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: settings.podcastAutoCleanPlayed ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{bi('播完自动清缓存', 'Auto-clean played')}</span>
+                  </span>
+                  {settings.podcastAutoCleanPlayed && <Check className="w-3.5 h-3.5" />}
+                </button>
               </div>
             )}
           </div>
@@ -801,46 +869,59 @@ export const PodcastsView: React.FC = () => {
         </div>
       </header>
 
-      {/* Lazy-loaded Import Podcast RSS Source Panel (Search -> Curated -> RSS / XML / OPML) */}
+      {/* Lazy-loaded Import Podcast RSS Source Modal (Search -> Curated -> RSS / XML / OPML) */}
       {showImportPanel && (
-        <Suspense fallback={null}>
-          <PodcastImportPanel
-            t={t}
-            showToast={showToast}
-            importTab={importTab}
-            onChangeImportTab={setImportTab}
-            onClose={() => setShowImportPanel(false)}
-            importError={importError}
-            onClearImportError={() => setImportError(null)}
-            importing={importing}
-            importingOpml={importingOpml}
-            directoryQuery={directoryQuery}
-            onChangeDirectoryQuery={setDirectoryQuery}
-            directorySearching={directorySearching}
-            directorySearched={directorySearched}
-            directoryResults={directoryResults}
-            onClearDirectory={() => {
-              setDirectoryQuery('');
-              setDirectoryResults([]);
-              setDirectorySearched(false);
-            }}
-            onSearchDirectory={(e) => void handleSearchDirectory(e)}
-            subscribedFeedUrlSet={subscribedFeedUrlSet}
-            activePresetUrl={activePresetUrl}
-            onQuickSubscribePreset={(url, name) => void handleQuickSubscribePreset(url, name)}
-            isProbingSources={isProbingSources}
-            sourceHealthMap={sourceHealthMap}
-            onCheckPodcastSources={(urls) => void handleCheckPodcastSources(urls)}
-            feedUrl={feedUrl}
-            onChangeFeedUrl={setFeedUrl}
-            onPasteFeedUrl={() => void handlePasteFeedUrl()}
-            duplicatePodcastShow={duplicatePodcastShow}
-            xmlPayload={xmlPayload}
-            onChangeXmlPayload={setXmlPayload}
-            onImportRss={(e) => void handleImportRss(e)}
-            onTriggerOpmlPicker={() => opmlInputRef.current?.click()}
-          />
-        </Suspense>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('podcasts.importSourceBtn')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowImportPanel(false)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Suspense fallback={null}>
+              <PodcastImportPanel
+                t={t}
+                showToast={showToast}
+                importTab={importTab}
+                onChangeImportTab={setImportTab}
+                onClose={() => setShowImportPanel(false)}
+                importError={importError}
+                onClearImportError={() => setImportError(null)}
+                importing={importing}
+                importingOpml={importingOpml}
+                directoryQuery={directoryQuery}
+                onChangeDirectoryQuery={setDirectoryQuery}
+                directorySearching={directorySearching}
+                directorySearched={directorySearched}
+                directoryResults={directoryResults}
+                onClearDirectory={() => {
+                  setDirectoryQuery('');
+                  setDirectoryResults([]);
+                  setDirectorySearched(false);
+                }}
+                onSearchDirectory={(e) => void handleSearchDirectory(e)}
+                subscribedFeedUrlSet={subscribedFeedUrlSet}
+                activePresetUrl={activePresetUrl}
+                onQuickSubscribePreset={(url, name) => void handleQuickSubscribePreset(url, name)}
+                isProbingSources={isProbingSources}
+                sourceHealthMap={sourceHealthMap}
+                onCheckPodcastSources={(urls) => void handleCheckPodcastSources(urls)}
+                feedUrl={feedUrl}
+                onChangeFeedUrl={setFeedUrl}
+                onPasteFeedUrl={() => void handlePasteFeedUrl()}
+                duplicatePodcastShow={duplicatePodcastShow}
+                xmlPayload={xmlPayload}
+                onChangeXmlPayload={setXmlPayload}
+                onImportRss={(e) => void handleImportRss(e)}
+                onTriggerOpmlPicker={() => opmlInputRef.current?.click()}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
 
       {/* Search, View Switcher & Count Strip */}
@@ -969,89 +1050,225 @@ export const PodcastsView: React.FC = () => {
               borderColor: 'var(--border-subtle)',
             }}
           >
-            {inboxItems.map((item) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)] transition-colors"
-                style={item.isCurrent ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    playBook(item.bookId, {
-                      chapterIndex: item.chapterIndex,
-                      autoPlay: true,
-                      expandPlayer: false,
-                    })
-                  }
-                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+            {inboxItems.map((item) => {
+              const show = podcastBookById.get(item.bookId);
+              const ch = show?.chapters[item.chapterIndex];
+              const isRemoteEp = Boolean(ch?.audioUrl && !ch.localBlobKey && !ch.localFilePath);
+              const isCachedEp = Boolean(ch?.cachedAudioKey);
+              const isCachingEp = cachingChapterKey === `${item.bookId}:${item.chapterIndex}`;
+              const noteKey = `inbox:${item.key}`;
+              const isNoteOpen = expandedNotesKey === noteKey;
+              return (
+                <div
+                  key={item.key}
+                  style={item.isCurrent ? { backgroundColor: 'var(--accent-soft)' } : undefined}
                 >
-                  <div className="shrink-0">
-                    <BookCover
-                      title={item.showTitle}
-                      author={item.author}
-                      coverUrl={item.coverUrl}
-                      palette={item.coverPalette}
-                      size="sm"
-                    />
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)] transition-colors">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playBook(item.bookId, {
+                          chapterIndex: item.chapterIndex,
+                          autoPlay: true,
+                          expandPlayer: false,
+                        })
+                      }
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="shrink-0">
+                        <BookCover
+                          title={item.showTitle}
+                          author={item.author}
+                          coverUrl={item.coverUrl}
+                          palette={item.coverPalette}
+                          size="sm"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="text-xs sm:text-sm font-semibold truncate"
+                            style={{
+                              color: item.isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
+                            }}
+                          >
+                            {item.episodeTitle}
+                          </span>
+                          {isRemoteEp && isCachedEp && (
+                            <span
+                              className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium"
+                              style={{
+                                backgroundColor: 'var(--accent-soft)',
+                                color: 'var(--accent-text)',
+                              }}
+                            >
+                              {t('audiobooks.offlineCachedTag')}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {item.showTitle} · {item.author}
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {ch?.textContent && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedNotesKey(isNoteOpen ? null : noteKey)}
+                          aria-expanded={isNoteOpen}
+                          title={isNoteOpen ? t('podcasts.shownotesHide') : t('podcasts.shownotesToggle')}
+                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                          style={{ color: isNoteOpen ? 'var(--accent-text)' : 'var(--text-muted)' }}
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {isRemoteEp && !isCachedEp && cacheChapterAudio && (
+                        <button
+                          type="button"
+                          disabled={isCachingEp}
+                          onClick={() => {
+                            triggerHaptic('light');
+                            void cacheChapterAudio(item.bookId, item.chapterIndex).then((ok) => {
+                              if (ok) triggerHaptic('success');
+                            });
+                          }}
+                          title={t('audiobooks.offlineCacheBtn')}
+                          aria-label={t('audiobooks.offlineCacheBtn')}
+                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer disabled:opacity-60 transition-colors"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {isCachingEp ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      {isRemoteEp && isCachedEp && uncacheChapterAudio && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('light');
+                            void uncacheChapterAudio(item.bookId, item.chapterIndex);
+                          }}
+                          title={bi('移除离线缓存', 'Remove offline cache')}
+                          aria-label={bi('移除离线缓存', 'Remove offline cache')}
+                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                          style={{ color: 'var(--brand-coral)' }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {item.isCurrent ? (
+                        <PodcastTimestampNoteButton
+                          showTitle={item.showTitle}
+                          chapterTitle={item.episodeTitle}
+                          fallbackSec={show?.progress.positionSec ?? 0}
+                          label={t('podcasts.quickNoteBtn')}
+                          onSave={handleSaveTimestampNote}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSaveTimestampNote(
+                              show?.progress.chapterIndex === item.chapterIndex
+                                ? (show.progress.positionSec ?? 0)
+                                : 0,
+                              item.showTitle,
+                              item.episodeTitle
+                            )
+                          }
+                          title={t('podcasts.quickNoteBtn')}
+                          aria-label={t('podcasts.quickNoteBtn')}
+                          className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('medium');
+                          toggleChapterCompleted(item.bookId, item.chapterIndex);
+                        }}
+                        title={
+                          item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
+                        }
+                        aria-label={
+                          item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
+                        }
+                        aria-pressed={item.isCompleted}
+                        className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                        style={{
+                          color: item.isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
+                        }}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playNextInQueue(item.bookId, item.chapterIndex);
+                          showToast(t('podcasts.queuedNext', { title: item.episodeTitle }), 'success');
+                        }}
+                        title={t('podcasts.playNext')}
+                        aria-label={t('podcasts.playNext')}
+                        className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <ListPlus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="text-xs font-tabular pl-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {item.durationSec ? formatTime(item.durationSec) : '--:--'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
+                  {isNoteOpen && ch?.textContent && (
                     <div
-                      className="text-xs sm:text-sm font-semibold truncate"
+                      className="px-4 pb-3 pt-2 text-xs leading-relaxed whitespace-pre-wrap break-words border-t"
                       style={{
-                        color: item.isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                        backgroundColor: 'var(--bg-app)',
                       }}
                     >
-                      {item.episodeTitle}
+                      {parseShownotesSegments(ch.textContent).map((seg, segIdx) =>
+                        seg.type === 'timestamp' && typeof seg.seconds === 'number' ? (
+                          <button
+                            key={`${seg.value}-${segIdx}`}
+                            type="button"
+                            onClick={() =>
+                              handleJumpTimestamp(
+                                item.bookId,
+                                item.chapterIndex,
+                                seg.seconds!,
+                                seg.value
+                              )
+                            }
+                            className="inline px-1 py-0.25 mx-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                            style={{
+                              backgroundColor: 'var(--accent-soft)',
+                              color: 'var(--accent-text)',
+                            }}
+                          >
+                            {seg.value}
+                          </button>
+                        ) : (
+                          <span key={`txt-${segIdx}`}>{seg.value}</span>
+                        )
+                      )}
                     </div>
-                    <div
-                      className="text-[11px] truncate mt-0.5"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {item.showTitle} · {item.author}
-                    </div>
-                  </div>
-                </button>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('medium');
-                      toggleChapterCompleted(item.bookId, item.chapterIndex);
-                    }}
-                    title={
-                      item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                    }
-                    aria-label={
-                      item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                    }
-                    aria-pressed={item.isCompleted}
-                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                    style={{
-                      color: item.isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
-                    }}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playNextInQueue(item.bookId, item.chapterIndex);
-                      showToast(t('podcasts.queuedNext', { title: item.episodeTitle }), 'success');
-                    }}
-                    title={t('podcasts.playNext')}
-                    aria-label={t('podcasts.playNext')}
-                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <ListPlus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-                    {item.durationSec ? formatTime(item.durationSec) : '--:--'}
-                  </span>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )
       ) : (
@@ -1085,6 +1302,19 @@ export const PodcastsView: React.FC = () => {
                   ? t('podcasts.emptyNoShowsDesc')
                   : t('podcasts.emptyNoMatchDesc')}
               </p>
+              {podcastBooks.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImportPanel(true);
+                    setImportError(null);
+                  }}
+                  className="echo-btn-primary !h-9 !text-xs mt-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t('podcasts.importSourceBtn')}</span>
+                </button>
+              )}
               {podcastBooks.length > 0 && searchQuery && (
                 <button
                   type="button"

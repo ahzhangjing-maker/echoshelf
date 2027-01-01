@@ -275,6 +275,10 @@ export interface PlayerSettings {
   transcriptFontSize: TranscriptFontSize;
   autoScrollTranscript: boolean;
   preloadNextChapter: boolean;
+  /** Podcasts: automatically cache the next unplayed remote episode when listening */
+  podcastAutoCacheNext?: boolean;
+  /** Podcasts: automatically delete offline audio cache after an episode finishes playing */
+  podcastAutoCleanPlayed?: boolean;
   /** Startup: automatically check for a newer release (disable for strict offline use) */
   autoCheckUpdate: boolean;
   /** Desktop: minimize to system tray instead of exiting when clicking window close (X) */

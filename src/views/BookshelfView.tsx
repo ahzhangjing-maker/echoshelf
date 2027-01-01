@@ -128,6 +128,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [density, setDensity] = useState<ShelfDensity>(() => loadShelfDensity());
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
 
@@ -396,16 +397,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             <button
               type="button"
               onClick={onOpenSearch}
-              className="echo-btn-secondary !h-9 !px-3 !text-xs"
+              className="md:hidden echo-btn-secondary !h-9 !px-3 !text-xs"
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t('app.searchPlaceholder')}</span>
-              <kbd
-                className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded font-mono"
-                style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-              >
-                ⌘K
-              </kbd>
             </button>
           )}
 
@@ -447,9 +442,9 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
       {/* 3. My Bookshelf Section */}
       <section ref={shelfSectionRef} aria-label={t('nav.shelf')} className="space-y-4">
         {/* Unified Frosted Search, Filter, Sort, Density & View Mode Control Bar */}
-        <div className="echo-glass-bar rounded-2xl p-2.5 sm:p-3 space-y-2.5">
-          <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
-          <div className="no-scrollbar echo-scroll-fade-x flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-5 sm:pr-0 2xl:pb-0">
+        <div className="echo-glass-bar rounded-2xl p-2.5 sm:p-3 space-y-2">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <div className="no-scrollbar echo-scroll-fade-x flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-5 sm:pr-0 lg:pb-0">
             {filterChips.map((chip) => (
               <button
                 key={chip.id}
@@ -479,48 +474,6 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 {chip.label}
               </button>
             ))}
-
-            <span
-              aria-hidden="true"
-              className="h-4 w-px mx-0.5 shrink-0"
-              style={{ backgroundColor: 'var(--border-subtle)' }}
-            />
-            {(
-              [
-                { id: 'all', label: t('shelf.statusAll') },
-                { id: 'reading', label: `${t('shelf.statusReading')} (${readingCount})` },
-                { id: 'unread', label: `${t('shelf.statusUnread')} (${unreadCount})` },
-                { id: 'finished', label: `${t('shelf.statusFinished')} (${finishedCount})` },
-              ] as const
-            ).map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                aria-pressed={statusFilter === st.id}
-                onClick={() => {
-                  triggerHaptic('selection');
-                  setStatusFilter(st.id);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
-                  statusFilter === st.id ? '' : 'hover:bg-[var(--bg-elevated)]'
-                }`}
-                style={
-                  statusFilter === st.id
-                    ? {
-                        backgroundColor: 'var(--accent-soft)',
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent-text)',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-muted)',
-                      }
-                }
-              >
-                {st.label}
-              </button>
-            ))}
             {shelfBooks.length > 1 && (
               <button
                 type="button"
@@ -531,7 +484,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                     showToast(t('shelf.luckyPicked', { title: picked.title }), 'info');
                   }
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
@@ -544,8 +497,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full min-w-0">
-            <div className="echo-input-wrap !h-9 sm:!h-8 w-full sm:flex-1 min-w-0 sm:min-w-[180px] sm:max-w-[260px]">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto min-w-0">
+            <div className="echo-input-wrap !h-9 sm:!h-8 w-full sm:flex-1 lg:w-48 xl:w-56 min-w-0">
               <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"
@@ -575,67 +528,44 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-              {/* Sort dropdown */}
-              <div
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs shrink-0 flex-1 sm:flex-initial min-w-0"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto">
+              <button
+                type="button"
+                aria-expanded={showAdvancedFilters}
+                onClick={() => setShowAdvancedFilters((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer shrink-0 transition-colors hover:bg-[var(--bg-elevated)]"
+                style={
+                  showAdvancedFilters || statusFilter !== 'all' || sortBy !== 'recent'
+                    ? {
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'var(--accent)',
+                        color: 'var(--accent-text)',
+                      }
+                    : {
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }
+                }
               >
-                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                <select
-                  value={sortBy}
-                  onChange={(e) => {
-                    triggerHaptic('selection');
-                    setSortBy(e.target.value as ShelfSortKey);
-                  }}
-                  aria-label={t('shelf.sortAria')}
-                  className="bg-transparent outline-none cursor-pointer text-xs font-medium min-w-0 w-full sm:w-auto"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <option value="recent">{t('shelf.sortRecent')}</option>
-                  <option value="added">{t('shelf.sortAdded')}</option>
-                  <option value="title">{t('shelf.sortTitle')}</option>
-                  <option value="progress">{t('shelf.sortProgress')}</option>
-                  <option value="duration">{t('shelf.sortDuration')}</option>
-                </select>
-              </div>
-
-            {/* Cover Density Toggle (Large / Standard / Compact) — Grid mode */}
-            {viewMode === 'grid' && (
-              <div
-                className="hidden sm:inline-flex rounded-xl border p-0.5 shrink-0 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                {(
-                  [
-                    { id: 'large', label: t('shelf.densityLarge') },
-                    { id: 'standard', label: t('shelf.densityStandard') },
-                    { id: 'compact', label: t('shelf.densityCompact') },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={density === opt.id}
-                    onClick={() => handleSetDensity(opt.id)}
-                    className="px-2 py-1 rounded-lg font-medium cursor-pointer transition-colors"
-                    style={
-                      density === opt.id
-                        ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
-                        : { color: 'var(--text-muted)' }
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>
+                  {t(
+                    sortBy === 'recent'
+                      ? 'shelf.sortRecent'
+                      : sortBy === 'added'
+                        ? 'shelf.sortAdded'
+                        : sortBy === 'title'
+                          ? 'shelf.sortTitle'
+                          : sortBy === 'progress'
+                            ? 'shelf.sortProgress'
+                            : 'shelf.sortDuration'
+                  )}
+                </span>
+                {(statusFilter !== 'all' || sortBy !== 'recent') && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                )}
+              </button>
 
             {/* Batch Mode Toggle */}
             <button
@@ -715,6 +645,111 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             </div>
           </div>
         </div>
+
+        {showAdvancedFilters && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: t('shelf.statusAll') },
+                  { id: 'reading', label: `${t('shelf.statusReading')} (${readingCount})` },
+                  { id: 'unread', label: `${t('shelf.statusUnread')} (${unreadCount})` },
+                  { id: 'finished', label: `${t('shelf.statusFinished')} (${finishedCount})` },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  aria-pressed={statusFilter === st.id}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setStatusFilter(st.id);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
+                    statusFilter === st.id ? '' : 'hover:bg-[var(--bg-elevated)]'
+                  }`}
+                  style={
+                    statusFilter === st.id
+                      ? {
+                          backgroundColor: 'var(--accent-soft)',
+                          borderColor: 'var(--accent)',
+                          color: 'var(--accent-text)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-muted)',
+                        }
+                  }
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    setSortBy(e.target.value as ShelfSortKey);
+                  }}
+                  aria-label={t('shelf.sortAria')}
+                  className="bg-transparent outline-none cursor-pointer text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <option value="recent">{t('shelf.sortRecent')}</option>
+                  <option value="added">{t('shelf.sortAdded')}</option>
+                  <option value="title">{t('shelf.sortTitle')}</option>
+                  <option value="progress">{t('shelf.sortProgress')}</option>
+                  <option value="duration">{t('shelf.sortDuration')}</option>
+                </select>
+              </div>
+              {viewMode === 'grid' && (
+                <div
+                  className="hidden sm:inline-flex rounded-xl border p-0.5 shrink-0 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'large', label: t('shelf.densityLarge') },
+                      { id: 'standard', label: t('shelf.densityStandard') },
+                      { id: 'compact', label: t('shelf.densityCompact') },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={density === opt.id}
+                      onClick={() => handleSetDensity(opt.id)}
+                      className="px-2 py-1 rounded-lg font-medium cursor-pointer transition-colors"
+                      style={
+                        density === opt.id
+                          ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }
+                          : { color: 'var(--text-muted)' }
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Custom Collections / Booklists Row (only shown when collections exist or creating one) */}
         {(collections.length > 0 || showNewCollection) && (

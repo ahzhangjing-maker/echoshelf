@@ -111,7 +111,7 @@ export const BookReaderModal: React.FC = () => {
     setActiveTab,
     playBook,
     togglePlay,
-    updateSettings,
+    setBookPlaybackRate,
     setSleepTimer,
     addNote,
     syncReadingProgress,
@@ -852,7 +852,8 @@ export const BookReaderModal: React.FC = () => {
       return;
     }
     const text = sel.toString().replace(/\s+/g, ' ').trim();
-    if (text.length < 4) {
+    const minLen = /[\u3400-\u9fff\uf900-\ufaff]/.test(text) ? 2 : 3;
+    if (text.length < minLen) {
       setTextSelection(null);
       return;
     }
@@ -1152,8 +1153,17 @@ export const BookReaderModal: React.FC = () => {
       setTextSelection(null);
       setDictState({ word, loading: true, entry: null, error: null, anchor });
       try {
-        const { lookupEnglishWord } = await import('../reader/dictionaryLookup');
-        const entry = await lookupEnglishWord(word);
+        const { extractChineseLookupTerm, lookupChineseTermWithAi, lookupEnglishWord } = await import(
+          '../reader/dictionaryLookup'
+        );
+        const isChinese = Boolean(extractChineseLookupTerm(word));
+        const entry = isChinese
+          ? await lookupChineseTermWithAi({
+              term: word,
+              aiConfig: settings.aiConfig,
+              bookTitle: bookRef.current?.title,
+            })
+          : await lookupEnglishWord(word);
         if (!entry) {
           setDictState({
             word,
@@ -1175,7 +1185,7 @@ export const BookReaderModal: React.FC = () => {
         });
       }
     },
-    [t]
+    [settings.aiConfig, t]
   );
 
   const handleSaveDictVocab = useCallback(
@@ -1724,7 +1734,7 @@ export const BookReaderModal: React.FC = () => {
           remainingMinLabel={(() => {
             if (!rawText) return undefined;
             const totalMin = estimateReadingMinutes(rawText);
-            const rate = Math.max(0.5, settings.ttsRate || 1);
+            const rate = Math.max(0.5, book.ttsRate ?? settings.ttsRate ?? 1);
             const remMin = Math.round(((totalMin * Math.max(0, 100 - chapterPct)) / 100) / rate);
             if (remMin <= 0) return t('reader.chapterAlmostDone');
             return t('reader.chapterRemainingMin', { min: remMin });
@@ -1732,7 +1742,7 @@ export const BookReaderModal: React.FC = () => {
           isThisBookSpeaking={isThisBookSpeaking}
           isThisBookPlaying={isThisBookPlaying}
           autoFollow={autoFollow}
-          ttsRate={settings.ttsRate || 1}
+          ttsRate={book.ttsRate ?? settings.ttsRate ?? 1}
           sleepTimerType={sleepTimer.type}
           tokens={tokens}
           onScrub={(val) => {
@@ -1761,10 +1771,10 @@ export const BookReaderModal: React.FC = () => {
           }
           onCycleSpeed={() => {
             const speeds = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
-            const cur = settings.ttsRate || 1.0;
+            const cur = book.ttsRate ?? settings.ttsRate ?? 1.0;
             const idx = speeds.findIndex((sp) => Math.abs(sp - cur) < 0.05);
             const next = speeds[(idx + 1) % speeds.length];
-            updateSettings({ ttsRate: next });
+            setBookPlaybackRate(book.id, { ttsRate: next });
           }}
           onCycleSleepTimer={() => {
             const presets: (number | null)[] = [15, 30, 45, 60, null];

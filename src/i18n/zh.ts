@@ -329,6 +329,7 @@ export const ZH_DICT = {
     '本地存储空间不足，最近的修改可能未保存。请导出备份或清理空间后重试保存。',
   'app.storageDismiss': '关闭存储警告',
   'app.storageOk': '知道了',
+  'app.manageCache': '管理缓存',
   // Extracted from view-level bilingual ternaries
   'about.aboutEchoshelf': '关于 EchoShelf 回声',
   'about.mitLicense': 'MIT 开源协议',

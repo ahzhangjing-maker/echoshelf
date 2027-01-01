@@ -1,7 +1,7 @@
 import { bi } from '../i18n/bilingual';
 import { useCallback, useEffect, useRef } from 'react';
 import type { Book, BookChapter, PlaybackMode } from '../types/book';
-import { getAudioBlob } from '../storage/mediaDb';
+import { cachedAudioKey, deleteAudioBlob, getAudioBlob, saveAudioBlob } from '../storage/mediaDb';
 import { loadBookChapterText } from '../studio/audiobookBuilder';
 import { applyPronunciationRules } from '../tts/pronunciation';
 import { sanitizeSentenceForSpeech } from '../studio/textCleaner';
@@ -9,6 +9,7 @@ import { computeChapterSkipBounds } from '../utils/audioPlaybackHelpers';
 import { AudiobookAudioProcessor } from '../player/audioProcessor';
 import { convertDesktopFileToSrc } from '../utils/desktopBridge';
 import { splitIntoSentences } from '../utils/format';
+import { nativeFetch } from '../utils/nativeFetch';
 import { applyAutoRampBonus, resolveEffectiveBookRates } from './bookSpeedHelpers';
 import type { LibraryStore } from './useLibraryStore';
 import type { UiShell } from './useUiShell';
@@ -29,6 +30,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
     setMode,
     settingsRef,
     booksRef,
+    setBooks,
     playQueueRef,
     setPlayQueue,
     persistProgress,
@@ -42,6 +44,7 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
   // Handlers read the latest book snapshot through this ref instead.
   const activeBookRef = useRef<Book | null>(activeBook);
   activeBookRef.current = activeBook;
+  const autoCachingKeysRef = useRef<Set<string>>(new Set());
   const {
     audioRef,
     audioProcessorRef,
@@ -416,6 +419,50 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
             await audio.play();
             if (token === loadTokenRef.current) {
               setIsPlaying(true);
+              // Podcast smart automation: silently cache next remote episode in background
+              if (book.sourceKind === 'rss' && settingsRef.current.podcastAutoCacheNext) {
+                const nextCh = book.chapters[chIndex + 1];
+                if (
+                  nextCh &&
+                  nextCh.audioUrl &&
+                  !nextCh.cachedAudioKey &&
+                  !nextCh.localBlobKey &&
+                  !nextCh.localFilePath
+                ) {
+                  const nextChapterId = nextCh.id;
+                  const nextAudioUrl = nextCh.audioUrl;
+                  const key = cachedAudioKey(book.id, nextChapterId);
+                  if (!autoCachingKeysRef.current.has(key)) {
+                    autoCachingKeysRef.current.add(key);
+                    void (async () => {
+                      try {
+                        const res = await nativeFetch(nextAudioUrl);
+                        if (!res.ok) return;
+                        const blob = await res.blob();
+                        if (blob.size < 1024) return;
+                        if (!booksRef.current.some((b) => b.id === book.id)) return;
+                        await saveAudioBlob(key, blob);
+                        setBooks((prev) =>
+                          prev.map((b) =>
+                            b.id !== book.id
+                              ? b
+                              : {
+                                  ...b,
+                                  chapters: b.chapters.map((c) =>
+                                    c.id === nextChapterId ? { ...c, cachedAudioKey: key } : c
+                                  ),
+                                }
+                          )
+                        );
+                      } catch {
+                        // Silent background cache failure
+                      } finally {
+                        autoCachingKeysRef.current.delete(key);
+                      }
+                    })();
+                  }
+                }
+              }
             }
           } catch {
             if (token === loadTokenRef.current) {
@@ -476,6 +523,28 @@ export function useChapterPipeline(store: LibraryStore, ui: UiShell, engine: Pla
       sentences.length,
       chIndex
     );
+
+    // Podcast smart automation: clean up offline cache of played remote episode
+    if (book.sourceKind === 'rss' && settingsRef.current.podcastAutoCleanPlayed) {
+      const finishedCh = book.chapters[chIndex];
+      if (finishedCh?.audioUrl && finishedCh.cachedAudioKey) {
+        const keyToDelete = finishedCh.cachedAudioKey;
+        const chapterId = finishedCh.id;
+        void deleteAudioBlob(keyToDelete).catch(() => {});
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.id !== book.id
+              ? b
+              : {
+                  ...b,
+                  chapters: b.chapters.map((c) =>
+                    c.id === chapterId ? { ...c, cachedAudioKey: undefined } : c
+                  ),
+                }
+          )
+        );
+      }
+    }
 
     if (sleepTimerRef.current.type === 'end-of-chapter') {
       setSleepTimerState({ type: 'off' });

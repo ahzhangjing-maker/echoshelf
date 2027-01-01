@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  HardDrive,
   HardDriveDownload,
   Headphones,
   Info,
@@ -32,6 +33,7 @@ import { SourceManagementCenter } from '../components/SourceManagementCenter';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { SUPPORTED_LOCALES } from '../i18n';
+import { bi } from '../i18n/bilingual';
 import type { I18nKey } from '../i18n/zh';
 import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
@@ -74,6 +76,7 @@ export interface SettingsViewProps {
   onOpenAbout: () => void;
   onOpenUpdate: () => void;
   onOpenInstall?: () => void;
+  onOpenStorageManager?: () => void;
   onReplayOnboarding: () => void;
   onUpdateInfoChange?: (info: AvailableUpdateInfo | null) => void;
 }
@@ -172,6 +175,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenAbout,
   onOpenUpdate,
   onOpenInstall,
+  onOpenStorageManager,
   onReplayOnboarding,
   onUpdateInfoChange,
 }) => {
@@ -1170,6 +1174,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
                     <span>{t('settings.webdavAndRestore')}</span>
                   </button>
+                  {onOpenStorageManager && (
+                    <button
+                      type="button"
+                      onClick={onOpenStorageManager}
+                      className="echo-btn-secondary !h-9 !text-xs"
+                    >
+                      <HardDrive className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                      <span>{bi('离线缓存与存储管理', 'Offline Cache & Storage')}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

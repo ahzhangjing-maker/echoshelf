@@ -28,8 +28,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { SourceManagementCenter } from '../components/SourceManagementCenter';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { SUPPORTED_LOCALES } from '../i18n';
@@ -69,7 +68,17 @@ import {
   RELEASES_LATEST_URL,
   setIgnoredUpdateVersion,
 } from '../utils/updater';
-import { SettingsAiApiSection } from './settings/SettingsAiApiSection';
+
+const SourceManagementCenter = lazy(() =>
+  import('../components/SourceManagementCenter').then((m) => ({
+    default: m.SourceManagementCenter,
+  }))
+);
+const SettingsAiApiSection = lazy(() =>
+  import('./settings/SettingsAiApiSection').then((m) => ({
+    default: m.SettingsAiApiSection,
+  }))
+);
 
 export interface SettingsViewProps {
   updateInfo?: AvailableUpdateInfo | null;
@@ -855,12 +864,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* 2. Custom AI API */}
           {activeSection === 'aiApi' && (
-            <SettingsAiApiSection
-              aiConfig={settings.aiConfig}
-              onUpdateAiConfig={updateAiConfig}
-              showToast={showToast}
-              renderSectionTitle={renderSectionTitle}
-            />
+            <Suspense fallback={null}>
+              <SettingsAiApiSection
+                aiConfig={settings.aiConfig}
+                onUpdateAiConfig={updateAiConfig}
+                showToast={showToast}
+                renderSectionTitle={renderSectionTitle}
+              />
+            </Suspense>
           )}
 
           {/* 3. Playback Settings */}
@@ -1187,10 +1198,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              <SourceManagementCenter
-                key={bookSourcesRevision}
-                onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
-              />
+              <Suspense fallback={null}>
+                <SourceManagementCenter
+                  key={bookSourcesRevision}
+                  onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
+                />
+              </Suspense>
 
               {isDesktop && (
                 <div

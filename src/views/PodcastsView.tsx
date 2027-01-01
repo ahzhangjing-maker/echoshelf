@@ -36,6 +36,7 @@ import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
 import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
@@ -280,10 +281,117 @@ export const PodcastsView: React.FC = () => {
   const confirmTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
+  const importPanelModalRef = useRef<HTMLDivElement | null>(null);
   const [importingOpml, setImportingOpml] = useState(false);
+  const [batchShowId, setBatchShowId] = useState<string | null>(null);
+  const [selectedEpisodeIdxSet, setSelectedEpisodeIdxSet] = useState<Set<number>>(() => new Set());
+  const [batchWorking, setBatchWorking] = useState(false);
+
+  const toggleBatchMode = (showId: string) => {
+    setBatchShowId((prev) => (prev === showId ? null : showId));
+    setSelectedEpisodeIdxSet(new Set());
+  };
+
+  const toggleBatchEpisode = (idx: number) => {
+    setSelectedEpisodeIdxSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const handleBatchMarkPlayed = (showId: string, completedSet: Set<number>) => {
+    const targets = Array.from(selectedEpisodeIdxSet).filter((idx) => !completedSet.has(idx));
+    if (targets.length === 0) {
+      showToast(bi('所选单集均已标记为已播', 'Selected episodes are already played'), 'info');
+      return;
+    }
+    triggerHaptic('medium');
+    for (const idx of targets) {
+      toggleChapterCompleted(showId, idx);
+    }
+    showToast(
+      bi(`已批量标记 ${targets.length} 集为已播`, `Marked ${targets.length} episodes as played`),
+      'success'
+    );
+    setSelectedEpisodeIdxSet(new Set());
+    setBatchShowId(null);
+  };
+
+  const handleBatchEnqueueNext = (showId: string) => {
+    const targets = Array.from(selectedEpisodeIdxSet).sort((a, b) => b - a);
+    if (targets.length === 0) return;
+    triggerHaptic('medium');
+    for (const idx of targets) {
+      playNextInQueue(showId, idx);
+    }
+    showToast(
+      bi(`已将 ${targets.length} 集加入稍后播放`, `Added ${targets.length} episodes to Up Next`),
+      'success'
+    );
+    setSelectedEpisodeIdxSet(new Set());
+    setBatchShowId(null);
+  };
+
+  const handleBatchCache = async (show: (typeof podcastBooks)[number]) => {
+    if (batchWorking) return;
+    const targets = Array.from(selectedEpisodeIdxSet)
+      .sort((a, b) => a - b)
+      .filter((idx) => {
+        const ch = show.chapters[idx];
+        return Boolean(ch && ch.audioUrl && !ch.localBlobKey && !ch.localFilePath && !ch.cachedAudioKey);
+      });
+    if (targets.length === 0) {
+      showToast(bi('所选单集均已缓存或为本地音频', 'Selected episodes are already cached or local'), 'info');
+      return;
+    }
+    setBatchWorking(true);
+    let okCount = 0;
+    try {
+      for (const idx of targets) {
+        const ok = await cacheChapterAudio(show.id, idx);
+        if (ok) okCount += 1;
+      }
+      showToast(
+        bi(`已离线缓存 ${okCount}/${targets.length} 集`, `Cached ${okCount}/${targets.length} episodes offline`),
+        okCount > 0 ? 'success' : 'warning'
+      );
+    } finally {
+      setBatchWorking(false);
+      setSelectedEpisodeIdxSet(new Set());
+      setBatchShowId(null);
+    }
+  };
+
+  const handleBatchClearCache = async (show: (typeof podcastBooks)[number]) => {
+    if (!uncacheChapterAudio || batchWorking) return;
+    const targets = Array.from(selectedEpisodeIdxSet)
+      .sort((a, b) => a - b)
+      .filter((idx) => Boolean(show.chapters[idx]?.cachedAudioKey));
+    if (targets.length === 0) {
+      showToast(bi('所选单集中没有离线缓存', 'No cached episodes selected'), 'info');
+      return;
+    }
+    setBatchWorking(true);
+    try {
+      for (const idx of targets) {
+        await uncacheChapterAudio(show.id, idx);
+      }
+      showToast(
+        bi(`已清理 ${targets.length} 集离线缓存`, `Cleared cache for ${targets.length} episodes`),
+        'success'
+      );
+    } finally {
+      setBatchWorking(false);
+      setSelectedEpisodeIdxSet(new Set());
+      setBatchShowId(null);
+    }
+  };
 
   useModalEscape(showHeaderMoreMenu, () => setShowHeaderMoreMenu(false));
   useModalEscape(showImportPanel, () => setShowImportPanel(false));
+  useModalFocusTrap(showImportPanel, importPanelModalRef);
 
   useEffect(() => {
     if (!showHeaderMoreMenu) return;
@@ -879,6 +987,7 @@ export const PodcastsView: React.FC = () => {
           onClick={() => setShowImportPanel(false)}
         >
           <div
+            ref={importPanelModalRef}
             className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1850,8 +1959,149 @@ export const PodcastsView: React.FC = () => {
                                     {isReversed ? t('podcasts.orderDesc') : t('podcasts.orderAsc')}
                                   </span>
                                 </button>
+                                {visibleEps.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleBatchMode(show.id)}
+                                    aria-pressed={batchShowId === show.id}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                                    style={{
+                                      borderColor:
+                                        batchShowId === show.id
+                                          ? 'var(--accent)'
+                                          : 'var(--border-subtle)',
+                                      backgroundColor:
+                                        batchShowId === show.id
+                                          ? 'var(--accent-soft)'
+                                          : 'transparent',
+                                      color:
+                                        batchShowId === show.id
+                                          ? 'var(--accent-text)'
+                                          : 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    <span>
+                                      {batchShowId === show.id
+                                        ? bi('退出批量', 'Exit Batch')
+                                        : bi('批量管理', 'Batch')}
+                                    </span>
+                                  </button>
+                                )}
                               </div>
                             </div>
+                            {batchShowId === show.id && (
+                              <div
+                                className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--accent-soft)',
+                                  borderColor: 'var(--border-subtle)',
+                                }}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const allVisibleSelected =
+                                        visibleEps.length > 0 &&
+                                        visibleEps.every(({ idx }) =>
+                                          selectedEpisodeIdxSet.has(idx)
+                                        );
+                                      if (allVisibleSelected) {
+                                        setSelectedEpisodeIdxSet(new Set());
+                                      } else {
+                                        setSelectedEpisodeIdxSet(
+                                          new Set(visibleEps.map(({ idx }) => idx))
+                                        );
+                                      }
+                                    }}
+                                    className="px-2 py-1 rounded-lg border font-medium cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {visibleEps.length > 0 &&
+                                    visibleEps.every(({ idx }) => selectedEpisodeIdxSet.has(idx))
+                                      ? bi('取消全选', 'Unselect All')
+                                      : bi('全选当前', 'Select Visible')}
+                                  </button>
+                                  <span
+                                    className="font-tabular font-semibold"
+                                    style={{ color: 'var(--accent-text)' }}
+                                  >
+                                    {bi(
+                                      `已选 ${selectedEpisodeIdxSet.size} 集`,
+                                      `${selectedEpisodeIdxSet.size} selected`
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => handleBatchMarkPlayed(show.id, completedSet)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    <CheckCheck className="w-3 h-3" />
+                                    <span>{bi('标为已播', 'Mark Played')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => handleBatchEnqueueNext(show.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    <ListPlus className="w-3 h-3" />
+                                    <span>{bi('稍后播放', 'Up Next')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => void handleBatchCache(show)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {batchWorking ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Download className="w-3 h-3" />
+                                    )}
+                                    <span>{bi('离线缓存', 'Cache')}</span>
+                                  </button>
+                                  {uncacheChapterAudio && (
+                                    <button
+                                      type="button"
+                                      disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                      onClick={() => void handleBatchClearCache(show)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                      style={{
+                                        backgroundColor: 'var(--bg-surface)',
+                                        borderColor: 'var(--border-subtle)',
+                                        color: 'var(--brand-coral)',
+                                      }}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>{bi('清缓存', 'Clear Cache')}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             <div
                               className="divide-y max-h-[21.5rem] overflow-y-auto overscroll-contain"
                               style={{ borderColor: 'var(--border-subtle)' }}
@@ -1905,15 +2155,28 @@ export const PodcastsView: React.FC = () => {
                                     }
                                   >
                                     <div className="group/ep w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors">
+                                      {batchShowId === show.id && (
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedEpisodeIdxSet.has(idx)}
+                                          onChange={() => toggleBatchEpisode(idx)}
+                                          aria-label={ch.title}
+                                          className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
+                                        />
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
+                                          if (batchShowId === show.id) {
+                                            toggleBatchEpisode(idx);
+                                            return;
+                                          }
                                           playBook(show.id, {
                                             chapterIndex: idx,
                                             autoPlay: true,
                                             expandPlayer: false,
-                                          })
-                                        }
+                                          });
+                                        }}
                                         className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                                       >
                                         <span

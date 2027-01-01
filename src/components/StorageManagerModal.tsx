@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Database,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { bi } from '../i18n/bilingual';
 import {
@@ -48,7 +49,10 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({ open, 
   const [summary, setSummary] = useState<MediaDbSummary | null>(null);
   const [breakdown, setBreakdown] = useState<BookCacheUsage[]>([]);
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, panelRef);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: open,
     thresholdPx: 64,
@@ -217,6 +221,7 @@ export const StorageManagerModal: React.FC<StorageManagerModalProps> = ({ open, 
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         style={swipeDismiss.dragStyle}
         className="echo-modal-panel relative w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl pb-safe sm:pb-0 flex flex-col"

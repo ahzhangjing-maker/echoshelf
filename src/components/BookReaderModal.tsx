@@ -18,6 +18,8 @@ import {
   saveAmbientPrefs,
 } from '../audio/ambientEngine';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { bi } from '../i18n/bilingual';
 import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
@@ -64,6 +66,7 @@ import {
   consumePendingReaderJump,
   estimateReadingMinutes,
   exportHighlightsToMarkdown,
+  exportHighlightsToObsidianMarkdown,
   findSpokenParagraphIndex,
   type HighlightColor,
   loadBookHighlights,
@@ -138,6 +141,8 @@ export const BookReaderModal: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [searchRan, setSearchRan] = useState(false);
   const [searchHits, setSearchHits] = useState<ReaderSearchHit[]>([]);
+  const [activeSearchHighlight, setActiveSearchHighlight] = useState('');
+  const [activeSearchHitIdx, setActiveSearchHitIdx] = useState(-1);
   const [showSettings, setShowSettings] = useState(false);
   const [showAmbient, setShowAmbient] = useState(false);
   const [ambientPrefs, setAmbientPrefs] = useState(() => loadAmbientPrefs());
@@ -187,6 +192,7 @@ export const BookReaderModal: React.FC = () => {
     anchor?: { left: number; top: number };
   } | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const flashHud = useCallback((msg: string) => {
@@ -297,6 +303,8 @@ export const BookReaderModal: React.FC = () => {
     setTocQuery('');
     setSearchQuery('');
     setSearchHits([]);
+    setActiveSearchHighlight('');
+    setActiveSearchHitIdx(-1);
     setSearchRan(false);
     setSearching(false);
     searchRunIdRef.current += 1;
@@ -533,6 +541,8 @@ export const BookReaderModal: React.FC = () => {
     const q = searchQuery.trim();
     if (!q) {
       setSearchHits([]);
+      setActiveSearchHighlight('');
+      setActiveSearchHitIdx(-1);
       setSearchRan(false);
       return;
     }
@@ -562,6 +572,10 @@ export const BookReaderModal: React.FC = () => {
     }));
     if (searchRunIdRef.current === runId) {
       setSearchHits(hits);
+      setActiveSearchHitIdx(-1);
+      if (hits.length === 0) {
+        setActiveSearchHighlight('');
+      }
       setSearching(false);
     }
   }, [book, searchQuery]);
@@ -569,10 +583,19 @@ export const BookReaderModal: React.FC = () => {
   const goToChapter = useCallback(
     (
       nextIdx: number,
-      opts?: { jumpPara?: number; startAtEnd?: boolean; skipJumpBackRecord?: boolean }
+      opts?: {
+        jumpPara?: number;
+        startAtEnd?: boolean;
+        skipJumpBackRecord?: boolean;
+        fromSearchHitIndex?: number;
+      }
     ) => {
       const curBook = bookRef.current;
       if (!curBook) return;
+      if (opts?.fromSearchHitIndex !== undefined) {
+        setActiveSearchHighlight(searchQuery.trim());
+        setActiveSearchHitIdx(opts.fromSearchHitIndex);
+      }
       const clamped = Math.max(0, Math.min(curBook.chapters.length - 1, nextIdx));
       if (!opts?.skipJumpBackRecord && clamped !== chapterIndex) {
         setJumpBackOrigin({
@@ -606,7 +629,22 @@ export const BookReaderModal: React.FC = () => {
       syncReadingProgress(curBook.id, clamped, opts?.startAtEnd ? 1 : 0, 0);
       setShowDrawer(false);
     },
-    [chapterIndex, pages, prefs.viewMode, syncReadingProgress]
+    [chapterIndex, pageIndex, pages, prefs.viewMode, searchQuery, syncReadingProgress]
+  );
+
+  const handleNavigateSearchHit = useCallback(
+    (delta: number) => {
+      if (searchHits.length === 0) return;
+      const baseIdx = activeSearchHitIdx >= 0 ? activeSearchHitIdx : 0;
+      const nextIdx = (baseIdx + delta + searchHits.length) % searchHits.length;
+      const hit = searchHits[nextIdx];
+      if (!hit) return;
+      goToChapter(hit.chapterIndex, {
+        jumpPara: hit.paragraphIndex,
+        fromSearchHitIndex: nextIdx,
+      });
+    },
+    [activeSearchHitIdx, goToChapter, searchHits]
   );
 
   const goPrevPage = useCallback(() => {
@@ -1015,6 +1053,26 @@ export const BookReaderModal: React.FC = () => {
     showToast(t('reader.exportedNotesToast', { count: highlights.length }), 'success');
   }, [highlights, resolvedLocale, showToast, t]);
 
+  const handleExportHighlightsObsidian = useCallback(async () => {
+    const curBook = bookRef.current;
+    if (!curBook || highlights.length === 0) return;
+    const md = exportHighlightsToObsidianMarkdown(curBook, highlights, resolvedLocale);
+    const safeTitle = sanitizeFilename(curBook.title).slice(0, 60) || 'echoshelf';
+    const result = await exportTextFile(
+      `${safeTitle}-obsidian.md`,
+      md,
+      'text/markdown;charset=utf-8'
+    );
+    if (result === 'cancelled') return;
+    showToast(
+      bi(
+        `已导出 ${highlights.length} 条 Obsidian Callout 笔记`,
+        `Exported ${highlights.length} Obsidian Callout notes`
+      ),
+      'success'
+    );
+  }, [highlights, resolvedLocale, showToast]);
+
   const handleSelectPara = useCallback((idx: number) => {
     setSelectedParaIdx((prev) => {
       const closing = prev === idx;
@@ -1255,6 +1313,8 @@ export const BookReaderModal: React.FC = () => {
     };
   }, [autoScrollLevel, prefs.viewMode, chapterIndex]);
 
+  useModalFocusTrap(Boolean(book && chapter), dialogRef);
+
   if (!book || !chapter) return null;
 
   const effectiveTheme: ReaderTheme = (() => {
@@ -1329,6 +1389,7 @@ export const BookReaderModal: React.FC = () => {
         bionicReading={Boolean(prefs.bionicReading)}
         paragraphIndent={prefs.paragraphIndent !== false}
         cjkSpacing={Boolean(prefs.cjkSpacing)}
+        searchHighlight={activeSearchHighlight || undefined}
         t={t}
       />
     );
@@ -1336,6 +1397,7 @@ export const BookReaderModal: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={book.title}
@@ -1480,6 +1542,7 @@ export const BookReaderModal: React.FC = () => {
               visibleChapters={visibleChapters}
               highlights={highlights}
               onExportHighlightsMd={handleExportHighlightsMd}
+              onExportHighlightsObsidian={handleExportHighlightsObsidian}
               onRemoveHighlight={handleRemoveHighlight}
               searchQuery={searchQuery}
               onChangeSearchQuery={setSearchQuery}
@@ -1819,6 +1882,60 @@ export const BookReaderModal: React.FC = () => {
             t={t}
           />
         </Suspense>
+      )}
+
+      {/* Active Full-Text Search Match Navigator Pill */}
+      {activeSearchHighlight && searchHits.length > 0 && !textSelection && (
+        <div
+          role="region"
+          aria-label={bi('搜索命中定位', 'Search hit navigation')}
+          className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border shadow-lg backdrop-blur-md px-3 py-1.5 text-xs font-sans"
+          style={{
+            bottom: jumpBackOrigin
+              ? 'calc(7.5rem + env(safe-area-inset-bottom, 0px))'
+              : 'calc(4.75rem + env(safe-area-inset-bottom, 0px))',
+            backgroundColor: tokens.surface,
+            borderColor: tokens.border,
+            color: tokens.text,
+          }}
+        >
+          <span className="max-w-[120px] truncate font-medium" style={{ color: 'var(--accent-text)' }}>
+            “{activeSearchHighlight}”
+          </span>
+          <span className="font-tabular text-[11px]" style={{ color: tokens.muted }}>
+            {(activeSearchHitIdx >= 0 ? activeSearchHitIdx : 0) + 1}/{searchHits.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleNavigateSearchHit(-1)}
+            className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            aria-label={bi('上一处命中', 'Previous match')}
+            title={bi('上一处命中', 'Previous match')}
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavigateSearchHit(1)}
+            className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            aria-label={bi('下一处命中', 'Next match')}
+            title={bi('下一处命中', 'Next match')}
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSearchHighlight('');
+              setActiveSearchHitIdx(-1);
+            }}
+            className="p-0.5 rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+            aria-label={bi('清除搜索高亮', 'Clear search highlight')}
+            title={bi('清除搜索高亮', 'Clear search highlight')}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
       )}
 
       {/* Jump-Back Origin Pill (safe-area aware, yields when selection toolbar is open) */}

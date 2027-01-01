@@ -264,3 +264,71 @@ export async function downloadBackupFromWebDav(
   const text = await res.text();
   return parseLibraryBackup(text);
 }
+
+export interface WebDavSyncDiffPreview {
+  remoteExists: boolean;
+  remoteExportedAt?: string;
+  localBooksCount: number;
+  remoteBooksCount: number;
+  localNotesCount: number;
+  remoteNotesCount: number;
+  localOnlyBooks: number;
+  remoteOnlyBooks: number;
+  sharedBooks: number;
+  conflictSummary?: WebDavConflictSummary;
+}
+
+/**
+ * Non-destructive preview before running WebDAV smart sync:
+ * fetches the remote snapshot (if any) and compares books, notes, and reading-progress conflicts
+ * without uploading or modifying either local or remote state.
+ */
+export async function previewWebDavSyncDiff(
+  config: WebDAVConfig,
+  localPayload: EchoShelfBackupPayload
+): Promise<WebDavSyncDiffPreview> {
+  const url = buildWebDavFileUrl(config.endpointUrl, config.remotePath);
+  const headers = buildAuthHeaders(config);
+  const res = await nativeFetch(url, { method: 'GET', headers });
+
+  if (res.status === 404) {
+    return {
+      remoteExists: false,
+      localBooksCount: localPayload.books.length,
+      remoteBooksCount: 0,
+      localNotesCount: localPayload.notes.length,
+      remoteNotesCount: 0,
+      localOnlyBooks: localPayload.books.length,
+      remoteOnlyBooks: 0,
+      sharedBooks: 0,
+    };
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new Error(`WebDAV 鉴权失败（HTTP ${res.status}），请核对用户名与应用专用密码。`);
+  }
+  if (!res.ok) {
+    throw new Error(`拉取远端差异失败（HTTP ${res.status}）。`);
+  }
+
+  const remote = parseLibraryBackup(await res.text());
+  const localIds = new Set(localPayload.books.map((b) => b.id));
+  const remoteIds = new Set(remote.books.map((b) => b.id));
+
+  let sharedBooks = 0;
+  for (const id of localIds) {
+    if (remoteIds.has(id)) sharedBooks += 1;
+  }
+
+  return {
+    remoteExists: true,
+    remoteExportedAt: remote.exportedAt,
+    localBooksCount: localPayload.books.length,
+    remoteBooksCount: remote.books.length,
+    localNotesCount: localPayload.notes.length,
+    remoteNotesCount: remote.notes.length,
+    localOnlyBooks: localIds.size - sharedBooks,
+    remoteOnlyBooks: remoteIds.size - sharedBooks,
+    sharedBooks,
+    conflictSummary: detectWebDavSyncConflicts(localPayload, remote),
+  };
+}

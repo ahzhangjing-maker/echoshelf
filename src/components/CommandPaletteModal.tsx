@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { I18nKey } from '../i18n/index';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import {
   AudioWaveform,
@@ -132,6 +133,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentPaletteIds());
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -648,6 +650,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [query]);
 
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, panelRef);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: open,
     thresholdPx: 64,
@@ -710,6 +713,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         style={swipeDismiss.dragStyle}
         className="echo-modal-panel relative w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl pb-safe sm:pb-0 flex flex-col"

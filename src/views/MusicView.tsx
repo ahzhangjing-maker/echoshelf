@@ -20,6 +20,7 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import type { AddMusicSourceTab } from '../components/music/MusicAddSourcePanel';
 import type { MusicSourceCenterTab } from '../components/music/MusicSourceCenter';
 import { bi, getRuntimeLocale } from '../i18n/bilingual';
@@ -38,12 +39,24 @@ import {
   retrySingleSourceSearch,
   searchMultiSources,
 } from '../music/search/MultiSourceSearch';
-import { MusicChartsSection } from '../components/music/MusicChartsSection';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
-import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
-import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
 
+const MusicChartsSection = lazy(() =>
+  import('../components/music/MusicChartsSection').then((m) => ({
+    default: m.MusicChartsSection,
+  }))
+);
+const MusicOnlineSearchBar = lazy(() =>
+  import('../components/music/MusicOnlineSearchBar').then((m) => ({
+    default: m.MusicOnlineSearchBar,
+  }))
+);
+const MusicPlaylistsStrip = lazy(() =>
+  import('../components/music/MusicPlaylistsStrip').then((m) => ({
+    default: m.MusicPlaylistsStrip,
+  }))
+);
 const MusicAddSourcePanel = lazy(() =>
   import('../components/music/MusicAddSourcePanel').then((m) => ({
     default: m.MusicAddSourcePanel,
@@ -257,10 +270,14 @@ export const MusicView: React.FC = () => {
   const [chartsLoading, setChartsLoading] = useState(false);
   const [busyChartEntryId, setBusyChartEntryId] = useState<string | null>(null);
   const chartsSeqRef = useRef(0);
+  const sourceCenterModalRef = useRef<HTMLDivElement | null>(null);
+  const addPanelModalRef = useRef<HTMLDivElement | null>(null);
 
   useModalEscape(showPlaybackPopover, () => setShowPlaybackPopover(false));
   useModalEscape(showAddPanel, () => setShowAddPanel(false));
   useModalEscape(showSourceCenter, () => setShowSourceCenter(false));
+  useModalFocusTrap(showSourceCenter, sourceCenterModalRef);
+  useModalFocusTrap(showAddPanel, addPanelModalRef);
 
   useEffect(() => {
     if (!showPlaybackPopover) return;
@@ -2236,6 +2253,7 @@ export const MusicView: React.FC = () => {
           onClick={() => setShowSourceCenter(false)}
         >
           <div
+            ref={sourceCenterModalRef}
             className="w-full max-w-4xl max-h-[86vh] overflow-y-auto rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -2290,6 +2308,7 @@ export const MusicView: React.FC = () => {
           onClick={() => setShowAddPanel(false)}
         >
           <div
+            ref={addPanelModalRef}
             className="w-full max-w-3xl max-h-[86vh] overflow-y-auto rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -2466,7 +2485,8 @@ export const MusicView: React.FC = () => {
             </div>
           )}
 
-          <MusicOnlineSearchBar
+          <Suspense fallback={null}>
+            <MusicOnlineSearchBar
             onlineQuery={onlineQuery}
             onlineSearching={onlineSearching}
             onlineResults={onlineResults}
@@ -2550,6 +2570,7 @@ export const MusicView: React.FC = () => {
             onEnqueueNextEntry={(entry) => void handleChartEntryAction(entry, 'enqueue')}
             onToggleFavoriteEntry={(entry) => void handleChartEntryAction(entry, 'favorite')}
           />
+          </Suspense>
         </>
       )}
 
@@ -2590,7 +2611,8 @@ export const MusicView: React.FC = () => {
       {musicSectionTab === 'library' && (
         <>
           {/* Custom Playlists Strip */}
-          <MusicPlaylistsStrip
+          <Suspense fallback={null}>
+            <MusicPlaylistsStrip
             playlists={playlists}
             favoriteTracks={favoriteTracks}
             activePlaylist={activePlaylist}
@@ -2682,6 +2704,7 @@ export const MusicView: React.FC = () => {
             onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
             onDownloadPlaylist={handleDownloadPlaylist}
           />
+          </Suspense>
 
           {/* Sources Strip + Recently Played + Favorites Filter + Search */}
           <MusicFilterBar

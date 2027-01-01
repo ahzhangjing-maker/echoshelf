@@ -447,6 +447,70 @@ export function exportHighlightsToMarkdown(
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
+/**
+ * Export highlights as an Obsidian-friendly Markdown note with YAML frontmatter
+ * and native `> [!quote]` / `> [!note]` callout blocks.
+ */
+export function exportHighlightsToObsidianMarkdown(
+  book: Pick<Book, 'title' | 'author' | 'chapters'>,
+  highlights: ReaderHighlight[],
+  locale: ResolvedLocale = 'zh'
+): string {
+  const isZh = locale === 'zh' || locale === 'zh-TW';
+  const tpl = isZh ? MD_LABELS.zh : MD_LABELS.en;
+  const sorted = [...highlights].sort(
+    (a, b) => a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex
+  );
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const escapeYaml = (val: string) => `"${val.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+  const lines: string[] = [
+    '---',
+    `title: ${escapeYaml(book.title)}`,
+    `author: ${escapeYaml(book.author || (isZh ? '未知' : 'Unknown'))}`,
+    `exported: ${dateStr}`,
+    `highlights: ${sorted.length}`,
+    'source: EchoShelf',
+    'tags:',
+    '  - echoshelf',
+    '  - reading-notes',
+    '---',
+    '',
+    `# ${book.title}`,
+    '',
+  ];
+
+  const byChapter = new Map<number, ReaderHighlight[]>();
+  for (const hl of sorted) {
+    const list = byChapter.get(hl.chapterIndex) ?? [];
+    list.push(hl);
+    byChapter.set(hl.chapterIndex, list);
+  }
+
+  for (const [chIdx, items] of byChapter.entries()) {
+    const chTitle = book.chapters[chIdx]?.title || tpl.chapterFallback(chIdx + 1);
+    lines.push(`## ${chTitle}`);
+    lines.push('');
+    for (const hl of items) {
+      const cLabel = tpl.colors[hl.color];
+      lines.push(`> [!quote] ${cLabel}`);
+      for (const quoteLine of hl.text.split(/\r?\n/)) {
+        lines.push(`> ${quoteLine}`);
+      }
+      if (hl.note) {
+        lines.push('>');
+        lines.push(`>> [!note] ${isZh ? '想法' : 'Note'}`);
+        for (const noteLine of hl.note.split(/\r?\n/)) {
+          lines.push(`>> ${noteLine}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
 function readAllPositionsMap(): Record<string, ReaderPosition> {
   if (typeof window === 'undefined') return {};
   try {

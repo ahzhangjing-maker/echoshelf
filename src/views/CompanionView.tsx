@@ -1,18 +1,14 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  Bot,
   CheckCircle2,
   Copy,
   Download,
-  Eye,
-  EyeOff,
   GitBranch,
   Loader2,
   Send,
   Sparkles,
-  Wifi,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { CompanionHeader } from './companion/CompanionHeader';
@@ -33,17 +29,21 @@ import {
   summarizeChapterOffline,
 } from '../ai/offlineAnalyzer';
 import {
-  chatComplete,
-  LLM_ENDPOINT_PRESETS,
-  testLlmConnection,
-} from '../ai/llmClient';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
-import { clampCompanionPrompt } from '../ai/promptLimits';
-import {
   consumePendingCompanionPrompt,
   locateQuoteParagraphIndex,
   setPendingReaderJump,
 } from '../reader/readerPrefs';
+
+const CompanionModelConfigDrawer = lazy(() =>
+  import('./companion/CompanionModelConfigDrawer').then((m) => ({
+    default: m.CompanionModelConfigDrawer,
+  }))
+);
+const CompanionCharactersTab = lazy(() =>
+  import('./companion/CompanionCharactersTab').then((m) => ({
+    default: m.CompanionCharactersTab,
+  }))
+);
 
 
 /** Max chapters eagerly loaded for whole-book offline analysis (P2-09). */
@@ -73,18 +73,12 @@ export const CompanionView: React.FC = () => {
   );
   const [tab, setTab] = useState<CompanionTab>(initialPrompt ? 'qa' : 'summary');
   const [showModelConfig, setShowModelConfig] = useState(false);
-  const [showApiKey, setShowApiKey] = useState(false);
 
   const [chapterRecords, setChapterRecords] = useState<ChapterTextRecord[]>([]);
   const [isLoadingBookText, setIsLoadingBookText] = useState(false);
   // On-demand text for the currently selected chapter when it lies beyond the
   // eagerly loaded first COMPANION_CHAPTER_LOAD_LIMIT chapters (P2-09).
   const [onDemandChapter, setOnDemandChapter] = useState<ChapterTextRecord | null>(null);
-
-  // LLM connection & response states
-  const [isTestingLlm, setIsTestingLlm] = useState(false);
-  const [llmStatusMsg, setLlmStatusMsg] = useState<string | null>(null);
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
 
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const llmAbortRef = useRef<AbortController | null>(null);
@@ -115,7 +109,7 @@ export const CompanionView: React.FC = () => {
   );
 
   const mindMapTree = useMemo(() => {
-    if (!book) return null;
+    if (!book || tab !== 'summary') return null;
     const textsByIdx = new Array<string>(book.chapters.length).fill('');
     for (const rec of chapterRecords) {
       if (rec.chapterIndex >= 0 && rec.chapterIndex < textsByIdx.length) {
@@ -123,7 +117,7 @@ export const CompanionView: React.FC = () => {
       }
     }
     return buildBookMindMapTree(book, textsByIdx);
-  }, [book, chapterRecords]);
+  }, [book, chapterRecords, tab]);
 
   const filteredMindMapBranches = useMemo(() => {
     if (!mindMapTree) return [];
@@ -136,7 +130,10 @@ export const CompanionView: React.FC = () => {
     );
   }, [mindMapTree, mindMapFilter]);
 
+  const prevBookIdRef = useRef<string | undefined>(book?.id);
   useEffect(() => {
+    if (prevBookIdRef.current === book?.id) return;
+    prevBookIdRef.current = book?.id;
     // Switching books cancels any in-flight LLM request so stale answers cannot leak across books.
     llmRequestGenRef.current += 1;
     llmAbortRef.current?.abort();
@@ -279,23 +276,6 @@ export const CompanionView: React.FC = () => {
   const offlineBookSum = useMemo(() => summarizeBookOffline(chapterRecords, 8), [chapterRecords]);
   const offlineTakeaways = offlineBookSum.topTakeaways;
   const characterGraph = useMemo(() => analyzeCharactersOffline(chapterRecords), [chapterRecords]);
-  const characterGraphLayout = useMemo(() => {
-    const cx = 230;
-    const cy = 160;
-    const radius = 112;
-    const count = characterGraph.nodes.length;
-    const positions = new Map<string, { x: number; y: number }>();
-    let maxMentions = 1;
-    characterGraph.nodes.forEach((n, idx) => {
-      if (n.mentions > maxMentions) maxMentions = n.mentions;
-      const angle = (idx / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
-      positions.set(n.name, {
-        x: count === 1 ? cx : cx + Math.cos(angle) * radius,
-        y: count === 1 ? cy : cy + Math.sin(angle) * radius,
-      });
-    });
-    return { positions, maxMentions };
-  }, [characterGraph.nodes]);
   const bookTitle = book?.title ?? '';
   const offlineNotesMd = useMemo(
     () => (bookTitle ? organizeNotesOffline(bookTitle, bookNotes) : ''),
@@ -304,19 +284,6 @@ export const CompanionView: React.FC = () => {
 
   const updateAiConfig = (partial: Partial<typeof settings.aiConfig>) => {
     updateSettings({ aiConfig: { ...settings.aiConfig, ...partial } });
-  };
-
-  const handleTestLlm = async () => {
-    if (isTestingLlm) return;
-    setIsTestingLlm(true);
-    try {
-      const res = await testLlmConnection(settings.aiConfig);
-      setLlmStatusMsg(res.message);
-      if (res.models.length > 0) setDiscoveredModels(res.models);
-      showToast(res.message, res.ok ? 'success' : 'error');
-    } finally {
-      setIsTestingLlm(false);
-    }
   };
 
   const jumpToCitation = (q: GroundedQuote) => {
@@ -353,6 +320,10 @@ export const CompanionView: React.FC = () => {
 
     setIsGeneratingAi(true);
     try {
+      const [{ chatComplete }, { clampCompanionPrompt }] = await Promise.all([
+        import('../ai/llmClient'),
+        import('../ai/promptLimits'),
+      ]);
       const answer = await chatComplete(
         settings.aiConfig,
         [
@@ -444,170 +415,14 @@ export const CompanionView: React.FC = () => {
 
       {/* Collapsible Model Configuration Drawer */}
       {showModelConfig && (
-        <section
-          className="rounded-3xl border p-5 space-y-4"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-strong)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-sm flex items-center gap-1.5">
-              <Bot className="w-4 h-4 text-[var(--accent-text)]" />
-              <span>{t('companion.configTitle')}</span>
-            </h3>
-            <div className="inline-flex p-0.5 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}>
-              <button
-                type="button"
-                aria-pressed={settings.aiConfig.provider === 'offline-extractive'}
-                onClick={() => updateAiConfig({ provider: 'offline-extractive' })}
-                className="px-3 py-1 rounded-lg font-medium cursor-pointer"
-                style={
-                  settings.aiConfig.provider === 'offline-extractive'
-                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                    : { color: 'var(--text-secondary)' }
-                }
-              >
-                {t('companion.modeOfflineBtn')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={settings.aiConfig.provider === 'openai-compat'}
-                onClick={() => updateAiConfig({ provider: 'openai-compat' })}
-                className="px-3 py-1 rounded-lg font-medium cursor-pointer"
-                style={
-                  settings.aiConfig.provider === 'openai-compat'
-                    ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                    : { color: 'var(--text-secondary)' }
-                }
-              >
-                {t('companion.modeLlmBtn')}
-              </button>
-            </div>
-          </div>
-
-          {settings.aiConfig.provider === 'openai-compat' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {LLM_ENDPOINT_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => updateAiConfig({ baseUrl: p.baseUrl, model: p.model })}
-                    className="p-2.5 rounded-xl border text-left cursor-pointer hover:border-[var(--accent)] transition-colors"
-                    style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-xs font-semibold">{p.label}</div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {p.hint}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    {t('companion.baseUrlLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    aria-label={t('companion.baseUrlLabel')}
-                    value={settings.aiConfig.baseUrl}
-                    onChange={(e) => updateAiConfig({ baseUrl: e.target.value })}
-                    placeholder="http://localhost:11434/v1"
-                    className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    {t('companion.modelIdLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    aria-label={t('companion.modelIdLabel')}
-                    list="discovered-llm-models"
-                    value={settings.aiConfig.model}
-                    onChange={(e) => updateAiConfig({ model: e.target.value })}
-                    placeholder="qwen2.5:7b"
-                    className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                  {discoveredModels.length > 0 && (
-                    <datalist id="discovered-llm-models">
-                      {discoveredModels.map((m) => (
-                        <option key={m} value={m} />
-                      ))}
-                    </datalist>
-                  )}
-                </div>
-                <div>
-                  <label className="block mb-1" style={{ color: 'var(--text-secondary)' }}>
-                    {t('companion.apiKeyLabel')}
-                  </label>
-                  <div
-                    className="flex items-center gap-1.5 px-3 py-1 rounded-xl border focus-within:border-[var(--accent)]"
-                    style={{
-                      backgroundColor: 'var(--bg-app)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <input
-                      type={showApiKey ? 'text' : 'password'}
-                      aria-label={t('companion.apiKeyLabel')}
-                      value={settings.aiConfig.apiKey}
-                      onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
-                      placeholder={t('companion.apiKeyPlaceholder')}
-                      className="flex-1 bg-transparent font-mono outline-none min-w-0 py-1"
-                      style={{ color: 'var(--text-primary)' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowApiKey((v) => !v)}
-                      aria-label={t('music.togglePasswordVisibility')}
-                      className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {showApiKey ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={isTestingLlm}
-                  onClick={() => void handleTestLlm()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  {isTestingLlm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
-                  <span>{t('companion.testLlmBtn')}</span>
-                </button>
-                {llmStatusMsg && (
-                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    {llmStatusMsg}
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
+        <Suspense fallback={null}>
+          <CompanionModelConfigDrawer
+            aiConfig={settings.aiConfig}
+            onUpdateAiConfig={updateAiConfig}
+            showToast={showToast}
+            t={t}
+          />
+        </Suspense>
       )}
 
       {/* Companion Function Tabs */}
@@ -874,12 +689,14 @@ export const CompanionView: React.FC = () => {
                         type="button"
                         onClick={() => {
                           const md = exportMindMapToMarkdown(mindMapTree);
-                          void copyTextToClipboard(md).then((ok) => {
-                            showToast(
-                              ok ? t('companion.mindMapCopied') : t('companion.copyFailedToast'),
-                              ok ? 'success' : 'error'
-                            );
-                          });
+                          void import('../utils/exportHelper').then(({ copyTextToClipboard }) =>
+                            copyTextToClipboard(md).then((ok) => {
+                              showToast(
+                                ok ? t('companion.mindMapCopied') : t('companion.copyFailedToast'),
+                                ok ? 'success' : 'error'
+                              );
+                            })
+                          );
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
                         style={{
@@ -894,15 +711,17 @@ export const CompanionView: React.FC = () => {
                         type="button"
                         onClick={() => {
                           const md = exportMindMapToMarkdown(mindMapTree);
-                          void exportTextFile(
-                            `${sanitizeFilename(book.title)}-mindmap.md`,
-                            md,
-                            'text/markdown;charset=utf-8'
-                          ).then((result) => {
-                            if (result !== 'cancelled') {
-                              showToast(t('companion.mindMapExported'), 'success');
-                            }
-                          });
+                          void import('../utils/exportHelper').then(({ exportTextFile }) =>
+                            exportTextFile(
+                              `${sanitizeFilename(book.title)}-mindmap.md`,
+                              md,
+                              'text/markdown;charset=utf-8'
+                            ).then((result) => {
+                              if (result !== 'cancelled') {
+                                showToast(t('companion.mindMapExported'), 'success');
+                              }
+                            })
+                          );
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium border cursor-pointer hover:bg-[var(--bg-elevated)]"
                         style={{
@@ -967,191 +786,48 @@ export const CompanionView: React.FC = () => {
 
           {/* TAB 2: Character Relationship Graph */}
           {tab === 'characters' && (
-            <section
-              className="rounded-3xl border p-5 sm:p-6 space-y-5"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-semibold text-base">{t('companion.charactersTitle')}</h3>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {t('companion.charactersSubtitle')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isGeneratingAi || characterGraph.nodes.length === 0}
-                  onClick={() => {
-                    const summaryStr = characterGraph.nodes
-                      .map((n) =>
-                        t('companion.characterPromptLine', {
-                          name: n.name,
-                          mentions: n.mentions,
-                          dialogue: n.dialogueLines,
-                          quote: n.sampleQuote,
-                        })
-                      )
-                      .join('\n');
-                    const edgesStr = characterGraph.edges
-                      .map((e) =>
-                        t('companion.characterEdgeLine', {
-                          source: e.source,
-                          target: e.target,
-                          weight: e.weight,
-                        })
-                      )
-                      .join('\n');
-                    void runLlmTask(
-                      t('companion.charactersSystemPrompt'),
-                      t('companion.charactersUserPrompt', {
-                        title: book.title,
-                        characters: summaryStr,
-                        edges: edgesStr,
-                      }),
-                      setAiCharactersAnalysis
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{t('companion.charactersLlmBtn')}</span>
-                </button>
-              </div>
-
-              {characterGraph.nodes.length === 0 ? (
-                <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {t('companion.charactersEmpty')}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-                  {/* Adaptive SVG Radial Relationship Graph */}
-                  <div
-                    className="lg:col-span-7 rounded-2xl border p-3"
-                    style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <svg
-                      viewBox="0 0 460 320"
-                      className="w-full h-72"
-                      role="img"
-                      aria-label={t('companion.charactersGraphAria')}
-                    >
-                      {characterGraph.edges.map((edge) => {
-                        const p1 = characterGraphLayout.positions.get(edge.source);
-                        const p2 = characterGraphLayout.positions.get(edge.target);
-                        if (!p1 || !p2) return null;
-                        const highlighted =
-                          selectedCharacterName === edge.source ||
-                          selectedCharacterName === edge.target;
-                        return (
-                          <line
-                            key={`${edge.source}-${edge.target}`}
-                            x1={p1.x}
-                            y1={p1.y}
-                            x2={p2.x}
-                            y2={p2.y}
-                            stroke={highlighted ? 'var(--accent)' : 'var(--border-strong)'}
-                            strokeWidth={Math.min(5, 1.2 + edge.weight * 0.7)}
-                            strokeOpacity={highlighted ? 0.9 : 0.55}
-                          />
-                        );
-                      })}
-                      {characterGraph.nodes.map((node) => {
-                        const pos = characterGraphLayout.positions.get(node.name);
-                        if (!pos) return null;
-                        const r =
-                          16 +
-                          Math.round((node.mentions / characterGraphLayout.maxMentions) * 14);
-                        const active = selectedCharacterName === node.name;
-                        return (
-                          <g
-                            key={node.name}
-                            onClick={() => setSelectedCharacterName(node.name)}
-                            className="cursor-pointer"
-                          >
-                            <circle
-                              cx={pos.x}
-                              cy={pos.y}
-                              r={r}
-                              fill={active ? 'var(--accent)' : 'var(--bg-surface)'}
-                              stroke="var(--accent)"
-                              strokeWidth={active ? 3 : 1.8}
-                            />
-                            <text
-                              x={pos.x}
-                              y={pos.y + 4}
-                              textAnchor="middle"
-                              fontSize="11"
-                              fontWeight="600"
-                              fill={active ? '#fff' : 'var(--text-primary)'}
-                            >
-                              {node.name.slice(0, 6)}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  </div>
-
-                  {/* Character Details List */}
-                  <div className="lg:col-span-5 space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {characterGraph.nodes.map((node) => {
-                      const active = selectedCharacterName === node.name;
-                      return (
-                        <button
-                          key={node.name}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setSelectedCharacterName(node.name)}
-                          className="w-full text-left p-3 rounded-2xl border cursor-pointer transition-colors"
-                          style={{
-                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-app)',
-                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between text-xs font-semibold">
-                            <span>{node.name}</span>
-                            <span style={{ color: 'var(--text-muted)' }}>
-                              {t('companion.characterStats', { mentions: node.mentions, dialogue: node.dialogueLines })}
-                            </span>
-                          </div>
-                          {node.sampleQuote && (
-                            <p
-                              className="text-[11px] mt-1 line-clamp-2 font-serif-editorial"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              📖 “{node.sampleQuote}”
-                            </p>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {aiCharactersAnalysis && (
-                <div
-                  className="p-4 rounded-2xl border space-y-2"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--accent)' }}
-                >
-                  <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                    style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
-                  >
-                    <Sparkles className="w-2.5 h-2.5" />
-                    {t('companion.aiCharactersBadge', { model: settings.aiConfig.model })}
-                  </span>
-                  <div className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
-                    {aiCharactersAnalysis}
-                  </div>
-                </div>
-              )}
-            </section>
+            <Suspense fallback={null}>
+              <CompanionCharactersTab
+                bookTitle={book.title}
+                modelName={settings.aiConfig.model}
+                characterGraph={characterGraph}
+                selectedCharacterName={selectedCharacterName}
+                onSelectCharacter={setSelectedCharacterName}
+                isGeneratingAi={isGeneratingAi}
+                aiCharactersAnalysis={aiCharactersAnalysis}
+                onGenerateAiAnalysis={() => {
+                  const summaryStr = characterGraph.nodes
+                    .map((n) =>
+                      t('companion.characterPromptLine', {
+                        name: n.name,
+                        mentions: n.mentions,
+                        dialogue: n.dialogueLines,
+                        quote: n.sampleQuote,
+                      })
+                    )
+                    .join('\n');
+                  const edgesStr = characterGraph.edges
+                    .map((e) =>
+                      t('companion.characterEdgeLine', {
+                        source: e.source,
+                        target: e.target,
+                        weight: e.weight,
+                      })
+                    )
+                    .join('\n');
+                  void runLlmTask(
+                    t('companion.charactersSystemPrompt'),
+                    t('companion.charactersUserPrompt', {
+                      title: book.title,
+                      characters: summaryStr,
+                      edges: edgesStr,
+                    }),
+                    setAiCharactersAnalysis
+                  );
+                }}
+                t={t}
+              />
+            </Suspense>
           )}
 
           {/* TAB 3: Key Takeaways */}
@@ -1358,12 +1034,14 @@ export const CompanionView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      void copyTextToClipboard(aiNotesDigest || offlineNotesMd).then((ok) => {
-                        showToast(
-                          ok ? t('companion.notesCopiedToast') : t('companion.copyFailedToast'),
-                          ok ? 'success' : 'error'
-                        );
-                      });
+                      void import('../utils/exportHelper').then(({ copyTextToClipboard }) =>
+                        copyTextToClipboard(aiNotesDigest || offlineNotesMd).then((ok) => {
+                          showToast(
+                            ok ? t('companion.notesCopiedToast') : t('companion.copyFailedToast'),
+                            ok ? 'success' : 'error'
+                          );
+                        })
+                      );
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}
@@ -1374,15 +1052,17 @@ export const CompanionView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      void exportTextFile(
-                        `${sanitizeFilename(book.title)}-study-notes.md`,
-                        aiNotesDigest || offlineNotesMd,
-                        'text/markdown;charset=utf-8'
-                      ).then((result) => {
-                        if (result !== 'cancelled') {
-                          showToast(t('companion.notesExportedToast'), 'success');
-                        }
-                      });
+                      void import('../utils/exportHelper').then(({ exportTextFile }) =>
+                        exportTextFile(
+                          `${sanitizeFilename(book.title)}-study-notes.md`,
+                          aiNotesDigest || offlineNotesMd,
+                          'text/markdown;charset=utf-8'
+                        ).then((result) => {
+                          if (result !== 'cancelled') {
+                            showToast(t('companion.notesExportedToast'), 'success');
+                          }
+                        })
+                      );
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}

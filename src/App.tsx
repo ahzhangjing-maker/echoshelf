@@ -310,6 +310,20 @@ const AppShell: React.FC = () => {
     () => books.filter((b) => b.sourceKind === 'rss').length,
     [books]
   );
+  // Hoisted out of PRIMARY_PILLARS.map(): previously recomputed by books.filter()
+  // on every pillar iteration (5x per sidebar render). Mirrors podcastCount above.
+  const readingBookCount = useMemo(
+    () =>
+      books.filter(
+        (b) =>
+          b.sourceKind !== 'rss' &&
+          b.sourceKind !== 'local-audio' &&
+          b.sourceKind !== 'audiobookshelf' &&
+          b.sourceKind !== 'librivox' &&
+          b.sourceKind !== 'studio-synthesized'
+      ).length,
+    [books]
+  );
   const activePillar = resolveActivePillar(activeTab);
   const subNavItems = PILLAR_SUB_NAV[activePillar];
 
@@ -651,14 +665,6 @@ const AppShell: React.FC = () => {
               const label = t(pillar.labelKey);
               const isPlayingPodcast = isPlaying && activeBook?.sourceKind === 'rss';
               const isPlayingAudiobook = isPlaying && activeBook?.sourceKind !== 'rss';
-              const readingBookCount = books.filter(
-                (b) =>
-                  b.sourceKind !== 'rss' &&
-                  b.sourceKind !== 'local-audio' &&
-                  b.sourceKind !== 'audiobookshelf' &&
-                  b.sourceKind !== 'librivox' &&
-                  b.sourceKind !== 'studio-synthesized'
-              ).length;
               const badge =
                 pillar.id === 'shelf'
                   ? readingBookCount

@@ -24,21 +24,8 @@ import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import type { AddMusicSourceTab } from '../components/music/MusicAddSourcePanel';
 import type { MusicSourceCenterTab } from '../components/music/MusicSourceCenter';
 import { bi, getRuntimeLocale } from '../i18n/bilingual';
-import { createNativeOpenSourceConfig } from '../music/adapters/openMusicAdapters';
 import { musicCache } from '../music/core/MusicCache';
 import type { SourceDiagnosticReport } from '../music/core/MusicTypes';
-import {
-  applyPluginVersionRollback,
-  mergeUpdatedSourcePreservingConfig,
-  recordPluginVersionSnapshot,
-  removePluginHistory,
-  toggleMusicSourceEnabled,
-} from '../music/plugin/PluginRegistry';
-import {
-  mergeTrackPages,
-  retrySingleSourceSearch,
-  searchMultiSources,
-} from '../music/search/MultiSourceSearch';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
 
@@ -82,27 +69,10 @@ const MusicEqModal = lazy(() =>
     default: m.MusicEqModal,
   }))
 );
-import {
-  buildMusicDownloadFilename,
-  downloadTrackToLocal,
-  type MusicDownloadTask,
-} from '../music/musicDownloadQueue';
-import {
-  buildLocalMusicTracks,
-  exportTracksToJson,
-  exportTracksToM3u,
-  fetchMusicSourceTracks,
-  parseCustomMusicJson,
-  parseM3uPlaylist,
-} from '../music/musicSources';
+import type { MusicDownloadTask } from '../music/musicDownloadQueue';
 import { moveMusicSourceOrder } from '../music/musicStore';
 import { countDuplicateMusicTracks } from '../music/trackDeduplicator';
-import {
-  importExternalPlaylistFromInput,
-  mergeIncrementalPlaylistTracks,
-  PLAYLIST_IMPORT_SOURCE_ID,
-  resolvePlaylistTracks,
-} from '../music/playlistStore';
+import { PLAYLIST_IMPORT_SOURCE_ID, resolvePlaylistTracks } from '../music/playlistStore';
 import {
   checkMusicSourceUpdate,
   clearPluginRuntimeCache,
@@ -143,8 +113,6 @@ import type {
   NativeOpenAdapterId,
 } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
-import { exportTextFile } from '../utils/exportHelper';
-import { sanitizeFilename } from '../studio/audiobookBuilder';
 import type { SourceHealthResult } from '../utils/sourceHealth';
 
 
@@ -587,6 +555,7 @@ export const MusicView: React.FC = () => {
     setHasMoreOnlineResults(false);
     try {
       if (searchableDynamicSources.length > 0) {
+        const { searchMultiSources } = await import('../music/search/MultiSourceSearch');
         const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
         const result = await searchMultiSources({
           query: q,
@@ -644,6 +613,7 @@ export const MusicView: React.FC = () => {
     if (!q || !src || retryingSourceId) return;
     setRetryingSourceId(sourceId);
     try {
+      const { retrySingleSourceSearch } = await import('../music/search/MultiSourceSearch');
       const { tracks: merged, addedCount } = await retrySingleSourceSearch({
         source: src,
         query: q,
@@ -680,6 +650,9 @@ export const MusicView: React.FC = () => {
     onlineSearchAbortRef.current = controller;
     setOnlineLoadingMore(true);
     try {
+      const { mergeTrackPages, searchMultiSources } = await import(
+        '../music/search/MultiSourceSearch'
+      );
       const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
       const result = await searchMultiSources({
         query: q,
@@ -851,6 +824,7 @@ export const MusicView: React.FC = () => {
 
       const id = generateId('mlocal');
       const name = t('music.localSourceName');
+      const { buildLocalMusicTracks } = await import('../music/musicSources');
       const loaded = await buildLocalMusicTracks(files, {
         sourceId: id,
         sourceName: name,
@@ -1028,6 +1002,9 @@ export const MusicView: React.FC = () => {
 
       let loadedTracks: MusicTrack[] = [];
       let finalName = name;
+      const { fetchMusicSourceTracks, parseCustomMusicJson, parseM3uPlaylist } = await import(
+        '../music/musicSources'
+      );
 
       if (sourceTab === 'subsonic') {
         const cfg: MusicSourceConfig = {
@@ -1149,6 +1126,7 @@ export const MusicView: React.FC = () => {
       const controller = new AbortController();
       downloadControllersRef.current.set(taskId, controller);
       try {
+        const { downloadTrackToLocal } = await import('../music/musicDownloadQueue');
         const outcome = await downloadTrackToLocal({
           track,
           sources,
@@ -1214,19 +1192,21 @@ export const MusicView: React.FC = () => {
   const handleDownloadTrack = useCallback(
     (track: MusicTrack) => {
       if (track.streamUrl.startsWith('blob:')) return;
-      const taskId = generateId('mdl');
-      const initialFilename = buildMusicDownloadFilename(track, 'mp3');
-      const newTask: MusicDownloadTask = {
-        id: taskId,
-        track,
-        status: 'queued',
-        progress: 0,
-        filename: initialFilename,
-        includeLrc: downloadIncludeLrc,
-        createdAt: Date.now(),
-      };
-      setDownloadTasks((prev) => [newTask, ...prev].slice(0, 30));
-      void runDownloadTask(taskId, track, downloadIncludeLrc);
+      void import('../music/musicDownloadQueue').then(({ buildMusicDownloadFilename }) => {
+        const taskId = generateId('mdl');
+        const initialFilename = buildMusicDownloadFilename(track, 'mp3');
+        const newTask: MusicDownloadTask = {
+          id: taskId,
+          track,
+          status: 'queued',
+          progress: 0,
+          filename: initialFilename,
+          includeLrc: downloadIncludeLrc,
+          createdAt: Date.now(),
+        };
+        setDownloadTasks((prev) => [newTask, ...prev].slice(0, 30));
+        void runDownloadTask(taskId, track, downloadIncludeLrc);
+      });
     },
     [downloadIncludeLrc, runDownloadTask]
   );
@@ -1270,6 +1250,7 @@ export const MusicView: React.FC = () => {
     setImportingPlaylist(true);
     setImportPlaylistError(null);
     try {
+      const { importExternalPlaylistFromInput } = await import('../music/playlistStore');
       const parsed = await importExternalPlaylistFromInput({
         name: payload.name,
         url: payload.url,
@@ -1301,6 +1282,9 @@ export const MusicView: React.FC = () => {
     if (!playlist.sourceUrl) return;
     setSyncingPlaylistId(playlist.id);
     try {
+      const { importExternalPlaylistFromInput, mergeIncrementalPlaylistTracks } = await import(
+        '../music/playlistStore'
+      );
       const parsed = await importExternalPlaylistFromInput({
         name: playlist.name,
         url: playlist.sourceUrl,
@@ -1474,9 +1458,12 @@ export const MusicView: React.FC = () => {
     );
   };
 
-  const handleApplySourceUpdate = (src: MusicSourceConfig) => {
+  const handleApplySourceUpdate = async (src: MusicSourceConfig) => {
     const info = sourceUpdateMap[src.id];
     if (!info?.updatedSource) return;
+    const { mergeUpdatedSourcePreservingConfig, recordPluginVersionSnapshot } = await import(
+      '../music/plugin/PluginRegistry'
+    );
     recordPluginVersionSnapshot(src);
     clearPluginRuntimeCache(src.id);
     musicCache.invalidateSource(src.id);
@@ -1496,19 +1483,22 @@ export const MusicView: React.FC = () => {
     );
   };
 
-  const handleInstallNativeSource = (adapterId: NativeOpenAdapterId) => {
+  const handleInstallNativeSource = async (adapterId: NativeOpenAdapterId) => {
+    const { createNativeOpenSourceConfig } = await import('../music/adapters/openMusicAdapters');
     const cfg = createNativeOpenSourceConfig(adapterId);
     setSources((prev) => (prev.some((s) => s.id === cfg.id) ? prev : [cfg, ...prev]));
     setSelectedSourceId(cfg.id);
     notify(t('musicCenter.nativeInstalledToast', { name: cfg.name }), 'success');
   };
 
-  const handleToggleSourceEnabled = (sourceId: string) => {
+  const handleToggleSourceEnabled = async (sourceId: string) => {
+    const { toggleMusicSourceEnabled } = await import('../music/plugin/PluginRegistry');
     musicCache.invalidateSource(sourceId);
     setSources((prev) => toggleMusicSourceEnabled(prev, sourceId));
   };
 
-  const handleRollbackSource = (src: MusicSourceConfig) => {
+  const handleRollbackSource = async (src: MusicSourceConfig) => {
+    const { applyPluginVersionRollback } = await import('../music/plugin/PluginRegistry');
     const outcome = applyPluginVersionRollback(src, 0);
     if (!outcome) return;
     clearPluginRuntimeCache(src.id);
@@ -1539,9 +1529,11 @@ export const MusicView: React.FC = () => {
     for (const id of ids) {
       clearPluginRuntimeCache(id);
       musicCache.invalidateSource(id);
-      removePluginHistory(id);
       stopIfSource(id);
     }
+    void import('../music/plugin/PluginRegistry').then(({ removePluginHistory }) => {
+      for (const id of ids) removePluginHistory(id);
+    });
     setSources((prev) => prev.filter((s) => !idSet.has(s.id)));
     setTracks((prev) => prev.filter((tr) => !idSet.has(tr.sourceId)));
     setOnlineResults((prev) => (prev ? prev.filter((tr) => !idSet.has(tr.sourceId)) : null));
@@ -1674,6 +1666,9 @@ export const MusicView: React.FC = () => {
         });
         const updated = refreshed.sources[0];
         if (updated) {
+          const { mergeUpdatedSourcePreservingConfig, recordPluginVersionSnapshot } = await import(
+            '../music/plugin/PluginRegistry'
+          );
           recordPluginVersionSnapshot(src);
           clearPluginRuntimeCache(src.id);
           musicCache.invalidateSource(src.id);
@@ -1684,6 +1679,7 @@ export const MusicView: React.FC = () => {
         return;
       }
 
+      const { fetchMusicSourceTracks } = await import('../music/musicSources');
       const fresh = await fetchMusicSourceTracks(src);
       setTracks((prev) => [...fresh, ...prev.filter((tr) => tr.sourceId !== src.id)]);
       setSources((prev) =>
@@ -1719,7 +1715,9 @@ export const MusicView: React.FC = () => {
     }
     clearPluginRuntimeCache(src.id);
     musicCache.invalidateSource(src.id);
-    removePluginHistory(src.id);
+    void import('../music/plugin/PluginRegistry').then(({ removePluginHistory }) =>
+      removePluginHistory(src.id)
+    );
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
     setOnlineResults((prev) => (prev ? prev.filter((tr) => tr.sourceId !== src.id) : null));
@@ -1857,6 +1855,12 @@ export const MusicView: React.FC = () => {
         : selectedSourceId === 'all'
           ? 'EchoShelf Music'
           : sources.find((s) => s.id === selectedSourceId)?.name || 'EchoShelf Playlist';
+    const [{ exportTracksToJson, exportTracksToM3u }, { exportTextFile }, { sanitizeFilename }] =
+      await Promise.all([
+        import('../music/musicSources'),
+        import('../utils/exportHelper'),
+        import('../studio/audiobookBuilder'),
+      ]);
     const content =
       format === 'm3u'
         ? exportTracksToM3u(filteredTracks)
@@ -2271,7 +2275,7 @@ export const MusicView: React.FC = () => {
                 t={t}
                 onTabChange={setSourceCenterTab}
                 onClose={() => setShowSourceCenter(false)}
-                onInstallNativeSource={handleInstallNativeSource}
+                onInstallNativeSource={(id) => void handleInstallNativeSource(id)}
                 onOpenAddFlow={(tab, triggerLocalFile) => {
                   setSourceTab(tab);
                   setShowSourceCenter(false);
@@ -2282,11 +2286,11 @@ export const MusicView: React.FC = () => {
                     window.setTimeout(() => localFileInputRef.current?.click(), 50);
                   }
                 }}
-                onToggleSourceEnabled={handleToggleSourceEnabled}
+                onToggleSourceEnabled={(id) => void handleToggleSourceEnabled(id)}
                 onMoveSource={handleMoveSource}
                 onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
-                onApplyUpdate={handleApplySourceUpdate}
-                onRollbackSource={handleRollbackSource}
+                onApplyUpdate={(src) => void handleApplySourceUpdate(src)}
+                onRollbackSource={(src) => void handleRollbackSource(src)}
                 onRemoveSource={handleRequestRemoveSource}
                 onBatchEnable={handleBatchEnableSources}
                 onBatchDelete={handleBatchDeleteSources}
@@ -2690,12 +2694,17 @@ export const MusicView: React.FC = () => {
             onShufflePlay={handleShufflePlayTracks}
             onExportPlaylistM3u={(name, list) => {
               if (list.length === 0) return;
-              const safeName = sanitizeFilename(name) || 'playlist';
-              void exportTextFile(
-                `echoshelf-${safeName}.m3u`,
-                exportTracksToM3u(list),
-                'audio/x-mpegurl;charset=utf-8'
-              ).then((result) => {
+              void Promise.all([
+                import('../music/musicSources'),
+                import('../utils/exportHelper'),
+                import('../studio/audiobookBuilder'),
+              ]).then(async ([{ exportTracksToM3u }, { exportTextFile }, { sanitizeFilename }]) => {
+                const safeName = sanitizeFilename(name) || 'playlist';
+                const result = await exportTextFile(
+                  `echoshelf-${safeName}.m3u`,
+                  exportTracksToM3u(list),
+                  'audio/x-mpegurl;charset=utf-8'
+                );
                 if (result === 'cancelled') return;
                 notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
               });
@@ -2738,7 +2747,7 @@ export const MusicView: React.FC = () => {
             onPromoteSourcePlatform={handlePromoteSourcePlatform}
             onMoveSource={handleMoveSource}
             onCheckSourceUpdate={(src) => void handleCheckSourceUpdate(src)}
-            onApplySourceUpdate={handleApplySourceUpdate}
+            onApplySourceUpdate={(src) => void handleApplySourceUpdate(src)}
             onProbeSourceLive={(src) => void handleProbeSourceLive(src)}
             onCopySourceUrl={handleCopySourceUrl}
             onRefreshSource={(src) => void handleRefreshSource(src)}

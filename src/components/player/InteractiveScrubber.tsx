@@ -46,12 +46,12 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
   }, []);
 
   return (
-    <div className="relative flex items-center h-7 select-none group">
+    <div className="relative flex items-center h-9 select-none group" data-echo-scrubber="true">
       {/* Floating high-contrast time tooltip while scrubbing */}
       {scrubbing && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-7 z-20 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[11px] font-semibold font-tabular shadow-lg whitespace-nowrap"
+          className="pointer-events-none absolute -top-6 z-20 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[11px] font-semibold font-tabular shadow-lg whitespace-nowrap"
           style={{
             left: `${clampedBubbleLeftPct}%`,
             backgroundColor: 'var(--text-primary)',
@@ -62,9 +62,10 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         </div>
       )}
 
-      {/* Visual track (thickens 4px -> 7px during scrub) */}
+      {/* Visual track (thickens 4px -> 7px during scrub; strictly centered vertically across WebKit/Blink) */}
       <div
         aria-hidden="true"
+        data-echo-scrubber-track="true"
         className="w-full rounded-full overflow-hidden transition-[height] duration-150"
         style={{
           height: scrubbing ? '7px' : '4px',
@@ -80,16 +81,17 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         />
       </div>
 
-      {/* Visual thumb */}
+      {/* Visual thumb (strictly centered on track via top:50% + translate(-50%,-50%)) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full shadow-md transition-transform duration-150"
+        data-echo-scrubber-thumb="true"
+        className="pointer-events-none absolute top-1/2 rounded-full shadow-md transition-transform duration-150"
         style={{
           left: `${pct}%`,
-          width: '14px',
-          height: '14px',
+          width: '16px',
+          height: '16px',
           backgroundColor: accentColor,
-          transform: `translate(-50%, -50%) scale(${scrubbing ? 1.28 : 0.92})`,
+          transform: `translate(-50%, -50%) scale(${scrubbing ? 1.25 : 1})`,
           border: '2px solid var(--bg-app)',
         }}
       />

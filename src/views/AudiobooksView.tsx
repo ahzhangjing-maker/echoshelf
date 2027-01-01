@@ -1456,7 +1456,7 @@ export const AudiobooksView: React.FC = () => {
 
       {/* Filter Pills (Collections & Status) + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+        <div className="no-scrollbar echo-scroll-fade-x flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-5 sm:pr-0 min-w-0">
           {(
             [
               { id: 'all', label: t('audiobooks.filterAll'), count: filterCounts.all },

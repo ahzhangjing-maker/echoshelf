@@ -567,7 +567,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   triggerHaptic('selection');
                   setActiveSection(item.id);
                 }}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left"
+                className={`${
+                  item.id === 'shortcuts' ? 'hidden md:flex' : 'flex'
+                } items-center justify-between gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-xs sm:text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors text-left`}
                 style={
                   active
                     ? {

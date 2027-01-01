@@ -384,10 +384,13 @@ body,
   background: var(--text-muted);
 }
 
-/* Custom Range Input */
+/* Custom Range Input (WebKit/Blink/Gecko vertically aligned without margin-top drift) */
 input[type="range"].echo-slider {
   -webkit-appearance: none;
   appearance: none;
+  height: 20px;
+  padding: 0;
+  margin: 0;
   background: transparent;
   cursor: pointer;
 }
@@ -815,16 +818,14 @@ a,
   .echo-scroll-fade-x {
     -webkit-mask-image: linear-gradient(
       to right,
-      transparent 0,
-      #000 10px,
-      #000 calc(100% - 18px),
+      #000 0,
+      #000 calc(100% - 22px),
       transparent 100%
     );
     mask-image: linear-gradient(
       to right,
-      transparent 0,
-      #000 10px,
-      #000 calc(100% - 18px),
+      #000 0,
+      #000 calc(100% - 22px),
       transparent 100%
     );
   }
@@ -833,7 +834,7 @@ a,
 @media (pointer: coarse) {
   input[type="range"].echo-slider,
   input[type="range"].echo-reader-slider {
-    height: 6px;
+    height: 36px;
   }
 
   input[type="range"].echo-slider::-webkit-slider-runnable-track,

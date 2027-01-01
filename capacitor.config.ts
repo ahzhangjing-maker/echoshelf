@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   ios: {
-    contentInset: 'automatic',
+    contentInset: 'never',
     allowsLinkPreview: false,
     backgroundColor: '#F7F3EB',
     preferredContentMode: 'mobile',

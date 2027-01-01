@@ -966,7 +966,7 @@ const AppShell: React.FC = () => {
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
-            className="no-scrollbar flex items-center gap-1 min-w-0 max-w-full overflow-x-auto overscroll-x-contain pt-1 pb-2 mb-3.5 border-b"
+            className="no-scrollbar echo-scroll-fade-x flex items-center gap-1 min-w-0 max-w-full overflow-x-auto overscroll-x-contain pt-1 pb-2 pr-5 sm:pr-0 mb-3.5 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {subNavItems.map((sub) => {

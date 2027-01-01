@@ -448,7 +448,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
         {/* Unified Frosted Search, Filter, Sort, Density & View Mode Control Bar */}
         <div className="echo-glass-bar rounded-2xl p-2.5 sm:p-3 space-y-2.5">
           <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 2xl:pb-0">
+          <div className="no-scrollbar echo-scroll-fade-x flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-5 sm:pr-0 2xl:pb-0">
             {filterChips.map((chip) => (
               <button
                 key={chip.id}
@@ -537,8 +537,8 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="echo-input-wrap !h-8 flex-1 min-w-0 w-full sm:min-w-[180px] sm:max-w-[260px]">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full min-w-0">
+            <div className="echo-input-wrap !h-9 sm:!h-8 w-full sm:flex-1 min-w-0 sm:min-w-[180px] sm:max-w-[260px]">
               <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"
@@ -552,7 +552,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 }}
                 placeholder={t('shelf.searchPlaceholder')}
                 aria-label={t('shelf.searchAria')}
-                className="bg-transparent text-xs sm:text-sm outline-none w-full"
+                className="bg-transparent text-xs sm:text-sm outline-none w-full min-w-0"
                 style={{ color: 'var(--text-primary)' }}
               />
               {query && (
@@ -568,29 +568,30 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
               )}
             </div>
 
-            {/* Sort dropdown */}
-            <div
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs shrink-0"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as ShelfSortKey)}
-                aria-label={t('shelf.sortAria')}
-                className="bg-transparent outline-none cursor-pointer text-xs font-medium"
-                style={{ color: 'var(--text-secondary)' }}
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+              {/* Sort dropdown */}
+              <div
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs shrink-0 flex-1 sm:flex-initial min-w-0"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
               >
-                <option value="recent">{t('shelf.sortRecent')}</option>
-                <option value="added">{t('shelf.sortAdded')}</option>
-                <option value="title">{t('shelf.sortTitle')}</option>
-                <option value="progress">{t('shelf.sortProgress')}</option>
-                <option value="duration">{t('shelf.sortDuration')}</option>
-              </select>
-            </div>
+                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as ShelfSortKey)}
+                  aria-label={t('shelf.sortAria')}
+                  className="bg-transparent outline-none cursor-pointer text-xs font-medium min-w-0 w-full sm:w-auto"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <option value="recent">{t('shelf.sortRecent')}</option>
+                  <option value="added">{t('shelf.sortAdded')}</option>
+                  <option value="title">{t('shelf.sortTitle')}</option>
+                  <option value="progress">{t('shelf.sortProgress')}</option>
+                  <option value="duration">{t('shelf.sortDuration')}</option>
+                </select>
+              </div>
 
             {/* Cover Density Toggle (Large / Standard / Compact) — Grid mode */}
             {viewMode === 'grid' && (
@@ -701,6 +702,7 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <span>{t('shelf.newCollection')}</span>
               </button>
             )}
+            </div>
           </div>
         </div>
 

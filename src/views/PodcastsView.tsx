@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { transcribeAudioWithAi } from '../ai/customAiApi';
 import { BookCover } from '../components/BookCover';
 import { PodcastUpNextPanel } from '../components/podcasts/PodcastUpNextPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
@@ -37,7 +36,6 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
-import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
 import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
 import {
@@ -159,6 +157,7 @@ export const PodcastsView: React.FC = () => {
         showToast(t('podcasts.transcribeNoAudio'), 'warning');
         return;
       }
+      const { transcribeAudioWithAi } = await import('../ai/customAiApi');
       const text = await transcribeAudioWithAi(settings.aiConfig, blob, `${ch.id}.mp3`);
       setTranscriptByKey((prev) => ({ ...prev, [noteKey]: text.trim() }));
       setExpandedNotesKey(noteKey);
@@ -669,6 +668,7 @@ export const PodcastsView: React.FC = () => {
   };
 
   const handleExportOpml = async () => {
+    const { exportPodcastsToOpml } = await import('../sources/opmlParser');
     const opml = exportPodcastsToOpml(podcastBooks);
     const result = await exportTextFile(
       'echoshelf-podcasts.opml',
@@ -688,6 +688,7 @@ export const PodcastsView: React.FC = () => {
     setImportingOpml(true);
     try {
       const text = await file.text();
+      const { parseOpmlFeeds } = await import('../sources/opmlParser');
       const feeds = parseOpmlFeeds(text);
       if (feeds.length === 0) {
         setImportError(t('podcasts.opmlNoFeedsError'));

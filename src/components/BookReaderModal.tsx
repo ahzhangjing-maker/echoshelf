@@ -707,6 +707,11 @@ export const BookReaderModal: React.FC = () => {
         window.setTimeout(() => searchInputRef.current?.focus(), 30);
         return;
       }
+      if (e.key === 'F3' && activeSearchHighlight && searchHits.length > 0) {
+        e.preventDefault();
+        handleNavigateSearchHit(e.shiftKey ? -1 : 1);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         if (quotePayload) {
@@ -829,6 +834,7 @@ export const BookReaderModal: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeSearchHighlight,
     book,
     chapterIndex,
     chromeHidden,
@@ -840,9 +846,11 @@ export const BookReaderModal: React.FC = () => {
     goNextPage,
     goPrevPage,
     goToChapter,
+    handleNavigateSearchHit,
     prefs.fontSize,
     prefs.viewMode,
     quotePayload,
+    searchHits.length,
     showAmbient,
     showDrawer,
     showSettings,

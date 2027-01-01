@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Compass,
   Globe,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import type { I18nKey } from '../i18n/zh';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import { isTauriDesktop } from '../utils/nativeFetch';
@@ -103,12 +104,15 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, recordingKey, settings.shortcuts, showToast, updateSettings, t]);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalEscape(open && !recordingKey, onClose);
+  useModalFocusTrap(open && !recordingKey, dialogRef);
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

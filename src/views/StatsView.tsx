@@ -27,7 +27,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
@@ -67,8 +67,11 @@ import {
   getPastDateKeys,
   getTodayDateKey,
 } from '../utils/format';
-import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
-import { CrossPillarAnalyticsCard } from './stats/CrossPillarAnalyticsCard';
+const CrossPillarAnalyticsCard = lazy(() =>
+  import('./stats/CrossPillarAnalyticsCard').then((m) => ({
+    default: m.CrossPillarAnalyticsCard,
+  }))
+);
 import { StatsOverview } from './stats/StatsOverview';
 
 /**
@@ -187,6 +190,9 @@ const StatsLiveDashboard: React.FC = () => {
         .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt))
         .slice(0, 3)
         .map((b) => b.title);
+      const { generateListeningReportPosterBlob } = await import(
+        '../utils/listeningReportPoster'
+      );
       const blob = await generateListeningReportPosterBlob({
         totalSeconds: summary.totalSeconds,
         streakDays: summary.streak,
@@ -876,7 +882,9 @@ export const StatsView: React.FC = () => {
       </header>
 
       <StatsLiveDashboard />
-      <CrossPillarAnalyticsCard />
+      <Suspense fallback={null}>
+        <CrossPillarAnalyticsCard />
+      </Suspense>
 
       {/* Local Data Backup & Restore */}
       <section

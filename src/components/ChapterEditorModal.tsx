@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import {
   ArrowDown,
   ArrowUp,
@@ -38,7 +39,9 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
   const [editingTextValue, setEditingTextValue] = useState('');
   const [isLoadingText, setIsLoadingText] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
+  useModalFocusTrap(Boolean(book), dialogRef);
   useModalEscape(Boolean(book), () => {
     if (editingTextIndex !== null) {
       setEditingTextIndex(null);
@@ -154,6 +157,7 @@ export const ChapterEditorModal: React.FC<ChapterEditorModalProps> = ({ book, on
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

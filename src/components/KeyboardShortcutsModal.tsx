@@ -1,7 +1,9 @@
 import type React from 'react';
+import { useRef } from 'react';
 import { BookOpen, Command, FileText, Keyboard, Music, X } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import type { I18nKey } from '../i18n';
 
 interface KeyboardShortcutsModalProps {
@@ -87,13 +89,16 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
   onClose,
 }) => {
   const { t } = useEchoShelf();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, dialogRef);
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[82] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Car,
   Pause,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { formatTime } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -59,8 +60,10 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
 }) => {
   const { t } = useEchoShelf();
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -124,6 +127,7 @@ export const DriveModeModal: React.FC<DriveModeModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('drive.title')}

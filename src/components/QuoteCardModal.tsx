@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Image as ImageIcon, X } from 'lucide-react';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import type { I18nKey } from '../i18n/zh';
 import {
   renderQuoteCardPngBlob,
@@ -31,7 +32,9 @@ const THEME_CHIPS: { id: QuoteCardTheme; labelKey: I18nKey; swatch: string }[] =
 ];
 
 export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalEscape(Boolean(payload), onClose);
+  useModalFocusTrap(Boolean(payload), dialogRef);
   const { resolvedLocale, t, showToast } = useEchoShelf();
   const [theme, setTheme] = useState<QuoteCardTheme>('paper');
   const [showNote, setShowNote] = useState(true);
@@ -112,6 +115,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({ payload, onClose
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[76] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

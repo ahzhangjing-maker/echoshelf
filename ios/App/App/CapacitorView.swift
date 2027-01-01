@@ -169,9 +169,152 @@ public class NativeTtsPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
     }
 }
 
+extension Notification.Name {
+    static let echoShelfOpenFile = Notification.Name("EchoShelfOpenFile")
+}
+
+/// Thread-safe queue for files handed to EchoShelf via iOS "Open In..." / Share Sheet,
+/// ensuring cold-start launches never drop a file before the WebView listener mounts.
+public final class PendingOpenFileStore {
+    public static let shared = PendingOpenFileStore()
+    private static let maxFileBytes = 80 * 1024 * 1024 // 80 MB safety cap
+
+    private let lock = NSLock()
+    private var queue: [[String: String]] = []
+
+    private init() {}
+
+    public func enqueue(fileURL: URL) {
+        let accessed = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey]),
+              (values.fileSize ?? 0) <= Self.maxFileBytes,
+              let data = try? Data(contentsOf: fileURL) else {
+            return
+        }
+        let name = fileURL.lastPathComponent.isEmpty ? "imported-file" : fileURL.lastPathComponent
+        let ext = fileURL.pathExtension.lowercased()
+        let mimeType = Self.mimeType(forExtension: ext)
+        let payload: [String: String] = [
+            "name": name,
+            "mimeType": mimeType,
+            "base64": data.base64EncodedString()
+        ]
+        lock.lock()
+        queue.append(payload)
+        lock.unlock()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .echoShelfOpenFile, object: nil, userInfo: payload)
+        }
+    }
+
+    public func drainAll() -> [[String: String]] {
+        lock.lock()
+        let items = queue
+        queue.removeAll()
+        lock.unlock()
+        return items
+    }
+
+    private static func mimeType(forExtension ext: String) -> String {
+        switch ext {
+        case "epub": return "application/epub+zip"
+        case "pdf": return "application/pdf"
+        case "txt": return "text/plain"
+        case "md", "markdown": return "text/markdown"
+        case "opml", "xml": return "application/xml"
+        case "mp3": return "audio/mpeg"
+        case "m4a", "m4b": return "audio/mp4"
+        case "wav": return "audio/wav"
+        case "flac": return "audio/flac"
+        case "ogg": return "audio/ogg"
+        default: return "application/octet-stream"
+        }
+    }
+}
+
+@objc(EchoShelfNativePlugin)
+public class EchoShelfNativePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "EchoShelfNativePlugin"
+    public let jsName = "EchoShelfNative"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setThemeStyle", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "consumePendingOpenFiles", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var openFileObserver: NSObjectProtocol?
+
+    @objc override public func load() {
+        openFileObserver = NotificationCenter.default.addObserver(
+            forName: .echoShelfOpenFile,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            let items = PendingOpenFileStore.shared.drainAll()
+            for item in items {
+                self.notifyListeners("openFile", data: item)
+            }
+        }
+    }
+
+    deinit {
+        if let observer = openFileObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    @objc func setThemeStyle(_ call: CAPPluginCall) {
+        let theme = call.getString("theme") ?? "paper"
+        DispatchQueue.main.async { [weak self] in
+            if let vc = self?.bridge?.viewController as? EchoShelfBridgeViewController {
+                vc.applyEchoShelfTheme(theme)
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func consumePendingOpenFiles(_ call: CAPPluginCall) {
+        let items = PendingOpenFileStore.shared.drainAll()
+        call.resolve(["files": items])
+    }
+}
+
 public class EchoShelfBridgeViewController: CAPBridgeViewController {
+    private var echoStatusBarStyle: UIStatusBarStyle = .darkContent
+
+    public override var preferredStatusBarStyle: UIStatusBarStyle {
+        echoStatusBarStyle
+    }
+
+    public func applyEchoShelfTheme(_ theme: String) {
+        let bgColor: UIColor
+        switch theme {
+        case "vinyl":
+            echoStatusBarStyle = .lightContent
+            bgColor = UIColor(red: 20/255, green: 21/255, blue: 24/255, alpha: 1.0) // #141518
+        case "sepia":
+            echoStatusBarStyle = .darkContent
+            bgColor = UIColor(red: 239/255, green: 244/255, blue: 238/255, alpha: 1.0) // #EFF4EE
+        default:
+            echoStatusBarStyle = .darkContent
+            bgColor = UIColor(red: 247/255, green: 243/255, blue: 235/255, alpha: 1.0) // #F7F3EB
+        }
+        view.backgroundColor = bgColor
+        view.window?.backgroundColor = bgColor
+        webView?.isOpaque = true
+        webView?.backgroundColor = bgColor
+        webView?.scrollView.backgroundColor = bgColor
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
     open override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NativeTtsPlugin())
+        bridge?.registerPluginInstance(EchoShelfNativePlugin())
     }
 }
 

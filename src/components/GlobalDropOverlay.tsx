@@ -5,10 +5,12 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { BrandLogo } from './BrandLogo';
 import type { Book } from '../types/book';
 import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
+import { subscribeNativeOpenFiles } from '../utils/nativeBridgeIos';
+import { triggerHaptic } from '../utils/haptics';
 import { parseSingleBookBundle } from '../storage/singleBookBundle';
 
 const AUDIO_EXTS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'];
-const EBOOK_EXTS = ['.txt', '.epub', '.pdf', '.docx', '.mobi'];
+const EBOOK_EXTS = ['.txt', '.md', '.markdown', '.epub', '.pdf', '.docx', '.mobi'];
 
 export const GlobalDropOverlay: React.FC = () => {
   const { activeTab, addBook, importSingleBookBundle, showToast, t } = useEchoShelf();
@@ -50,11 +52,14 @@ export const GlobalDropOverlay: React.FC = () => {
       const zipAudioFiles: File[] = [];
       const ebookFiles: File[] = [];
       const bundleFiles: File[] = [];
+      const opmlFiles: File[] = [];
 
       for (const f of files) {
         const lower = f.name.toLowerCase();
         if (lower.endsWith('.echoshelf.json')) {
           bundleFiles.push(f);
+        } else if (lower.endsWith('.opml')) {
+          opmlFiles.push(f);
         } else if (lower.endsWith('.zip')) {
           zipAudioFiles.push(f);
         } else if (AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
@@ -68,7 +73,8 @@ export const GlobalDropOverlay: React.FC = () => {
         audioFiles.length === 0 &&
         zipAudioFiles.length === 0 &&
         ebookFiles.length === 0 &&
-        bundleFiles.length === 0
+        bundleFiles.length === 0 &&
+        opmlFiles.length === 0
       ) {
         showToast(t('drop.unsupportedFileTypeDropMp3'), 'warning');
         return;
@@ -81,7 +87,7 @@ export const GlobalDropOverlay: React.FC = () => {
           zipAudioFiles.length > 0 ||
           ebookFiles.some((f) => {
             const l = f.name.toLowerCase();
-            return l.endsWith('.txt') || l.endsWith('.epub');
+            return l.endsWith('.txt') || l.endsWith('.md') || l.endsWith('.markdown') || l.endsWith('.epub');
           });
         const needsEbookParsers = ebookFiles.some((f) => {
           const l = f.name.toLowerCase();
@@ -115,14 +121,37 @@ export const GlobalDropOverlay: React.FC = () => {
           const lower = f.name.toLowerCase();
           setBusyText(t('drop.parsing', { p0: f.name }));
           let book: Book | null = null;
-          if (lower.endsWith('.txt') && localImportMod) book = await localImportMod.importTxtFile(f);
-          else if (lower.endsWith('.epub') && localImportMod) book = await localImportMod.importEpubFile(f);
+          if ((lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.markdown')) && localImportMod) {
+            book = await localImportMod.importTxtFile(f);
+          } else if (lower.endsWith('.epub') && localImportMod) book = await localImportMod.importEpubFile(f);
           else if (lower.endsWith('.docx') && ebookParsersMod) book = await ebookParsersMod.importDocxFile(f);
           else if (lower.endsWith('.pdf') && ebookParsersMod) book = await ebookParsersMod.importPdfFile(f);
           else if (lower.endsWith('.mobi') && ebookParsersMod) book = await ebookParsersMod.importMobiFile(f);
           if (book) {
             addBook(book, false);
             importedCount++;
+          }
+        }
+
+        if (opmlFiles.length > 0) {
+          const [{ parseOpmlFeeds }, { fetchAndParseRssBooks }] = await Promise.all([
+            import('../sources/opmlParser'),
+            import('../sources/rssParser'),
+          ]);
+          for (const ofile of opmlFiles) {
+            setBusyText(t('drop.parsing', { p0: ofile.name }));
+            const feeds = parseOpmlFeeds(await ofile.text());
+            for (const feed of feeds) {
+              try {
+                const imported = await fetchAndParseRssBooks(feed.xmlUrl);
+                for (const b of imported) {
+                  addBook(b, false);
+                  importedCount++;
+                }
+              } catch {
+                // Skip unreachable RSS feeds in batch OPML open-in
+              }
+            }
           }
         }
 
@@ -142,6 +171,7 @@ export const GlobalDropOverlay: React.FC = () => {
         }
 
         if (importedCount > 0 && bundleFiles.length === 0) {
+          triggerHaptic('success');
           showToast(t('drop.importedBookSViaDrag', { p0: importedCount }), 'success');
         }
       } catch (err) {
@@ -161,6 +191,11 @@ export const GlobalDropOverlay: React.FC = () => {
       void processFiles(launchedFiles);
     });
 
+    const unsubscribeIosOpenFile = subscribeNativeOpenFiles((file) => {
+      showToast(t('pwa.fileOpening', { name: file.name }), 'info');
+      void processFiles([file]);
+    });
+
     const onDrop = async (e: DragEvent) => {
       if (isTabSelfHandled() || !hasFiles(e)) return;
       e.preventDefault();
@@ -174,6 +209,7 @@ export const GlobalDropOverlay: React.FC = () => {
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     return () => {
+      unsubscribeIosOpenFile();
       dragCounterRef.current = 0;
       setIsDragging(false);
       window.removeEventListener('dragenter', onDragEnter);

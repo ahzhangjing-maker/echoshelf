@@ -140,6 +140,7 @@ export interface EchoShelfContextValue {
   // Offline Chapter Audio Cache
   cachingChapterKey: string | null;
   cacheChapterAudio: (bookId: string, chapterIndex: number) => Promise<boolean>;
+  uncacheChapterAudio?: (bookId: string, chapterIndex: number) => Promise<boolean>;
 
   // Voice Presets
   saveVoicePreset: (preset: VoicePreset) => void;

@@ -37,6 +37,6 @@ UpgradeBehavior: install
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.4.2/EchoShelf_3.4.2_x64-setup.exe
-    InstallerSha256: 3610BC57D0DE50D00F2071C34968D6E9FE1631474252FEAA92E03D3D554D44E3
+    InstallerSha256: 7B922BC1A9CB7231DF940E366464DD59D2B44485F0E8C232AE5389DFFDEC2CDE
 ManifestType: singleton
 ManifestVersion: 1.6.0

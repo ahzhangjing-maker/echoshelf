@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: sync-life-guide
@@ -29,7 +30,9 @@ jobs:
       - name: Sync HowToLiveBetter chapters
         run: node scripts/sync-how-to-live-better.mjs
 
-      - name: Commit updated guide if changed
+      - name: Open a PR when the guide changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if git diff --quiet public/books/how-to-live-better.json; then
             echo "No upstream changes detected."
@@ -37,7 +40,12 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="chore/sync-howtolivebetter-${{ github.run_id }}"
+          git checkout -b "$BRANCH"
           git add public/books/how-to-live-better.json
           git commit -m "chore(books): sync HowToLiveBetter to latest upstream"
-          git pull --rebase origin main
-          git push
+          git push origin "$BRANCH"
+          gh pr create \
+            --head "$BRANCH" \
+            --title "chore(books): sync HowToLiveBetter guide" \
+            --body "Automated upstream sync of \`public/books/how-to-live-better.json\`."

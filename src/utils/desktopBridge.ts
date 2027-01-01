@@ -9,6 +9,7 @@ export type NativeTrayAction =
   | 'next-chapter'
   | 'skip-back'
   | 'skip-forward'
+  | 'seek-to'
   | 'show-main'
   | 'stop';
 
@@ -452,4 +453,70 @@ export async function synthesizeNativeNeuralTts(params: {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/mpeg' });
+}
+
+export interface DesktopOpenFilePayload {
+  name: string;
+  mimeType: string;
+  base64: string;
+}
+
+function decodeDesktopOpenFile(payload: DesktopOpenFilePayload): File | null {
+  if (!payload || !payload.name || typeof payload.base64 !== 'string') return null;
+  try {
+    const bin = atob(payload.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return new File([bytes], payload.name, {
+      type: payload.mimeType || 'application/octet-stream',
+      lastModified: Date.now(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Subscribes to files opened via desktop OS file association / CLI args
+ * (both live single-instance events and cold-start pending files).
+ */
+export function subscribeDesktopOpenFiles(onFile: (file: File) => void): () => void {
+  if (!isTauriDesktop()) return () => {};
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+
+  void (async () => {
+    try {
+      const [{ listen }, { invoke }] = await Promise.all([
+        import('@tauri-apps/api/event'),
+        import('@tauri-apps/api/core'),
+      ]);
+      if (disposed) return;
+      unlisten = await listen<DesktopOpenFilePayload>('echoshelf://open-file', (ev) => {
+        if (disposed || !ev.payload) return;
+        const file = decodeDesktopOpenFile(ev.payload);
+        if (file) onFile(file);
+      });
+      if (disposed) {
+        unlisten();
+        unlisten = null;
+        return;
+      }
+      const pending = await invoke<DesktopOpenFilePayload[]>('consume_pending_desktop_open_files');
+      if (disposed || !Array.isArray(pending)) return;
+      for (const item of pending) {
+        const file = decodeDesktopOpenFile(item);
+        if (file) onFile(file);
+      }
+    } catch {
+      // Ignore on older desktop binaries without desktop open-file command
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
 }

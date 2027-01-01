@@ -26,6 +26,7 @@ interface ReaderDrawerProps {
   visibleChapters: { ch: Book['chapters'][number]; idx: number }[];
   highlights: ReaderHighlight[];
   onExportHighlightsMd: () => void;
+  onExportHighlightsObsidian?: () => void;
   onRemoveHighlight: (chapterIndex: number, paragraphIndex: number) => void;
   searchQuery: string;
   onChangeSearchQuery: (q: string) => void;
@@ -34,7 +35,10 @@ interface ReaderDrawerProps {
   searchRan: boolean;
   searchHits: ReaderSearchHit[];
   onRunSearch: () => void;
-  onGoToChapter: (idx: number, opts?: { jumpPara?: number; startAtEnd?: boolean }) => void;
+  onGoToChapter: (
+    idx: number,
+    opts?: { jumpPara?: number; startAtEnd?: boolean; fromSearchHitIndex?: number }
+  ) => void;
   tokens: ReaderThemeTokens;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
 }
@@ -74,6 +78,7 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
     visibleChapters,
     highlights,
     onExportHighlightsMd,
+    onExportHighlightsObsidian,
     onRemoveHighlight,
     searchQuery,
     onChangeSearchQuery,
@@ -236,19 +241,37 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
               <span className="text-[11px]" style={{ color: tokens.muted }}>
                 {highlights.length}
               </span>
-              <button
-                type="button"
-                onClick={onExportHighlightsMd}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: tokens.bg,
-                  color: tokens.text,
-                  border: `1px solid ${tokens.border}`,
-                }}
-              >
-                <Download className="w-3 h-3 text-[var(--accent-text)]" />
-                <span>{t('reader.exportNotesMd')}</span>
-              </button>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onExportHighlightsMd}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: tokens.bg,
+                    color: tokens.text,
+                    border: `1px solid ${tokens.border}`,
+                  }}
+                >
+                  <Download className="w-3 h-3 text-[var(--accent-text)]" />
+                  <span>{t('reader.exportNotesMd')}</span>
+                </button>
+                {onExportHighlightsObsidian && (
+                  <button
+                    type="button"
+                    onClick={onExportHighlightsObsidian}
+                    title="Obsidian Callout Markdown"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-85"
+                    style={{
+                      backgroundColor: tokens.bg,
+                      color: tokens.text,
+                      border: `1px solid ${tokens.border}`,
+                    }}
+                  >
+                    <Download className="w-3 h-3 text-[var(--brand-coral)]" />
+                    <span>Obsidian</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
           <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
@@ -410,7 +433,10 @@ export const ReaderDrawer: React.FC<ReaderDrawerProps> = React.memo(
                     key={`${hit.chapterIndex}-${hit.paragraphIndex}-${idx}`}
                     type="button"
                     onClick={() =>
-                      onGoToChapter(hit.chapterIndex, { jumpPara: hit.paragraphIndex })
+                      onGoToChapter(hit.chapterIndex, {
+                        jumpPara: hit.paragraphIndex,
+                        fromSearchHitIndex: idx,
+                      })
                     }
                     className="w-full text-left rounded-xl border p-2.5 space-y-1 cursor-pointer transition-colors hover:opacity-90"
                     style={{

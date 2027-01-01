@@ -6,6 +6,7 @@ import { ensureLocaleLoaded, isLocaleLoaded, resolveLocale, translate } from '..
 import { setRuntimeLocale } from '../i18n/bilingual';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { toggleDesktopMiniBar } from '../utils/desktopBridge';
+import { syncNativeThemeStyle } from '../utils/nativeBridgeIos';
 
 function hexToRgb(hex: string): [number, number, number] | null {
   const m = hex.trim().match(/^#([0-9a-fA-F]{6})$/);
@@ -145,6 +146,7 @@ export function useUiShell(settings: PlayerSettings, toast: ToastCenter) {
         resolvedTheme === 'vinyl' ? '#17191D' : resolvedTheme === 'sepia' ? '#345448' : '#4F46E5'
       );
     }
+    syncNativeThemeStyle(resolvedTheme);
 
     if (themeChanged) {
       void root.offsetHeight;

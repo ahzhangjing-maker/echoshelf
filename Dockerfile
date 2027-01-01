@@ -2,7 +2,7 @@
 
 # Frontend build is architecture-independent; run it on BUILDPLATFORM so the
 # arm64 image does not spend minutes running npm ci + vite under QEMU emulation.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./

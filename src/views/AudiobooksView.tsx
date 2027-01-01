@@ -26,26 +26,13 @@ import {
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { resolveEffectiveBookRates } from '../context/bookSpeedHelpers';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { BookCover } from '../components/BookCover';
 import { AudiobookContinueHero } from '../components/audiobooks/AudiobookContinueHero';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
-import {
-  AUDIO_EXTENSIONS,
-  importLocalAudioFiles,
-  importLocalAudioZip,
-  isAudiobookZipFile,
-} from '../parsers/localImport';
-import {
-  type AbsItemSummary,
-  type AbsLibraryInfo,
-  fetchAudiobookshelfItems,
-  importAudiobookshelfItemToBook,
-  testAudiobookshelfConnection,
-} from '../sources/audiobookshelfProvider';
-import { LibriVoxSearchError } from '../sources/librivoxProvider';
+import type { AbsItemSummary, AbsLibraryInfo } from '../sources/audiobookshelfProvider';
 import { sourceRegistry } from '../sources/registry';
 import type { CatalogBookItem } from '../sources/types';
-import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import type { Book } from '../types/book';
 import {
   computeBookListeningMetrics,
@@ -53,9 +40,10 @@ import {
 } from '../utils/audioPlaybackHelpers';
 import { formatTime } from '../utils/format';
 import { pickRandomBook } from '../utils/randomBookPicker';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+import type { SourceHealthResult } from '../utils/sourceHealth';
 
-const LIBRIVOX_HEALTH_URL = RSS_PUBLIC_PRESETS.find((p) => p.id === 'librivox-latest')?.url ?? '';
+const AUDIO_EXTENSIONS = ['.mp3', '.m4b', '.m4a', '.wav', '.ogg', '.flac', '.aac', '.opus'] as const;
+const LIBRIVOX_HEALTH_URL = 'https://librivox.org/rss/latest_releases';
 
 const LIBRIVOX_SUGGESTION_KEYWORDS = [
   'Chinese',
@@ -126,6 +114,7 @@ export const AudiobooksView: React.FC = () => {
   const [sourceTab, setSourceTab] = useState<AudioSourceTab>('abs');
   const [busy, setBusy] = useState(false);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const importModalRef = useRef<HTMLElement | null>(null);
 
   // Audiobookshelf dedicated state (scoped to Audiobooks pillar only)
   const [absUrl, setAbsUrl] = useState(settings.audiobookshelfConfig?.serverUrl || '');
@@ -164,6 +153,7 @@ export const AudiobooksView: React.FC = () => {
   tRef.current = t;
 
   useModalEscape(showImportPanel, () => setShowImportPanel(false));
+  useModalFocusTrap(showImportPanel, importModalRef);
 
   useEffect(() => {
     if (!showImportPanel || sourceTab !== 'librivox' || lvLoadedOnceRef.current) return;
@@ -316,7 +306,7 @@ export const AudiobooksView: React.FC = () => {
     const audioFiles: File[] = [];
     for (const f of rawFiles) {
       const lower = f.name.toLowerCase();
-      if (isAudiobookZipFile(f)) {
+      if (lower.endsWith('.zip')) {
         zipFiles.push(f);
       } else if (AUDIO_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
         audioFiles.push(f);
@@ -329,6 +319,7 @@ export const AudiobooksView: React.FC = () => {
 
     setBusy(true);
     try {
+      const { importLocalAudioFiles, importLocalAudioZip } = await import('../parsers/localImport');
       let lastBook: Book | null = null;
       if (zipFiles.length > 0) {
         showToast(t('audiobooks.zipImportingToast'), 'info');
@@ -420,6 +411,9 @@ export const AudiobooksView: React.FC = () => {
     setSourceError(null);
     setAbsTesting(true);
     try {
+      const { fetchAudiobookshelfItems, testAudiobookshelfConnection } = await import(
+        '../sources/audiobookshelfProvider'
+      );
       const res = await testAudiobookshelfConnection(absUrl, absToken);
       setAbsLibraries(res.libraries);
       const nextLibId =
@@ -473,6 +467,7 @@ export const AudiobooksView: React.FC = () => {
     setAbsLoadingItems(true);
     setSourceError(null);
     try {
+      const { fetchAudiobookshelfItems } = await import('../sources/audiobookshelfProvider');
       const items = await fetchAudiobookshelfItems(absUrl, absToken, libraryId, q);
       if (seq !== absLoadSeqRef.current) return;
       setAbsItems(items);
@@ -497,6 +492,7 @@ export const AudiobooksView: React.FC = () => {
     setAbsImportingId(item.id);
     setSourceError(null);
     try {
+      const { importAudiobookshelfItemToBook } = await import('../sources/audiobookshelfProvider');
       const book = await importAudiobookshelfItemToBook(absUrl, absToken, item.id);
       addBook(book, false);
       showToast(
@@ -524,6 +520,7 @@ export const AudiobooksView: React.FC = () => {
       lvLoadedOnceRef.current = true;
     } catch (err) {
       if (seq !== lvSearchSeqRef.current) return;
+      const { LibriVoxSearchError } = await import('../sources/librivoxProvider');
       if (err instanceof LibriVoxSearchError) {
         setLvItems(err.fallbackItems);
         lvLoadedOnceRef.current = true;
@@ -604,6 +601,7 @@ export const AudiobooksView: React.FC = () => {
       return next;
     });
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(urls, (url, result) => {
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
@@ -745,6 +743,7 @@ export const AudiobooksView: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
         >
         <section
+          ref={importModalRef}
           className="echo-modal-panel w-full max-w-3xl max-h-[85dvh] overflow-y-auto p-5 space-y-4"
           style={{
             backgroundColor: 'var(--bg-surface)',

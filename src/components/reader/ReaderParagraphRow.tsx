@@ -64,7 +64,39 @@ export interface ReaderParagraphRowProps {
   bionicReading?: boolean;
   paragraphIndent?: boolean;
   cjkSpacing?: boolean;
+  searchHighlight?: string;
   t: (key: I18nKey, params?: Record<string, string | number>) => string;
+}
+
+function renderHighlightedText(text: string, query?: string): React.ReactNode {
+  const q = query?.trim();
+  if (!q) return text;
+  const lower = text.toLowerCase();
+  const needle = q.toLowerCase();
+  if (!lower.includes(needle)) return text;
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  let matchIdx = lower.indexOf(needle, cursor);
+  let key = 0;
+  while (matchIdx !== -1) {
+    if (matchIdx > cursor) {
+      nodes.push(text.slice(cursor, matchIdx));
+    }
+    nodes.push(
+      <mark
+        key={key++}
+        className="px-0.5 rounded bg-amber-300/75 text-inherit font-semibold"
+      >
+        {text.slice(matchIdx, matchIdx + needle.length)}
+      </mark>
+    );
+    cursor = matchIdx + needle.length;
+    matchIdx = lower.indexOf(needle, cursor);
+  }
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes;
 }
 
 export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
@@ -99,6 +131,7 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
     bionicReading,
     paragraphIndent = true,
     cjkSpacing = false,
+    searchHighlight,
     t,
   }) => {
     const displayPara = cjkSpacing ? applyCjkSpacing(para) : para;
@@ -148,14 +181,14 @@ export const ReaderParagraphRow: React.FC<ReaderParagraphRowProps> = React.memo(
             textIndent: paragraphIndent && para.length > 40 ? '2em' : undefined,
           }}
         >
-          {bionicReading
+          {bionicReading && !searchHighlight
             ? splitBionicSegments(displayPara).map((seg, si) => (
                 <React.Fragment key={si}>
                   {seg.bold && <strong className="font-bold">{seg.bold}</strong>}
                   {seg.rest}
                 </React.Fragment>
               ))
-            : displayPara}
+            : renderHighlightedText(displayPara, searchHighlight)}
         </p>
 
         {translation && (

@@ -94,6 +94,9 @@ const CommandPaletteModal = lazy(() =>
 const KeyboardShortcutsModal = lazy(() =>
   import('./components/KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal }))
 );
+const StorageManagerModal = lazy(() =>
+  import('./components/StorageManagerModal').then((m) => ({ default: m.StorageManagerModal }))
+);
 
 const AudiobooksView = lazy(() =>
   import('./views/AudiobooksView').then((m) => ({ default: m.AudiobooksView }))
@@ -265,6 +268,7 @@ const AppShell: React.FC = () => {
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showStorageManagerModal, setShowStorageManagerModal] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState<boolean>(() => {
     try {
@@ -304,6 +308,20 @@ const AppShell: React.FC = () => {
   );
   const podcastCount = useMemo(
     () => books.filter((b) => b.sourceKind === 'rss').length,
+    [books]
+  );
+  // Hoisted out of PRIMARY_PILLARS.map(): previously recomputed by books.filter()
+  // on every pillar iteration (5x per sidebar render). Mirrors podcastCount above.
+  const readingBookCount = useMemo(
+    () =>
+      books.filter(
+        (b) =>
+          b.sourceKind !== 'rss' &&
+          b.sourceKind !== 'local-audio' &&
+          b.sourceKind !== 'audiobookshelf' &&
+          b.sourceKind !== 'librivox' &&
+          b.sourceKind !== 'studio-synthesized'
+      ).length,
     [books]
   );
   const activePillar = resolveActivePillar(activeTab);
@@ -454,6 +472,10 @@ const AppShell: React.FC = () => {
         setShowShortcutsModal(false);
         return true;
       }
+      if (showStorageManagerModal) {
+        setShowStorageManagerModal(false);
+        return true;
+      }
       if (readerBookId) {
         closeBookReader();
         return true;
@@ -517,6 +539,7 @@ const AppShell: React.FC = () => {
     showAboutModal,
     showCommandPalette,
     showShortcutsModal,
+    showStorageManagerModal,
     showInstallModal,
     showOnboardingModal,
     showPreferencesModal,
@@ -642,14 +665,6 @@ const AppShell: React.FC = () => {
               const label = t(pillar.labelKey);
               const isPlayingPodcast = isPlaying && activeBook?.sourceKind === 'rss';
               const isPlayingAudiobook = isPlaying && activeBook?.sourceKind !== 'rss';
-              const readingBookCount = books.filter(
-                (b) =>
-                  b.sourceKind !== 'rss' &&
-                  b.sourceKind !== 'local-audio' &&
-                  b.sourceKind !== 'audiobookshelf' &&
-                  b.sourceKind !== 'librivox' &&
-                  b.sourceKind !== 'studio-synthesized'
-              ).length;
               const badge =
                 pillar.id === 'shelf'
                   ? readingBookCount
@@ -1061,6 +1076,7 @@ const AppShell: React.FC = () => {
                   onOpenAbout={() => setShowAboutModal(true)}
                   onOpenUpdate={() => setShowUpdateModal(true)}
                   onOpenInstall={!isRunningStandalone ? () => setShowInstallModal(true) : undefined}
+                  onOpenStorageManager={() => setShowStorageManagerModal(true)}
                   onReplayOnboarding={() => setShowOnboardingModal(true)}
                   updateInfo={updateInfo}
                   onUpdateInfoChange={(next) => setUpdateInfo(next)}
@@ -1199,12 +1215,19 @@ const AppShell: React.FC = () => {
             onOpenAbout={() => setShowAboutModal(true)}
             onOpenUpdate={() => setShowUpdateModal(true)}
             onOpenShortcuts={() => setShowShortcutsModal(true)}
+            onOpenStorageManager={() => setShowStorageManagerModal(true)}
           />
         )}
         {showShortcutsModal && (
           <KeyboardShortcutsModal
             open={showShortcutsModal}
             onClose={() => setShowShortcutsModal(false)}
+          />
+        )}
+        {showStorageManagerModal && (
+          <StorageManagerModal
+            open={showStorageManagerModal}
+            onClose={() => setShowStorageManagerModal(false)}
           />
         )}
       </Suspense>
@@ -1224,7 +1247,15 @@ const AppShell: React.FC = () => {
           }}
         >
           <span style={{ color: 'var(--accent-text)' }}>⚠️</span>
-          <span>{t('app.storageFull')}</span>
+          <span className="flex-1 min-w-0">{t('app.storageFull')}</span>
+          <button
+            type="button"
+            onClick={() => setShowStorageManagerModal(true)}
+            className="shrink-0 px-2.5 py-0.5 rounded-md font-semibold cursor-pointer hover:brightness-95"
+            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+          >
+            {t('app.manageCache')}
+          </button>
           <button
             type="button"
             onClick={dismissStorageError}

@@ -18,6 +18,7 @@ const tag = `v${pkg.version}`;
 
 const steps = [
   ['Version consistency', ['node', 'scripts/check-version-sync.mjs']],
+  ['Tauri CSP script hash', ['node', 'scripts/check-csp-hash.mjs']],
   ['Release manifests', ['node', 'scripts/sync-release-manifests.mjs']],
   ['Dependency audit', ['npm', 'audit', '--audit-level=high', '--registry=https://registry.npmjs.org']],
   ['Lint (Biome)', ['npm', 'run', 'lint']],

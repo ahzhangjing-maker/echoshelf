@@ -1,79 +1,50 @@
 import {
-  ArrowUpRight,
   BarChart3,
-  BookOpen,
   ChevronRight,
   Cloud,
   Compass,
-  Copy,
-  Download,
-  ExternalLink,
-  FolderOpen,
-  HardDriveDownload,
-  Headphones,
   Info,
   Keyboard,
-  Loader2,
-  Music,
   Palette,
-  Plus,
   Power,
   RefreshCw,
   RotateCcw,
-  Rss,
   Sliders,
   Sparkles,
-  Trash2,
-  Upload,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { SourceManagementCenter } from '../components/SourceManagementCenter';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { useMusicPlayer } from '../context/MusicPlayerContext';
 import { SUPPORTED_LOCALES } from '../i18n';
 import type { I18nKey } from '../i18n/zh';
-import { loadSavedBookSources, saveSavedBookSources } from '../sources/smartBookImport';
 import { DEFAULT_SETTINGS } from '../storage/libraryStore';
 import type { AccentPresetId, AppLocale, AppTheme, KeyboardShortcutMap } from '../types/book';
-import {
-  buildConfigBundle,
-  mergeAiConfigSafe,
-  mergeAudiobookshelfConfigSafe,
-  mergeBookSourcesForImport,
-  mergeMusicSourcesForImport,
-  parseConfigBundle,
-} from '../utils/configBundle';
-import {
-  listAuthorizedDesktopFolders,
-  quitDesktopApp,
-  revokeAuthorizedDesktopFolder,
-} from '../utils/desktopBridge';
-import {
-  pickAndImportDesktopFolder,
-  scanAndImportDesktopFolder,
-} from '../parsers/desktopFolderImport';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
-import { getTodayDateKey } from '../utils/format';
 import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import {
-  ALTSTORE_SOURCE_URL,
-  APP_VERSION,
-  type AvailableUpdateInfo,
-  checkForAppUpdate,
-  detectClientChannel,
-  isUpdateVersionIgnored,
-  RELEASES_LATEST_URL,
-  setIgnoredUpdateVersion,
-} from '../utils/updater';
-import { SettingsAiApiSection } from './settings/SettingsAiApiSection';
+import { APP_VERSION, type AvailableUpdateInfo } from '../utils/updater';
+
+const SettingsAiApiSection = lazy(() =>
+  import('./settings/SettingsAiApiSection').then((m) => ({
+    default: m.SettingsAiApiSection,
+  }))
+);
+const SettingsSourcesSection = lazy(() =>
+  import('./settings/SettingsSourcesSection').then((m) => ({
+    default: m.SettingsSourcesSection,
+  }))
+);
+const SettingsUpdateSection = lazy(() =>
+  import('./settings/SettingsUpdateSection').then((m) => ({
+    default: m.SettingsUpdateSection,
+  }))
+);
 
 export interface SettingsViewProps {
   updateInfo?: AvailableUpdateInfo | null;
   onOpenAbout: () => void;
   onOpenUpdate: () => void;
   onOpenInstall?: () => void;
+  onOpenStorageManager?: () => void;
   onReplayOnboarding: () => void;
   onUpdateInfoChange?: (info: AvailableUpdateInfo | null) => void;
 }
@@ -172,32 +143,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenAbout,
   onOpenUpdate,
   onOpenInstall,
+  onOpenStorageManager,
   onReplayOnboarding,
   onUpdateInfoChange,
 }) => {
-  const {
-    settings,
-    updateSettings,
-    showToast,
-    books,
-    addBook,
-    setActiveTab,
-    exportBackupPayload,
-    t,
-  } = useEchoShelf();
-  const { sources: musicSources, setSources: setMusicSources } = useMusicPlayer();
+  const { settings, updateSettings, showToast, setActiveTab, t } = useEchoShelf();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('basic');
   const [recordingKey, setRecordingKey] = useState<keyof KeyboardShortcutMap | null>(null);
-  const [isExportingBackup, setIsExportingBackup] = useState(false);
-  const [includeSecretsInBundle, setIncludeSecretsInBundle] = useState(false);
-  const [bookSourcesRevision, setBookSourcesRevision] = useState(0);
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
   const [localUpdateInfo, setLocalUpdateInfo] = useState<AvailableUpdateInfo | null>(
     updateInfo ?? null
   );
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const configBundleInputRef = useRef<HTMLInputElement | null>(null);
 
   const formatKeyLabel = (codeOrKey: string): string => {
     if (codeOrKey === 'Space') return t('settings.keySpace');
@@ -213,130 +170,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [updateInfo]);
 
   const isDesktop = isTauriDesktop();
-  const [authorizedFolders, setAuthorizedFolders] = useState<string[]>([]);
-  const [rescanningFolder, setRescanningFolder] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isDesktop || activeSection !== 'sources') return;
-    void listAuthorizedDesktopFolders().then(setAuthorizedFolders);
-  }, [isDesktop, activeSection]);
-
-  const handleRescanAuthorizedFolder = async (folderPath: string) => {
-    if (rescanningFolder) return;
-    setRescanningFolder(folderPath);
-    try {
-      const { books: scanned } = await scanAndImportDesktopFolder(folderPath);
-      const existingPaths = new Set<string>();
-      for (const b of books) {
-        for (const ch of b.chapters) {
-          if (ch.localFilePath) existingPaths.add(ch.localFilePath);
-        }
-      }
-      let added = 0;
-      let skipped = 0;
-      for (const b of scanned) {
-        const hasDup = b.chapters.some(
-          (ch) => ch.localFilePath && existingPaths.has(ch.localFilePath)
-        );
-        if (hasDup) {
-          skipped += 1;
-        } else {
-          addBook(b, false);
-          added += 1;
-        }
-      }
-      showToast(t('settings.rescanFolderResult', { added, skipped }), 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setRescanningFolder(null);
-    }
-  };
-
-  const handleAddAuthorizedFolder = async () => {
-    try {
-      const result = await pickAndImportDesktopFolder();
-      if (!result) return;
-      const next = await listAuthorizedDesktopFolders();
-      setAuthorizedFolders(next);
-      for (const b of result.books) {
-        addBook(b, false);
-      }
-      showToast(
-        t('settings.rescanFolderResult', { added: result.books.length, skipped: 0 }),
-        'success'
-      );
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    }
-  };
-
-  const handleRevokeAuthorizedFolder = async (folderPath: string) => {
-    try {
-      const remaining = await revokeAuthorizedDesktopFolder(folderPath);
-      setAuthorizedFolders(remaining);
-      showToast(t('settings.folderRevokedToast'), 'info');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), 'error');
-    }
-  };
-  const clientChannel = detectClientChannel();
-  const isIosClient = clientChannel === 'capacitor-ios';
   const currentUpdateInfo = localUpdateInfo ?? updateInfo ?? null;
   const updateAvailable = Boolean(currentUpdateInfo?.hasUpdate && !currentUpdateInfo?.ignored);
   const updateLatestVersion = currentUpdateInfo?.latestVersion || null;
-  const updateDownloadUrl =
-    currentUpdateInfo?.directDownloadUrl || currentUpdateInfo?.releaseUrl || RELEASES_LATEST_URL;
   const supportedLanguageCount = Math.max(1, SUPPORTED_LOCALES.length - 1);
 
   const applyUpdateInfo = (next: AvailableUpdateInfo | null) => {
     setLocalUpdateInfo(next);
     onUpdateInfoChange?.(next);
-  };
-
-  const handleCheckUpdate = async (force = false) => {
-    if (isCheckingUpdate) return;
-    setIsCheckingUpdate(true);
-    try {
-      const res = await checkForAppUpdate({ force });
-      const next: AvailableUpdateInfo = {
-        ...res,
-        ignored: res.hasUpdate && isUpdateVersionIgnored(res.latestVersion),
-      };
-      applyUpdateInfo(next);
-      if (!next.hasUpdate) {
-        showToast(t('settings.toastUpToDate', { version: APP_VERSION }), 'success');
-      } else if (next.ignored) {
-        showToast(t('settings.toastIgnored', { version: next.latestVersion }), 'info');
-      } else {
-        showToast(t('settings.toastFound', { version: next.latestVersion }), 'info');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('updateModal.checkFailed'), 'error');
-    } finally {
-      setIsCheckingUpdate(false);
-    }
-  };
-
-  const handleIgnoreUpdate = () => {
-    if (!updateLatestVersion) return;
-    setIgnoredUpdateVersion(updateLatestVersion);
-    applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: true } : null);
-    showToast(t('settings.toastIgnored', { version: updateLatestVersion }), 'info');
-  };
-
-  const handleRestoreUpdate = () => {
-    setIgnoredUpdateVersion(null);
-    applyUpdateInfo(currentUpdateInfo ? { ...currentUpdateInfo, ignored: false } : null);
-    showToast(t('settings.toastRestored'), 'info');
-  };
-
-  const handleCopyAltStoreSource = async () => {
-    const ok = await copyTextToClipboard(ALTSTORE_SOURCE_URL);
-    showToast(
-      ok ? t('settings.toastCopiedAltStore') : t('settings.toastCopyAltStoreFailed'),
-      ok ? 'success' : 'error'
-    );
   };
 
   const updateAiConfig = (partial: Partial<typeof settings.aiConfig>) => {
@@ -346,112 +187,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         ...partial,
       },
     });
-  };
-
-  const handleExportConfigBundle = async () => {
-    try {
-      const bundle = buildConfigBundle({
-        bookSources: loadSavedBookSources(),
-        musicSources,
-        aiConfig: settings.aiConfig,
-        audiobookshelfConfig: settings.audiobookshelfConfig,
-        includeSecrets: includeSecretsInBundle,
-      });
-      const json = JSON.stringify(bundle, null, 2);
-      const filename = `echoshelf-sources-ai-${getTodayDateKey()}.json`;
-      const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
-      if (result === 'cancelled') return;
-      const secretNote = includeSecretsInBundle
-        ? t('settings.secretNoteIncluded')
-        : t('settings.secretNoteRedacted');
-      showToast(
-        t('settings.exportedConfigToast', {
-          books: bundle.bookSources.length,
-          music: bundle.musicSources.length,
-          secretNote,
-        }),
-        'success'
-      );
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('settings.exportConfigFailed'), 'error');
-    }
-  };
-
-  const handleImportConfigBundle = async (file: File) => {
-    try {
-      const text = await file.text();
-      const bundle = parseConfigBundle(text);
-
-      const bookMerge = mergeBookSourcesForImport(loadSavedBookSources(), bundle.bookSources);
-      if (bookMerge.added > 0) {
-        saveSavedBookSources(bookMerge.merged);
-        setBookSourcesRevision((v) => v + 1);
-      }
-
-      const musicMerge = mergeMusicSourcesForImport(musicSources, bundle.musicSources);
-      if (musicMerge.added > 0) {
-        setMusicSources(musicMerge.merged);
-      }
-
-      const nextPatch: Partial<typeof settings> = {};
-      if (bundle.aiConfig) {
-        nextPatch.aiConfig = mergeAiConfigSafe(settings.aiConfig, bundle.aiConfig);
-      }
-      if (bundle.audiobookshelfConfig) {
-        const mergedAbs = mergeAudiobookshelfConfigSafe(
-          settings.audiobookshelfConfig,
-          bundle.audiobookshelfConfig
-        );
-        if (mergedAbs) nextPatch.audiobookshelfConfig = mergedAbs;
-      }
-      if (Object.keys(nextPatch).length > 0) {
-        updateSettings(nextPatch);
-      }
-
-      const parts = [
-        t('settings.importedBooksPart', { count: bookMerge.added }),
-        t('settings.importedMusicPart', { count: musicMerge.added }),
-      ];
-      if (bundle.aiConfig) parts.push(t('settings.importedAiPart'));
-      if (bundle.audiobookshelfConfig) parts.push(t('settings.importedAbsPart'));
-      showToast(t('settings.importedConfigToast', { summary: parts.join(' · ') }), 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('settings.importConfigFailed'), 'error');
-    }
-  };
-
-  const handleQuickBackup = async () => {
-    if (isExportingBackup) return;
-    setIsExportingBackup(true);
-    try {
-      const payload = await exportBackupPayload({ includeStoredText: false });
-      const json = JSON.stringify(payload, null, 2);
-      const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
-      const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
-      if (result === 'cancelled') return;
-      const booksCount = payload.books.length;
-      const notesCount = payload.notes.length;
-      if (result === 'copied') {
-        showToast(
-          t('settings.backupCopiedToast', { books: booksCount, notes: notesCount }),
-          'success'
-        );
-      } else if (result === 'shared') {
-        showToast(
-          t('settings.backupSharedToast', { books: booksCount, notes: notesCount }),
-          'success'
-        );
-      } else {
-        showToast(
-          t('settings.backupExportedToast', { books: booksCount, notes: notesCount }),
-          'success'
-        );
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('settings.backupFailedToast'), 'error');
-    } finally {
-      setIsExportingBackup(false);
-    }
   };
 
   useEffect(() => {
@@ -495,25 +230,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [recordingKey, settings.shortcuts, showToast, t, updateSettings]);
 
-  const moduleCounts = useMemo(() => {
-    let reading = 0;
-    let audiobooks = 0;
-    let podcasts = 0;
-    for (const b of books) {
-      if (b.sourceKind === 'rss') podcasts++;
-      else if (
-        b.sourceKind === 'local-audio' ||
-        b.sourceKind === 'audiobookshelf' ||
-        b.sourceKind === 'librivox' ||
-        b.sourceKind === 'studio-synthesized'
-      ) {
-        audiobooks++;
-      } else {
-        reading++;
-      }
-    }
-    return { reading, audiobooks, podcasts, music: musicSources.length };
-  }, [books, musicSources.length]);
 
   const renderSectionTitle = (title: string, subtitle?: string) => (
     <div className="pb-3 mb-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -832,7 +548,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => void quitDesktopApp()}
+                        onClick={() =>
+                          void import('../utils/desktopBridge').then(({ quitDesktopApp }) =>
+                            quitDesktopApp()
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer hover:bg-rose-500/10 transition-colors"
                         style={{
                           borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)',
@@ -851,12 +571,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* 2. Custom AI API */}
           {activeSection === 'aiApi' && (
-            <SettingsAiApiSection
-              aiConfig={settings.aiConfig}
-              onUpdateAiConfig={updateAiConfig}
-              showToast={showToast}
-              renderSectionTitle={renderSectionTitle}
-            />
+            <Suspense fallback={null}>
+              <SettingsAiApiSection
+                aiConfig={settings.aiConfig}
+                onUpdateAiConfig={updateAiConfig}
+                showToast={showToast}
+                renderSectionTitle={renderSectionTitle}
+              />
+            </Suspense>
           )}
 
           {/* 3. Playback Settings */}
@@ -1067,519 +789,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* 5. Sources & Backup */}
           {activeSection === 'sources' && (
-            <div className="space-y-5">
-              {renderSectionTitle(t('settings.navSources'), t('settings.sourcesSubtitle'))}
-
-              <div className="grid grid-cols-2 gap-3">
-                {(
-                  [
-                    {
-                      label: t('settings.cardReading'),
-                      count: t('settings.countBooks', { count: moduleCounts.reading }),
-                      icon: BookOpen,
-                      sourceTab: 'import' as const,
-                      action: t('settings.actionImportBooks'),
-                    },
-                    {
-                      label: t('settings.cardAudiobooks'),
-                      count: t('settings.countAudiobooks', { count: moduleCounts.audiobooks }),
-                      icon: Headphones,
-                      sourceTab: 'audiobooks' as const,
-                      action: t('settings.actionManageAudiobooks'),
-                    },
-                    {
-                      label: t('settings.cardPodcasts'),
-                      count: t('settings.countPodcasts', { count: moduleCounts.podcasts }),
-                      icon: Rss,
-                      sourceTab: 'podcasts' as const,
-                      action: t('settings.actionSubscribePodcasts'),
-                    },
-                    {
-                      label: t('settings.cardMusic'),
-                      count: t('settings.countMusic', { count: moduleCounts.music }),
-                      icon: Music,
-                      sourceTab: 'music' as const,
-                      action: t('settings.actionManageMusic'),
-                    },
-                  ] as const
-                ).map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <button
-                      key={card.sourceTab}
-                      type="button"
-                      onClick={() => setActiveTab(card.sourceTab)}
-                      className="p-3.5 rounded-xl border text-left cursor-pointer hover:border-[var(--accent)] transition-colors space-y-1"
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <div
-                        className="flex items-center justify-between text-xs"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <span>{card.label}</span>
-                        <Icon className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                      </div>
-                      <div className="text-lg font-bold font-tabular">{card.count}</div>
-                      <div
-                        className="inline-flex items-center gap-0.5 text-[11px]"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        <span>{card.action}</span>
-                        <ArrowUpRight className="w-3 h-3" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                className="rounded-xl border p-4 space-y-3"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-              >
-                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  {settings.webdavConfig?.enabled && settings.webdavConfig?.endpointUrl
-                    ? t('settings.webdavConnected', {
-                        host: settings.webdavConfig.endpointUrl
-                          .replace(/^https?:\/\//, '')
-                          .split('/')[0],
-                      })
-                    : t('settings.webdavDisconnected')}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isExportingBackup}
-                    onClick={() => void handleQuickBackup()}
-                    className="echo-btn-secondary !h-9 !text-xs disabled:opacity-60"
-                  >
-                    <HardDriveDownload className="w-3.5 h-3.5" />
-                    <span>
-                      {isExportingBackup
-                        ? t('settings.exportingBackup')
-                        : t('settings.exportBackupBtn')}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('stats')}
-                    className="echo-btn-secondary !h-9 !text-xs"
-                  >
-                    <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                    <span>{t('settings.webdavAndRestore')}</span>
-                  </button>
-                </div>
-              </div>
-
-              <SourceManagementCenter
-                key={bookSourcesRevision}
-                onBookSourcesChanged={() => setBookSourcesRevision((v) => v + 1)}
+            <Suspense fallback={null}>
+              <SettingsSourcesSection
+                isDesktop={isDesktop}
+                onOpenStorageManager={onOpenStorageManager}
+                renderSectionTitle={renderSectionTitle}
               />
-
-              {isDesktop && (
-                <div
-                  className="rounded-xl border p-4 space-y-3"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="text-xs font-semibold flex items-center gap-1.5">
-                        <FolderOpen
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: 'var(--accent-text)' }}
-                        />
-                        <span>{t('settings.authorizedFoldersTitle')}</span>
-                      </div>
-                      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        {t('settings.authorizedFoldersDesc')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleAddAuthorizedFolder()}
-                      className="echo-btn-secondary !h-8 !px-2.5 !text-[11px] shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{t('settings.addAuthorizedFolder')}</span>
-                    </button>
-                  </div>
-
-                  {authorizedFolders.length === 0 ? (
-                    <div
-                      className="rounded-lg border border-dashed py-4 px-3 text-center text-[11px]"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                    >
-                      {t('settings.authorizedFoldersEmpty')}
-                    </div>
-                  ) : (
-                    <div
-                      className="rounded-lg border divide-y overflow-hidden"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      {authorizedFolders.map((dir) => {
-                        const busy = rescanningFolder === dir;
-                        return (
-                          <div
-                            key={dir}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                          >
-                            <span className="font-mono text-[11px] truncate min-w-0 flex-1">
-                              {dir}
-                            </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                disabled={Boolean(rescanningFolder)}
-                                onClick={() => void handleRescanAuthorizedFolder(dir)}
-                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] disabled:opacity-50"
-                              >
-                                {busy ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <RefreshCw className="w-3 h-3" />
-                                )}
-                                <span>
-                                  {busy
-                                    ? t('settings.rescanningFolder')
-                                    : t('settings.rescanFolder')}
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleRevokeAuthorizedFolder(dir)}
-                                aria-label={t('settings.revokeFolder')}
-                                title={t('settings.revokeFolder')}
-                                className="echo-btn-secondary !h-7 !px-2 !text-[11px] text-rose-500"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>{t('settings.revokeFolder')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div
-                className="rounded-xl border p-4 space-y-3"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="space-y-0.5">
-                  <div className="text-xs font-semibold">{t('settings.migrationTitle')}</div>
-                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {t('settings.migrationDesc')}
-                  </p>
-                  <div
-                    key={bookSourcesRevision}
-                    className="text-[11px] font-tabular pt-0.5"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {t('settings.migrationExportable', {
-                      books: loadSavedBookSources().length,
-                      music: musicSources.filter((m) => m.type !== 'local').length,
-                    })}
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={includeSecretsInBundle}
-                    onChange={(e) => setIncludeSecretsInBundle(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-[var(--accent)] cursor-pointer"
-                  />
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    {t('settings.includeSecretsLabel')}
-                  </span>
-                </label>
-
-                <input
-                  ref={configBundleInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void handleImportConfigBundle(file);
-                    e.target.value = '';
-                  }}
-                />
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleExportConfigBundle()}
-                    className="echo-btn-secondary !h-9 !text-xs"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{t('settings.exportConfigBtn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => configBundleInputRef.current?.click()}
-                    className="echo-btn-secondary !h-9 !text-xs"
-                  >
-                    <Upload className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                    <span>{t('settings.importConfigBtn')}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            </Suspense>
           )}
 
           {/* 6. Software Update */}
           {activeSection === 'update' && (
-            <div className="space-y-5 min-w-0 max-w-full">
-              {renderSectionTitle(t('settings.navUpdate'), t('settings.updateSubtitle'))}
-
-              <div
-                className="rounded-xl border p-4 space-y-3 w-full min-w-0 max-w-lg"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="flex items-start justify-between gap-2 min-w-0">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold">{t('mini.title')}</div>
-                    <div
-                      className="text-xs mt-0.5 font-tabular"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {t('settings.currentVersionLabel', { version: APP_VERSION })}
-                    </div>
-                  </div>
-                  {updateAvailable && updateLatestVersion && (
-                    <span
-                      className="text-xs px-2.5 py-1 rounded-full font-semibold shrink-0"
-                      style={{
-                        backgroundColor: 'var(--accent-soft)',
-                        color: 'var(--accent-text)',
-                      }}
-                    >
-                      {t('update.newVersionShort', { version: updateLatestVersion })}
-                    </span>
-                  )}
-                  {currentUpdateInfo?.ignored && (
-                    <span
-                      className="text-[11px] px-2 py-1 rounded-full font-medium shrink-0"
-                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                    >
-                      {t('settings.ignoredBadge', { version: currentUpdateInfo.latestVersion })}
-                    </span>
-                  )}
-                </div>
-
-                {isCheckingUpdate && (
-                  <div
-                    className="flex items-center gap-1.5 text-xs"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>{t('settings.checkingReleases')}</span>
-                  </div>
-                )}
-
-                {!isCheckingUpdate && currentUpdateInfo && (
-                  <div
-                    className="text-xs leading-relaxed break-words"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {updateAvailable && updateLatestVersion
-                      ? t('settings.updateFoundDesc', {
-                          latest: updateLatestVersion,
-                          current: APP_VERSION,
-                        })
-                      : currentUpdateInfo.ignored
-                        ? t('settings.updateIgnoredDesc', {
-                            version: currentUpdateInfo.latestVersion,
-                          })
-                        : t('settings.updateUpToDateDesc', {
-                            version: currentUpdateInfo.latestVersion,
-                          })}
-                  </div>
-                )}
-
-                {updateAvailable && updateLatestVersion && (
-                  <div
-                    className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="text-xs font-semibold">{t('settings.updateEntryTitle')}</div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={onOpenUpdate}
-                        className="echo-btn-primary !h-9 !text-xs"
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>{t('settings.viewUpdateDetails')}</span>
-                      </button>
-                      <a
-                        href={updateDownloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>
-                          {isIosClient
-                            ? t('updateModal.downloadLatestIpa')
-                            : t('updateModal.goDownloadNew')}
-                        </span>
-                      </a>
-                      {isIosClient && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyAltStoreSource()}
-                            className="echo-btn-secondary !h-9 !text-xs"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>{t('settings.copyAltStoreShort')}</span>
-                          </button>
-                          <a
-                            href={ALTSTORE_SOURCE_URL}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="echo-btn-secondary !h-9 !text-xs"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            <span>{t('updateModal.openAltStoreSource')}</span>
-                          </a>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleIgnoreUpdate}
-                        className="text-[11px] underline cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {t('updateModal.ignoreVersion', { version: updateLatestVersion })}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {currentUpdateInfo?.ignored && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      {t('settings.updateIgnoredShortDesc', {
-                        version: currentUpdateInfo.latestVersion,
-                      })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleRestoreUpdate}
-                      className="underline cursor-pointer"
-                      style={{ color: 'var(--accent-text)' }}
-                    >
-                      {t('settings.restoreReminderShort')}
-                    </button>
-                  </div>
-                )}
-
-                {isIosClient && (
-                  <div
-                    className="rounded-lg border p-3 space-y-2 min-w-0 max-w-full"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="text-xs font-semibold">{t('updateModal.iosGuideTitle')}</div>
-                    <p
-                      className="text-[11px] leading-relaxed break-words"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {t('settings.iosUpdateDesc')}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={updateDownloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{t('updateModal.downloadLatestIpa')}</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyAltStoreSource()}
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>{t('updateModal.copyAltStoreSource')}</span>
-                      </button>
-                      <a
-                        href={ALTSTORE_SOURCE_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="echo-btn-secondary !h-9 !text-xs"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>{t('updateModal.openAltStoreSource')}</span>
-                      </a>
-                    </div>
-                    <div
-                      className="text-[11px] font-mono break-all"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {ALTSTORE_SOURCE_URL}
-                    </div>
-                  </div>
-                )}
-
-                <label className="flex items-start gap-2 text-xs cursor-pointer min-w-0 max-w-full">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoCheckUpdate ?? true}
-                    onChange={(e) => updateSettings({ autoCheckUpdate: e.target.checked })}
-                    className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
-                  />
-                  <span>{t('settings.autoCheckUpdateLabel')}</span>
-                </label>
-
-                <div className="pt-1 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={isCheckingUpdate}
-                    onClick={() => void handleCheckUpdate(true)}
-                    className="echo-btn-primary !h-9 !text-xs disabled:opacity-60"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`}
-                    />
-                    <span>
-                      {isCheckingUpdate
-                        ? t('settings.checkingShort')
-                        : t('settings.checkUpdateNow')}
-                    </span>
-                  </button>
-                  {onOpenInstall && (
-                    <button
-                      type="button"
-                      onClick={onOpenInstall}
-                      className="echo-btn-secondary !h-9 !text-xs"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{t('settings.clientDownloads')}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <Suspense fallback={null}>
+              <SettingsUpdateSection
+                currentUpdateInfo={currentUpdateInfo}
+                onApplyUpdateInfo={applyUpdateInfo}
+                onOpenUpdate={onOpenUpdate}
+                onOpenInstall={onOpenInstall}
+                renderSectionTitle={renderSectionTitle}
+              />
+            </Suspense>
           )}
 
           {/* 7. About EchoShelf */}

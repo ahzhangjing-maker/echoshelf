@@ -331,6 +331,7 @@ export const EN_DICT: Record<I18nKey, string> = {
     'Local storage is full — recent changes may NOT be saved. Export a backup or free up space, then re-save.',
   'app.storageDismiss': 'Dismiss storage warning',
   'app.storageOk': 'OK',
+  'app.manageCache': 'Manage Cache',
   // Extracted from view-level bilingual ternaries
   'about.aboutEchoshelf': 'About EchoShelf',
   'about.mitLicense': 'MIT License',

@@ -1,18 +1,16 @@
+import { bi } from '../i18n/bilingual';
 import { triggerHaptic } from '../utils/haptics';
 import {
   Activity,
-  AlertCircle,
   BookmarkPlus,
   Captions,
   Check,
   CheckCheck,
   ChevronDown,
   ChevronUp,
-  ClipboardPaste,
   Copy,
   Download,
   FileText,
-  Globe,
   Heart,
   Inbox,
   ListPlus,
@@ -21,40 +19,51 @@ import {
   MoreHorizontal,
   Play,
   Plus,
-  Radio,
   RefreshCw,
   Rss,
   Scissors,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { transcribeAudioWithAi } from '../ai/customAiApi';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BookCover } from '../components/BookCover';
-import { PodcastUpNextPanel } from '../components/podcasts/PodcastUpNextPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
-import { exportPodcastsToOpml, parseOpmlFeeds } from '../sources/opmlParser';
-import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
-import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
+import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { parseShownotesSegments } from '../sources/podcastHelpers';
+import type { PodcastSearchResult } from '../sources/podcastSearch';
 import {
   loadPodcastNewEpisodeCounts,
   markSilentPodcastRefreshRan,
   savePodcastNewEpisodeCounts,
   shouldRunSilentPodcastRefresh,
 } from '../sources/podcastUpdateTracker';
-import { fetchAndParseRssBooks, parseRssXmlToBook, SAMPLE_RSS_XML } from '../sources/rssParser';
-import { RSS_PUBLIC_PRESETS } from '../sources/rssPresets';
 import { getAudioBlob } from '../storage/mediaDb';
 import type { Book, BookChapter } from '../types/book';
 import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
 import { formatTime } from '../utils/format';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+import type { SourceHealthResult } from '../utils/sourceHealth';
+
+const PodcastImportPanel = lazy(() =>
+  import('../components/podcasts/PodcastImportPanel').then((m) => ({
+    default: m.PodcastImportPanel,
+  }))
+);
+const PodcastUpNextPanel = lazy(() =>
+  import('../components/podcasts/PodcastUpNextPanel').then((m) => ({
+    default: m.PodcastUpNextPanel,
+  }))
+);
+const PodcastInboxPanel = lazy(() =>
+  import('../components/podcasts/PodcastInboxPanel').then((m) => ({
+    default: m.PodcastInboxPanel,
+  }))
+);
 
 const PodcastTimestampNoteButton: React.FC<{
   showTitle: string;
@@ -85,10 +94,12 @@ export const PodcastsView: React.FC = () => {
     activeBook,
     isPlaying,
     settings,
+    updateSettings,
     resolvedLocale,
     t,
     cachingChapterKey = null,
     cacheChapterAudio,
+    uncacheChapterAudio,
     addBook,
     addNote,
     updateBookMeta,
@@ -118,7 +129,7 @@ export const PodcastsView: React.FC = () => {
     [books]
   );
 
-  const [showImportPanel, setShowImportPanel] = useState(() => podcastBooks.length === 0);
+  const [showImportPanel, setShowImportPanel] = useState(false);
   const [viewMode, setViewMode] = useState<'shows' | 'inbox'>('shows');
   const [inboxUnplayedOnly, setInboxUnplayedOnly] = useState(true);
   const [directoryQuery, setDirectoryQuery] = useState('');
@@ -154,6 +165,7 @@ export const PodcastsView: React.FC = () => {
         showToast(t('podcasts.transcribeNoAudio'), 'warning');
         return;
       }
+      const { transcribeAudioWithAi } = await import('../ai/customAiApi');
       const text = await transcribeAudioWithAi(settings.aiConfig, blob, `${ch.id}.mp3`);
       setTranscriptByKey((prev) => ({ ...prev, [noteKey]: text.trim() }));
       setExpandedNotesKey(noteKey);
@@ -226,6 +238,7 @@ export const PodcastsView: React.FC = () => {
     const timer = window.setTimeout(() => {
       markSilentPodcastRefreshRan();
       void (async () => {
+        const { fetchAndParseRssBooks } = await import('../sources/rssParser');
         let totalAdded = 0;
         const nextCounts = { ...loadPodcastNewEpisodeCounts() };
         for (const show of remoteShows.slice(0, 6)) {
@@ -269,13 +282,135 @@ export const PodcastsView: React.FC = () => {
 
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [showHeaderMoreMenu, setShowHeaderMoreMenu] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
   const [importTab, setImportTab] = useState<'search' | 'curated' | 'rss'>('search');
   const [openSkipShowId, setOpenSkipShowId] = useState<string | null>(null);
   const [openEpMenuKey, setOpenEpMenuKey] = useState<string | null>(null);
   const confirmTimerRef = useRef<number | null>(null);
   const seekTimerRef = useRef<number | null>(null);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
+  const importPanelModalRef = useRef<HTMLDivElement | null>(null);
   const [importingOpml, setImportingOpml] = useState(false);
+  const [batchShowId, setBatchShowId] = useState<string | null>(null);
+  const [selectedEpisodeIdxSet, setSelectedEpisodeIdxSet] = useState<Set<number>>(() => new Set());
+  const [batchWorking, setBatchWorking] = useState(false);
+
+  const toggleBatchMode = (showId: string) => {
+    setBatchShowId((prev) => (prev === showId ? null : showId));
+    setSelectedEpisodeIdxSet(new Set());
+  };
+
+  const toggleBatchEpisode = (idx: number) => {
+    setSelectedEpisodeIdxSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const handleBatchMarkPlayed = (showId: string, completedSet: Set<number>) => {
+    const targets = Array.from(selectedEpisodeIdxSet).filter((idx) => !completedSet.has(idx));
+    if (targets.length === 0) {
+      showToast(bi('所选单集均已标记为已播', 'Selected episodes are already played'), 'info');
+      return;
+    }
+    triggerHaptic('medium');
+    for (const idx of targets) {
+      toggleChapterCompleted(showId, idx);
+    }
+    showToast(
+      bi(`已批量标记 ${targets.length} 集为已播`, `Marked ${targets.length} episodes as played`),
+      'success'
+    );
+    setSelectedEpisodeIdxSet(new Set());
+    setBatchShowId(null);
+  };
+
+  const handleBatchEnqueueNext = (showId: string) => {
+    const targets = Array.from(selectedEpisodeIdxSet).sort((a, b) => b - a);
+    if (targets.length === 0) return;
+    triggerHaptic('medium');
+    for (const idx of targets) {
+      playNextInQueue(showId, idx);
+    }
+    showToast(
+      bi(`已将 ${targets.length} 集加入稍后播放`, `Added ${targets.length} episodes to Up Next`),
+      'success'
+    );
+    setSelectedEpisodeIdxSet(new Set());
+    setBatchShowId(null);
+  };
+
+  const handleBatchCache = async (show: (typeof podcastBooks)[number]) => {
+    if (batchWorking) return;
+    const targets = Array.from(selectedEpisodeIdxSet)
+      .sort((a, b) => a - b)
+      .filter((idx) => {
+        const ch = show.chapters[idx];
+        return Boolean(ch && ch.audioUrl && !ch.localBlobKey && !ch.localFilePath && !ch.cachedAudioKey);
+      });
+    if (targets.length === 0) {
+      showToast(bi('所选单集均已缓存或为本地音频', 'Selected episodes are already cached or local'), 'info');
+      return;
+    }
+    setBatchWorking(true);
+    let okCount = 0;
+    try {
+      for (const idx of targets) {
+        const ok = await cacheChapterAudio(show.id, idx);
+        if (ok) okCount += 1;
+      }
+      showToast(
+        bi(`已离线缓存 ${okCount}/${targets.length} 集`, `Cached ${okCount}/${targets.length} episodes offline`),
+        okCount > 0 ? 'success' : 'warning'
+      );
+    } finally {
+      setBatchWorking(false);
+      setSelectedEpisodeIdxSet(new Set());
+      setBatchShowId(null);
+    }
+  };
+
+  const handleBatchClearCache = async (show: (typeof podcastBooks)[number]) => {
+    if (!uncacheChapterAudio || batchWorking) return;
+    const targets = Array.from(selectedEpisodeIdxSet)
+      .sort((a, b) => a - b)
+      .filter((idx) => Boolean(show.chapters[idx]?.cachedAudioKey));
+    if (targets.length === 0) {
+      showToast(bi('所选单集中没有离线缓存', 'No cached episodes selected'), 'info');
+      return;
+    }
+    setBatchWorking(true);
+    try {
+      for (const idx of targets) {
+        await uncacheChapterAudio(show.id, idx);
+      }
+      showToast(
+        bi(`已清理 ${targets.length} 集离线缓存`, `Cleared cache for ${targets.length} episodes`),
+        'success'
+      );
+    } finally {
+      setBatchWorking(false);
+      setSelectedEpisodeIdxSet(new Set());
+      setBatchShowId(null);
+    }
+  };
+
+  useModalEscape(showHeaderMoreMenu, () => setShowHeaderMoreMenu(false));
+  useModalEscape(showImportPanel, () => setShowImportPanel(false));
+  useModalFocusTrap(showImportPanel, importPanelModalRef);
+
+  useEffect(() => {
+    if (!showHeaderMoreMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setShowHeaderMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showHeaderMoreMenu]);
 
   const subscribedFeedUrlSet = useMemo(
     () =>
@@ -297,18 +432,6 @@ export const PodcastsView: React.FC = () => {
     );
   }, [feedUrl, podcastBooks]);
 
-  const inboxItems = useMemo(
-    () =>
-      buildPodcastInbox(podcastBooks, {
-        unplayedOnly: inboxUnplayedOnly,
-        query: searchQuery,
-        activeBookId: activeBook?.id,
-        activeChapterIndex: activeBook?.progress.chapterIndex,
-        perShowLimit: 6,
-        maxTotal: 80,
-      }),
-    [activeBook?.id, activeBook?.progress.chapterIndex, inboxUnplayedOnly, podcastBooks, searchQuery]
-  );
 
   const handleSearchDirectory = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -318,6 +441,7 @@ export const PodcastsView: React.FC = () => {
     setDirectorySearched(true);
     setImportError(null);
     try {
+      const { searchPodcastsByName } = await import('../sources/podcastSearch');
       const results = await searchPodcastsByName(q, { limit: 8 });
       setDirectoryResults(results);
     } catch (err) {
@@ -389,6 +513,7 @@ export const PodcastsView: React.FC = () => {
 
     setImporting(true);
     try {
+      const { fetchAndParseRssBooks, parseRssXmlToBook } = await import('../sources/rssParser');
       let imported: Book[] = [];
       if (urlTrimmed) {
         imported = await fetchAndParseRssBooks(urlTrimmed);
@@ -442,6 +567,7 @@ export const PodcastsView: React.FC = () => {
     setImporting(true);
     setActivePresetUrl(url);
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const imported = await fetchAndParseRssBooks(url);
       for (const b of imported) {
         addBook(b);
@@ -471,6 +597,7 @@ export const PodcastsView: React.FC = () => {
     }
     setRefreshingId(show.id);
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const freshList = await fetchAndParseRssBooks(show.sourceUrl);
       const fresh = freshList[0];
       if (fresh && fresh.chapters.length > 0) {
@@ -502,6 +629,7 @@ export const PodcastsView: React.FC = () => {
       return next;
     });
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(unique, (url, result) => {
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
@@ -519,6 +647,7 @@ export const PodcastsView: React.FC = () => {
     setRefreshingAll(true);
     let updatedCount = 0;
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const settled = await Promise.allSettled(
         refreshable.map(async (show) => {
           const freshList = await fetchAndParseRssBooks(show.sourceUrl!);
@@ -542,6 +671,7 @@ export const PodcastsView: React.FC = () => {
   };
 
   const handleExportOpml = async () => {
+    const { exportPodcastsToOpml } = await import('../sources/opmlParser');
     const opml = exportPodcastsToOpml(podcastBooks);
     const result = await exportTextFile(
       'echoshelf-podcasts.opml',
@@ -561,6 +691,7 @@ export const PodcastsView: React.FC = () => {
     setImportingOpml(true);
     try {
       const text = await file.text();
+      const { parseOpmlFeeds } = await import('../sources/opmlParser');
       const feeds = parseOpmlFeeds(text);
       if (feeds.length === 0) {
         setImportError(t('podcasts.opmlNoFeedsError'));
@@ -575,6 +706,7 @@ export const PodcastsView: React.FC = () => {
         showToast(t('podcasts.opmlAllSubscribedToast', { count: feeds.length }), 'info');
         return;
       }
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       let addedCount = 0;
       let failedCount = 0;
       for (const feed of pending) {
@@ -661,7 +793,7 @@ export const PodcastsView: React.FC = () => {
               <span>{t('podcasts.refreshAll')}</span>
             </button>
           )}
-          <div className="relative">
+          <div ref={headerMenuRef} className="relative">
             <button
               type="button"
               aria-expanded={showHeaderMoreMenu}
@@ -782,6 +914,57 @@ export const PodcastsView: React.FC = () => {
                     {importingOpml ? t('podcasts.importingOpml') : t('podcasts.importOpml')}
                   </span>
                 </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+                <button
+                  type="button"
+                  aria-pressed={Boolean(settings.podcastAutoCacheNext)}
+                  onClick={() => {
+                    const next = !settings.podcastAutoCacheNext;
+                    updateSettings({ podcastAutoCacheNext: next });
+                    showToast(
+                      next
+                        ? bi('已开启：播放时自动离线缓存下一集', 'Enabled: auto-cache next episode')
+                        : bi('已关闭自动缓存下一集', 'Disabled auto-cache next episode'),
+                      'info'
+                    );
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{
+                    color: settings.podcastAutoCacheNext ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: settings.podcastAutoCacheNext ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>{bi('自动缓存下一集', 'Auto-cache next')}</span>
+                  </span>
+                  {settings.podcastAutoCacheNext && <Check className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(settings.podcastAutoCleanPlayed)}
+                  onClick={() => {
+                    const next = !settings.podcastAutoCleanPlayed;
+                    updateSettings({ podcastAutoCleanPlayed: next });
+                    showToast(
+                      next
+                        ? bi('已开启：播完自动清理离线缓存', 'Enabled: auto-clean played cache')
+                        : bi('已关闭播完自动清理缓存', 'Disabled auto-clean played cache'),
+                      'info'
+                    );
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer text-left"
+                  style={{
+                    color: settings.podcastAutoCleanPlayed ? 'var(--accent-text)' : 'var(--text-primary)',
+                    backgroundColor: settings.podcastAutoCleanPlayed ? 'var(--accent-soft)' : undefined,
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{bi('播完自动清缓存', 'Auto-clean played')}</span>
+                  </span>
+                  {settings.podcastAutoCleanPlayed && <Check className="w-3.5 h-3.5" />}
+                </button>
               </div>
             )}
           </div>
@@ -799,473 +982,60 @@ export const PodcastsView: React.FC = () => {
         </div>
       </header>
 
-      {/* Import Podcast RSS Source Panel (Tabbed: Search First -> Curated -> RSS / XML / OPML) */}
+      {/* Lazy-loaded Import Podcast RSS Source Modal (Search -> Curated -> RSS / XML / OPML) */}
       {showImportPanel && (
-        <section
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              setShowImportPanel(false);
-            }
-          }}
-          className="rounded-2xl border p-5 space-y-4"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('podcasts.importSourceBtn')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowImportPanel(false)}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Radio className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
-              <h3 className="text-sm font-semibold">{t('podcasts.addPanelTitle')}</h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowImportPanel(false)}
-              aria-label={t('podcasts.closeImportPanel')}
-              className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
           <div
-            className="flex flex-wrap gap-1.5 p-1 rounded-xl border"
-            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+            ref={importPanelModalRef}
+            className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            {(
-              [
-                { id: 'search', label: t('podcasts.tabSearch'), icon: Search },
-                { id: 'curated', label: t('podcasts.tabCurated'), icon: Sparkles },
-                { id: 'rss', label: t('podcasts.tabRssLink'), icon: Globe },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = importTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setImportTab(tab.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--accent)', color: '#fff' }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+            <Suspense fallback={null}>
+              <PodcastImportPanel
+                t={t}
+                showToast={showToast}
+                importTab={importTab}
+                onChangeImportTab={setImportTab}
+                onClose={() => setShowImportPanel(false)}
+                importError={importError}
+                onClearImportError={() => setImportError(null)}
+                importing={importing}
+                importingOpml={importingOpml}
+                directoryQuery={directoryQuery}
+                onChangeDirectoryQuery={setDirectoryQuery}
+                directorySearching={directorySearching}
+                directorySearched={directorySearched}
+                directoryResults={directoryResults}
+                onClearDirectory={() => {
+                  setDirectoryQuery('');
+                  setDirectoryResults([]);
+                  setDirectorySearched(false);
+                }}
+                onSearchDirectory={(e) => void handleSearchDirectory(e)}
+                subscribedFeedUrlSet={subscribedFeedUrlSet}
+                activePresetUrl={activePresetUrl}
+                onQuickSubscribePreset={(url, name) => void handleQuickSubscribePreset(url, name)}
+                isProbingSources={isProbingSources}
+                sourceHealthMap={sourceHealthMap}
+                onCheckPodcastSources={(urls) => void handleCheckPodcastSources(urls)}
+                feedUrl={feedUrl}
+                onChangeFeedUrl={setFeedUrl}
+                onPasteFeedUrl={() => void handlePasteFeedUrl()}
+                duplicatePodcastShow={duplicatePodcastShow}
+                xmlPayload={xmlPayload}
+                onChangeXmlPayload={setXmlPayload}
+                onImportRss={(e) => void handleImportRss(e)}
+                onTriggerOpmlPicker={() => opmlInputRef.current?.click()}
+              />
+            </Suspense>
           </div>
-
-          {importError && (
-            <div
-              role="alert"
-              className="flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
-              style={{
-                backgroundColor: 'color-mix(in srgb, var(--brand-coral) 8%, var(--bg-app))',
-                borderColor: 'color-mix(in srgb, var(--brand-coral) 40%, transparent)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <div className="flex items-start gap-2 min-w-0">
-                <AlertCircle
-                  className="w-3.5 h-3.5 shrink-0 mt-0.5"
-                  style={{ color: 'var(--brand-coral)' }}
-                />
-                <span className="break-words">{importError}</span>
-              </div>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  aria-label={t('podcasts.copyErrorAria')}
-                  onClick={() => {
-                    void copyTextToClipboard(importError).then((ok) => {
-                      showToast(
-                        ok ? t('podcasts.copiedErrorToast') : t('podcasts.copyFailedToast'),
-                        ok ? 'success' : 'error'
-                      );
-                    });
-                  }}
-                  title={t('podcasts.copyErrorAria')}
-                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Copy className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t('podcasts.dismissErrorAria')}
-                  title={t('podcasts.close')}
-                  onClick={() => setImportError(null)}
-                  className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Tab 1 (Primary): Search Podcasts by Name */}
-          {importTab === 'search' && (
-            <div className="space-y-3">
-              <form
-                onSubmit={(e) => void handleSearchDirectory(e)}
-                className="flex flex-col sm:flex-row gap-2"
-              >
-                <div
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    value={directoryQuery}
-                    onChange={(e) => setDirectoryQuery(e.target.value)}
-                    placeholder={t('podcasts.searchByNamePlaceholder')}
-                    aria-label={t('podcasts.searchByNameLabel')}
-                    className="bg-transparent text-xs outline-none w-full min-w-0 py-0.5"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                  {directoryQuery && (
-                    <button
-                      type="button"
-                      aria-label={t('podcasts.clear')}
-                      onClick={() => {
-                        setDirectoryQuery('');
-                        setDirectoryResults([]);
-                        setDirectorySearched(false);
-                      }}
-                      className="p-0.5 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="submit"
-                  disabled={directorySearching || !directoryQuery.trim()}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  {directorySearching ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Search className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {directorySearching
-                      ? t('podcasts.searchingShows')
-                      : t('podcasts.searchByNameBtn')}
-                  </span>
-                </button>
-              </form>
-              {directorySearched && !directorySearching && directoryResults.length === 0 && (
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {t('podcasts.searchEmpty')}
-                </p>
-              )}
-              {directoryResults.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {directoryResults.map((item) => {
-                    const isSubbed = subscribedFeedUrlSet.has(
-                      item.feedUrl.trim().replace(/\/+$/, '').toLowerCase()
-                    );
-                    const isSubLoading = activePresetUrl === item.feedUrl;
-                    return (
-                      <div
-                        key={item.id}
-                        className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${
-                          isSubbed ? 'opacity-70' : ''
-                        }`}
-                        style={{
-                          backgroundColor: 'var(--bg-app)',
-                          borderColor: isSubLoading ? 'var(--accent)' : 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold truncate">{item.title}</div>
-                          <div
-                            className="text-[11px] truncate mt-0.5"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {item.author || item.genre || 'Podcast'}
-                            {typeof item.episodeCount === 'number' && item.episodeCount > 0
-                              ? ` · ${t('podcasts.episodeCountShort', { count: item.episodeCount })}`
-                              : ''}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={importing || isSubbed}
-                          onClick={() => void handleQuickSubscribePreset(item.feedUrl, item.title)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer disabled:opacity-60 shrink-0"
-                          style={
-                            isSubbed
-                              ? {
-                                  backgroundColor: 'var(--bg-elevated)',
-                                  color: 'var(--text-muted)',
-                                }
-                              : {
-                                  backgroundColor: 'var(--accent)',
-                                  color: '#fff',
-                                }
-                          }
-                        >
-                          {isSubLoading ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : isSubbed ? (
-                            <Check className="w-3 h-3" />
-                          ) : (
-                            <Plus className="w-3 h-3" />
-                          )}
-                          <span>
-                            {isSubbed ? t('podcasts.subscribedTag') : t('podcasts.subscribeBtn')}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Tab 2: Curated Chinese & Public Podcast RSS Presets */}
-          {importTab === 'curated' && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
-                  <span>{t('podcasts.curatedTitle')}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleCheckPodcastSources(RSS_PUBLIC_PRESETS.slice(0, 6).map((p) => p.url))
-                  }
-                  disabled={isProbingSources}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-60"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {isProbingSources ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Activity className="w-3 h-3" />
-                  )}
-                  <span>{t('podcasts.checkPresets')}</span>
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {RSS_PUBLIC_PRESETS.slice(0, 6).map((preset) => {
-                  const isCardLoading = activePresetUrl === preset.url;
-                  const isSubbed = subscribedFeedUrlSet.has(
-                    preset.url.trim().replace(/\/+$/, '').toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={importing || isSubbed}
-                      onClick={() => void handleQuickSubscribePreset(preset.url, preset.name)}
-                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer disabled:opacity-60 ${
-                        isSubbed ? '' : 'hover:border-[var(--accent)]'
-                      }`}
-                      style={{
-                        backgroundColor: 'var(--bg-app)',
-                        borderColor: isCardLoading ? 'var(--accent)' : 'var(--border-subtle)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
-                          {isCardLoading && <Loader2 className="w-3 h-3 animate-spin shrink-0" />}
-                          <span className="truncate">{preset.name}</span>
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {sourceHealthMap[preset.url.trim()] && (
-                            <SourceHealthBadge health={sourceHealthMap[preset.url.trim()]} compact />
-                          )}
-                          <span
-                            className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0"
-                            style={{
-                              backgroundColor: isSubbed
-                                ? 'var(--accent-soft)'
-                                : 'var(--bg-elevated)',
-                              color: isSubbed ? 'var(--accent-text)' : 'var(--text-muted)',
-                            }}
-                          >
-                            {isSubbed
-                              ? t('podcasts.subscribedTag')
-                              : preset.category.split('/')[0].trim()}
-                          </span>
-                        </div>
-                      </div>
-                      <p
-                        className="text-[11px] mt-1 line-clamp-1"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {preset.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Tab 3: Paste RSS / XML Link or Import OPML */}
-          {importTab === 'rss' && (
-            <form onSubmit={(e) => void handleImportRss(e)} className="space-y-3">
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border flex-1 focus-within:border-[var(--accent)]"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: duplicatePodcastShow
-                      ? 'var(--brand-coral)'
-                      : 'var(--border-subtle)',
-                  }}
-                >
-                  <Globe className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    inputMode="url"
-                    aria-label={t('podcasts.feedUrlAria')}
-                    value={feedUrl}
-                    onChange={(e) => {
-                      setFeedUrl(e.target.value);
-                      if (importError) setImportError(null);
-                    }}
-                    placeholder={t('podcasts.feedUrlPlaceholder')}
-                    className="bg-transparent text-sm outline-none w-full min-w-0 py-0.5"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                  {feedUrl && (
-                    <button
-                      type="button"
-                      aria-label={t('podcasts.clearFeedUrl')}
-                      onClick={() => setFeedUrl('')}
-                      className="p-1 rounded-full hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    title={t('podcasts.pasteFeedUrl')}
-                    aria-label={t('podcasts.pasteFeedUrl')}
-                    onClick={() => void handlePasteFeedUrl()}
-                    className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <ClipboardPaste className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <button
-                  type="submit"
-                  disabled={importing || Boolean(duplicatePodcastShow)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50 shrink-0"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  {importing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-                  <span>{t('podcasts.parseAndSubscribe')}</span>
-                </button>
-              </div>
-
-              {duplicatePodcastShow && (
-                <div
-                  className="flex items-center gap-1.5 text-xs"
-                  style={{ color: 'var(--brand-terracotta)' }}
-                >
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {t('podcasts.duplicateFeedNotice', { title: duplicatePodcastShow.title })}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <details
-                  className="flex-1 min-w-0 w-full sm:min-w-[200px] rounded-xl border px-3.5 py-2"
-                  style={{
-                    backgroundColor: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                  open={xmlPayload.length > 0}
-                >
-                  <summary
-                    className="text-xs font-medium cursor-pointer select-none"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {t('podcasts.advancedXmlSummary')}
-                  </summary>
-                  <div className="mt-2.5 space-y-1.5">
-                    <div className="flex items-center justify-end text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setXmlPayload(SAMPLE_RSS_XML)}
-                        className="font-medium cursor-pointer hover:underline"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        {t('podcasts.loadSampleRss')}
-                      </button>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={xmlPayload}
-                      onChange={(e) => {
-                        setXmlPayload(e.target.value);
-                        if (importError) setImportError(null);
-                      }}
-                      placeholder={t('podcasts.xmlPlaceholder')}
-                      className="w-full px-3.5 py-2 rounded-xl border text-xs font-mono"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  </div>
-                </details>
-                <button
-                  type="button"
-                  onClick={() => opmlInputRef.current?.click()}
-                  disabled={importingOpml}
-                  className="echo-btn-secondary !h-9 !text-xs shrink-0"
-                >
-                  {importingOpml ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {importingOpml ? t('podcasts.importingOpml') : t('podcasts.importOpml')}
-                  </span>
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
+        </div>
       )}
 
       {/* Search, View Switcher & Count Strip */}
@@ -1372,124 +1142,43 @@ export const PodcastsView: React.FC = () => {
         </div>
       )}
 
-      {/* Podcast Inbox View */}
+      {/* Lazy-loaded Podcast Inbox View */}
       {podcastBooks.length > 0 && viewMode === 'inbox' ? (
-        inboxItems.length === 0 ? (
-          <div className="echo-empty-state">
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-            >
-              <Inbox className="w-5 h-5" />
-            </div>
-            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              {t('podcasts.inboxEmpty')}
-            </p>
-          </div>
-        ) : (
-          <div
-            className="rounded-2xl border divide-y overflow-hidden"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {inboxItems.map((item) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)] transition-colors"
-                style={item.isCurrent ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    playBook(item.bookId, {
-                      chapterIndex: item.chapterIndex,
-                      autoPlay: true,
-                      expandPlayer: false,
-                    })
-                  }
-                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                >
-                  <div className="shrink-0">
-                    <BookCover
-                      title={item.showTitle}
-                      author={item.author}
-                      coverUrl={item.coverUrl}
-                      palette={item.coverPalette}
-                      size="sm"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="text-xs sm:text-sm font-semibold truncate"
-                      style={{
-                        color: item.isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
-                      }}
-                    >
-                      {item.episodeTitle}
-                    </div>
-                    <div
-                      className="text-[11px] truncate mt-0.5"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {item.showTitle} · {item.author}
-                    </div>
-                  </div>
-                </button>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('medium');
-                      toggleChapterCompleted(item.bookId, item.chapterIndex);
-                    }}
-                    title={
-                      item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                    }
-                    aria-label={
-                      item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                    }
-                    aria-pressed={item.isCompleted}
-                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                    style={{
-                      color: item.isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
-                    }}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playNextInQueue(item.bookId, item.chapterIndex);
-                      showToast(t('podcasts.queuedNext', { title: item.episodeTitle }), 'success');
-                    }}
-                    title={t('podcasts.playNext')}
-                    aria-label={t('podcasts.playNext')}
-                    className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <ListPlus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-xs font-tabular" style={{ color: 'var(--text-muted)' }}>
-                    {item.durationSec ? formatTime(item.durationSec) : '--:--'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )
+        <Suspense fallback={null}>
+          <PodcastInboxPanel
+            podcastBooks={podcastBooks}
+            podcastBookById={podcastBookById}
+            inboxUnplayedOnly={inboxUnplayedOnly}
+            searchQuery={searchQuery}
+            activeBookId={activeBook?.id}
+            activeChapterIndex={activeBook?.progress.chapterIndex}
+            cachingChapterKey={cachingChapterKey}
+            t={t}
+            playBook={playBook}
+            cacheChapterAudio={cacheChapterAudio}
+            uncacheChapterAudio={uncacheChapterAudio}
+            toggleChapterCompleted={toggleChapterCompleted}
+            playNextInQueue={playNextInQueue}
+            onSaveTimestampNote={handleSaveTimestampNote}
+            onJumpTimestamp={handleJumpTimestamp}
+            showToast={showToast}
+          />
+        </Suspense>
       ) : (
         <>
           {/* Podcast Up Next Queue */}
-          <PodcastUpNextPanel
-            items={podcastUpNextItems}
-            resolvedLocale={resolvedLocale}
-            onPlayItem={playQueueItem}
-            onMoveItem={moveQueueItem}
-            onRemoveItem={removeFromQueue}
-            onClearQueue={clearQueue}
-          />
+          {podcastUpNextItems.length > 0 && (
+            <Suspense fallback={null}>
+              <PodcastUpNextPanel
+                items={podcastUpNextItems}
+                resolvedLocale={resolvedLocale}
+                onPlayItem={playQueueItem}
+                onMoveItem={moveQueueItem}
+                onRemoveItem={removeFromQueue}
+                onClearQueue={clearQueue}
+              />
+            </Suspense>
+          )}
 
           {/* Podcast Shows List */}
           {filteredShows.length === 0 ? (
@@ -1510,6 +1199,19 @@ export const PodcastsView: React.FC = () => {
                   ? t('podcasts.emptyNoShowsDesc')
                   : t('podcasts.emptyNoMatchDesc')}
               </p>
+              {podcastBooks.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImportPanel(true);
+                    setImportError(null);
+                  }}
+                  className="echo-btn-primary !h-9 !text-xs mt-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t('podcasts.importSourceBtn')}</span>
+                </button>
+              )}
               {podcastBooks.length > 0 && searchQuery && (
                 <button
                   type="button"
@@ -2045,8 +1747,149 @@ export const PodcastsView: React.FC = () => {
                                     {isReversed ? t('podcasts.orderDesc') : t('podcasts.orderAsc')}
                                   </span>
                                 </button>
+                                {visibleEps.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleBatchMode(show.id)}
+                                    aria-pressed={batchShowId === show.id}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                                    style={{
+                                      borderColor:
+                                        batchShowId === show.id
+                                          ? 'var(--accent)'
+                                          : 'var(--border-subtle)',
+                                      backgroundColor:
+                                        batchShowId === show.id
+                                          ? 'var(--accent-soft)'
+                                          : 'transparent',
+                                      color:
+                                        batchShowId === show.id
+                                          ? 'var(--accent-text)'
+                                          : 'var(--text-secondary)',
+                                    }}
+                                  >
+                                    <span>
+                                      {batchShowId === show.id
+                                        ? bi('退出批量', 'Exit Batch')
+                                        : bi('批量管理', 'Batch')}
+                                    </span>
+                                  </button>
+                                )}
                               </div>
                             </div>
+                            {batchShowId === show.id && (
+                              <div
+                                className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--accent-soft)',
+                                  borderColor: 'var(--border-subtle)',
+                                }}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const allVisibleSelected =
+                                        visibleEps.length > 0 &&
+                                        visibleEps.every(({ idx }) =>
+                                          selectedEpisodeIdxSet.has(idx)
+                                        );
+                                      if (allVisibleSelected) {
+                                        setSelectedEpisodeIdxSet(new Set());
+                                      } else {
+                                        setSelectedEpisodeIdxSet(
+                                          new Set(visibleEps.map(({ idx }) => idx))
+                                        );
+                                      }
+                                    }}
+                                    className="px-2 py-1 rounded-lg border font-medium cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {visibleEps.length > 0 &&
+                                    visibleEps.every(({ idx }) => selectedEpisodeIdxSet.has(idx))
+                                      ? bi('取消全选', 'Unselect All')
+                                      : bi('全选当前', 'Select Visible')}
+                                  </button>
+                                  <span
+                                    className="font-tabular font-semibold"
+                                    style={{ color: 'var(--accent-text)' }}
+                                  >
+                                    {bi(
+                                      `已选 ${selectedEpisodeIdxSet.size} 集`,
+                                      `${selectedEpisodeIdxSet.size} selected`
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => handleBatchMarkPlayed(show.id, completedSet)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    <CheckCheck className="w-3 h-3" />
+                                    <span>{bi('标为已播', 'Mark Played')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => handleBatchEnqueueNext(show.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    <ListPlus className="w-3 h-3" />
+                                    <span>{bi('稍后播放', 'Up Next')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                    onClick={() => void handleBatchCache(show)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {batchWorking ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Download className="w-3 h-3" />
+                                    )}
+                                    <span>{bi('离线缓存', 'Cache')}</span>
+                                  </button>
+                                  {uncacheChapterAudio && (
+                                    <button
+                                      type="button"
+                                      disabled={selectedEpisodeIdxSet.size === 0 || batchWorking}
+                                      onClick={() => void handleBatchClearCache(show)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer disabled:opacity-40"
+                                      style={{
+                                        backgroundColor: 'var(--bg-surface)',
+                                        borderColor: 'var(--border-subtle)',
+                                        color: 'var(--brand-coral)',
+                                      }}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>{bi('清缓存', 'Clear Cache')}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             <div
                               className="divide-y max-h-[21.5rem] overflow-y-auto overscroll-contain"
                               style={{ borderColor: 'var(--border-subtle)' }}
@@ -2100,15 +1943,28 @@ export const PodcastsView: React.FC = () => {
                                     }
                                   >
                                     <div className="group/ep w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors">
+                                      {batchShowId === show.id && (
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedEpisodeIdxSet.has(idx)}
+                                          onChange={() => toggleBatchEpisode(idx)}
+                                          aria-label={ch.title}
+                                          className="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0"
+                                        />
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() =>
+                                        onClick={() => {
+                                          if (batchShowId === show.id) {
+                                            toggleBatchEpisode(idx);
+                                            return;
+                                          }
                                           playBook(show.id, {
                                             chapterIndex: idx,
                                             autoPlay: true,
                                             expandPlayer: false,
-                                          })
-                                        }
+                                          });
+                                        }}
                                         className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                                       >
                                         <span
@@ -2201,7 +2057,12 @@ export const PodcastsView: React.FC = () => {
                                             <button
                                               type="button"
                                               disabled={isCachingEp}
-                                              onClick={() => void cacheChapterAudio(show.id, idx)}
+                                              onClick={() => {
+                                                triggerHaptic('light');
+                                                void cacheChapterAudio(show.id, idx).then((ok) => {
+                                                  if (ok) triggerHaptic('success');
+                                                });
+                                              }}
                                               title={t('audiobooks.offlineCacheBtn')}
                                               aria-label={
                                                 isCachingEp
@@ -2216,6 +2077,21 @@ export const PodcastsView: React.FC = () => {
                                               ) : (
                                                 <Download className="w-3.5 h-3.5" />
                                               )}
+                                            </button>
+                                          )}
+                                          {isRemoteEp && isCachedEp && uncacheChapterAudio && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                triggerHaptic('light');
+                                                void uncacheChapterAudio(show.id, idx);
+                                              }}
+                                              title={bi('移除离线缓存', 'Remove offline cache')}
+                                              aria-label={bi('移除离线缓存', 'Remove offline cache')}
+                                              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                                              style={{ color: 'var(--brand-coral)' }}
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
                                             </button>
                                           )}
                                           <button

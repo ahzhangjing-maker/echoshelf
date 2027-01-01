@@ -27,7 +27,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ListeningHeatmap } from '../components/ListeningHeatmap';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useListeningStats } from '../context/ListeningStatsContext';
@@ -52,10 +52,13 @@ import {
   getV1MigrationSnapshot,
   rollbackStorageToV1,
 } from '../storage/migrations';
+import { bi } from '../i18n/bilingual';
 import {
   downloadBackupFromWebDav,
+  previewWebDavSyncDiff,
   testWebDavConnection,
   uploadBackupToWebDav,
+  type WebDavSyncDiffPreview,
 } from '../sync/webdavSync';
 import { copyTextToClipboard, exportBinaryFile, exportTextFile } from '../utils/exportHelper';
 import {
@@ -64,8 +67,11 @@ import {
   getPastDateKeys,
   getTodayDateKey,
 } from '../utils/format';
-import { generateListeningReportPosterBlob } from '../utils/listeningReportPoster';
-import { CrossPillarAnalyticsCard } from './stats/CrossPillarAnalyticsCard';
+const CrossPillarAnalyticsCard = lazy(() =>
+  import('./stats/CrossPillarAnalyticsCard').then((m) => ({
+    default: m.CrossPillarAnalyticsCard,
+  }))
+);
 import { StatsOverview } from './stats/StatsOverview';
 
 /**
@@ -184,6 +190,9 @@ const StatsLiveDashboard: React.FC = () => {
         .sort((a, b) => (b.lastPlayedAt ?? b.addedAt) - (a.lastPlayedAt ?? a.addedAt))
         .slice(0, 3)
         .map((b) => b.title);
+      const { generateListeningReportPosterBlob } = await import(
+        '../utils/listeningReportPoster'
+      );
       const blob = await generateListeningReportPosterBlob({
         totalSeconds: summary.totalSeconds,
         streakDays: summary.streak,
@@ -513,8 +522,29 @@ export const StatsView: React.FC = () => {
 
   // Optional WebDAV sync state
   const [isSyncingDav, setIsSyncingDav] = useState(false);
+  const [isPreviewingDav, setIsPreviewingDav] = useState(false);
+  const [davDiffPreview, setDavDiffPreview] = useState<WebDavSyncDiffPreview | null>(null);
   const [davStatusMsg, setDavStatusMsg] = useState<string | null>(null);
   const [davConflictMsg, setDavConflictMsg] = useState<string | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('echoshelf_last_backup_at_v1');
+      const num = raw ? Number(raw) : 0;
+      return Number.isFinite(num) && num > 0 ? num : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [dismissedBackupReminder, setDismissedBackupReminder] = useState(false);
+  const recordBackupTimestamp = () => {
+    const now = Date.now();
+    setLastBackupAt(now);
+    try {
+      localStorage.setItem('echoshelf_last_backup_at_v1', String(now));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
   const syncMusicCounts = useMemo(() => {
     try {
       const rawSrc = localStorage.getItem('echoshelf_music_sources_v1');
@@ -631,6 +661,23 @@ export const StatsView: React.FC = () => {
     }
   };
 
+  const handlePreviewWebDavDiff = async () => {
+    if (isPreviewingDav || isSyncingDav) return;
+    setIsPreviewingDav(true);
+    setDavStatusMsg(null);
+    try {
+      const payload = await exportBackupPayload({ includeSecrets: includeSyncSecrets });
+      const preview = await previewWebDavSyncDiff(settings.webdavConfig, payload);
+      setDavDiffPreview(preview);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('stats.webdavSyncFailed');
+      setDavStatusMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsPreviewingDav(false);
+    }
+  };
+
   const handleSyncNowWebDav = async () => {
     if (isSyncingDav) return;
     setIsSyncingDav(true);
@@ -642,6 +689,8 @@ export const StatsView: React.FC = () => {
         await restoreBackupPayload(res.mergedPayload, 'merge');
       }
       updateWebdav({ lastSyncedAt: Date.now() });
+      recordBackupTimestamp();
+      setDavDiffPreview(null);
       const mergedMusicSources = res.mergedPayload.musicSync?.sources.length ?? 0;
       const mergedPlaylists = res.mergedPayload.musicSync?.playlists.length ?? 0;
       const msg = t('webdav.syncNowDone', {
@@ -678,6 +727,8 @@ export const StatsView: React.FC = () => {
       const payload = await exportBackupPayload({ includeSecrets: includeSyncSecrets });
       await uploadBackupToWebDav(settings.webdavConfig, payload, { forceOverwrite: true });
       updateWebdav({ lastSyncedAt: Date.now() });
+      recordBackupTimestamp();
+      setDavDiffPreview(null);
       const msg = t('webdav.pushOverwriteDone', {
         books: payload.books.length,
         musicSources: payload.musicSync?.sources.length ?? 0,
@@ -702,6 +753,8 @@ export const StatsView: React.FC = () => {
       const payload = await downloadBackupFromWebDav(settings.webdavConfig);
       await restoreBackupPayload(payload, 'replace');
       updateWebdav({ lastSyncedAt: Date.now() });
+      recordBackupTimestamp();
+      setDavDiffPreview(null);
       const msg = t('webdav.pullOverwriteDone');
       setDavStatusMsg(msg);
     } catch (err) {
@@ -736,6 +789,7 @@ export const StatsView: React.FC = () => {
       const filename = `echoshelf-backup-${getTodayDateKey()}.json`;
       const result = await exportTextFile(filename, json, 'application/json;charset=utf-8');
       if (result === 'cancelled') return;
+      recordBackupTimestamp();
       if (result === 'copied') {
         showToast(
           t('settings.backupCopiedToast', {
@@ -828,7 +882,9 @@ export const StatsView: React.FC = () => {
       </header>
 
       <StatsLiveDashboard />
-      <CrossPillarAnalyticsCard />
+      <Suspense fallback={null}>
+        <CrossPillarAnalyticsCard />
+      </Suspense>
 
       {/* Local Data Backup & Restore */}
       <section
@@ -850,6 +906,59 @@ export const StatsView: React.FC = () => {
             </p>
           </div>
         </div>
+
+        {(() => {
+          const latestProtectionAt = Math.max(lastBackupAt, settings.webdavConfig.lastSyncedAt ?? 0);
+          const daysAgo =
+            latestProtectionAt > 0
+              ? Math.floor((Date.now() - latestProtectionAt) / (24 * 60 * 60 * 1000))
+              : null;
+          const shouldRemind =
+            !dismissedBackupReminder && books.length >= 3 && (daysAgo === null || daysAgo >= 7);
+          if (!shouldRemind) return null;
+          return (
+            <div
+              role="status"
+              className="rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+              style={{
+                backgroundColor: 'color-mix(in srgb, #d97706 10%, var(--bg-app))',
+                borderColor: 'color-mix(in srgb, #d97706 32%, transparent)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <span className="leading-relaxed">
+                {daysAgo === null
+                  ? bi(
+                      `当前书架已有 ${books.length} 项内容，尚未导出过本地备份或云同步，建议定期留存一份快照。`,
+                      `You have ${books.length} items with no local backup or cloud sync yet. Export a snapshot to keep your library safe.`
+                    )
+                  : bi(
+                      `距离上次备份或云同步已超过 ${daysAgo} 天，建议及时备份以防浏览器清理缓存导致数据丢失。`,
+                      `It has been ${daysAgo} days since your last backup or sync. Consider saving a fresh snapshot.`
+                    )}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isBackupBusy}
+                  onClick={() => void handleExportBackup()}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  {bi('立即备份', 'Backup Now')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedBackupReminder(true)}
+                  className="px-2 py-1 rounded-lg text-[11px] cursor-pointer hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {bi('暂不提醒', 'Dismiss')}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -1280,6 +1389,20 @@ export const StatsView: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isPreviewingDav || isSyncingDav}
+                onClick={() => void handlePreviewWebDavDiff()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-60"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                {isPreviewingDav ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" />
+                )}
+                <span>{bi('同步前差异预览', 'Preview Sync Diff')}</span>
+              </button>
+              <button
+                type="button"
                 disabled={isSyncingDav}
                 onClick={() => void handleSyncNowWebDav()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
@@ -1320,6 +1443,83 @@ export const StatsView: React.FC = () => {
             <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               {t('webdav.actionsExplain')}
             </p>
+
+            {davDiffPreview && (
+              <div
+                role="region"
+                aria-label={bi('WebDAV 同步前差异预览', 'WebDAV Sync Diff Preview')}
+                className="rounded-2xl border p-3.5 space-y-2.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 35%, var(--border-subtle))',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold" style={{ color: 'var(--accent-text)' }}>
+                    {davDiffPreview.remoteExists
+                      ? bi('远端快照差异预览（未写入）', 'Remote Diff Preview (Read-Only)')
+                      : bi('远端尚无同步文件，首次同步将上传本地全部内容', 'No remote file yet — first sync will upload local library')}
+                  </span>
+                  {davDiffPreview.remoteExportedAt && (
+                    <span className="text-[11px] font-tabular" style={{ color: 'var(--text-muted)' }}>
+                      {bi('远端时间：', 'Remote: ')}
+                      {formatRelativeTime(Date.parse(davDiffPreview.remoteExportedAt) || Date.now(), resolvedLocale)}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  <div className="rounded-xl px-2.5 py-2 border" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>{bi('本地 / 远端书目', 'Local / Remote Books')}</div>
+                    <div className="font-semibold font-tabular mt-0.5">
+                      {davDiffPreview.localBooksCount} / {davDiffPreview.remoteBooksCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl px-2.5 py-2 border" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>{bi('仅本地 / 仅远端', 'Local-Only / Remote-Only')}</div>
+                    <div className="font-semibold font-tabular mt-0.5">
+                      +{davDiffPreview.localOnlyBooks} / +{davDiffPreview.remoteOnlyBooks}
+                    </div>
+                  </div>
+                  <div className="rounded-xl px-2.5 py-2 border" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>{bi('本地 / 远端笔记', 'Local / Remote Notes')}</div>
+                    <div className="font-semibold font-tabular mt-0.5">
+                      {davDiffPreview.localNotesCount} / {davDiffPreview.remoteNotesCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl px-2.5 py-2 border" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div style={{ color: 'var(--text-muted)' }}>{bi('进度差异合并项', 'Progress Conflicts')}</div>
+                    <div className="font-semibold font-tabular mt-0.5">
+                      {davDiffPreview.conflictSummary?.hasConflicts
+                        ? bi(
+                            `远端较新 ${davDiffPreview.conflictSummary.newerRemoteBooks} · 本地较新 ${davDiffPreview.conflictSummary.newerLocalBooks}`,
+                            `Remote ${davDiffPreview.conflictSummary.newerRemoteBooks} · Local ${davDiffPreview.conflictSummary.newerLocalBooks}`
+                          )
+                        : bi('无冲突', 'None')}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={isSyncingDav}
+                    onClick={() => void handleSyncNowWebDav()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white cursor-pointer disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    <CloudUpload className="w-3 h-3" />
+                    <span>{bi('确认执行智能同步', 'Confirm Smart Sync')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDavDiffPreview(null)}
+                    className="px-2.5 py-1.5 rounded-xl text-[11px] border cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {bi('关闭预览', 'Close')}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {davConflictMsg && (
               <div

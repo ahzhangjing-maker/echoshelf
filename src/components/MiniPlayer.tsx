@@ -84,34 +84,38 @@ const MusicMiniProgressBar: React.FC<{
           onSeek(Math.max(0, currentTime - 5));
         }
       }}
-      className="group/prog relative h-[3.5px] hover:h-[7px] w-full cursor-pointer transition-[height] duration-150"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
+      className="group/prog relative pt-0 pb-2.5 -mb-2.5 w-full cursor-pointer touch-none z-20"
     >
-      {hoverInfo && (
+      <div
+        className="relative h-[3.5px] group-hover/prog:h-[7px] w-full transition-[height] duration-150"
+        style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
+      >
+        {hoverInfo && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-7 z-30 -translate-x-1/2 px-2 py-0.5 rounded-md text-[10px] font-semibold font-tabular shadow-md whitespace-nowrap"
+            style={{
+              left: `${Math.max(8, Math.min(92, hoverInfo.pct))}%`,
+              backgroundColor: 'var(--text-primary)',
+              color: 'var(--bg-app)',
+            }}
+          >
+            {formatTime(hoverInfo.sec)}
+          </div>
+        )}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-7 z-30 -translate-x-1/2 px-2 py-0.5 rounded-md text-[10px] font-semibold font-tabular shadow-md whitespace-nowrap"
+          className="h-full transition-all duration-200 relative"
           style={{
-            left: `${Math.max(8, Math.min(92, hoverInfo.pct))}%`,
-            backgroundColor: 'var(--text-primary)',
-            color: 'var(--bg-app)',
+            width: `${progress}%`,
+            backgroundColor: 'var(--brand-coral)',
           }}
         >
-          {formatTime(hoverInfo.sec)}
+          <span
+            aria-hidden="true"
+            className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
+            style={{ backgroundColor: 'var(--brand-coral)' }}
+          />
         </div>
-      )}
-      <div
-        className="h-full transition-all duration-200 relative"
-        style={{
-          width: `${progress}%`,
-          backgroundColor: 'var(--brand-coral)',
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
-          style={{ backgroundColor: 'var(--brand-coral)' }}
-        />
       </div>
     </div>
   );
@@ -132,6 +136,30 @@ const MusicMiniSleepBadge: React.FC = () => {
       <Moon className="w-2.5 h-2.5" />
       <span>{formatTime(sleepRemainingSec)}</span>
     </span>
+  );
+};
+
+/** Isolated music sleep button so active timer highlights without re-rendering MiniPlayer each second. */
+const MusicMiniSleepButton: React.FC<{
+  onClick: () => void;
+  title: string;
+  className: string;
+  iconClassName: string;
+}> = ({ onClick, title, className, iconClassName }) => {
+  const { sleepRemainingSec } = useMusicProgress();
+  const active = sleepRemainingSec !== null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      className={className}
+      style={{ color: active ? 'var(--brand-coral)' : 'var(--text-secondary)' }}
+    >
+      <Moon className={iconClassName} />
+    </button>
   );
 };
 
@@ -228,21 +256,25 @@ const BookMiniProgressBar: React.FC<{
           }
         }
       }}
-      className="group/prog relative h-[3.5px] hover:h-[6px] w-full overflow-hidden cursor-pointer transition-[height] duration-150"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
+      className="group/prog relative pt-0 pb-2.5 -mb-2.5 w-full cursor-pointer touch-none z-20"
     >
       <div
-        className="h-full transition-all duration-200 relative"
-        style={{
-          width: `${progressRatio}%`,
-          backgroundColor: barColor,
-        }}
+        className="relative h-[3.5px] group-hover/prog:h-[6px] w-full overflow-hidden transition-[height] duration-150"
+        style={{ backgroundColor: 'color-mix(in srgb, var(--border-strong) 55%, transparent)' }}
       >
-        <span
-          aria-hidden="true"
-          className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
-          style={{ backgroundColor: barColor }}
-        />
+        <div
+          className="h-full transition-all duration-200 relative"
+          style={{
+            width: `${progressRatio}%`,
+            backgroundColor: barColor,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="opacity-0 group-hover/prog:opacity-100 absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full shadow-md ring-2 ring-[var(--bg-surface)] transition-opacity"
+            style={{ backgroundColor: barColor }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -323,6 +355,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
     prevChapter,
     nextChapter,
     setIsPlayerExpanded,
+    setSleepTimer,
     toggleFavorite,
     updateSettings,
     toggleFloatingMiniBar,
@@ -356,6 +389,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
     setVolume: setMusicVolume,
     toggleMute: toggleMusicMute,
     cycleRepeatMode: cycleMusicRepeatMode,
+    cycleSleepTimer: cycleMusicSleepTimer,
     openImmersive: openMusicImmersive,
   } = useMusicPlayer();
 
@@ -788,11 +822,51 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 playNextMusic();
               }}
               aria-label={t('music.nextTrack')}
-              className="flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              className="flex items-center justify-center w-10 h-10 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
               <SkipForward className="w-4 h-4" />
             </button>
+
+            {/* Mobile-only compact Sleep + Queue + Channel Switch */}
+            <MusicMiniSleepButton
+              onClick={() => {
+                triggerHaptic('selection');
+                cycleMusicSleepTimer();
+              }}
+              title={t('reader.sleepTitle')}
+              className="flex md:hidden items-center justify-center w-9 h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              iconClassName="w-4 h-4"
+            />
+            <button
+              type="button"
+              onClick={() => setShowMusicQueue((v) => !v)}
+              aria-label={t('music.queueTitle')}
+              aria-expanded={showMusicQueue}
+              className="flex md:hidden items-center justify-center w-9 h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              style={{ color: showMusicQueue ? 'var(--accent-text)' : 'var(--text-secondary)' }}
+            >
+              <ListMusic className="w-4 h-4" />
+            </button>
+            {canSwitchMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMusicQueue(false);
+                  setManualMode('book');
+                }}
+                title={isBookPodcast ? t('mini.switchToPodcast') : t('mini.switchToBook')}
+                aria-label={isBookPodcast ? t('mini.switchToPodcast') : t('mini.switchToBook')}
+                className="flex md:hidden items-center justify-center w-9 h-9 rounded-full border cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {isBookPodcast ? <Rss className="w-3.5 h-3.5" /> : <Headphones className="w-3.5 h-3.5" />}
+              </button>
+            )}
 
             <button
               type="button"
@@ -808,7 +882,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
             </button>
           </div>
 
-          {/* Right Zone: Desktop-only Channel Switch + Quality + Queue Popover + Volume + Lyrics + Expand */}
+          {/* Right Zone: Desktop-only Channel Switch + Sleep + Quality + Queue Popover + Volume + Lyrics + Expand */}
           <div className="hidden md:flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
             {canSwitchMode && (
               <button
@@ -834,6 +908,16 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 <span>{isBookPodcast ? t('mini.switchToPodcast') : t('mini.switchToBook')}</span>
               </button>
             )}
+
+            <MusicMiniSleepButton
+              onClick={() => {
+                triggerHaptic('selection');
+                cycleMusicSleepTimer();
+              }}
+              title={t('reader.sleepTitle')}
+              className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              iconClassName="w-3.5 h-3.5"
+            />
 
             <button
               type="button"
@@ -1172,11 +1256,53 @@ export const MiniPlayer: React.FC = React.memo(() => {
                 ? t('player.forwardSec', { sec: settings.skipForwardSec })
                 : t('player.nextSentence')
             }
-            className="flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            className="flex items-center justify-center w-10 h-10 md:w-9 md:h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
           >
             <RotateCw className="w-4 h-4" />
           </button>
+
+          {/* Mobile-only compact Sleep Timer + Channel Switch */}
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('selection');
+              const presets: (number | null)[] = [15, 30, 45, 60, null];
+              const cur = sleepTimer.type === 'minutes' ? sleepTimer.totalMinutes : null;
+              const next = presets[(presets.indexOf(cur) + 1) % presets.length];
+              if (next === null) {
+                setSleepTimer({ type: 'off' });
+              } else {
+                setSleepTimer({
+                  type: 'minutes',
+                  totalMinutes: next,
+                  endsAt: Date.now() + next * 60_000,
+                });
+              }
+            }}
+            title={t('reader.sleepTitle')}
+            aria-label={t('reader.sleepTitle')}
+            className="flex md:hidden items-center justify-center w-9 h-9 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            style={{ color: sleepTimer.type !== 'off' ? 'var(--accent-text)' : 'var(--text-secondary)' }}
+          >
+            <Moon className="w-4 h-4" />
+          </button>
+          {canSwitchMode && (
+            <button
+              type="button"
+              onClick={() => setManualMode('music')}
+              title={t('mini.switchToMusic')}
+              aria-label={t('mini.switchToMusic')}
+              className="flex md:hidden items-center justify-center w-9 h-9 rounded-full border cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--brand-coral)',
+              }}
+            >
+              <Disc3 className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {activeBook.chapters.length > 1 && (
             <button

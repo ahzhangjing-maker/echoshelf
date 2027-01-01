@@ -223,6 +223,33 @@ export function useLibraryActions(
     [attachChapterAudioBlob, booksRef, setCachingChapterKey, showToast]
   );
 
+  const uncacheChapterAudio = useCallback(
+    async (bookId: string, chapterIndex: number): Promise<boolean> => {
+      const targetBook = booksRef.current.find((b) => b.id === bookId);
+      const chapter = targetBook?.chapters[chapterIndex];
+      // Never delete cachedAudioKey if no remote audioUrl exists (protects local-only audio).
+      if (!targetBook || !chapter || !chapter.audioUrl || !chapter.cachedAudioKey) return false;
+      const keyToDelete = chapter.cachedAudioKey;
+      const chapterId = chapter.id;
+      try {
+        await deleteAudioBlob(keyToDelete).catch(() => {});
+        updateBookChapters(bookId, (chapters) =>
+          chapters.map((ch) =>
+            ch.id === chapterId ? { ...ch, cachedAudioKey: undefined } : ch
+          )
+        );
+        showToast(
+          bi(`已移除「${chapter.title}」离线缓存`, `Removed offline cache for "${chapter.title}"`),
+          'info'
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [booksRef, showToast, updateBookChapters]
+  );
+
   const batchRemoveBooks = useCallback(
     async (bookIds: string[]) => {
       if (bookIds.length === 0) return;
@@ -581,6 +608,7 @@ export function useLibraryActions(
     updateBookChapters,
     attachChapterAudioBlob,
     cacheChapterAudio,
+    uncacheChapterAudio,
     batchRemoveBooks,
     addBook,
     playQueueItem,

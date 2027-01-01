@@ -6,7 +6,7 @@ const PORT = Number(process.env.ECHOSHELF_PROXY_PORT || 8787);
 const ALLOW_LOCAL = process.env.ECHOSHELF_PROXY_ALLOW_LOCAL === '1';
 const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 30_000;
-const MAX_BYTES = 50 * 1024 * 1024; // 50 MB safety cap
+const MAX_BYTES = Number(process.env.ECHOSHELF_PROXY_MAX_BYTES || 250 * 1024 * 1024); // 250 MB streaming cap
 
 function isPrivateIpv4(ip) {
   const parts = ip.split('.').map(Number);
@@ -123,7 +123,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type',
+      'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type, Range',
+      'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
       'Access-Control-Max-Age': '600',
     });
     res.end();
@@ -154,7 +155,7 @@ const server = http.createServer(async (req, res) => {
     const forwardHeaders = {
       'User-Agent': 'EchoShelf-Proxy/2.15',
     };
-    for (const key of ['authorization', 'accept', 'content-type']) {
+    for (const key of ['authorization', 'accept', 'content-type', 'range']) {
       const val = req.headers[key];
       if (typeof val === 'string' && val) forwardHeaders[key] = val;
     }
@@ -184,10 +185,13 @@ const server = http.createServer(async (req, res) => {
 
     const headers = {
       'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type',
       'X-EchoShelf-Proxy': '1',
     };
-    const ct = upstream.headers.get('content-type');
-    if (ct) headers['Content-Type'] = ct;
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+      const val = upstream.headers.get(name);
+      if (val) headers[name] = val;
+    }
 
     if (method === 'HEAD') {
       res.writeHead(upstream.status, headers);
@@ -195,16 +199,56 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    if (buf.length > MAX_BYTES) {
-      res.writeHead(413, { 'Content-Type': 'text/plain; charset=utf-8' });
+    const declaredLength = Number(upstream.headers.get('content-length') || '0');
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES) {
+      res.writeHead(413, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+      });
       res.end('Upstream response too large');
       return;
     }
 
-    headers['Content-Length'] = String(buf.length);
     res.writeHead(upstream.status, headers);
-    res.end(buf);
+    if (!upstream.body) {
+      res.end();
+      return;
+    }
+
+    const reader = upstream.body.getReader();
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        void reader.cancel().catch(() => {});
+      }
+    };
+    res.once('close', onClientClose);
+    let streamed = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        streamed += value.byteLength;
+        if (streamed > MAX_BYTES) {
+          await reader.cancel();
+          res.destroy();
+          return;
+        }
+        if (!res.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength))) {
+          await new Promise((resolve) => res.once('drain', resolve));
+        }
+      }
+      res.end();
+    } catch {
+      try {
+        await reader.cancel();
+      } catch {
+        // ignore
+      }
+      if (!res.writableEnded) res.destroy();
+    } finally {
+      res.off('close', onClientClose);
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const status = /blocked|invalid|only http|credentials/i.test(message) ? 403 : 502;

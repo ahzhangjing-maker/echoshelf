@@ -11,9 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { copyTextToClipboard } from '../utils/exportHelper';
 import {
   ALTSTORE_SOURCE_URL,
@@ -53,8 +54,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedSource, setCopiedSource] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalEscape(open && !isInstalling, onClose);
+  useModalFocusTrap(open, dialogRef);
 
   useEffect(() => {
     setInfo(initialInfo);
@@ -159,6 +162,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('updateModal.title')}

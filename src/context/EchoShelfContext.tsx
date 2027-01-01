@@ -133,6 +133,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     updateBookChapters,
     attachChapterAudioBlob,
     cacheChapterAudio,
+    uncacheChapterAudio,
     batchRemoveBooks,
     addBook,
     removeBook,
@@ -225,6 +226,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Offline cache
       cachingChapterKey,
       cacheChapterAudio,
+      uncacheChapterAudio,
       // Voice presets
       saveVoicePreset,
       deleteVoicePreset,
@@ -327,6 +329,7 @@ export const EchoShelfProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       playQueueItem,
       cachingChapterKey,
       cacheChapterAudio,
+      uncacheChapterAudio,
       saveVoicePreset,
       deleteVoicePreset,
       applyVoicePreset,

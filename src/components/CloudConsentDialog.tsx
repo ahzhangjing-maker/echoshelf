@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import {
   type CloudConsentRequest,
   setCloudConsentHandler,
@@ -19,6 +20,7 @@ export const CloudConsentDialog: React.FC = () => {
   const queueRef = useRef<PendingConsent[]>([]);
   queueRef.current = queue;
   const current = queue[0] ?? null;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -43,6 +45,7 @@ export const CloudConsentDialog: React.FC = () => {
   };
 
   useModalEscape(Boolean(current), () => settleCurrent(false));
+  useModalFocusTrap(Boolean(current), dialogRef);
 
   useEffect(() => {
     if (current) {
@@ -59,6 +62,7 @@ export const CloudConsentDialog: React.FC = () => {
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)', backdropFilter: 'blur(4px)' }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cloud-consent-title"

@@ -1,7 +1,7 @@
 import type React from 'react';
 import { BookA, Copy, Quote, Sparkles } from 'lucide-react';
 import type { I18nKey } from '../../i18n';
-import { extractLookupWord } from '../../reader/dictionaryLookup';
+import { extractLookupTerm } from '../../reader/dictionaryLookup';
 import type { ReaderThemeTokens } from '../../reader/readerPrefs';
 
 export interface TextSelectionState {
@@ -30,7 +30,7 @@ export const ReaderSelectionBar: React.FC<ReaderSelectionBarProps> = ({
   t,
 }) => {
   if (!selection) return null;
-  const lookupWord = onDefineWord ? extractLookupWord(selection.text) : null;
+  const lookup = onDefineWord ? extractLookupTerm(selection.text) : null;
 
   return (
     <div
@@ -55,10 +55,10 @@ export const ReaderSelectionBar: React.FC<ReaderSelectionBarProps> = ({
         <Sparkles className="w-3 h-3" />
         <span>{t('reader.selAskAi')}</span>
       </button>
-      {lookupWord && onDefineWord && (
+      {lookup && onDefineWord && (
         <button
           type="button"
-          onClick={() => onDefineWord(lookupWord)}
+          onClick={() => onDefineWord(lookup.term)}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium cursor-pointer hover:opacity-80 transition-opacity"
           style={{ color: tokens.text }}
         >

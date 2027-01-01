@@ -132,9 +132,12 @@ describe('Layout overflow guards, MiniPlayer scrim/clipping, and MusicView chart
 
     await act(async () => {
       root.render(<MusicView />);
-      await Promise.resolve();
-      await Promise.resolve();
     });
+    for (let i = 0; i < 40 && !(container.textContent ?? '').includes('热门榜单 · 发现'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
 
     const text = container.textContent ?? '';
     expect(text).toContain('热门榜单 · 发现');
@@ -175,9 +178,12 @@ describe('Layout overflow guards, MiniPlayer scrim/clipping, and MusicView chart
 
     await act(async () => {
       root.render(<MusicView />);
-      await Promise.resolve();
-      await Promise.resolve();
     });
+    for (let i = 0; i < 40 && !(container.textContent ?? '').includes('热门榜单 · 发现'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
 
     const text = container.textContent ?? '';
     expect(text).toContain('热门榜单 · 发现');

@@ -16,6 +16,7 @@ import {
   stopAndroidMediaNotification,
   updateAndroidMediaNotification,
 } from '../player/androidMediaControl';
+import { clearNativeNowPlaying, syncNativeNowPlaying } from '../utils/nativeBridgeIos';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { formatTime } from '../utils/format';
 import { translate } from '../i18n';
@@ -152,6 +153,7 @@ export function usePlatformBridge(
         next: () => nativeActionHandlersRef.current.nextChapter(),
         skipBack: () => nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec),
         skipForward: () => nativeActionHandlersRef.current.skipBy(settingsRef.current.skipForwardSec),
+        seekTo: (sec) => nativeActionHandlersRef.current.seekAudio(sec),
       },
     });
   }, [activeBook?.id, activeBook?.lastPlayedAt, isPlaying]);
@@ -163,8 +165,8 @@ export function usePlatformBridge(
   }, []);
 
   useEffect(() => {
-    const dispatch = (action: NativeTrayAction) => {
-      dispatchActiveMediaAction(action);
+    const dispatch = (action: NativeTrayAction, position?: number) => {
+      dispatchActiveMediaAction(action, position);
     };
     let disposed = false;
     let unlistenDesktop: (() => void) | null = null;
@@ -209,6 +211,7 @@ export function usePlatformBridge(
     if (!activeBook || !activeChapter) {
       if (hasPlayedOnceRef.current) {
         void stopAndroidMediaNotification();
+        clearNativeNowPlaying();
       }
       return;
     }
@@ -218,15 +221,33 @@ export function usePlatformBridge(
       subtitle: `${activeChapter.title} · ${activeBook.author}`,
       isPlaying,
     });
+    const rate =
+      mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
+    syncNativeNowPlaying({
+      title: activeChapter.title || activeBook.title,
+      artist: activeBook.author || activeBook.title,
+      album: activeBook.title,
+      duration:
+        Number.isFinite(durationRef.current) && durationRef.current > 0 ? durationRef.current : 1,
+      elapsedTime:
+        Number.isFinite(currentTimeRef.current) && currentTimeRef.current >= 0
+          ? currentTimeRef.current
+          : 0,
+      rate: Math.max(0.5, Math.min(3, rate || 1)),
+      isPlaying,
+      artworkUrl: activeBook.coverUrl,
+    });
     // Depend on the displayed fields instead of the whole book/chapter objects, which are
     // replaced on every ~3s progress tick and would re-post the notification constantly.
   }, [
     activeBook?.id,
     activeBook?.title,
     activeBook?.author,
+    activeBook?.coverUrl,
     activeChapter?.id,
     activeChapter?.title,
     isPlaying,
+    mode,
   ]);
 
   // Media Session API integration (lock-screen & hardware media keys)
@@ -283,27 +304,70 @@ export function usePlatformBridge(
   ]);
 
   const mediaSessionSecond = Math.floor(currentTime);
+  const lastIosSyncRef = useRef<{ sec: number; dur: number; rate: number; at: number }>({
+    sec: -1,
+    dur: -1,
+    rate: -1,
+    at: 0,
+  });
 
   // Keep OS lock-screen / Control Center scrub bar in sync at ~1Hz during audiobook playback
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    if (!activeBook || !activeChapter || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
+    if (!activeBook || !activeChapter || !Number.isFinite(duration) || duration <= 0) {
       return;
     }
+    const rate =
+      mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
+    const clampedRate = Math.max(0.25, Math.min(4, rate || 1));
+    const clampedPos = Math.max(0, Math.min(mediaSessionSecond, duration));
+
+    // Sync iOS MPNowPlayingInfoCenter when duration first arrives, rate changes, user seeks/skips,
+    // or every ~5s to keep lock-screen scrub bar accurate without flooding the native bridge.
+    if (hasPlayedOnceRef.current) {
+      const prev = lastIosSyncRef.current;
+      const jumped = prev.sec >= 0 && Math.abs(clampedPos - prev.sec) >= 3;
+      const durChanged = Math.abs(duration - prev.dur) >= 1;
+      const rateChanged = Math.abs(clampedRate - prev.rate) >= 0.01;
+      const now = Date.now();
+      if (jumped || durChanged || rateChanged || now - prev.at >= 5000) {
+        lastIosSyncRef.current = { sec: clampedPos, dur: duration, rate: clampedRate, at: now };
+        syncNativeNowPlaying({
+          title: activeChapter.title || activeBook.title,
+          artist: activeBook.author || activeBook.title,
+          album: activeBook.title,
+          duration,
+          elapsedTime: clampedPos,
+          rate: Math.max(0.5, Math.min(3, clampedRate)),
+          isPlaying,
+          artworkUrl: activeBook.coverUrl,
+        });
+      }
+    }
+
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !isPlaying) return;
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState !== 'function') return;
     try {
-      const rate =
-        mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
       ms.setPositionState({
         duration,
-        playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
-        position: Math.max(0, Math.min(mediaSessionSecond, duration)),
+        playbackRate: clampedRate,
+        position: clampedPos,
       });
     } catch {
       // ignore invalid position state
     }
-  }, [activeBook?.id, activeChapter?.id, mediaSessionSecond, duration, isPlaying, mode]);
+  }, [
+    activeBook?.id,
+    activeBook?.title,
+    activeBook?.author,
+    activeBook?.coverUrl,
+    activeChapter?.id,
+    activeChapter?.title,
+    mediaSessionSecond,
+    duration,
+    isPlaying,
+    mode,
+  ]);
 
   // Customizable global keyboard shortcuts when not typing in form controls.
   // Read playback handlers through nativeActionHandlersRef and track `hasActiveBook`

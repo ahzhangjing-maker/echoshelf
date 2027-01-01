@@ -1,6 +1,9 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckSquare,
+  Compass,
+  Disc3,
   FolderOpen,
   Keyboard,
   Layers,
@@ -9,65 +12,67 @@ import {
   Play,
   Plus,
   Sliders,
+  Square,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
-import { type AddMusicSourceTab, MusicAddSourcePanel } from '../components/music/MusicAddSourcePanel';
-import {
-  MusicSourceCenter,
-  type MusicSourceCenterTab,
-} from '../components/music/MusicSourceCenter';
-import { getRuntimeLocale } from '../i18n/bilingual';
-import { createNativeOpenSourceConfig } from '../music/adapters/openMusicAdapters';
+import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import type { AddMusicSourceTab } from '../components/music/MusicAddSourcePanel';
+import type { MusicSourceCenterTab } from '../components/music/MusicSourceCenter';
+import { bi, getRuntimeLocale } from '../i18n/bilingual';
 import { musicCache } from '../music/core/MusicCache';
 import type { SourceDiagnosticReport } from '../music/core/MusicTypes';
-import {
-  diagnoseAllMusicSources,
-  diagnoseMusicSource,
-} from '../music/diagnostics/SourceHealthCheck';
-import {
-  applyPluginVersionRollback,
-  mergeUpdatedSourcePreservingConfig,
-  recordPluginVersionSnapshot,
-  removePluginHistory,
-  toggleMusicSourceEnabled,
-} from '../music/plugin/PluginRegistry';
-import {
-  mergeTrackPages,
-  retrySingleSourceSearch,
-  searchMultiSources,
-} from '../music/search/MultiSourceSearch';
-import { MusicAlbumWall } from '../components/music/MusicAlbumWall';
-import { MusicChartsSection } from '../components/music/MusicChartsSection';
-import { MusicDownloadQueuePanel } from '../components/music/MusicDownloadQueuePanel';
-import { MusicEqModal } from '../components/music/MusicEqModal';
 import { MusicFilterBar } from '../components/music/MusicFilterBar';
-import { MusicOnlineSearchBar } from '../components/music/MusicOnlineSearchBar';
-import { MusicPlaylistsStrip } from '../components/music/MusicPlaylistsStrip';
 import { MusicTrackRow } from '../components/music/MusicTrackRow';
-import {
-  buildMusicDownloadFilename,
-  downloadTrackToLocal,
-  type MusicDownloadTask,
-} from '../music/musicDownloadQueue';
-import {
-  buildLocalMusicTracks,
-  exportTracksToJson,
-  exportTracksToM3u,
-  fetchMusicSourceTracks,
-  parseCustomMusicJson,
-  parseM3uPlaylist,
-} from '../music/musicSources';
+
+const MusicChartsSection = lazy(() =>
+  import('../components/music/MusicChartsSection').then((m) => ({
+    default: m.MusicChartsSection,
+  }))
+);
+const MusicOnlineSearchBar = lazy(() =>
+  import('../components/music/MusicOnlineSearchBar').then((m) => ({
+    default: m.MusicOnlineSearchBar,
+  }))
+);
+const MusicPlaylistsStrip = lazy(() =>
+  import('../components/music/MusicPlaylistsStrip').then((m) => ({
+    default: m.MusicPlaylistsStrip,
+  }))
+);
+const MusicAddSourcePanel = lazy(() =>
+  import('../components/music/MusicAddSourcePanel').then((m) => ({
+    default: m.MusicAddSourcePanel,
+  }))
+);
+const MusicSourceCenter = lazy(() =>
+  import('../components/music/MusicSourceCenter').then((m) => ({
+    default: m.MusicSourceCenter,
+  }))
+);
+const MusicAlbumWall = lazy(() =>
+  import('../components/music/MusicAlbumWall').then((m) => ({
+    default: m.MusicAlbumWall,
+  }))
+);
+const MusicDownloadQueuePanel = lazy(() =>
+  import('../components/music/MusicDownloadQueuePanel').then((m) => ({
+    default: m.MusicDownloadQueuePanel,
+  }))
+);
+const MusicEqModal = lazy(() =>
+  import('../components/music/MusicEqModal').then((m) => ({
+    default: m.MusicEqModal,
+  }))
+);
+import type { MusicDownloadTask } from '../music/musicDownloadQueue';
 import { moveMusicSourceOrder } from '../music/musicStore';
 import { countDuplicateMusicTracks } from '../music/trackDeduplicator';
-import {
-  importExternalPlaylistFromInput,
-  mergeIncrementalPlaylistTracks,
-  PLAYLIST_IMPORT_SOURCE_ID,
-  resolvePlaylistTracks,
-} from '../music/playlistStore';
+import { PLAYLIST_IMPORT_SOURCE_ID, resolvePlaylistTracks } from '../music/playlistStore';
 import {
   checkMusicSourceUpdate,
   clearPluginRuntimeCache,
@@ -108,9 +113,7 @@ import type {
   NativeOpenAdapterId,
 } from '../types/music';
 import { formatTime, generateId } from '../utils/format';
-import { exportTextFile } from '../utils/exportHelper';
-import { sanitizeFilename } from '../studio/audiobookBuilder';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+import type { SourceHealthResult } from '../utils/sourceHealth';
 
 
 export const MusicView: React.FC = () => {
@@ -126,6 +129,7 @@ export const MusicView: React.FC = () => {
     toggleFavorite,
     createPlaylist,
     importPlaylist,
+    addTrackToPlaylist,
     appendTracksToPlaylist,
     renamePlaylist,
     deletePlaylist,
@@ -152,6 +156,13 @@ export const MusicView: React.FC = () => {
   } = useMusicPlayer();
   const [eqModalOpen, setEqModalOpen] = useState(false);
   const [showPlaybackPopover, setShowPlaybackPopover] = useState(false);
+  const playbackPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [musicSectionTab, setMusicSectionTab] = useState<'library' | 'discover' | 'albums'>(() =>
+    tracks.length > 0 ? 'library' : 'discover'
+  );
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const [batchTargetPlaylistId, setBatchTargetPlaylistId] = useState<string>('');
   const duplicateTrackCount = useMemo(() => countDuplicateMusicTracks(tracks), [tracks]);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('all');
@@ -192,7 +203,7 @@ export const MusicView: React.FC = () => {
   const onlineSearchAbortRef = useRef<AbortController | null>(null);
 
   // Add source form state
-  const [showAddPanel, setShowAddPanel] = useState(() => sources.length === 0);
+  const [showAddPanel, setShowAddPanel] = useState(false);
   const [sourceTab, setSourceTab] = useState<AddMusicSourceTab>('single-url');
   const [sourceName, setSourceName] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -227,6 +238,50 @@ export const MusicView: React.FC = () => {
   const [chartsLoading, setChartsLoading] = useState(false);
   const [busyChartEntryId, setBusyChartEntryId] = useState<string | null>(null);
   const chartsSeqRef = useRef(0);
+  const sourceCenterModalRef = useRef<HTMLDivElement | null>(null);
+  const addPanelModalRef = useRef<HTMLDivElement | null>(null);
+
+  useModalEscape(showPlaybackPopover, () => setShowPlaybackPopover(false));
+  useModalEscape(showAddPanel, () => setShowAddPanel(false));
+  useModalEscape(showSourceCenter, () => setShowSourceCenter(false));
+  useModalFocusTrap(showSourceCenter, sourceCenterModalRef);
+  useModalFocusTrap(showAddPanel, addPanelModalRef);
+
+  useEffect(() => {
+    if (!showPlaybackPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (playbackPopoverRef.current && !playbackPopoverRef.current.contains(e.target as Node)) {
+        setShowPlaybackPopover(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showPlaybackPopover]);
+
+  const runOnlineSearchRef = useRef<(rawQuery: string) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    const applyPendingSearch = () => {
+      try {
+        const raw = sessionStorage.getItem('echoshelf_pending_music_search_v1');
+        if (raw === null) return;
+        sessionStorage.removeItem('echoshelf_pending_music_search_v1');
+        setMusicSectionTab('discover');
+        const q = raw.trim();
+        if (q) {
+          setOnlineQuery(q);
+          window.setTimeout(() => void runOnlineSearchRef.current(q), 60);
+        } else {
+          window.setTimeout(() => onlineSearchInputRef.current?.focus(), 80);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    applyPendingSearch();
+    window.addEventListener('echoshelf:music-search', applyPendingSearch);
+    return () => window.removeEventListener('echoshelf:music-search', applyPendingSearch);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -500,6 +555,7 @@ export const MusicView: React.FC = () => {
     setHasMoreOnlineResults(false);
     try {
       if (searchableDynamicSources.length > 0) {
+        const { searchMultiSources } = await import('../music/search/MultiSourceSearch');
         const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
         const result = await searchMultiSources({
           query: q,
@@ -549,6 +605,7 @@ export const MusicView: React.FC = () => {
       }
     }
   };
+  runOnlineSearchRef.current = runOnlineSearch;
 
   const handleRetryFailedSource = async (sourceId: string) => {
     const q = onlineQuery.trim();
@@ -556,6 +613,7 @@ export const MusicView: React.FC = () => {
     if (!q || !src || retryingSourceId) return;
     setRetryingSourceId(sourceId);
     try {
+      const { retrySingleSourceSearch } = await import('../music/search/MultiSourceSearch');
       const { tracks: merged, addedCount } = await retrySingleSourceSearch({
         source: src,
         query: q,
@@ -592,6 +650,9 @@ export const MusicView: React.FC = () => {
     onlineSearchAbortRef.current = controller;
     setOnlineLoadingMore(true);
     try {
+      const { mergeTrackPages, searchMultiSources } = await import(
+        '../music/search/MultiSourceSearch'
+      );
       const selectedDyn = searchableDynamicSources.find((s) => s.id === selectedSourceId);
       const result = await searchMultiSources({
         query: q,
@@ -763,6 +824,7 @@ export const MusicView: React.FC = () => {
 
       const id = generateId('mlocal');
       const name = t('music.localSourceName');
+      const { buildLocalMusicTracks } = await import('../music/musicSources');
       const loaded = await buildLocalMusicTracks(files, {
         sourceId: id,
         sourceName: name,
@@ -940,6 +1002,9 @@ export const MusicView: React.FC = () => {
 
       let loadedTracks: MusicTrack[] = [];
       let finalName = name;
+      const { fetchMusicSourceTracks, parseCustomMusicJson, parseM3uPlaylist } = await import(
+        '../music/musicSources'
+      );
 
       if (sourceTab === 'subsonic') {
         const cfg: MusicSourceConfig = {
@@ -1061,6 +1126,7 @@ export const MusicView: React.FC = () => {
       const controller = new AbortController();
       downloadControllersRef.current.set(taskId, controller);
       try {
+        const { downloadTrackToLocal } = await import('../music/musicDownloadQueue');
         const outcome = await downloadTrackToLocal({
           track,
           sources,
@@ -1126,19 +1192,21 @@ export const MusicView: React.FC = () => {
   const handleDownloadTrack = useCallback(
     (track: MusicTrack) => {
       if (track.streamUrl.startsWith('blob:')) return;
-      const taskId = generateId('mdl');
-      const initialFilename = buildMusicDownloadFilename(track, 'mp3');
-      const newTask: MusicDownloadTask = {
-        id: taskId,
-        track,
-        status: 'queued',
-        progress: 0,
-        filename: initialFilename,
-        includeLrc: downloadIncludeLrc,
-        createdAt: Date.now(),
-      };
-      setDownloadTasks((prev) => [newTask, ...prev].slice(0, 30));
-      void runDownloadTask(taskId, track, downloadIncludeLrc);
+      void import('../music/musicDownloadQueue').then(({ buildMusicDownloadFilename }) => {
+        const taskId = generateId('mdl');
+        const initialFilename = buildMusicDownloadFilename(track, 'mp3');
+        const newTask: MusicDownloadTask = {
+          id: taskId,
+          track,
+          status: 'queued',
+          progress: 0,
+          filename: initialFilename,
+          includeLrc: downloadIncludeLrc,
+          createdAt: Date.now(),
+        };
+        setDownloadTasks((prev) => [newTask, ...prev].slice(0, 30));
+        void runDownloadTask(taskId, track, downloadIncludeLrc);
+      });
     },
     [downloadIncludeLrc, runDownloadTask]
   );
@@ -1182,6 +1250,7 @@ export const MusicView: React.FC = () => {
     setImportingPlaylist(true);
     setImportPlaylistError(null);
     try {
+      const { importExternalPlaylistFromInput } = await import('../music/playlistStore');
       const parsed = await importExternalPlaylistFromInput({
         name: payload.name,
         url: payload.url,
@@ -1213,6 +1282,9 @@ export const MusicView: React.FC = () => {
     if (!playlist.sourceUrl) return;
     setSyncingPlaylistId(playlist.id);
     try {
+      const { importExternalPlaylistFromInput, mergeIncrementalPlaylistTracks } = await import(
+        '../music/playlistStore'
+      );
       const parsed = await importExternalPlaylistFromInput({
         name: playlist.name,
         url: playlist.sourceUrl,
@@ -1386,9 +1458,12 @@ export const MusicView: React.FC = () => {
     );
   };
 
-  const handleApplySourceUpdate = (src: MusicSourceConfig) => {
+  const handleApplySourceUpdate = async (src: MusicSourceConfig) => {
     const info = sourceUpdateMap[src.id];
     if (!info?.updatedSource) return;
+    const { mergeUpdatedSourcePreservingConfig, recordPluginVersionSnapshot } = await import(
+      '../music/plugin/PluginRegistry'
+    );
     recordPluginVersionSnapshot(src);
     clearPluginRuntimeCache(src.id);
     musicCache.invalidateSource(src.id);
@@ -1408,19 +1483,22 @@ export const MusicView: React.FC = () => {
     );
   };
 
-  const handleInstallNativeSource = (adapterId: NativeOpenAdapterId) => {
+  const handleInstallNativeSource = async (adapterId: NativeOpenAdapterId) => {
+    const { createNativeOpenSourceConfig } = await import('../music/adapters/openMusicAdapters');
     const cfg = createNativeOpenSourceConfig(adapterId);
     setSources((prev) => (prev.some((s) => s.id === cfg.id) ? prev : [cfg, ...prev]));
     setSelectedSourceId(cfg.id);
     notify(t('musicCenter.nativeInstalledToast', { name: cfg.name }), 'success');
   };
 
-  const handleToggleSourceEnabled = (sourceId: string) => {
+  const handleToggleSourceEnabled = async (sourceId: string) => {
+    const { toggleMusicSourceEnabled } = await import('../music/plugin/PluginRegistry');
     musicCache.invalidateSource(sourceId);
     setSources((prev) => toggleMusicSourceEnabled(prev, sourceId));
   };
 
-  const handleRollbackSource = (src: MusicSourceConfig) => {
+  const handleRollbackSource = async (src: MusicSourceConfig) => {
+    const { applyPluginVersionRollback } = await import('../music/plugin/PluginRegistry');
     const outcome = applyPluginVersionRollback(src, 0);
     if (!outcome) return;
     clearPluginRuntimeCache(src.id);
@@ -1451,9 +1529,11 @@ export const MusicView: React.FC = () => {
     for (const id of ids) {
       clearPluginRuntimeCache(id);
       musicCache.invalidateSource(id);
-      removePluginHistory(id);
       stopIfSource(id);
     }
+    void import('../music/plugin/PluginRegistry').then(({ removePluginHistory }) => {
+      for (const id of ids) removePluginHistory(id);
+    });
     setSources((prev) => prev.filter((s) => !idSet.has(s.id)));
     setTracks((prev) => prev.filter((tr) => !idSet.has(tr.sourceId)));
     setOnlineResults((prev) => (prev ? prev.filter((tr) => !idSet.has(tr.sourceId)) : null));
@@ -1464,6 +1544,7 @@ export const MusicView: React.FC = () => {
   const handleDiagnoseSingle = async (src: MusicSourceConfig) => {
     setDiagnosingSourceId(src.id);
     try {
+      const { diagnoseMusicSource } = await import('../music/diagnostics/SourceHealthCheck');
       const report = await diagnoseMusicSource(src, { checkUpdate: Boolean(src.url) });
       setDiagnosticsMap((prev) => ({ ...prev, [src.id]: report }));
     } finally {
@@ -1475,6 +1556,7 @@ export const MusicView: React.FC = () => {
     if (isDiagnosingAll || sources.length === 0) return;
     setIsDiagnosingAll(true);
     try {
+      const { diagnoseAllMusicSources } = await import('../music/diagnostics/SourceHealthCheck');
       const reports = await diagnoseAllMusicSources(sources, {
         concurrency: 3,
         onProgress: (report) => {
@@ -1584,6 +1666,9 @@ export const MusicView: React.FC = () => {
         });
         const updated = refreshed.sources[0];
         if (updated) {
+          const { mergeUpdatedSourcePreservingConfig, recordPluginVersionSnapshot } = await import(
+            '../music/plugin/PluginRegistry'
+          );
           recordPluginVersionSnapshot(src);
           clearPluginRuntimeCache(src.id);
           musicCache.invalidateSource(src.id);
@@ -1594,6 +1679,7 @@ export const MusicView: React.FC = () => {
         return;
       }
 
+      const { fetchMusicSourceTracks } = await import('../music/musicSources');
       const fresh = await fetchMusicSourceTracks(src);
       setTracks((prev) => [...fresh, ...prev.filter((tr) => tr.sourceId !== src.id)]);
       setSources((prev) =>
@@ -1629,7 +1715,9 @@ export const MusicView: React.FC = () => {
     }
     clearPluginRuntimeCache(src.id);
     musicCache.invalidateSource(src.id);
-    removePluginHistory(src.id);
+    void import('../music/plugin/PluginRegistry').then(({ removePluginHistory }) =>
+      removePluginHistory(src.id)
+    );
     setSources((prev) => prev.filter((s) => s.id !== src.id));
     setTracks((prev) => prev.filter((tr) => tr.sourceId !== src.id));
     setOnlineResults((prev) => (prev ? prev.filter((tr) => tr.sourceId !== src.id) : null));
@@ -1665,6 +1753,7 @@ export const MusicView: React.FC = () => {
       return next;
     });
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(remoteSourceUrls, (url, result) => {
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
@@ -1766,6 +1855,12 @@ export const MusicView: React.FC = () => {
         : selectedSourceId === 'all'
           ? 'EchoShelf Music'
           : sources.find((s) => s.id === selectedSourceId)?.name || 'EchoShelf Playlist';
+    const [{ exportTracksToJson, exportTracksToM3u }, { exportTextFile }, { sanitizeFilename }] =
+      await Promise.all([
+        import('../music/musicSources'),
+        import('../utils/exportHelper'),
+        import('../studio/audiobookBuilder'),
+      ]);
     const content =
       format === 'm3u'
         ? exportTracksToM3u(filteredTracks)
@@ -1869,7 +1964,7 @@ export const MusicView: React.FC = () => {
 
         <div className="relative flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           {toggleMusicShortcuts && (
-            <div className="relative">
+            <div ref={playbackPopoverRef} className="relative">
               <button
                 type="button"
                 onClick={() => setShowPlaybackPopover((v) => !v)}
@@ -2061,80 +2156,203 @@ export const MusicView: React.FC = () => {
           </button>
         </div>
       )}
-      <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+      {eqModalOpen && (
+        <Suspense fallback={null}>
+          <MusicEqModal open={eqModalOpen} onClose={() => setEqModalOpen(false)} />
+        </Suspense>
+      )}
 
-      {/* EchoShelf Music Source Center (Plaza / My Sources / Add / Diagnostics) */}
-      <MusicSourceCenter
-        open={showSourceCenter}
-        activeTab={sourceCenterTab}
-        sources={sources}
-        diagnosticsMap={diagnosticsMap}
-        sourceUpdateMap={sourceUpdateMap}
-        isDiagnosingAll={isDiagnosingAll}
-        diagnosingSourceId={diagnosingSourceId}
-        checkingUpdateSourceId={checkingUpdateSourceId}
-        locale={getRuntimeLocale() === 'en' ? 'en' : 'zh'}
-        t={t}
-        onTabChange={setSourceCenterTab}
-        onClose={() => setShowSourceCenter(false)}
-        onInstallNativeSource={handleInstallNativeSource}
-        onOpenAddFlow={(tab, triggerLocalFile) => {
-          setSourceTab(tab);
-          setShowSourceCenter(false);
-          setShowAddPanel(true);
-          if (triggerLocalFile === 'plugin') {
-            window.setTimeout(() => pluginFileInputRef.current?.click(), 50);
-          } else if (triggerLocalFile === 'audio') {
-            window.setTimeout(() => localFileInputRef.current?.click(), 50);
-          }
-        }}
-        onToggleSourceEnabled={handleToggleSourceEnabled}
-        onMoveSource={handleMoveSource}
-        onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
-        onApplyUpdate={handleApplySourceUpdate}
-        onRollbackSource={handleRollbackSource}
-        onRemoveSource={handleRequestRemoveSource}
-        onBatchEnable={handleBatchEnableSources}
-        onBatchDelete={handleBatchDeleteSources}
-        onDiagnoseSingle={(src) => void handleDiagnoseSingle(src)}
-        onDiagnoseAll={() => void handleDiagnoseAll()}
-      />
-
-      {/* Add Music Source Panel */}
-      {showAddPanel && (
-        <MusicAddSourcePanel
-          sourceTab={sourceTab}
-          sourceName={sourceName}
-          sourceUrl={sourceUrl}
-          subsonicUser={subsonicUser}
-          subsonicPass={subsonicPass}
-          inlinePayload={inlinePayload}
-          addSourceError={addSourceError}
-          duplicateSource={duplicateSource}
-          busy={busy}
-          pluginFileInputRef={pluginFileInputRef}
-          pluginMaxSizeMb={pluginMaxSizeMb}
-          t={t}
-          onSourceTabChange={setSourceTab}
-          onSourceNameChange={setSourceName}
-          onSourceUrlChange={setSourceUrl}
-          onSubsonicUserChange={setSubsonicUser}
-          onSubsonicPassChange={setSubsonicPass}
-          onInlinePayloadChange={setInlinePayload}
-          onPluginMaxSizeMbChange={handlePluginMaxSizeMbChange}
-          onClearError={() => setAddSourceError(null)}
-          onCopyError={(msg) => {
-            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-              void navigator.clipboard.writeText(msg).then(() => {
-                notify(t('music.copiedErrorInfo'), 'success');
-              });
-            }
+      {/* Music Workspace Sub-Tabs: Library / Discover & Charts / Albums */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label={t('music.title')}
+          className="inline-flex items-center p-1 rounded-2xl border gap-1"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
           }}
-          onPasteSourceUrl={() => void handlePasteSourceUrl()}
-          onRefreshDuplicate={(src) => void handleRefreshSource(src)}
-          onSubmit={(e) => void handleAddSource(e)}
-          onClose={() => setShowAddPanel(false)}
-        />
+        >
+          {(
+            [
+              {
+                id: 'library' as const,
+                label: bi('曲库与歌单', 'Library & Playlists'),
+                count: tracks.length,
+                icon: ListMusic,
+              },
+              {
+                id: 'discover' as const,
+                label: bi('发现与榜单', 'Discover & Charts'),
+                count: null,
+                icon: Compass,
+              },
+              {
+                id: 'albums' as const,
+                label: bi('专辑墙', 'Albums'),
+                count: albums.length,
+                icon: Disc3,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = musicSectionTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMusicSectionTab(tab.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--brand-coral)', color: '#fff' }
+                    : { color: 'var(--text-secondary)' }
+                }
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {tab.count !== null && tab.count > 0 && (
+                  <span
+                    className="text-[10px] font-tabular px-1.5 py-0.25 rounded-full"
+                    style={
+                      active
+                        ? { backgroundColor: 'rgba(255,255,255,0.2)', color: '#fff' }
+                        : { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }
+                    }
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {selectedAlbum && musicSectionTab === 'library' && (
+          <button
+            type="button"
+            onClick={() => setSelectedAlbum(null)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'var(--accent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <Disc3 className="w-3.5 h-3.5" />
+            <span className="truncate max-w-[180px]">{selectedAlbum}</span>
+            <X className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+
+      {/* EchoShelf Music Source Center Modal (Plaza / My Sources / Add / Diagnostics) */}
+      {showSourceCenter && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('musicCenter.title')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowSourceCenter(false)}
+        >
+          <div
+            ref={sourceCenterModalRef}
+            className="w-full max-w-4xl max-h-[86vh] overflow-y-auto rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Suspense fallback={null}>
+              <MusicSourceCenter
+                open={showSourceCenter}
+                activeTab={sourceCenterTab}
+                sources={sources}
+                diagnosticsMap={diagnosticsMap}
+                sourceUpdateMap={sourceUpdateMap}
+                isDiagnosingAll={isDiagnosingAll}
+                diagnosingSourceId={diagnosingSourceId}
+                checkingUpdateSourceId={checkingUpdateSourceId}
+                locale={getRuntimeLocale() === 'en' ? 'en' : 'zh'}
+                t={t}
+                onTabChange={setSourceCenterTab}
+                onClose={() => setShowSourceCenter(false)}
+                onInstallNativeSource={(id) => void handleInstallNativeSource(id)}
+                onOpenAddFlow={(tab, triggerLocalFile) => {
+                  setSourceTab(tab);
+                  setShowSourceCenter(false);
+                  setShowAddPanel(true);
+                  if (triggerLocalFile === 'plugin') {
+                    window.setTimeout(() => pluginFileInputRef.current?.click(), 50);
+                  } else if (triggerLocalFile === 'audio') {
+                    window.setTimeout(() => localFileInputRef.current?.click(), 50);
+                  }
+                }}
+                onToggleSourceEnabled={(id) => void handleToggleSourceEnabled(id)}
+                onMoveSource={handleMoveSource}
+                onCheckUpdate={(src) => void handleCheckSourceUpdate(src)}
+                onApplyUpdate={(src) => void handleApplySourceUpdate(src)}
+                onRollbackSource={(src) => void handleRollbackSource(src)}
+                onRemoveSource={handleRequestRemoveSource}
+                onBatchEnable={handleBatchEnableSources}
+                onBatchDelete={handleBatchDeleteSources}
+                onDiagnoseSingle={(src) => void handleDiagnoseSingle(src)}
+                onDiagnoseAll={() => void handleDiagnoseAll()}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {/* Add Music Source Modal */}
+      {showAddPanel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('music.addSource')}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowAddPanel(false)}
+        >
+          <div
+            ref={addPanelModalRef}
+            className="w-full max-w-3xl max-h-[86vh] overflow-y-auto rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Suspense fallback={null}>
+              <MusicAddSourcePanel
+                sourceTab={sourceTab}
+                sourceName={sourceName}
+                sourceUrl={sourceUrl}
+                subsonicUser={subsonicUser}
+                subsonicPass={subsonicPass}
+                inlinePayload={inlinePayload}
+                addSourceError={addSourceError}
+                duplicateSource={duplicateSource}
+                busy={busy}
+                pluginFileInputRef={pluginFileInputRef}
+                pluginMaxSizeMb={pluginMaxSizeMb}
+                t={t}
+                onSourceTabChange={setSourceTab}
+                onSourceNameChange={setSourceName}
+                onSourceUrlChange={setSourceUrl}
+                onSubsonicUserChange={setSubsonicUser}
+                onSubsonicPassChange={setSubsonicPass}
+                onInlinePayloadChange={setInlinePayload}
+                onPluginMaxSizeMbChange={handlePluginMaxSizeMbChange}
+                onClearError={() => setAddSourceError(null)}
+                onCopyError={(msg) => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(msg).then(() => {
+                      notify(t('music.copiedErrorInfo'), 'success');
+                    });
+                  }
+                }}
+                onPasteSourceUrl={() => void handlePasteSourceUrl()}
+                onRefreshDuplicate={(src) => void handleRefreshSource(src)}
+                onSubmit={(e) => void handleAddSource(e)}
+                onClose={() => setShowAddPanel(false)}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
 
       {/* Subscription Bundle Partial Skipped Details */}
@@ -2178,347 +2396,626 @@ export const MusicView: React.FC = () => {
         </section>
       )}
 
-      {/* Online Search Bar (always available for decoupled browsing/favoriting; resolves via LX/MusicFree on play) */}
-      <MusicOnlineSearchBar
-        onlineQuery={onlineQuery}
-        onlineSearching={onlineSearching}
-        onlineResults={onlineResults}
-        onlineSearchErrors={onlineSearchErrors}
-        retryingSourceId={retryingSourceId}
-        onRetryFailedSource={(srcId) => void handleRetryFailedSource(srcId)}
-        hasMoreOnlineResults={hasMoreOnlineResults}
-        onlineLoadingMore={onlineLoadingMore}
-        onLoadMoreOnlineResults={() => void handleLoadMoreOnlineResults()}
-        publicSearchResolverName={activePublicSearchResolver?.name}
-        browseOnlyMode={
-          searchableDynamicSources.length === 0 && activePublicSearchResolver === null
-        }
-        searchHistory={searchHistory}
-        playlists={playlists}
-        allLibraryTracks={tracks}
-        sourcePriorityOrder={sources.map((s) => s.id)}
-        audioQuality={audioQuality}
-        currentTrackId={currentTrackId}
-        isPlaying={isPlaying}
-        resolvingTrackId={resolvingTrackId}
-        favoriteIdSet={favoriteIdSet}
-        inputRef={onlineSearchInputRef}
-        t={t}
-        onOnlineQueryChange={setOnlineQuery}
-        onOnlineSearch={(e) => void handleOnlineSearch(e)}
-        onCancelOnlineSearch={handleCancelOnlineSearch}
-        onQuickSearch={(kw) => {
-          setOnlineQuery(kw);
-          void runOnlineSearch(kw);
-        }}
-        onRemoveSearchHistory={(kw) =>
-          setSearchHistory((prev) => removeMusicSearchHistory(kw, prev))
-        }
-        onClearSearchHistory={() => setSearchHistory(clearMusicSearchHistory())}
-        onClearAll={() => {
-          handleCancelOnlineSearch();
-          setOnlineQuery('');
-          setOnlineResults(null);
-          setOnlineSearchErrors([]);
-          setOnlinePage(1);
-          setHasMoreOnlineResults(false);
-        }}
-        onClearResults={() => {
-          setOnlineResults(null);
-          setOnlineSearchErrors([]);
-          setOnlinePage(1);
-          setHasMoreOnlineResults(false);
-        }}
-        onAudioQualityChange={setAudioQuality}
-        onPlayOnlineTrack={handlePlayOnlineTrack}
-        onPlayTrackList={handlePlayOnlineTrackList}
-        onEnqueueNext={enqueueNext}
-        onToggleFavorite={(trackId) => {
-          const hit = (onlineResults ?? []).find((item) => item.id === trackId);
-          if (hit) {
-            setTracks((prev) => (prev.some((x) => x.id === hit.id) ? prev : [hit, ...prev]));
-          }
-          toggleFavorite(trackId);
-        }}
-        onDownloadTrack={handleDownloadTrack}
-        downloadingTrackIdSet={downloadingTrackIdSet}
-      />
-
-      {/* Lightweight Download & Offline Cache Queue */}
-      <MusicDownloadQueuePanel
-        tasks={downloadTasks}
-        includeLrc={downloadIncludeLrc}
-        t={t}
-        onToggleIncludeLrc={setDownloadIncludeLrc}
-        onCancelTask={handleCancelDownload}
-        onRetryTask={handleRetryDownload}
-        onRemoveTask={handleRemoveDownload}
-        onClearDone={handleClearDoneDownloads}
-      />
-
-      {/* Hot Charts & Discovery Section */}
-      <MusicChartsSection
-        entries={chartEntries}
-        loading={chartsLoading}
-        searchableSourceCount={searchableDynamicSources.length}
-        hasResolveOnlySource={hasResolveOnlyDynamicSource}
-        busyEntryId={busyChartEntryId}
-        currentTrackId={currentTrackId}
-        isPlaying={isPlaying}
-        favoriteIdSet={favoriteIdSet}
-        t={t}
-        onRefresh={() => void refreshCharts()}
-        onOpenAddSource={() => {
-          setSourceTab('single-url');
-          setShowAddPanel(true);
-        }}
-        onPlayEntry={(entry) => void handleChartEntryAction(entry, 'play')}
-        onEnqueueNextEntry={(entry) => void handleChartEntryAction(entry, 'enqueue')}
-        onToggleFavoriteEntry={(entry) => void handleChartEntryAction(entry, 'favorite')}
-      />
-
-      {/* Album Cover Wall (derived from real tracks; hidden when empty) */}
-      {albums.length > 0 && (
-        <MusicAlbumWall
-          albums={albums}
-          selectedAlbum={selectedAlbum}
-          currentTrackId={currentTrackId}
-          isPlaying={isPlaying}
-          t={t}
-          onSelectAlbum={(key) => setSelectedAlbum(key)}
-          onPlayAlbum={(alb) => playTrack(alb.tracks[0], alb.tracks)}
-        />
+      {/* Lightweight Download & Offline Cache Queue (visible across sub-tabs) */}
+      {downloadTasks.length > 0 && (
+        <Suspense fallback={null}>
+          <MusicDownloadQueuePanel
+            tasks={downloadTasks}
+            includeLrc={downloadIncludeLrc}
+            t={t}
+            onToggleIncludeLrc={setDownloadIncludeLrc}
+            onCancelTask={handleCancelDownload}
+            onRetryTask={handleRetryDownload}
+            onRemoveTask={handleRemoveDownload}
+            onClearDone={handleClearDoneDownloads}
+          />
+        </Suspense>
       )}
 
-      {/* Custom Playlists Strip */}
-      <MusicPlaylistsStrip
-        playlists={playlists}
-        favoriteTracks={favoriteTracks}
-        activePlaylist={activePlaylist}
-        selectedSourceId={selectedSourceId}
-        filteredTracks={filteredTracks}
-        showNewPlaylistForm={showNewPlaylistForm}
-        newPlaylistName={newPlaylistName}
-        renamingPlaylistId={renamingPlaylistId}
-        renamePlaylistDraft={renamePlaylistDraft}
-        confirmingDeletePlaylistId={confirmingDeletePlaylistId}
-        importingPlaylist={importingPlaylist}
-        importPlaylistError={importPlaylistError}
-        syncingPlaylistId={syncingPlaylistId}
-        repairingPlaylistId={repairingPlaylistId}
-        t={t}
-        onToggleNewPlaylistForm={() => setShowNewPlaylistForm((v) => !v)}
-        onNewPlaylistNameChange={setNewPlaylistName}
-        onCreatePlaylist={() => {
-          const created = createPlaylist(newPlaylistName);
-          if (created) {
-            setNewPlaylistName('');
-            setShowNewPlaylistForm(false);
-            setSelectedSourceId(`playlist:${created.id}`);
-            setSelectedAlbum(null);
-          }
-        }}
-        onCancelNewPlaylist={() => {
-          setShowNewPlaylistForm(false);
-          setNewPlaylistName('');
-        }}
-        onImportExternalPlaylist={handleImportExternalPlaylist}
-        onClearImportError={() => setImportPlaylistError(null)}
-        onSelectPlaylist={(key) => {
-          setSelectedSourceId(key);
-          setSelectedAlbum(null);
-        }}
-        onStartRename={(pl) => {
-          setRenamingPlaylistId(pl.id);
-          setRenamePlaylistDraft(pl.name);
-        }}
-        onRenameDraftChange={setRenamePlaylistDraft}
-        onCommitRename={(playlistId) => {
-          if (renamePlaylistDraft.trim()) {
-            renamePlaylist(playlistId, renamePlaylistDraft);
-            setRenamingPlaylistId(null);
-            setRenamePlaylistDraft('');
-          }
-        }}
-        onCancelRename={() => {
-          setRenamingPlaylistId(null);
-          setRenamePlaylistDraft('');
-        }}
-        onRequestDelete={(pl) => {
-          if (confirmingDeletePlaylistId === pl.id) {
-            if (confirmDeletePlaylistTimerRef.current !== null) {
-              window.clearTimeout(confirmDeletePlaylistTimerRef.current);
-              confirmDeletePlaylistTimerRef.current = null;
-            }
-            setConfirmingDeletePlaylistId(null);
-            deletePlaylist(pl.id);
-            setSelectedSourceId('all');
-            return;
-          }
-          if (confirmDeletePlaylistTimerRef.current !== null) {
-            window.clearTimeout(confirmDeletePlaylistTimerRef.current);
-          }
-          setConfirmingDeletePlaylistId(pl.id);
-          notify(t('playlist.confirmDelete', { name: pl.name }), 'info');
-          confirmDeletePlaylistTimerRef.current = window.setTimeout(() => {
-            setConfirmingDeletePlaylistId(null);
-            confirmDeletePlaylistTimerRef.current = null;
-          }, 3500);
-        }}
-        onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
-        onShufflePlay={handleShufflePlayTracks}
-        onExportPlaylistM3u={(name, list) => {
-          if (list.length === 0) return;
-          const safeName = sanitizeFilename(name) || 'playlist';
-          void exportTextFile(
-            `echoshelf-${safeName}.m3u`,
-            exportTracksToM3u(list),
-            'audio/x-mpegurl;charset=utf-8'
-          ).then((result) => {
-            if (result === 'cancelled') return;
-            notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
-          });
-        }}
-        onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
-        onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
-        onDownloadPlaylist={handleDownloadPlaylist}
-      />
-
-      {/* Sources Strip + Recently Played + Favorites Filter + Search */}
-      <MusicFilterBar
-        selectedSourceId={selectedSourceId}
-        selectedAlbum={selectedAlbum}
-        totalTrackCount={tracks.length}
-        recentCount={recentTracks.length}
-        favoriteCount={favoriteCount}
-        sources={sources}
-        sourceHealthMap={sourceHealthMap}
-        sourceProbeMap={sourceProbeMap}
-        sourceUpdateMap={sourceUpdateMap}
-        checkingUpdateSourceId={checkingUpdateSourceId}
-        probingLiveSourceId={probingLiveSourceId}
-        confirmingRemoveSourceId={confirmingRemoveSourceId}
-        refreshingSourceId={refreshingSourceId}
-        remoteSourceCount={remoteSourceUrls.length}
-        isProbingSources={isProbingSources}
-        isBatchProbing={isBatchProbing}
-        filteredTracks={filteredTracks}
-        hasRemoteTracks={hasRemoteTracks}
-        searchQuery={searchQuery}
-        getSourceBadge={getSourceBadge}
-        getSourceTooltip={getSourceTooltip}
-        onSelectAll={() => {
-          setSelectedSourceId('all');
-          setSelectedAlbum(null);
-        }}
-        onSelectSource={(id) => setSelectedSourceId(id)}
-        onToggleSourcePlatform={handleToggleSourcePlatform}
-        onPromoteSourcePlatform={handlePromoteSourcePlatform}
-        onMoveSource={handleMoveSource}
-        onCheckSourceUpdate={(src) => void handleCheckSourceUpdate(src)}
-        onApplySourceUpdate={handleApplySourceUpdate}
-        onProbeSourceLive={(src) => void handleProbeSourceLive(src)}
-        onCopySourceUrl={handleCopySourceUrl}
-        onRefreshSource={(src) => void handleRefreshSource(src)}
-        onRequestRemoveSource={handleRequestRemoveSource}
-        onCheckAllSources={() => void handleCheckAllMusicSources()}
-        onProbeAllAndSort={() => void handleProbeAllAndSort()}
-        onPlayFirstFiltered={() => handlePlayTrack(filteredTracks[0])}
-        onExportPlaylist={handleExportPlaylist}
-        onSearchQueryChange={setSearchQuery}
-        t={t}
-      />
-
-      {/* Track List */}
-      {filteredTracks.length === 0 ? (
-        <div className="echo-empty-state">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center"
-            style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
-          >
-            <ListMusic className="w-5 h-5" />
-          </div>
-          <div className="text-sm font-semibold">
-            {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
-              ? t('music.noMatchingTracksTitle')
-              : activePlaylist
-                ? activePlaylist.name
-                : t('music.emptyTitle')}
-          </div>
-          <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-            {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
-              ? t('music.noMatchingTracksHint')
-              : activePlaylist
-                ? t('playlist.emptyHint')
-                : t('music.emptyHint')}
-          </p>
-          {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedAlbum(null);
-                setSelectedSourceId('all');
-              }}
-              className="echo-btn-secondary !h-8 !text-xs mt-1"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>{t('shelf.clearFilters')}</span>
-            </button>
+      {/* Tab 2: Discover & Hot Charts */}
+      {musicSectionTab === 'discover' && (
+        <>
+          {sources.some(
+            (s) => s.type === 'plugin-js' || s.type === 'api-manifest' || s.type === 'native-open'
+          ) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {sources
+                .filter(
+                  (s) =>
+                    s.type === 'plugin-js' || s.type === 'api-manifest' || s.type === 'native-open'
+                )
+                .map((src) => {
+                  const isResolveOnly = isResolveOnlyDynamicSource(src);
+                  return (
+                    <button
+                      key={src.id}
+                      type="button"
+                      onClick={() => {
+                        setSourceCenterTab('mine');
+                        setShowSourceCenter(true);
+                      }}
+                      title={getSourceTooltip(src)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border cursor-pointer hover:border-[var(--accent)] transition-colors"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {src.name}
+                      </span>
+                      {src.capabilities?.search && (
+                        <span
+                          className="px-1.5 py-0.25 rounded-full text-[10px] font-medium"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                        >
+                          {t('music.capSearch')}
+                        </span>
+                      )}
+                      {src.capabilities?.resolveStream && (
+                        <span
+                          className="px-1.5 py-0.25 rounded-full text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--brand-coral-soft)',
+                            color: 'var(--brand-coral)',
+                          }}
+                        >
+                          {t('music.capResolve')}
+                        </span>
+                      )}
+                      {src.capabilities?.lyrics && (
+                        <span
+                          className="px-1.5 py-0.25 rounded-full text-[10px] font-medium"
+                          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                        >
+                          {t('music.capLyrics')}
+                        </span>
+                      )}
+                      {isResolveOnly && (
+                        <span
+                          className="px-1.5 py-0.25 rounded-full text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'color-mix(in srgb, #f59e0b 16%, var(--bg-elevated))',
+                            color: '#d97706',
+                          }}
+                        >
+                          {t('music.pluginNoSearchBadge')}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
           )}
-        </div>
-      ) : (
-        <div
-          className="rounded-2xl border divide-y"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          {filteredTracks.map((tr, idx) => {
-            const active = tr.id === currentTrackId;
-            const fav = favoriteIdSet.has(tr.id);
-            const canReorder = Boolean(activePlaylist) && !searchQuery.trim() && !selectedAlbum;
-            return (
-              <MusicTrackRow
-                key={tr.id}
-                track={tr}
-                index={idx}
-                active={active}
-                isPlayingTrack={active && isPlaying}
-                isResolving={resolvingTrackId === tr.id}
-                isFav={fav}
-                playNextLabel={t('music.playNext')}
-                favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
-                resolvingLabel={t('music.resolvingStream')}
-                downloadLabel={t('music.downloadTrack')}
-                isDownloading={downloadingTrackIdSet.has(tr.id)}
-                moveUpLabel={t('playlist.moveUp')}
-                moveDownLabel={t('playlist.moveDown')}
-                removeFromPlaylistLabel={t('playlist.removeTrack')}
-                onPlay={handlePlayTrack}
-                onEnqueueNext={enqueueNext}
-                onToggleFavorite={toggleFavorite}
-                onDownload={handleDownloadTrack}
-                onMoveUp={
-                  canReorder && activePlaylist && idx > 0
-                    ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'up')
-                    : undefined
+
+          <Suspense fallback={null}>
+            <MusicOnlineSearchBar
+            onlineQuery={onlineQuery}
+            onlineSearching={onlineSearching}
+            onlineResults={onlineResults}
+            onlineSearchErrors={onlineSearchErrors}
+            retryingSourceId={retryingSourceId}
+            onRetryFailedSource={(srcId) => void handleRetryFailedSource(srcId)}
+            hasMoreOnlineResults={hasMoreOnlineResults}
+            onlineLoadingMore={onlineLoadingMore}
+            onLoadMoreOnlineResults={() => void handleLoadMoreOnlineResults()}
+            publicSearchResolverName={activePublicSearchResolver?.name}
+            browseOnlyMode={
+              searchableDynamicSources.length === 0 && activePublicSearchResolver === null
+            }
+            searchHistory={searchHistory}
+            playlists={playlists}
+            allLibraryTracks={tracks}
+            sourcePriorityOrder={sources.map((s) => s.id)}
+            audioQuality={audioQuality}
+            currentTrackId={currentTrackId}
+            isPlaying={isPlaying}
+            resolvingTrackId={resolvingTrackId}
+            favoriteIdSet={favoriteIdSet}
+            inputRef={onlineSearchInputRef}
+            t={t}
+            onOnlineQueryChange={setOnlineQuery}
+            onOnlineSearch={(e) => void handleOnlineSearch(e)}
+            onCancelOnlineSearch={handleCancelOnlineSearch}
+            onQuickSearch={(kw) => {
+              setOnlineQuery(kw);
+              void runOnlineSearch(kw);
+            }}
+            onRemoveSearchHistory={(kw) =>
+              setSearchHistory((prev) => removeMusicSearchHistory(kw, prev))
+            }
+            onClearSearchHistory={() => setSearchHistory(clearMusicSearchHistory())}
+            onClearAll={() => {
+              handleCancelOnlineSearch();
+              setOnlineQuery('');
+              setOnlineResults(null);
+              setOnlineSearchErrors([]);
+              setOnlinePage(1);
+              setHasMoreOnlineResults(false);
+            }}
+            onClearResults={() => {
+              setOnlineResults(null);
+              setOnlineSearchErrors([]);
+              setOnlinePage(1);
+              setHasMoreOnlineResults(false);
+            }}
+            onAudioQualityChange={setAudioQuality}
+            onPlayOnlineTrack={handlePlayOnlineTrack}
+            onPlayTrackList={handlePlayOnlineTrackList}
+            onEnqueueNext={enqueueNext}
+            onToggleFavorite={(trackId) => {
+              const hit = (onlineResults ?? []).find((item) => item.id === trackId);
+              if (hit) {
+                setTracks((prev) => (prev.some((x) => x.id === hit.id) ? prev : [hit, ...prev]));
+              }
+              toggleFavorite(trackId);
+            }}
+            onDownloadTrack={handleDownloadTrack}
+            downloadingTrackIdSet={downloadingTrackIdSet}
+          />
+
+          <MusicChartsSection
+            entries={chartEntries}
+            loading={chartsLoading}
+            searchableSourceCount={searchableDynamicSources.length}
+            hasResolveOnlySource={hasResolveOnlyDynamicSource}
+            busyEntryId={busyChartEntryId}
+            currentTrackId={currentTrackId}
+            isPlaying={isPlaying}
+            favoriteIdSet={favoriteIdSet}
+            t={t}
+            onRefresh={() => void refreshCharts()}
+            onOpenAddSource={() => {
+              setSourceTab('single-url');
+              setShowAddPanel(true);
+            }}
+            onPlayEntry={(entry) => void handleChartEntryAction(entry, 'play')}
+            onEnqueueNextEntry={(entry) => void handleChartEntryAction(entry, 'enqueue')}
+            onToggleFavoriteEntry={(entry) => void handleChartEntryAction(entry, 'favorite')}
+          />
+          </Suspense>
+        </>
+      )}
+
+      {/* Tab 3: Album Cover Wall */}
+      {musicSectionTab === 'albums' && (
+        albums.length > 0 ? (
+          <Suspense fallback={null}>
+            <MusicAlbumWall
+              albums={albums}
+              selectedAlbum={selectedAlbum}
+              currentTrackId={currentTrackId}
+              isPlaying={isPlaying}
+              t={t}
+              onSelectAlbum={(key) => {
+                setSelectedAlbum(key);
+                if (key) setMusicSectionTab('library');
+              }}
+              onPlayAlbum={(alb) => playTrack(alb.tracks[0], alb.tracks)}
+            />
+          </Suspense>
+        ) : (
+          <div className="echo-empty-state">
+            <div
+              className="w-11 h-11 rounded-2xl flex items-center justify-center"
+              style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+            >
+              <Disc3 className="w-5 h-5" />
+            </div>
+            <div className="text-sm font-semibold">{bi('暂无专辑', 'No Albums Yet')}</div>
+            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+              {bi('导入本地音乐或添加音源后，曲库将自动按专辑整理展示。', 'Import local audio or add a music source to browse by album.')}
+            </p>
+          </div>
+        )
+      )}
+
+      {/* Tab 1: Library, Playlists & Track List */}
+      {musicSectionTab === 'library' && (
+        <>
+          {/* Custom Playlists Strip */}
+          <Suspense fallback={null}>
+            <MusicPlaylistsStrip
+            playlists={playlists}
+            favoriteTracks={favoriteTracks}
+            activePlaylist={activePlaylist}
+            selectedSourceId={selectedSourceId}
+            filteredTracks={filteredTracks}
+            showNewPlaylistForm={showNewPlaylistForm}
+            newPlaylistName={newPlaylistName}
+            renamingPlaylistId={renamingPlaylistId}
+            renamePlaylistDraft={renamePlaylistDraft}
+            confirmingDeletePlaylistId={confirmingDeletePlaylistId}
+            importingPlaylist={importingPlaylist}
+            importPlaylistError={importPlaylistError}
+            syncingPlaylistId={syncingPlaylistId}
+            repairingPlaylistId={repairingPlaylistId}
+            t={t}
+            onToggleNewPlaylistForm={() => setShowNewPlaylistForm((v) => !v)}
+            onNewPlaylistNameChange={setNewPlaylistName}
+            onCreatePlaylist={() => {
+              const created = createPlaylist(newPlaylistName);
+              if (created) {
+                setNewPlaylistName('');
+                setShowNewPlaylistForm(false);
+                setSelectedSourceId(`playlist:${created.id}`);
+                setSelectedAlbum(null);
+              }
+            }}
+            onCancelNewPlaylist={() => {
+              setShowNewPlaylistForm(false);
+              setNewPlaylistName('');
+            }}
+            onImportExternalPlaylist={handleImportExternalPlaylist}
+            onClearImportError={() => setImportPlaylistError(null)}
+            onSelectPlaylist={(key) => {
+              setSelectedSourceId(key);
+              setSelectedAlbum(null);
+            }}
+            onStartRename={(pl) => {
+              setRenamingPlaylistId(pl.id);
+              setRenamePlaylistDraft(pl.name);
+            }}
+            onRenameDraftChange={setRenamePlaylistDraft}
+            onCommitRename={(playlistId) => {
+              if (renamePlaylistDraft.trim()) {
+                renamePlaylist(playlistId, renamePlaylistDraft);
+                setRenamingPlaylistId(null);
+                setRenamePlaylistDraft('');
+              }
+            }}
+            onCancelRename={() => {
+              setRenamingPlaylistId(null);
+              setRenamePlaylistDraft('');
+            }}
+            onRequestDelete={(pl) => {
+              if (confirmingDeletePlaylistId === pl.id) {
+                if (confirmDeletePlaylistTimerRef.current !== null) {
+                  window.clearTimeout(confirmDeletePlaylistTimerRef.current);
+                  confirmDeletePlaylistTimerRef.current = null;
                 }
-                onMoveDown={
-                  canReorder && activePlaylist && idx < filteredTracks.length - 1
-                    ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'down')
-                    : undefined
-                }
-                onRemoveFromPlaylist={
-                  activePlaylist
-                    ? () => removeTrackFromPlaylist(activePlaylist.id, tr.id)
-                    : undefined
-                }
-              />
-            );
-          })}
-        </div>
+                setConfirmingDeletePlaylistId(null);
+                deletePlaylist(pl.id);
+                setSelectedSourceId('all');
+                return;
+              }
+              if (confirmDeletePlaylistTimerRef.current !== null) {
+                window.clearTimeout(confirmDeletePlaylistTimerRef.current);
+              }
+              setConfirmingDeletePlaylistId(pl.id);
+              notify(t('playlist.confirmDelete', { name: pl.name }), 'info');
+              confirmDeletePlaylistTimerRef.current = window.setTimeout(() => {
+                setConfirmingDeletePlaylistId(null);
+                confirmDeletePlaylistTimerRef.current = null;
+              }, 3500);
+            }}
+            onPlayAll={(tracks) => playTrack(tracks[0], tracks)}
+            onShufflePlay={handleShufflePlayTracks}
+            onExportPlaylistM3u={(name, list) => {
+              if (list.length === 0) return;
+              void Promise.all([
+                import('../music/musicSources'),
+                import('../utils/exportHelper'),
+                import('../studio/audiobookBuilder'),
+              ]).then(async ([{ exportTracksToM3u }, { exportTextFile }, { sanitizeFilename }]) => {
+                const safeName = sanitizeFilename(name) || 'playlist';
+                const result = await exportTextFile(
+                  `echoshelf-${safeName}.m3u`,
+                  exportTracksToM3u(list),
+                  'audio/x-mpegurl;charset=utf-8'
+                );
+                if (result === 'cancelled') return;
+                notify(t('music.exportPlaylistDone', { name, count: list.length }), 'success');
+              });
+            }}
+            onSyncPlaylist={(pl) => void handleSyncPlaylist(pl)}
+            onRepairPlaylist={(pl, list) => void handleRepairPlaylist(pl, list)}
+            onDownloadPlaylist={handleDownloadPlaylist}
+          />
+          </Suspense>
+
+          {/* Sources Strip + Recently Played + Favorites Filter + Search */}
+          <MusicFilterBar
+            selectedSourceId={selectedSourceId}
+            selectedAlbum={selectedAlbum}
+            totalTrackCount={tracks.length}
+            recentCount={recentTracks.length}
+            favoriteCount={favoriteCount}
+            sources={sources}
+            sourceHealthMap={sourceHealthMap}
+            sourceProbeMap={sourceProbeMap}
+            sourceUpdateMap={sourceUpdateMap}
+            checkingUpdateSourceId={checkingUpdateSourceId}
+            probingLiveSourceId={probingLiveSourceId}
+            confirmingRemoveSourceId={confirmingRemoveSourceId}
+            refreshingSourceId={refreshingSourceId}
+            remoteSourceCount={remoteSourceUrls.length}
+            isProbingSources={isProbingSources}
+            isBatchProbing={isBatchProbing}
+            filteredTracks={filteredTracks}
+            hasRemoteTracks={hasRemoteTracks}
+            searchQuery={searchQuery}
+            getSourceBadge={getSourceBadge}
+            getSourceTooltip={getSourceTooltip}
+            onSelectAll={() => {
+              setSelectedSourceId('all');
+              setSelectedAlbum(null);
+            }}
+            onSelectSource={(id) => setSelectedSourceId(id)}
+            onToggleSourcePlatform={handleToggleSourcePlatform}
+            onPromoteSourcePlatform={handlePromoteSourcePlatform}
+            onMoveSource={handleMoveSource}
+            onCheckSourceUpdate={(src) => void handleCheckSourceUpdate(src)}
+            onApplySourceUpdate={(src) => void handleApplySourceUpdate(src)}
+            onProbeSourceLive={(src) => void handleProbeSourceLive(src)}
+            onCopySourceUrl={handleCopySourceUrl}
+            onRefreshSource={(src) => void handleRefreshSource(src)}
+            onRequestRemoveSource={handleRequestRemoveSource}
+            onCheckAllSources={() => void handleCheckAllMusicSources()}
+            onProbeAllAndSort={() => void handleProbeAllAndSort()}
+            onPlayFirstFiltered={() => handlePlayTrack(filteredTracks[0])}
+            onExportPlaylist={handleExportPlaylist}
+            onSearchQueryChange={setSearchQuery}
+            t={t}
+          />
+
+          {/* Batch Track Operations Strip */}
+          {filteredTracks.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={batchMode}
+                  onClick={() => {
+                    setBatchMode((v) => !v);
+                    setSelectedTrackIds([]);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-medium cursor-pointer transition-colors"
+                  style={
+                    batchMode
+                      ? { backgroundColor: 'var(--brand-coral)', borderColor: 'var(--brand-coral)', color: '#fff' }
+                      : {
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  <span>{batchMode ? bi('退出批量管理', 'Exit Batch') : bi('批量管理', 'Batch Manage')}</span>
+                </button>
+                {batchMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected =
+                          filteredTracks.length > 0 &&
+                          filteredTracks.every((tr) => selectedTrackIds.includes(tr.id));
+                        setSelectedTrackIds(allSelected ? [] : filteredTracks.map((tr) => tr.id));
+                      }}
+                      className="px-2.5 py-1 rounded-xl border cursor-pointer hover:bg-[var(--bg-elevated)]"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {filteredTracks.every((tr) => selectedTrackIds.includes(tr.id))
+                        ? bi('取消全选', 'Unselect All')
+                        : bi('全选', 'Select All')}
+                    </button>
+                    <span className="font-tabular font-medium" style={{ color: 'var(--accent-text)' }}>
+                      {bi(`已选 ${selectedTrackIds.length} 首`, `${selectedTrackIds.length} selected`)}
+                    </span>
+                  </>
+                )}
+              </div>
+              {batchMode && selectedTrackIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {playlists.length > 0 && (
+                    <div className="inline-flex items-center gap-1">
+                      <select
+                        value={batchTargetPlaylistId || playlists[0]?.id || ''}
+                        onChange={(e) => setBatchTargetPlaylistId(e.target.value)}
+                        aria-label={bi('选择目标歌单', 'Target playlist')}
+                        className="px-2 py-1 rounded-lg border text-xs outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {playlists.map((pl) => (
+                          <option key={pl.id} value={pl.id}>
+                            {pl.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = batchTargetPlaylistId || playlists[0]?.id;
+                          if (!targetId) return;
+                          const idSet = new Set(selectedTrackIds);
+                          const picked = filteredTracks.filter((tr) => idSet.has(tr.id));
+                          for (const tr of picked) {
+                            addTrackToPlaylist(targetId, tr);
+                          }
+                          notify(
+                            bi(
+                              `已将 ${picked.length} 首歌曲加入歌单`,
+                              `Added ${picked.length} track(s) to playlist`
+                            ),
+                            'success'
+                          );
+                          setSelectedTrackIds([]);
+                        }}
+                        className="px-2.5 py-1 rounded-lg font-medium text-white cursor-pointer"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      >
+                        {bi('加入歌单', 'Add to Playlist')}
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idSet = new Set(selectedTrackIds);
+                      if (activePlaylist) {
+                        for (const id of selectedTrackIds) {
+                          removeTrackFromPlaylist(activePlaylist.id, id);
+                        }
+                        notify(
+                          bi(
+                            `已从歌单移除 ${selectedTrackIds.length} 首歌曲`,
+                            `Removed ${selectedTrackIds.length} track(s) from playlist`
+                          ),
+                          'info'
+                        );
+                      } else {
+                        setTracks((prev) => prev.filter((tr) => !idSet.has(tr.id)));
+                        notify(
+                          bi(
+                            `已从曲库移除 ${selectedTrackIds.length} 首歌曲`,
+                            `Removed ${selectedTrackIds.length} track(s) from library`
+                          ),
+                          'info'
+                        );
+                      }
+                      setSelectedTrackIds([]);
+                      setBatchMode(false);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium cursor-pointer"
+                    style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{activePlaylist ? bi('移出歌单', 'Remove') : bi('移出曲库', 'Delete')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Track List */}
+          {filteredTracks.length === 0 ? (
+            <div className="echo-empty-state">
+              <div
+                className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                style={{ backgroundColor: 'var(--brand-coral-soft)', color: 'var(--brand-coral)' }}
+              >
+                <ListMusic className="w-5 h-5" />
+              </div>
+              <div className="text-sm font-semibold">
+                {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
+                  ? t('music.noMatchingTracksTitle')
+                  : activePlaylist
+                    ? activePlaylist.name
+                    : t('music.emptyTitle')}
+              </div>
+              <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+                {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all')
+                  ? t('music.noMatchingTracksHint')
+                  : activePlaylist
+                    ? t('playlist.emptyHint')
+                    : t('music.emptyHint')}
+              </p>
+              {tracks.length > 0 && (searchQuery.trim() || selectedAlbum || selectedSourceId !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedAlbum(null);
+                    setSelectedSourceId('all');
+                  }}
+                  className="echo-btn-secondary !h-8 !text-xs mt-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{t('shelf.clearFilters')}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div
+              className="rounded-2xl border divide-y"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {filteredTracks.map((tr, idx) => {
+                const active = tr.id === currentTrackId;
+                const fav = favoriteIdSet.has(tr.id);
+                const canReorder = Boolean(activePlaylist) && !searchQuery.trim() && !selectedAlbum;
+                const isSelected = selectedTrackIds.includes(tr.id);
+                return (
+                  <div key={tr.id} className="flex items-center">
+                    {batchMode && (
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        aria-label={tr.title}
+                        onClick={() =>
+                          setSelectedTrackIds((prev) =>
+                            prev.includes(tr.id)
+                              ? prev.filter((x) => x !== tr.id)
+                              : [...prev, tr.id]
+                          )
+                        }
+                        className="pl-3 pr-1 py-2 shrink-0 cursor-pointer"
+                        style={{ color: isSelected ? 'var(--brand-coral)' : 'var(--text-muted)' }}
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4" />
+                        ) : (
+                          <Square className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <MusicTrackRow
+                        track={tr}
+                        index={idx}
+                        active={active}
+                        isPlayingTrack={active && isPlaying}
+                        isResolving={resolvingTrackId === tr.id}
+                        isFav={fav}
+                        playNextLabel={t('music.playNext')}
+                        favAriaLabel={fav ? t('music.favoriteRemove') : t('music.favoriteAdd')}
+                        resolvingLabel={t('music.resolvingStream')}
+                        downloadLabel={t('music.downloadTrack')}
+                        isDownloading={downloadingTrackIdSet.has(tr.id)}
+                        moveUpLabel={t('playlist.moveUp')}
+                        moveDownLabel={t('playlist.moveDown')}
+                        removeFromPlaylistLabel={t('playlist.removeTrack')}
+                        onPlay={handlePlayTrack}
+                        onEnqueueNext={enqueueNext}
+                        onToggleFavorite={toggleFavorite}
+                        onDownload={handleDownloadTrack}
+                        onMoveUp={
+                          canReorder && activePlaylist && idx > 0
+                            ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'up')
+                            : undefined
+                        }
+                        onMoveDown={
+                          canReorder && activePlaylist && idx < filteredTracks.length - 1
+                            ? () => moveTrackInPlaylist(activePlaylist.id, tr.id, 'down')
+                            : undefined
+                        }
+                        onRemoveFromPlaylist={
+                          activePlaylist
+                            ? () => removeTrackFromPlaylist(activePlaylist.id, tr.id)
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -93,4 +93,21 @@ describe('androidMediaControl', () => {
     unsub();
     expect(remove).toHaveBeenCalledOnce();
   });
+
+  it('forwards numeric seek-to position from iOS lock-screen scrub bar', async () => {
+    mocks.isNativePlatform.mockReturnValue(true);
+    mocks.getPlatform.mockReturnValue('ios');
+    const remove = vi.fn();
+    mocks.ttsAddListener.mockImplementation(
+      async (_ev: string, cb: (d: { action: string; position?: number }) => void) => {
+        cb({ action: 'seek-to', position: 42.5 });
+        return { remove };
+      }
+    );
+
+    const handler = vi.fn();
+    const unsub = await listenMobileMediaActions(handler);
+    expect(handler).toHaveBeenCalledWith('seek-to', 42.5);
+    unsub();
+  });
 });

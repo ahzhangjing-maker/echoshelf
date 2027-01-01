@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { generateCoverWithAi } from '../ai/customAiApi';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import type { I18nKey } from '../i18n/zh';
 import { loadBookHighlights } from '../reader/readerPrefs';
@@ -76,9 +77,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
   const [showChapterEditor, setShowChapterEditor] = useState(false);
   const [isExportingBundle, setIsExportingBundle] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   useModalEscape(Boolean(book) && !showChapterEditor, onClose);
+  useModalFocusTrap(Boolean(book) && !showChapterEditor, dialogRef);
 
   useEffect(() => {
     if (!book) return;
@@ -216,6 +219,7 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

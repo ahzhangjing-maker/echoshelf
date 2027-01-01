@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { I18nKey } from '../i18n/index';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import {
   AudioWaveform,
@@ -14,6 +15,8 @@ import {
   Disc3,
   Drama,
   FolderPlus,
+  Gauge,
+  HardDrive,
   Headphones,
   Highlighter,
   Info,
@@ -33,15 +36,41 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
+  Timer,
   Trophy,
   Wrench,
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useMusicPlayer } from '../context/MusicPlayerContext';
+import { bi } from '../i18n/bilingual';
 import { hasReadableText, loadAllHighlights, setPendingReaderJump } from '../reader/readerPrefs';
 import { resolvePlaylistTracks } from '../music/playlistStore';
 import type { ActiveTab, AppTheme } from '../types/book';
+
+const PALETTE_RECENT_KEY = 'echoshelf_palette_recent_v1';
+const MAX_RECENT_IDS = 8;
+
+function loadRecentPaletteIds(): string[] {
+  try {
+    const raw = localStorage.getItem(PALETTE_RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentPaletteId(id: string): string[] {
+  const next = [id, ...loadRecentPaletteIds().filter((x) => x !== id)].slice(0, MAX_RECENT_IDS);
+  try {
+    localStorage.setItem(PALETTE_RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -50,6 +79,7 @@ interface CommandPaletteModalProps {
   onOpenAbout: () => void;
   onOpenUpdate: () => void;
   onOpenShortcuts?: () => void;
+  onOpenStorageManager?: () => void;
 }
 
 interface PaletteAction {
@@ -70,6 +100,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenAbout,
   onOpenUpdate,
   onOpenShortcuts,
+  onOpenStorageManager,
 }) => {
   const {
     books,
@@ -82,8 +113,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     jumpToNote,
     togglePlay,
     setActiveTab,
+    setSleepTimer,
+    setBookPlaybackRate,
     updateSettings,
     setOpenQuickNoteModal,
+    showToast,
   } = useEchoShelf();
   const {
     tracks: musicTracks,
@@ -93,15 +127,19 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     playTrack: playMusicTrack,
     togglePlayPause: toggleMusicPlayPause,
     openImmersive: openMusicImmersive,
+    setSleepMinutes: setMusicSleepMinutes,
   } = useMusicPlayer();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentPaletteIds());
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setSelectedIdx(0);
+    setRecentIds(loadRecentPaletteIds());
     const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => window.clearTimeout(timer);
   }, [open]);
@@ -208,6 +246,89 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               keywords: 'bookmark note 书签 笔记 记一笔',
               icon: BookmarkPlus,
               run: closeAnd(() => setOpenQuickNoteModal(true)),
+            },
+          ]
+        : []),
+      {
+        id: 'act:online-music-search-empty',
+        group: 'actions',
+        title: bi('在线搜歌（跳转音乐发现页）', 'Search Online Music'),
+        subtitle: bi('音乐 · 发现与榜单', 'Music · Discover'),
+        keywords: 'music search online song 搜歌 在线搜歌 找歌 音乐 发现',
+        icon: Search,
+        run: closeAnd(() => {
+          try {
+            sessionStorage.setItem('echoshelf_pending_music_search_v1', '');
+          } catch {
+            // ignore storage errors
+          }
+          setActiveTab('music');
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('echoshelf:music-search'));
+          }, 40);
+        }),
+      },
+      ...([15, 30, 60] as const).map((mins) => ({
+        id: `act:sleep-${mins}`,
+        group: 'actions' as const,
+        title: bi(`睡眠定时：${mins} 分钟后停止`, `Sleep Timer: ${mins} min`),
+        subtitle: bi('有声书 / 播客 / 音乐同步生效', 'Applies to books, podcasts & music'),
+        keywords: `sleep timer ${mins} 睡眠 定时 倒计时 关闭 暂停 ${mins}分钟`,
+        icon: Timer,
+        run: closeAnd(() => {
+          setSleepTimer({
+            type: 'minutes',
+            endsAt: Date.now() + mins * 60_000,
+            totalMinutes: mins,
+          });
+          if (currentMusicTrack) {
+            setMusicSleepMinutes(mins);
+          }
+          showToast(bi(`已设置 ${mins} 分钟睡眠定时`, `Sleep timer set for ${mins} min`), 'success');
+        }),
+      })),
+      {
+        id: 'act:sleep-off',
+        group: 'actions',
+        title: bi('关闭睡眠定时', 'Turn Off Sleep Timer'),
+        subtitle: bi('取消倒计时自动停止', 'Cancel active sleep countdown'),
+        keywords: 'sleep timer off cancel 睡眠 定时 关闭 取消',
+        icon: Timer,
+        run: closeAnd(() => {
+          setSleepTimer({ type: 'off' });
+          if (currentMusicTrack) {
+            setMusicSleepMinutes(null);
+          }
+          showToast(bi('已关闭睡眠定时', 'Sleep timer turned off'), 'info');
+        }),
+      },
+      ...([1.0, 1.25, 1.5, 2.0] as const).map((rate) => ({
+        id: `act:speed-${rate}`,
+        group: 'actions' as const,
+        title: bi(`播放倍速设为 ${rate}x`, `Set Playback Speed to ${rate}x`),
+        subtitle: activeBook
+          ? bi(`应用到当前《${activeBook.title}》与全局`, `Apply to "${activeBook.title}" & default`)
+          : bi('应用到全局听书与朗读倍速', 'Apply to default audio & TTS speed'),
+        keywords: `speed rate playback ${rate}x 倍速 语速 速度 ${rate}`,
+        icon: Gauge,
+        run: closeAnd(() => {
+          updateSettings({ playbackRate: rate, ttsRate: rate });
+          if (activeBook) {
+            setBookPlaybackRate(activeBook.id, { playbackRate: rate, ttsRate: rate });
+          }
+          showToast(bi(`播放倍速已设为 ${rate}x`, `Playback speed set to ${rate}x`), 'success');
+        }),
+      })),
+      ...(onOpenStorageManager
+        ? [
+            {
+              id: 'act:storage-manager',
+              group: 'actions' as const,
+              title: bi('离线缓存与存储管理', 'Offline Cache & Storage Manager'),
+              subtitle: bi('查看空间占用并一键清理已播缓存', 'Inspect usage & clean played cache'),
+              keywords: 'storage cache clean offline 缓存 存储 清理 空间 离线',
+              icon: HardDrive,
+              run: closeAnd(() => onOpenStorageManager()),
             },
           ]
         : []),
@@ -397,12 +518,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       ...highlightItems,
       ...navItems,
       ...themeItems,
-    ].map(
-      (item) => ({
+    ].map((item) => {
+      const origRun = item.run;
+      return {
         ...item,
+        run: () => {
+          setRecentIds(recordRecentPaletteId(item.id));
+          origRun();
+        },
         searchText: `${item.title} ${item.subtitle ?? ''} ${item.keywords}`.toLowerCase(),
-      })
-    );
+      };
+    });
   }, [
     activeBook,
     books,
@@ -417,6 +543,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenAbout,
     onOpenPreferences,
     onOpenShortcuts,
+    onOpenStorageManager,
     onOpenUpdate,
     open,
     openBookReader,
@@ -424,7 +551,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     playBook,
     playMusicTrack,
     setActiveTab,
+    setBookPlaybackRate,
+    setMusicSleepMinutes,
     setOpenQuickNoteModal,
+    setSleepTimer,
+    showToast,
     t,
     toggleMusicPlayPause,
     togglePlay,
@@ -434,9 +565,27 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const filtered = useMemo(() => {
     const rawTrimmed = query.trim();
     const q = rawTrimmed.toLowerCase();
-    if (!q) return allItems.slice(0, 14);
+    if (!q) {
+      if (recentIds.length === 0) return allItems.slice(0, 14);
+      const byId = new Map(allItems.map((it) => [it.id, it]));
+      const recentItems: PaletteAction[] = [];
+      const seen = new Set<string>();
+      for (const id of recentIds) {
+        const hit = byId.get(id);
+        if (hit && !seen.has(id)) {
+          seen.add(id);
+          recentItems.push({
+            ...hit,
+            subtitle: hit.subtitle ? `${bi('最近使用', 'Recent')} · ${hit.subtitle}` : bi('最近使用', 'Recent'),
+          });
+        }
+      }
+      const rest = allItems.filter((it) => !seen.has(it.id));
+      return [...recentItems, ...rest].slice(0, 16);
+    }
     const matches: PaletteAction[] = [];
-    if (/^https?:\/\/\S+$/i.test(rawTrimmed)) {
+    const isUrl = /^https?:\/\/\S+$/i.test(rawTrimmed);
+    if (isUrl) {
       matches.push({
         id: 'act:pasted-url-listen',
         group: 'actions',
@@ -465,11 +614,33 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       const item = allItems[i];
       if (item.searchText?.includes(q)) {
         matches.push(item);
-        if (matches.length >= 18) break;
+        if (matches.length >= 17) break;
       }
     }
+    if (!isUrl && rawTrimmed.length >= 1) {
+      matches.push({
+        id: 'act:online-music-search-query',
+        group: 'music',
+        title: bi(`在线搜歌：「${rawTrimmed}」`, `Search online music: "${rawTrimmed}"`),
+        subtitle: bi('跳转到音乐发现页并立即搜索', 'Jump to Music Discover and search'),
+        keywords: rawTrimmed,
+        icon: Music,
+        run: () => {
+          try {
+            sessionStorage.setItem('echoshelf_pending_music_search_v1', rawTrimmed);
+          } catch {
+            // ignore storage errors
+          }
+          onClose();
+          setActiveTab('music');
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event('echoshelf:music-search'));
+          }, 40);
+        },
+      });
+    }
     return matches;
-  }, [allItems, onClose, query, setActiveTab, t]);
+  }, [allItems, onClose, query, recentIds, setActiveTab, t]);
 
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;
@@ -479,6 +650,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [query]);
 
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, panelRef);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: open,
     thresholdPx: 64,
@@ -541,6 +713,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         style={swipeDismiss.dragStyle}
         className="echo-modal-panel relative w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl pb-safe sm:pb-0 flex flex-col"

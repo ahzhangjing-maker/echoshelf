@@ -10,6 +10,7 @@ import {
   estimateReadingMinutes,
   exportAllHighlightsToMarkdown,
   exportHighlightsToMarkdown,
+  exportHighlightsToObsidianMarkdown,
   exportReaderBackupSlice,
   findSpokenParagraphIndex,
   hasReadableText,
@@ -443,5 +444,57 @@ describe('readerPrefs uncovered edge cases', () => {
       readingRuler: true,
       customFontId: 'custom-font-1',
     });
+  });
+
+  it('exports Obsidian Markdown with YAML frontmatter, escaped quotes, and callout blocks', () => {
+    const book = {
+      title: 'The "Echo" Book',
+      author: 'Author\\Name',
+      chapters: [
+        { id: 'c1', title: 'Chapter 1' },
+        { id: 'c2', title: 'Chapter 2' },
+      ],
+    } as unknown as Book;
+    const highlights: ReaderHighlight[] = [
+      {
+        id: 'h2',
+        bookId: 'b1',
+        chapterIndex: 1,
+        paragraphIndex: 0,
+        text: 'Second quote',
+        color: 'blue',
+        createdAt: 200,
+      },
+      {
+        id: 'h1',
+        bookId: 'b1',
+        chapterIndex: 0,
+        paragraphIndex: 2,
+        text: 'First line\nSecond line',
+        color: 'yellow',
+        note: 'Deep thought\nLine two',
+        createdAt: 100,
+      },
+    ];
+
+    const zhMd = exportHighlightsToObsidianMarkdown(book, highlights, 'zh');
+    expect(zhMd).toContain('---\ntitle: "The \\"Echo\\" Book"');
+    expect(zhMd).toContain('author: "Author\\\\Name"');
+    expect(zhMd).toContain('highlights: 2');
+    expect(zhMd).toContain('source: EchoShelf');
+    expect(zhMd).toContain('  - echoshelf\n  - reading-notes');
+    expect(zhMd).toContain('## Chapter 1');
+    expect(zhMd).toContain('> [!quote] 黄色\n> First line\n> Second line');
+    expect(zhMd).toContain('>> [!note] 想法\n>> Deep thought\n>> Line two');
+    expect(zhMd.indexOf('## Chapter 1')).toBeLessThan(zhMd.indexOf('## Chapter 2'));
+
+    const enMd = exportHighlightsToObsidianMarkdown(
+      { title: 'Plain', author: '', chapters: [] } as unknown as Book,
+      [highlights[1]],
+      'en'
+    );
+    expect(enMd).toContain('author: "Unknown"');
+    expect(enMd).toContain('> [!quote] Yellow');
+    expect(enMd).toContain('>> [!note] Note');
   });
 });

@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createLibraryBackup,
+  DEFAULT_SETTINGS,
+  type EchoShelfBackupPayload,
+} from '../storage/libraryStore';
 import {
   assertWebDavUrlAllowed,
   buildWebDavFileUrl,
   isPrivateNetworkHost,
+  previewWebDavSyncDiff,
 } from './webdavSync';
 
 describe('WebDAV endpoint safety (P1-05)', () => {
@@ -44,5 +50,76 @@ describe('WebDAV endpoint safety (P1-05)', () => {
       'https://dav.example.com/sync.json'
     );
     expect(() => buildWebDavFileUrl('http://dav.example.com', '/sync.json')).toThrow();
+  });
+});
+
+describe('previewWebDavSyncDiff', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const baseConfig = {
+    enabled: true,
+    endpointUrl: 'https://dav.example.com/dav',
+    username: 'u',
+    password: 'p',
+    remotePath: '/echoshelf-sync.json',
+    autoSync: false,
+  };
+
+  const makePayload = (bookIds: string[], notesCount = 0): EchoShelfBackupPayload =>
+    createLibraryBackup({
+      books: bookIds.map((id) => ({
+        id,
+        title: `Book ${id}`,
+        author: 'Author',
+        coverColor: '#111',
+        addedAt: 1000,
+        chapters: [{ id: `${id}-c1`, title: 'Ch1', durationSec: 60 }],
+        progress: { chapterIndex: 0, sentenceIndex: 0, positionSec: 0 },
+      })) as unknown as EchoShelfBackupPayload['books'],
+      notes: Array.from({ length: notesCount }, (_, i) => ({
+        id: `n-${i}`,
+        bookId: bookIds[0] ?? 'b1',
+        chapterIndex: 0,
+        quote: 'q',
+        content: 'c',
+        createdAt: 1000,
+      })) as unknown as EchoShelfBackupPayload['notes'],
+      dailyStats: [],
+      history: [],
+      settings: DEFAULT_SETTINGS,
+    });
+
+  it('returns remoteExists=false when remote returns 404', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    const diff = await previewWebDavSyncDiff(baseConfig, makePayload(['b1', 'b2'], 3));
+    expect(diff.remoteExists).toBe(false);
+    expect(diff.localBooksCount).toBe(2);
+    expect(diff.localOnlyBooks).toBe(2);
+    expect(diff.remoteBooksCount).toBe(0);
+    expect(diff.localNotesCount).toBe(3);
+  });
+
+  it('computes local-only, remote-only, and shared counts when remote snapshot exists', async () => {
+    const remote = makePayload(['b2', 'b3', 'b4'], 5);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(remote), { status: 200 }))
+    );
+    const diff = await previewWebDavSyncDiff(baseConfig, makePayload(['b1', 'b2'], 2));
+    expect(diff.remoteExists).toBe(true);
+    expect(diff.localBooksCount).toBe(2);
+    expect(diff.remoteBooksCount).toBe(3);
+    expect(diff.localOnlyBooks).toBe(1);
+    expect(diff.remoteOnlyBooks).toBe(2);
+    expect(diff.sharedBooks).toBe(1);
+    expect(diff.localNotesCount).toBe(2);
+    expect(diff.remoteNotesCount).toBe(5);
+  });
+
+  it('throws clear error on 401/403 authentication failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    await expect(previewWebDavSyncDiff(baseConfig, makePayload(['b1']))).rejects.toThrow(/401/);
   });
 });

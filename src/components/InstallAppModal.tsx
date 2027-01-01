@@ -9,9 +9,10 @@ import {
   X,
 } from 'lucide-react';
 import type React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { RELEASES_LATEST_URL } from '../utils/updater';
 
 interface InstallAppModalProps {
@@ -41,7 +42,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 }) => {
   const { t } = useEchoShelf();
   const platform = useMemo(() => detectPlatform(), []);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, dialogRef);
 
   if (!open) return null;
 
@@ -86,6 +89,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('installModal.title')}

@@ -432,6 +432,11 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     await act(async () => {
       aiBtn?.click();
     });
+    for (let i = 0; i < 40 && !(container.textContent ?? '').includes('AI 封面更新'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
     expect(container.textContent).toContain('AI 封面更新');
     expect(container.textContent).toContain('AI 语音转文字');
 
@@ -443,6 +448,11 @@ describe('Five-Pillar UI Architecture (Reading, Audiobooks, Podcasts, Music, Set
     await act(async () => {
       sourcesBtn?.click();
     });
+    for (let i = 0; i < 40 && !(container.textContent ?? '').includes('导入书源'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
 
     const text = container.textContent ?? '';
     expect(text).toContain('1 本');

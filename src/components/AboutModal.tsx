@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useRef } from 'react';
 import {
   BookOpen,
   Compass,
@@ -20,6 +21,7 @@ import {
 } from '../utils/updater';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 
 interface AboutModalProps {
   open: boolean;
@@ -39,7 +41,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   onOpenUpdate,
 }) => {
   const { t } = useEchoShelf();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalEscape(open, onClose);
+  useModalFocusTrap(open, dialogRef);
   if (!open) return null;
 
   const hasUpdate = Boolean(updateInfo?.hasUpdate && !updateInfo.ignored);
@@ -47,6 +51,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[72] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"

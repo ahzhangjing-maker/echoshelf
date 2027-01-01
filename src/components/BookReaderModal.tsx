@@ -1,14 +1,12 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Loader2,
   Minimize2,
   RotateCcw,
   Sparkles,
-  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -18,6 +16,8 @@ import {
   saveAmbientPrefs,
 } from '../audio/ambientEngine';
 import { useEchoShelf } from '../context/EchoShelfContext';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { bi } from '../i18n/bilingual';
 import {
   usePlaybackProgress,
   usePlaybackSentenceIndex,
@@ -27,37 +27,45 @@ import {
   loadBookChapterTexts,
   sanitizeFilename,
 } from '../studio/audiobookBuilder';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import type { ReaderDictPopoverState } from './reader/ReaderDictionaryPopover';
 import { splitIntoSentences } from '../utils/format';
-import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
+import type { QuoteCardPayload } from './QuoteCardModal';
 import { ReaderBottomBar } from './reader/ReaderBottomBar';
-import { ReaderDrawer, type ReaderSearchHit } from './reader/ReaderDrawer';
+import type { ReaderSearchHit } from './reader/ReaderDrawer';
 import { ReaderFooterNav } from './reader/ReaderFooterNav';
 import { ReaderParagraphRow } from './reader/ReaderParagraphRow';
-import { ReaderSelectionBar, type TextSelectionState } from './reader/ReaderSelectionBar';
+import type { TextSelectionState } from './reader/ReaderSelectionBar';
 import { ReaderTopBar } from './reader/ReaderTopBar';
 import { convertChineseScript } from '../reader/chineseScript';
-import { searchBookChapters } from '../reader/bookSearch';
 import {
   loadChapterTranslations,
   removeParagraphTranslation,
   saveParagraphTranslation,
   translateReaderParagraph,
 } from '../reader/paragraphTranslate';
-import {
-  type DictionaryEntryResult,
-  lookupEnglishWord,
-} from '../reader/dictionaryLookup';
-import {
-  listCustomFonts,
-  registerCustomFontInDocument,
-} from '../reader/customFontStore';
+import type { DictionaryEntryResult } from '../reader/dictionaryLookup';
+
+const QuoteCardModal = lazy(() =>
+  import('./QuoteCardModal').then((m) => ({ default: m.QuoteCardModal }))
+);
+const ReaderDrawer = lazy(() =>
+  import('./reader/ReaderDrawer').then((m) => ({ default: m.ReaderDrawer }))
+);
+const ReaderSelectionBar = lazy(() =>
+  import('./reader/ReaderSelectionBar').then((m) => ({ default: m.ReaderSelectionBar }))
+);
+const ReaderDictionaryPopover = lazy(() =>
+  import('./reader/ReaderDictionaryPopover').then((m) => ({
+    default: m.ReaderDictionaryPopover,
+  }))
+);
 import {
   clampReaderFontSize,
   computeCharsPerPage,
   consumePendingReaderJump,
   estimateReadingMinutes,
   exportHighlightsToMarkdown,
+  exportHighlightsToObsidianMarkdown,
   findSpokenParagraphIndex,
   type HighlightColor,
   loadBookHighlights,
@@ -105,7 +113,7 @@ export const BookReaderModal: React.FC = () => {
     setActiveTab,
     playBook,
     togglePlay,
-    updateSettings,
+    setBookPlaybackRate,
     setSleepTimer,
     addNote,
     syncReadingProgress,
@@ -132,6 +140,8 @@ export const BookReaderModal: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [searchRan, setSearchRan] = useState(false);
   const [searchHits, setSearchHits] = useState<ReaderSearchHit[]>([]);
+  const [activeSearchHighlight, setActiveSearchHighlight] = useState('');
+  const [activeSearchHitIdx, setActiveSearchHitIdx] = useState(-1);
   const [showSettings, setShowSettings] = useState(false);
   const [showAmbient, setShowAmbient] = useState(false);
   const [ambientPrefs, setAmbientPrefs] = useState(() => loadAmbientPrefs());
@@ -155,13 +165,15 @@ export const BookReaderModal: React.FC = () => {
       setActiveCustomFontFamily(null);
       return;
     }
-    const meta = listCustomFonts().find((f) => f.id === prefs.customFontId);
-    if (!meta) {
-      setActiveCustomFontFamily(null);
-      return;
-    }
     let cancelled = false;
-    void registerCustomFontInDocument(meta).then((ok) => {
+    void import('../reader/customFontStore').then(async ({ listCustomFonts, registerCustomFontInDocument }) => {
+      if (cancelled) return;
+      const meta = listCustomFonts().find((f) => f.id === prefs.customFontId);
+      if (!meta) {
+        setActiveCustomFontFamily(null);
+        return;
+      }
+      const ok = await registerCustomFontInDocument(meta);
       if (!cancelled) setActiveCustomFontFamily(ok ? meta.familyName : null);
     });
     return () => {
@@ -173,14 +185,9 @@ export const BookReaderModal: React.FC = () => {
     scrollRatio: number;
     pageIndex: number;
   } | null>(null);
-  const [dictState, setDictState] = useState<{
-    word: string;
-    loading: boolean;
-    entry: DictionaryEntryResult | null;
-    error: string | null;
-    anchor?: { left: number; top: number };
-  } | null>(null);
+  const [dictState, setDictState] = useState<ReaderDictPopoverState | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const flashHud = useCallback((msg: string) => {
@@ -208,7 +215,9 @@ export const BookReaderModal: React.FC = () => {
   const pendingJumpParaRef = useRef<number | null>(null);
   const pendingEndPageRef = useRef<boolean>(false);
   const savePosTimerRef = useRef<number | null>(null);
+  const jumpBackTimerRef = useRef<number | null>(null);
   const searchRunIdRef = useRef<number>(0);
+  const dictLookupRunIdRef = useRef<number>(0);
   const ratioRef = useRef<number>(0);
   const lastScrollPctRef = useRef<number>(-1);
 
@@ -291,14 +300,24 @@ export const BookReaderModal: React.FC = () => {
     setTocQuery('');
     setSearchQuery('');
     setSearchHits([]);
+    setActiveSearchHighlight('');
+    setActiveSearchHitIdx(-1);
     setSearchRan(false);
     setSearching(false);
+    setDictState(null);
+    if (jumpBackTimerRef.current !== null) {
+      window.clearTimeout(jumpBackTimerRef.current);
+      jumpBackTimerRef.current = null;
+    }
     searchRunIdRef.current += 1;
+    dictLookupRunIdRef.current += 1;
   }, [book?.id]);
 
   const chapter = book?.chapters[chapterIndex] ?? null;
   const bookRef = useRef(book);
   bookRef.current = book;
+  const chapterIndexRef = useRef(chapterIndex);
+  chapterIndexRef.current = chapterIndex;
   const chapterRef = useRef(chapter);
   chapterRef.current = chapter;
   const rawTextRef = useRef(rawText);
@@ -527,13 +546,18 @@ export const BookReaderModal: React.FC = () => {
     const q = searchQuery.trim();
     if (!q) {
       setSearchHits([]);
+      setActiveSearchHighlight('');
+      setActiveSearchHitIdx(-1);
       setSearchRan(false);
       return;
     }
     const runId = ++searchRunIdRef.current;
     setSearching(true);
     setSearchRan(true);
-    const chapterTexts = await loadBookChapterTexts(book.id, book.chapters);
+    const [chapterTexts, { searchBookChapters }] = await Promise.all([
+      loadBookChapterTexts(book.id, book.chapters),
+      import('../reader/bookSearch'),
+    ]);
     if (searchRunIdRef.current !== runId) return;
     const matches = searchBookChapters(
       {
@@ -553,6 +577,10 @@ export const BookReaderModal: React.FC = () => {
     }));
     if (searchRunIdRef.current === runId) {
       setSearchHits(hits);
+      setActiveSearchHitIdx(-1);
+      if (hits.length === 0) {
+        setActiveSearchHighlight('');
+      }
       setSearching(false);
     }
   }, [book, searchQuery]);
@@ -560,10 +588,19 @@ export const BookReaderModal: React.FC = () => {
   const goToChapter = useCallback(
     (
       nextIdx: number,
-      opts?: { jumpPara?: number; startAtEnd?: boolean; skipJumpBackRecord?: boolean }
+      opts?: {
+        jumpPara?: number;
+        startAtEnd?: boolean;
+        skipJumpBackRecord?: boolean;
+        fromSearchHitIndex?: number;
+      }
     ) => {
       const curBook = bookRef.current;
       if (!curBook) return;
+      if (opts?.fromSearchHitIndex !== undefined) {
+        setActiveSearchHighlight(searchQuery.trim());
+        setActiveSearchHitIdx(opts.fromSearchHitIndex);
+      }
       const clamped = Math.max(0, Math.min(curBook.chapters.length - 1, nextIdx));
       if (!opts?.skipJumpBackRecord && clamped !== chapterIndex) {
         setJumpBackOrigin({
@@ -597,7 +634,22 @@ export const BookReaderModal: React.FC = () => {
       syncReadingProgress(curBook.id, clamped, opts?.startAtEnd ? 1 : 0, 0);
       setShowDrawer(false);
     },
-    [chapterIndex, pages, prefs.viewMode, syncReadingProgress]
+    [chapterIndex, pageIndex, pages, prefs.viewMode, searchQuery, syncReadingProgress]
+  );
+
+  const handleNavigateSearchHit = useCallback(
+    (delta: number) => {
+      if (searchHits.length === 0) return;
+      const baseIdx = activeSearchHitIdx >= 0 ? activeSearchHitIdx : 0;
+      const nextIdx = (baseIdx + delta + searchHits.length) % searchHits.length;
+      const hit = searchHits[nextIdx];
+      if (!hit) return;
+      goToChapter(hit.chapterIndex, {
+        jumpPara: hit.paragraphIndex,
+        fromSearchHitIndex: nextIdx,
+      });
+    },
+    [activeSearchHitIdx, goToChapter, searchHits]
   );
 
   const goPrevPage = useCallback(() => {
@@ -660,11 +712,17 @@ export const BookReaderModal: React.FC = () => {
         window.setTimeout(() => searchInputRef.current?.focus(), 30);
         return;
       }
+      if (e.key === 'F3' && activeSearchHighlight && searchHits.length > 0) {
+        e.preventDefault();
+        handleNavigateSearchHit(e.shiftKey ? -1 : 1);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         if (quotePayload) {
           setQuotePayload(null);
         } else if (dictState) {
+          dictLookupRunIdRef.current += 1;
           setDictState(null);
         } else if (textSelection) {
           setTextSelection(null);
@@ -782,6 +840,7 @@ export const BookReaderModal: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeSearchHighlight,
     book,
     chapterIndex,
     chromeHidden,
@@ -793,9 +852,11 @@ export const BookReaderModal: React.FC = () => {
     goNextPage,
     goPrevPage,
     goToChapter,
+    handleNavigateSearchHit,
     prefs.fontSize,
     prefs.viewMode,
     quotePayload,
+    searchHits.length,
     showAmbient,
     showDrawer,
     showSettings,
@@ -803,11 +864,15 @@ export const BookReaderModal: React.FC = () => {
     updatePrefs,
   ]);
 
-  // Cleanup position save timer
+  // Cleanup position save & jump-back timers
   useEffect(() => {
     return () => {
       if (savePosTimerRef.current !== null) {
         window.clearTimeout(savePosTimerRef.current);
+      }
+      if (jumpBackTimerRef.current !== null) {
+        window.clearTimeout(jumpBackTimerRef.current);
+        jumpBackTimerRef.current = null;
       }
     };
   }, []);
@@ -843,7 +908,8 @@ export const BookReaderModal: React.FC = () => {
       return;
     }
     const text = sel.toString().replace(/\s+/g, ' ').trim();
-    if (text.length < 4) {
+    const minLen = /[\u3400-\u9fff\uf900-\ufaff]/.test(text) ? 2 : 3;
+    if (text.length < minLen) {
       setTextSelection(null);
       return;
     }
@@ -882,7 +948,9 @@ export const BookReaderModal: React.FC = () => {
 
   const handleCopySelection = useCallback(
     (selectedText: string) => {
-      void copyTextToClipboard(selectedText);
+      void import('../utils/exportHelper').then(({ copyTextToClipboard }) =>
+        copyTextToClipboard(selectedText)
+      );
       showToast(t('reader.selCopied'), 'success');
       setTextSelection(null);
       window.getSelection()?.removeAllRanges();
@@ -994,6 +1062,7 @@ export const BookReaderModal: React.FC = () => {
   const handleExportHighlightsMd = useCallback(async () => {
     const curBook = bookRef.current;
     if (!curBook || highlights.length === 0) return;
+    const { exportTextFile } = await import('../utils/exportHelper');
     const md = exportHighlightsToMarkdown(curBook, highlights, resolvedLocale);
     const safeTitle = sanitizeFilename(curBook.title).slice(0, 60) || 'echoshelf';
     const result = await exportTextFile(
@@ -1004,6 +1073,27 @@ export const BookReaderModal: React.FC = () => {
     if (result === 'cancelled') return;
     showToast(t('reader.exportedNotesToast', { count: highlights.length }), 'success');
   }, [highlights, resolvedLocale, showToast, t]);
+
+  const handleExportHighlightsObsidian = useCallback(async () => {
+    const curBook = bookRef.current;
+    if (!curBook || highlights.length === 0) return;
+    const { exportTextFile } = await import('../utils/exportHelper');
+    const md = exportHighlightsToObsidianMarkdown(curBook, highlights, resolvedLocale);
+    const safeTitle = sanitizeFilename(curBook.title).slice(0, 60) || 'echoshelf';
+    const result = await exportTextFile(
+      `${safeTitle}-obsidian.md`,
+      md,
+      'text/markdown;charset=utf-8'
+    );
+    if (result === 'cancelled') return;
+    showToast(
+      bi(
+        `已导出 ${highlights.length} 条 Obsidian Callout 笔记`,
+        `Exported ${highlights.length} Obsidian Callout notes`
+      ),
+      'success'
+    );
+  }, [highlights, resolvedLocale, showToast]);
 
   const handleSelectPara = useCallback((idx: number) => {
     setSelectedParaIdx((prev) => {
@@ -1081,21 +1171,29 @@ export const BookReaderModal: React.FC = () => {
   const handleTranslateParagraph = useCallback(
     async (idx: number, para: string) => {
       if (!book) return;
+      const targetBookId = book.id;
+      const targetChapterIdx = chapterIndex;
       setTranslatingParaIdx(idx);
       try {
         const translated = await translateReaderParagraph({
           text: para,
           aiConfig: settings.aiConfig,
         });
-        saveParagraphTranslation(book.id, chapterIndex, idx, translated);
-        setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
+        saveParagraphTranslation(targetBookId, targetChapterIdx, idx, translated);
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
+        }
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : t('reader.translateFailed'),
-          'warning'
-        );
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          showToast(
+            err instanceof Error ? err.message : t('reader.translateFailed'),
+            'warning'
+          );
+        }
       } finally {
-        setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
+        }
       }
     },
     [book, chapterIndex, settings.aiConfig, showToast, t]
@@ -1140,10 +1238,22 @@ export const BookReaderModal: React.FC = () => {
       } catch {
         // Fallback to bottom-right placement
       }
+      const runId = ++dictLookupRunIdRef.current;
       setTextSelection(null);
       setDictState({ word, loading: true, entry: null, error: null, anchor });
       try {
-        const entry = await lookupEnglishWord(word);
+        const { extractChineseLookupTerm, lookupChineseTermWithAi, lookupEnglishWord } = await import(
+          '../reader/dictionaryLookup'
+        );
+        const isChinese = Boolean(extractChineseLookupTerm(word));
+        const entry = isChinese
+          ? await lookupChineseTermWithAi({
+              term: word,
+              aiConfig: settings.aiConfig,
+              bookTitle: bookRef.current?.title,
+            })
+          : await lookupEnglishWord(word);
+        if (dictLookupRunIdRef.current !== runId) return;
         if (!entry) {
           setDictState({
             word,
@@ -1156,6 +1266,7 @@ export const BookReaderModal: React.FC = () => {
         }
         setDictState({ word, loading: false, entry, error: null, anchor });
       } catch (err) {
+        if (dictLookupRunIdRef.current !== runId) return;
         setDictState({
           word,
           loading: false,
@@ -1165,7 +1276,7 @@ export const BookReaderModal: React.FC = () => {
         });
       }
     },
-    [t]
+    [settings.aiConfig, t]
   );
 
   const handleSaveDictVocab = useCallback(
@@ -1193,7 +1304,13 @@ export const BookReaderModal: React.FC = () => {
     pendingScrollRatioRef.current = target.scrollRatio;
     goToChapter(target.chapterIndex, { skipJumpBackRecord: true });
     if (prefs.viewMode === 'paged') {
-      window.setTimeout(() => setPageIndex(target.pageIndex), 120);
+      if (jumpBackTimerRef.current !== null) {
+        window.clearTimeout(jumpBackTimerRef.current);
+      }
+      jumpBackTimerRef.current = window.setTimeout(() => {
+        jumpBackTimerRef.current = null;
+        setPageIndex(target.pageIndex);
+      }, 120);
     }
   }, [goToChapter, jumpBackOrigin, prefs.viewMode]);
 
@@ -1234,6 +1351,8 @@ export const BookReaderModal: React.FC = () => {
       el.removeEventListener('touchstart', pauseAutoScroll);
     };
   }, [autoScrollLevel, prefs.viewMode, chapterIndex]);
+
+  useModalFocusTrap(Boolean(book && chapter), dialogRef);
 
   if (!book || !chapter) return null;
 
@@ -1309,6 +1428,7 @@ export const BookReaderModal: React.FC = () => {
         bionicReading={Boolean(prefs.bionicReading)}
         paragraphIndent={prefs.paragraphIndent !== false}
         cjkSpacing={Boolean(prefs.cjkSpacing)}
+        searchHighlight={activeSearchHighlight || undefined}
         t={t}
       />
     );
@@ -1316,6 +1436,7 @@ export const BookReaderModal: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={book.title}
@@ -1448,29 +1569,32 @@ export const BookReaderModal: React.FC = () => {
       {/* Main Content + 3-Tab Slide-Over Drawer + Paged Edge Tap Zones */}
       <div className="flex-1 min-h-0 relative flex overflow-hidden">
         {showDrawer && (
-          <ReaderDrawer
-            book={book}
-            chapterIndex={chapterIndex}
-            drawerTab={drawerTab}
-            onChangeTab={setDrawerTab}
-            onClose={handleCloseDrawer}
-            tocQuery={tocQuery}
-            onChangeTocQuery={setTocQuery}
-            visibleChapters={visibleChapters}
-            highlights={highlights}
-            onExportHighlightsMd={handleExportHighlightsMd}
-            onRemoveHighlight={handleRemoveHighlight}
-            searchQuery={searchQuery}
-            onChangeSearchQuery={setSearchQuery}
-            searchInputRef={searchInputRef}
-            searching={searching}
-            searchRan={searchRan}
-            searchHits={searchHits}
-            onRunSearch={handleRunSearch}
-            onGoToChapter={goToChapter}
-            tokens={tokens}
-            t={t}
-          />
+          <Suspense fallback={null}>
+            <ReaderDrawer
+              book={book}
+              chapterIndex={chapterIndex}
+              drawerTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              onClose={handleCloseDrawer}
+              tocQuery={tocQuery}
+              onChangeTocQuery={setTocQuery}
+              visibleChapters={visibleChapters}
+              highlights={highlights}
+              onExportHighlightsMd={handleExportHighlightsMd}
+              onExportHighlightsObsidian={handleExportHighlightsObsidian}
+              onRemoveHighlight={handleRemoveHighlight}
+              searchQuery={searchQuery}
+              onChangeSearchQuery={setSearchQuery}
+              searchInputRef={searchInputRef}
+              searching={searching}
+              searchRan={searchRan}
+              searchHits={searchHits}
+              onRunSearch={handleRunSearch}
+              onGoToChapter={goToChapter}
+              tokens={tokens}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {/* Edge Tap Page-Turn Zones (Paged Mode Only) */}
@@ -1712,7 +1836,7 @@ export const BookReaderModal: React.FC = () => {
           remainingMinLabel={(() => {
             if (!rawText) return undefined;
             const totalMin = estimateReadingMinutes(rawText);
-            const rate = Math.max(0.5, settings.ttsRate || 1);
+            const rate = Math.max(0.5, book.ttsRate ?? settings.ttsRate ?? 1);
             const remMin = Math.round(((totalMin * Math.max(0, 100 - chapterPct)) / 100) / rate);
             if (remMin <= 0) return t('reader.chapterAlmostDone');
             return t('reader.chapterRemainingMin', { min: remMin });
@@ -1720,7 +1844,7 @@ export const BookReaderModal: React.FC = () => {
           isThisBookSpeaking={isThisBookSpeaking}
           isThisBookPlaying={isThisBookPlaying}
           autoFollow={autoFollow}
-          ttsRate={settings.ttsRate || 1}
+          ttsRate={book.ttsRate ?? settings.ttsRate ?? 1}
           sleepTimerType={sleepTimer.type}
           tokens={tokens}
           onScrub={(val) => {
@@ -1749,10 +1873,10 @@ export const BookReaderModal: React.FC = () => {
           }
           onCycleSpeed={() => {
             const speeds = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];
-            const cur = settings.ttsRate || 1.0;
+            const cur = book.ttsRate ?? settings.ttsRate ?? 1.0;
             const idx = speeds.findIndex((sp) => Math.abs(sp - cur) < 0.05);
             const next = speeds[(idx + 1) % speeds.length];
-            updateSettings({ ttsRate: next });
+            setBookPlaybackRate(book.id, { ttsRate: next });
           }}
           onCycleSleepTimer={() => {
             const presets: (number | null)[] = [15, 30, 45, 60, null];
@@ -1785,15 +1909,73 @@ export const BookReaderModal: React.FC = () => {
         />
       )}
 
-      <ReaderSelectionBar
-        selection={textSelection}
-        tokens={tokens}
-        onAskAi={handleAskAiSelection}
-        onDefineWord={(w) => void handleDefineWord(w)}
-        onQuoteCard={handleQuoteCardSelection}
-        onCopy={handleCopySelection}
-        t={t}
-      />
+      {textSelection && (
+        <Suspense fallback={null}>
+          <ReaderSelectionBar
+            selection={textSelection}
+            tokens={tokens}
+            onAskAi={handleAskAiSelection}
+            onDefineWord={(w) => void handleDefineWord(w)}
+            onQuoteCard={handleQuoteCardSelection}
+            onCopy={handleCopySelection}
+            t={t}
+          />
+        </Suspense>
+      )}
+
+      {/* Active Full-Text Search Match Navigator Pill */}
+      {activeSearchHighlight && searchHits.length > 0 && !textSelection && (
+        <div
+          role="region"
+          aria-label={bi('搜索命中定位', 'Search hit navigation')}
+          className="fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border shadow-lg backdrop-blur-md px-3 py-1.5 text-xs font-sans"
+          style={{
+            bottom: jumpBackOrigin
+              ? 'calc(7.5rem + env(safe-area-inset-bottom, 0px))'
+              : 'calc(4.75rem + env(safe-area-inset-bottom, 0px))',
+            backgroundColor: tokens.surface,
+            borderColor: tokens.border,
+            color: tokens.text,
+          }}
+        >
+          <span className="max-w-[120px] truncate font-medium" style={{ color: 'var(--accent-text)' }}>
+            “{activeSearchHighlight}”
+          </span>
+          <span className="font-tabular text-[11px]" style={{ color: tokens.muted }}>
+            {(activeSearchHitIdx >= 0 ? activeSearchHitIdx : 0) + 1}/{searchHits.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleNavigateSearchHit(-1)}
+            className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            aria-label={bi('上一处命中', 'Previous match')}
+            title={bi('上一处命中', 'Previous match')}
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavigateSearchHit(1)}
+            className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            aria-label={bi('下一处命中', 'Next match')}
+            title={bi('下一处命中', 'Next match')}
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSearchHighlight('');
+              setActiveSearchHitIdx(-1);
+            }}
+            className="p-0.5 rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+            aria-label={bi('清除搜索高亮', 'Clear search highlight')}
+            title={bi('清除搜索高亮', 'Clear search highlight')}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
 
       {/* Jump-Back Origin Pill (safe-area aware, yields when selection toolbar is open) */}
       {jumpBackOrigin && !textSelection && (
@@ -1826,109 +2008,31 @@ export const BookReaderModal: React.FC = () => {
         </div>
       )}
 
-      {/* Inline English Dictionary Lookup Popover (anchors near selection, falls back to bottom-right) */}
+      {/* Inline Dictionary Lookup Popover (lazy-loaded on demand) */}
       {dictState && (
-        <div
-          role="dialog"
-          aria-label={dictState.word}
-          className={`fixed z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl p-4 space-y-2.5 text-xs font-sans ${
-            dictState.anchor ? '' : 'right-4 sm:right-8'
-          }`}
-          style={{
-            ...(dictState.anchor
-              ? { left: `${dictState.anchor.left}px`, top: `${dictState.anchor.top}px` }
-              : { bottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }),
-            backgroundColor: tokens.surface,
-            borderColor: tokens.border,
-            color: tokens.text,
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="font-bold text-sm truncate">{dictState.entry?.word ?? dictState.word}</span>
-              {dictState.entry?.phonetic && (
-                <span className="font-mono text-[11px]" style={{ color: tokens.muted }}>
-                  {dictState.entry.phonetic}
-                </span>
-              )}
-              {dictState.entry?.audioUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (dictState.entry?.audioUrl) {
-                      void new Audio(dictState.entry.audioUrl).play().catch(() => {});
-                    }
-                  }}
-                  className="p-1 rounded-full hover:opacity-80 cursor-pointer"
-                  style={{ backgroundColor: tokens.accentSoft, color: 'var(--accent-text)' }}
-                  aria-label={t('reader.playPronunciation')}
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setDictState(null)}
-              className="p-1 rounded-lg opacity-60 hover:opacity-100 cursor-pointer"
-              aria-label={t('shelf.cancel')}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {dictState.loading ? (
-            <div className="flex items-center gap-2 py-2" style={{ color: tokens.muted }}>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>{t('reader.lookupLoading')}</span>
-            </div>
-          ) : dictState.error ? (
-            <p style={{ color: tokens.muted }}>{dictState.error}</p>
-          ) : dictState.entry ? (
-            <>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {dictState.entry.definitions.map((def, i) => (
-                  <div key={`${def.partOfSpeech}-${i}`} className="leading-relaxed">
-                    {def.partOfSpeech && (
-                      <span
-                        className="italic mr-1.5 font-medium"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        {def.partOfSpeech}
-                      </span>
-                    )}
-                    <span>{def.definition}</span>
-                    {def.example && (
-                      <div className="text-[11px] mt-0.5 italic" style={{ color: tokens.muted }}>
-                        “{def.example}”
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="pt-2 border-t flex justify-end" style={{ borderColor: tokens.border }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (dictState.entry) handleSaveDictVocab(dictState.entry);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-white font-medium cursor-pointer hover:opacity-90"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <BookmarkPlus className="w-3.5 h-3.5" />
-                  <span>{t('reader.lookupSaveVocab')}</span>
-                </button>
-              </div>
-            </>
-          ) : null}
-        </div>
+        <Suspense fallback={null}>
+          <ReaderDictionaryPopover
+            dictState={dictState}
+            tokens={tokens}
+            t={t}
+            onClose={() => {
+              dictLookupRunIdRef.current += 1;
+              setDictState(null);
+            }}
+            onSaveVocab={handleSaveDictVocab}
+          />
+        </Suspense>
       )}
 
       {ambientPrefs.preset !== 'off' && (
         <ReaderAmbientSleepWatcher onExpire={handleAmbientSleepExpire} />
       )}
 
-      <QuoteCardModal payload={quotePayload} onClose={handleCloseQuoteCard} />
+      {quotePayload && (
+        <Suspense fallback={null}>
+          <QuoteCardModal payload={quotePayload} onClose={handleCloseQuoteCard} />
+        </Suspense>
+      )}
     </div>
   );
 };

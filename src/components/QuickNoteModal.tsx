@@ -7,6 +7,7 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import type { I18nKey } from '../i18n/zh';
 import { formatTime } from '../utils/format';
@@ -54,8 +55,10 @@ export const QuickNoteModal: React.FC = () => {
   const [noteText, setNoteText] = useState('');
   const [selectedTagIdx, setSelectedTagIdx] = useState<number | null>(0);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const isVisible = Boolean(openQuickNoteModal && activeBook && activeChapter);
   useModalEscape(isVisible, () => setOpenQuickNoteModal(false));
+  useModalFocusTrap(isVisible, dialogRef);
   const swipeDismiss = useSwipeDownDismiss({
     enabled: isVisible,
     thresholdPx: 64,
@@ -79,6 +82,7 @@ export const QuickNoteModal: React.FC = () => {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('quickNote.title')}

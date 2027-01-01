@@ -1,4 +1,5 @@
 import type React from 'react';
+import { lazy, Suspense } from 'react';
 import {
   ArrowLeft,
   CloudRain,
@@ -12,8 +13,13 @@ import {
 import type { AmbientPreset } from '../../audio/ambientEngine';
 import type { I18nKey } from '../../i18n';
 import type { ReaderPrefs, ReaderTheme, ReaderThemeTokens } from '../../reader/readerPrefs';
-import { AmbientSoundPopover } from './AmbientSoundPopover';
-import { ReaderSettingsPopover } from './ReaderSettingsPopover';
+
+const AmbientSoundPopover = lazy(() =>
+  import('./AmbientSoundPopover').then((m) => ({ default: m.AmbientSoundPopover }))
+);
+const ReaderSettingsPopover = lazy(() =>
+  import('./ReaderSettingsPopover').then((m) => ({ default: m.ReaderSettingsPopover }))
+);
 
 export interface ReaderTopBarProps {
   displayBookTitle: string;
@@ -240,25 +246,29 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
       </div>
 
       {showSettings && (
-        <ReaderSettingsPopover
-          prefs={{ ...prefs, theme: effectiveTheme }}
-          tokens={tokens}
-          onUpdatePrefs={onUpdatePrefs}
-          onClose={onCloseSettings}
-          t={t}
-        />
+        <Suspense fallback={null}>
+          <ReaderSettingsPopover
+            prefs={{ ...prefs, theme: effectiveTheme }}
+            tokens={tokens}
+            onUpdatePrefs={onUpdatePrefs}
+            onClose={onCloseSettings}
+            t={t}
+          />
+        </Suspense>
       )}
 
       {showAmbient && (
-        <AmbientSoundPopover
-          preset={ambientPreset}
-          volume={ambientVolume}
-          tokens={tokens}
-          onSelectPreset={onSelectAmbient}
-          onChangeVolume={onChangeAmbientVolume}
-          onClose={onCloseAmbient}
-          t={t}
-        />
+        <Suspense fallback={null}>
+          <AmbientSoundPopover
+            preset={ambientPreset}
+            volume={ambientVolume}
+            tokens={tokens}
+            onSelectPreset={onSelectAmbient}
+            onChangeVolume={onChangeAmbientVolume}
+            onClose={onCloseAmbient}
+            t={t}
+          />
+        </Suspense>
       )}
     </header>
   );

@@ -11,6 +11,7 @@ extension Notification.Name {
 final class MediaSessionBridge {
     static let shared = MediaSessionBridge()
     private var commandsRegistered = false
+    private var attemptedArtworkUrl: String?
     private var cachedArtworkUrl: String?
     private var cachedArtwork: MPMediaItemArtwork?
 
@@ -114,17 +115,29 @@ final class MediaSessionBridge {
         if let album = album, !album.isEmpty {
             info[MPMediaItemPropertyAlbumTitle] = album
         }
+        let shouldLoadArtwork: Bool
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
             if artworkUrl == cachedArtworkUrl, let art = cachedArtwork {
                 info[MPMediaItemPropertyArtwork] = art
+                shouldLoadArtwork = false
             } else {
-                loadArtworkAsync(urlString: artworkUrl)
+                shouldLoadArtwork = artworkUrl != attemptedArtworkUrl
             }
+        } else {
+            shouldLoadArtwork = false
         }
+
+        // Write nowPlayingInfo BEFORE loading artwork so synchronous data: URI decoding
+        // is never overwritten by this assignment.
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+
+        if shouldLoadArtwork, let artworkUrl = artworkUrl {
+            loadArtworkAsync(urlString: artworkUrl)
+        }
     }
 
     private func loadArtworkAsync(urlString: String) {
+        attemptedArtworkUrl = urlString
         cachedArtworkUrl = urlString
         cachedArtwork = nil
 

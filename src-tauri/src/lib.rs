@@ -1190,10 +1190,10 @@ struct DesktopOpenFilePayload {
 }
 
 struct PendingDesktopOpenFiles {
-    queue: Mutex<Vec<DesktopOpenFilePayload>>,
-    listener_ready: AtomicBool,
+    inner: Mutex<(bool, Vec<DesktopOpenFilePayload>)>,
 }
 
+#[cfg(desktop)]
 fn desktop_mime_for_ext(ext: &str) -> Option<&'static str> {
     match ext {
         "epub" => Some("application/epub+zip"),
@@ -1212,6 +1212,7 @@ fn desktop_mime_for_ext(ext: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(desktop)]
 fn read_desktop_open_file_payload(raw_arg: &str) -> Option<DesktopOpenFilePayload> {
     if raw_arg.starts_with('-') {
         return None;
@@ -1251,10 +1252,18 @@ fn enqueue_desktop_open_files(app: &tauri::AppHandle, args: Vec<String>) {
                 continue;
             };
             let state = app_handle.state::<PendingDesktopOpenFiles>();
-            if state.listener_ready.load(Ordering::Acquire) {
+            let should_emit = if let Ok(mut guard) = state.inner.lock() {
+                if guard.0 {
+                    true
+                } else {
+                    guard.1.push(payload.clone());
+                    false
+                }
+            } else {
+                false
+            };
+            if should_emit {
                 let _ = app_handle.emit("echoshelf://open-file", payload);
-            } else if let Ok(mut queue) = state.queue.lock() {
-                queue.push(payload);
             }
         }
     });
@@ -1264,9 +1273,11 @@ fn enqueue_desktop_open_files(app: &tauri::AppHandle, args: Vec<String>) {
 fn consume_pending_desktop_open_files(
     state: State<'_, PendingDesktopOpenFiles>,
 ) -> Vec<DesktopOpenFilePayload> {
-    state.listener_ready.store(true, Ordering::Release);
-    match state.queue.lock() {
-        Ok(mut queue) => std::mem::take(&mut *queue),
+    match state.inner.lock() {
+        Ok(mut guard) => {
+            guard.0 = true;
+            std::mem::take(&mut guard.1)
+        }
         Err(_) => Vec::new(),
     }
 }
@@ -1321,8 +1332,7 @@ pub fn run() {
         .manage(AuthorizedWritePaths(Mutex::new(Vec::new())))
         .manage(MediaHotkeysEnabledState(AtomicBool::new(false)))
         .manage(PendingDesktopOpenFiles {
-            queue: Mutex::new(Vec::new()),
-            listener_ready: AtomicBool::new(false),
+            inner: Mutex::new((false, Vec::new())),
         })
         .manage(AudioProxyState {
             port: Mutex::new(0),
@@ -1609,6 +1619,22 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running EchoShelf desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building EchoShelf desktop application")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                let paths: Vec<String> = urls
+                    .into_iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .map(|p| p.to_string_lossy().to_string())
+                    .collect();
+                if !paths.is_empty() {
+                    focus_main_window(app_handle);
+                    enqueue_desktop_open_files(app_handle, paths);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }

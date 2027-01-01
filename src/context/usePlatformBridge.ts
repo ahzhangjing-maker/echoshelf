@@ -304,27 +304,70 @@ export function usePlatformBridge(
   ]);
 
   const mediaSessionSecond = Math.floor(currentTime);
+  const lastIosSyncRef = useRef<{ sec: number; dur: number; rate: number; at: number }>({
+    sec: -1,
+    dur: -1,
+    rate: -1,
+    at: 0,
+  });
 
   // Keep OS lock-screen / Control Center scrub bar in sync at ~1Hz during audiobook playback
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    if (!activeBook || !activeChapter || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
+    if (!activeBook || !activeChapter || !Number.isFinite(duration) || duration <= 0) {
       return;
     }
+    const rate =
+      mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
+    const clampedRate = Math.max(0.25, Math.min(4, rate || 1));
+    const clampedPos = Math.max(0, Math.min(mediaSessionSecond, duration));
+
+    // Sync iOS MPNowPlayingInfoCenter when duration first arrives, rate changes, user seeks/skips,
+    // or every ~5s to keep lock-screen scrub bar accurate without flooding the native bridge.
+    if (hasPlayedOnceRef.current) {
+      const prev = lastIosSyncRef.current;
+      const jumped = prev.sec >= 0 && Math.abs(clampedPos - prev.sec) >= 3;
+      const durChanged = Math.abs(duration - prev.dur) >= 1;
+      const rateChanged = Math.abs(clampedRate - prev.rate) >= 0.01;
+      const now = Date.now();
+      if (jumped || durChanged || rateChanged || now - prev.at >= 5000) {
+        lastIosSyncRef.current = { sec: clampedPos, dur: duration, rate: clampedRate, at: now };
+        syncNativeNowPlaying({
+          title: activeChapter.title || activeBook.title,
+          artist: activeBook.author || activeBook.title,
+          album: activeBook.title,
+          duration,
+          elapsedTime: clampedPos,
+          rate: Math.max(0.5, Math.min(3, clampedRate)),
+          isPlaying,
+          artworkUrl: activeBook.coverUrl,
+        });
+      }
+    }
+
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !isPlaying) return;
     const ms = navigator.mediaSession;
     if (typeof ms.setPositionState !== 'function') return;
     try {
-      const rate =
-        mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
       ms.setPositionState({
         duration,
-        playbackRate: Math.max(0.25, Math.min(4, rate || 1)),
-        position: Math.max(0, Math.min(mediaSessionSecond, duration)),
+        playbackRate: clampedRate,
+        position: clampedPos,
       });
     } catch {
       // ignore invalid position state
     }
-  }, [activeBook?.id, activeChapter?.id, mediaSessionSecond, duration, isPlaying, mode]);
+  }, [
+    activeBook?.id,
+    activeBook?.title,
+    activeBook?.author,
+    activeBook?.coverUrl,
+    activeChapter?.id,
+    activeChapter?.title,
+    mediaSessionSecond,
+    duration,
+    isPlaying,
+    mode,
+  ]);
 
   // Customizable global keyboard shortcuts when not typing in form controls.
   // Read playback handlers through nativeActionHandlersRef and track `hasActiveBook`

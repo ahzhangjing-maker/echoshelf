@@ -216,6 +216,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     const reader = upstream.body.getReader();
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        void reader.cancel().catch(() => {});
+      }
+    };
+    res.once('close', onClientClose);
     let streamed = 0;
     try {
       while (true) {
@@ -240,6 +246,8 @@ const server = http.createServer(async (req, res) => {
         // ignore
       }
       if (!res.writableEnded) res.destroy();
+    } finally {
+      res.off('close', onClientClose);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

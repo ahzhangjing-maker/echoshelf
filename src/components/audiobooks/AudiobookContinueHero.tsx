@@ -4,6 +4,7 @@ import type { I18nKey } from '../../i18n';
 import type { Book } from '../../types/book';
 import type { BookListeningMetrics } from '../../utils/audioPlaybackHelpers';
 import { formatTime } from '../../utils/format';
+import { triggerHaptic } from '../../utils/haptics';
 import { BookCover } from '../BookCover';
 
 export interface AudiobookContinueHeroProps {
@@ -159,7 +160,10 @@ export const AudiobookContinueHero: React.FC<AudiobookContinueHeroProps> = React
           <div className="shrink-0 w-full sm:w-auto flex sm:flex-col items-center gap-2">
             <button
               type="button"
-              onClick={onToggleOrPlay}
+              onClick={() => {
+                triggerHaptic('medium');
+                onToggleOrPlay();
+              }}
               className="echo-btn-primary w-full sm:w-auto justify-center !px-5 !h-9 sm:!h-10 shadow-sm"
             >
               {isCurrentlyPlaying ? (

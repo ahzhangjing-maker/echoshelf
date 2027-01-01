@@ -7,8 +7,10 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import type { I18nKey } from '../i18n/zh';
 import { formatTime } from '../utils/format';
+import { triggerHaptic } from '../utils/haptics';
 
 const QUICK_TAG_KEYS: I18nKey[] = [
   'quickNote.tagQuote',
@@ -54,6 +56,11 @@ export const QuickNoteModal: React.FC = () => {
 
   const isVisible = Boolean(openQuickNoteModal && activeBook && activeChapter);
   useModalEscape(isVisible, () => setOpenQuickNoteModal(false));
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: isVisible,
+    thresholdPx: 64,
+    onDismiss: () => setOpenQuickNoteModal(false),
+  });
 
   if (!isVisible || !activeBook || !activeChapter) return null;
 
@@ -65,6 +72,7 @@ export const QuickNoteModal: React.FC = () => {
     const autoExcerpt =
       matchedSentence || `${activeChapter.title} (${formatTime(latestTimeRef.current)})`;
     addNote(noteText, selectedTag, autoExcerpt);
+    triggerHaptic('success');
     setNoteText('');
     setOpenQuickNoteModal(false);
   };
@@ -80,9 +88,14 @@ export const QuickNoteModal: React.FC = () => {
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
+        style={swipeDismiss.dragStyle}
         className="echo-modal-panel w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe sm:pb-6 space-y-4"
       >
-        <div className="sm:hidden flex justify-center -mt-2 pb-1" aria-hidden="true">
+        <div
+          {...swipeDismiss.handlers}
+          className="sm:hidden flex justify-center -mt-2 pb-2 touch-none cursor-grab"
+          aria-hidden="true"
+        >
           <span
             className="w-10 h-1 rounded-full opacity-35"
             style={{ backgroundColor: 'var(--text-muted)' }}

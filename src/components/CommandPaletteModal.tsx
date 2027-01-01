@@ -2,6 +2,7 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { I18nKey } from '../i18n/index';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import {
   AudioWaveform,
   BarChart3,
@@ -478,6 +479,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [query]);
 
   useModalEscape(open, onClose);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: open,
+    thresholdPx: 64,
+    onDismiss: onClose,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -536,9 +542,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        style={swipeDismiss.dragStyle}
         className="echo-modal-panel relative w-full max-w-xl max-h-[88dvh] overflow-hidden rounded-t-3xl sm:rounded-2xl pb-safe sm:pb-0 flex flex-col"
       >
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+        <div
+          {...swipeDismiss.handlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1.5 shrink-0 touch-none cursor-grab"
+          aria-hidden="true"
+        >
           <span
             className="w-10 h-1 rounded-full opacity-35"
             style={{ backgroundColor: 'var(--text-muted)' }}

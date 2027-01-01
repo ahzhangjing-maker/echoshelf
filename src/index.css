@@ -796,6 +796,11 @@ a,
 }
 
 @media (max-width: 767px) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   textarea,
   select {

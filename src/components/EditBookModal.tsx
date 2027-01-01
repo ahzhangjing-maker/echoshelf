@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { generateCoverWithAi } from '../ai/customAiApi';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import type { I18nKey } from '../i18n/zh';
 import { loadBookHighlights } from '../reader/readerPrefs';
 import { buildSingleBookBundle } from '../storage/singleBookBundle';
@@ -53,6 +54,11 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
   const [title, setTitle] = useState(book?.title ?? '');
   const [author, setAuthor] = useState(book?.author ?? '');
   const [narrator, setNarrator] = useState(book?.narrator ?? '');
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: Boolean(book),
+    thresholdPx: 64,
+    onDismiss: onClose,
+  });
   const [tagsText, setTagsText] = useState((book?.tags ?? []).join(', '));
   const [selectedCollections, setSelectedCollections] = useState<string[]>(book?.collections ?? []);
   const [quickColName, setQuickColName] = useState('');
@@ -219,9 +225,14 @@ export const EditBookModal: React.FC<EditBookModalProps> = ({ book, onClose }) =
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
+        style={swipeDismiss.dragStyle}
         className="echo-modal-panel w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 pb-safe sm:pb-6 space-y-4"
       >
-        <div className="sm:hidden flex justify-center -mt-2 pb-1" aria-hidden="true">
+        <div
+          {...swipeDismiss.handlers}
+          className="sm:hidden flex justify-center -mt-2 pb-2 touch-none cursor-grab"
+          aria-hidden="true"
+        >
           <span
             className="w-10 h-1 rounded-full opacity-35"
             style={{ backgroundColor: 'var(--text-muted)' }}

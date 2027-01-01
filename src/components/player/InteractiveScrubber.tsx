@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { formatTime } from '../../utils/format';
+import { triggerHaptic } from '../../utils/haptics';
 
 export interface InteractiveScrubberProps {
   value: number;
@@ -32,6 +33,7 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
   const safeMax = Math.max(0.0001, max);
   const [scrubbing, setScrubbing] = useState(false);
   const [draftValue, setDraftValue] = useState<number | null>(null);
+  const lastHapticBucketRef = useRef<number | null>(null);
 
   const effectiveVal = scrubbing && draftValue !== null ? draftValue : value;
   const pct = Math.max(0, Math.min(100, (effectiveVal / safeMax) * 100));
@@ -40,9 +42,23 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
     ? formatTooltip(effectiveVal)
     : formatTime(Math.max(0, effectiveVal));
 
+  const maybeTriggerTickHaptic = useCallback(
+    (nextVal: number) => {
+      const nextPct = Math.max(0, Math.min(100, (nextVal / safeMax) * 100));
+      // Snap endpoints (0% / 100%) and every 5% progress step trigger crisp selection haptics
+      const bucket = nextPct <= 0.5 ? 0 : nextPct >= 99.5 ? 20 : Math.floor(nextPct / 5);
+      if (lastHapticBucketRef.current !== null && bucket !== lastHapticBucketRef.current) {
+        triggerHaptic('selection');
+      }
+      lastHapticBucketRef.current = bucket;
+    },
+    [safeMax]
+  );
+
   const commitEnd = useCallback(() => {
     setScrubbing(false);
     setDraftValue(null);
+    lastHapticBucketRef.current = null;
   }, []);
 
   return (
@@ -110,14 +126,21 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         onPointerDown={() => {
           setScrubbing(true);
           setDraftValue(value);
+          const initPct = Math.max(0, Math.min(100, (value / safeMax) * 100));
+          lastHapticBucketRef.current =
+            initPct <= 0.5 ? 0 : initPct >= 99.5 ? 20 : Math.floor(initPct / 5);
         }}
         onTouchStart={() => {
           setScrubbing(true);
           setDraftValue(value);
+          const initPct = Math.max(0, Math.min(100, (value / safeMax) * 100));
+          lastHapticBucketRef.current =
+            initPct <= 0.5 ? 0 : initPct >= 99.5 ? 20 : Math.floor(initPct / 5);
         }}
         onChange={(e) => {
           const next = Number(e.target.value);
           setDraftValue(next);
+          maybeTriggerTickHaptic(next);
           onChange(next);
         }}
         onPointerUp={commitEnd}

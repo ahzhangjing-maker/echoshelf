@@ -74,19 +74,19 @@ export const ReaderTopBar: React.FC<ReaderTopBarProps> = ({
 }) => {
   return (
     <header
-      className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b shrink-0 relative z-20 backdrop-blur-xl"
+      className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 pt-safe pb-2.5 border-b shrink-0 relative z-20 backdrop-blur-xl min-w-0 max-w-full"
       style={{
         backgroundColor: `color-mix(in srgb, ${tokens.surface} 88%, transparent)`,
         borderColor: tokens.border,
       }}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <button
           type="button"
           onClick={onCloseReader}
           aria-label={t('reader.closeAria')}
           title={`${t('player.back')} (Esc)`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer hover:opacity-80 active:scale-[0.97] transition-all shrink-0"
           style={{
             backgroundColor: tokens.bg,
             color: tokens.text,

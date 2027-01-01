@@ -58,7 +58,7 @@ export const ReaderBottomBar: React.FC<ReaderBottomBarProps> = ({
 }) => {
   return (
     <footer
-      className="px-4 sm:px-6 py-2.5 border-t flex items-center justify-between gap-3 text-xs shrink-0 backdrop-blur-xl"
+      className="px-3 sm:px-6 pt-2.5 pb-safe border-t flex items-center justify-between gap-2 sm:gap-3 text-xs shrink-0 backdrop-blur-xl min-w-0 max-w-full"
       style={{
         backgroundColor: `color-mix(in srgb, ${tokens.surface} 88%, transparent)`,
         borderColor: tokens.border,

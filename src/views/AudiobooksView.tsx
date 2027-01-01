@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { triggerHaptic } from '../utils/haptics';
 import {
   Activity,
   BookOpen,
@@ -1482,7 +1483,10 @@ export const AudiobooksView: React.FC = () => {
               <button
                 key={pill.id}
                 type="button"
-                onClick={() => setSelectedFilter(pill.id)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSelectedFilter(pill.id);
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer shrink-0 transition-colors"
                 style={
                   active
@@ -1694,7 +1698,7 @@ export const AudiobooksView: React.FC = () => {
               return (
                 <article
                   key={book.id}
-                  className="rounded-2xl border p-4 flex flex-col gap-3 transition-all hover:shadow-sm"
+                  className="rounded-2xl border p-4 flex flex-col gap-3 transition-all hover:shadow-sm active:scale-[0.985]"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',

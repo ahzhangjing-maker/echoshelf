@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Download, Heart, ListPlus, Loader2, X } from 'lucid
 import { AddToPlaylistButton } from './AddToPlaylistButton';
 import type { MusicTrack } from '../../types/music';
 import { formatTime } from '../../utils/format';
+import { triggerHaptic } from '../../utils/haptics';
 
 export interface MusicTrackRowProps {
   track: MusicTrack;
@@ -55,13 +56,16 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
     onRemoveFromPlaylist,
   }) => (
     <div
-      className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] transition-colors"
+      className="w-full flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--bg-elevated)] active:bg-[var(--bg-elevated)] transition-colors"
       style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
     >
       <button
         type="button"
-        onClick={() => onPlay(track)}
-        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+        onClick={() => {
+          triggerHaptic('light');
+          onPlay(track);
+        }}
+        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer active:scale-[0.99] transition-transform duration-100"
       >
         <span
           className="w-6 text-xs flex items-center justify-center font-tabular shrink-0 font-semibold"
@@ -214,7 +218,10 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         {!active && (
           <button
             type="button"
-            onClick={() => onEnqueueNext(track)}
+            onClick={() => {
+              triggerHaptic('medium');
+              onEnqueueNext(track);
+            }}
             title={playNextLabel}
             aria-label={playNextLabel}
             className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
@@ -225,7 +232,10 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         )}
         <button
           type="button"
-          onClick={() => onToggleFavorite(track.id)}
+          onClick={() => {
+            triggerHaptic('medium');
+            onToggleFavorite(track.id);
+          }}
           aria-label={favAriaLabel}
           className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"
           style={{ color: isFav ? 'var(--brand-coral)' : 'var(--text-muted)' }}
@@ -235,7 +245,10 @@ export const MusicTrackRow: React.FC<MusicTrackRowProps> = React.memo(
         {onRemoveFromPlaylist && (
           <button
             type="button"
-            onClick={onRemoveFromPlaylist}
+            onClick={() => {
+              triggerHaptic('warning');
+              onRemoveFromPlaylist();
+            }}
             title={removeFromPlaylistLabel}
             aria-label={removeFromPlaylistLabel}
             className="p-1.5 rounded-full hover:bg-[var(--bg-app)] cursor-pointer transition-colors"

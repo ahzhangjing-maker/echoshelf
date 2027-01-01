@@ -1,5 +1,6 @@
 import type React from 'react';
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { triggerHaptic } from '../utils/haptics';
 import {
   ArrowUpDown,
   BookOpen,
@@ -454,7 +455,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 key={chip.id}
                 type="button"
                 aria-pressed={filter === chip.id}
-                onClick={() => setFilter(chip.id)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setFilter(chip.id);
+                }}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border cursor-pointer transition-colors ${
                   filter === chip.id ? '' : 'hover:bg-[var(--bg-elevated)]'
                 }`}
@@ -493,7 +497,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 key={st.id}
                 type="button"
                 aria-pressed={statusFilter === st.id}
-                onClick={() => setStatusFilter(st.id)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setStatusFilter(st.id);
+                }}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
                   statusFilter === st.id ? '' : 'hover:bg-[var(--bg-elevated)]'
                 }`}
@@ -580,7 +587,10 @@ export const BookshelfView: React.FC<BookshelfViewProps> = ({
                 <ArrowUpDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as ShelfSortKey)}
+                  onChange={(e) => {
+                    triggerHaptic('selection');
+                    setSortBy(e.target.value as ShelfSortKey);
+                  }}
                   aria-label={t('shelf.sortAria')}
                   className="bg-transparent outline-none cursor-pointer text-xs font-medium min-w-0 w-full sm:w-auto"
                   style={{ color: 'var(--text-secondary)' }}

@@ -57,10 +57,6 @@ const ReaderSelectionBar = lazy(() =>
   import('./reader/ReaderSelectionBar').then((m) => ({ default: m.ReaderSelectionBar }))
 );
 import {
-  listCustomFonts,
-  registerCustomFontInDocument,
-} from '../reader/customFontStore';
-import {
   clampReaderFontSize,
   computeCharsPerPage,
   consumePendingReaderJump,
@@ -166,13 +162,15 @@ export const BookReaderModal: React.FC = () => {
       setActiveCustomFontFamily(null);
       return;
     }
-    const meta = listCustomFonts().find((f) => f.id === prefs.customFontId);
-    if (!meta) {
-      setActiveCustomFontFamily(null);
-      return;
-    }
     let cancelled = false;
-    void registerCustomFontInDocument(meta).then((ok) => {
+    void import('../reader/customFontStore').then(async ({ listCustomFonts, registerCustomFontInDocument }) => {
+      if (cancelled) return;
+      const meta = listCustomFonts().find((f) => f.id === prefs.customFontId);
+      if (!meta) {
+        setActiveCustomFontFamily(null);
+        return;
+      }
+      const ok = await registerCustomFontInDocument(meta);
       if (!cancelled) setActiveCustomFontFamily(ok ? meta.familyName : null);
     });
     return () => {
@@ -221,6 +219,7 @@ export const BookReaderModal: React.FC = () => {
   const pendingEndPageRef = useRef<boolean>(false);
   const savePosTimerRef = useRef<number | null>(null);
   const searchRunIdRef = useRef<number>(0);
+  const dictLookupRunIdRef = useRef<number>(0);
   const ratioRef = useRef<number>(0);
   const lastScrollPctRef = useRef<number>(-1);
 
@@ -307,12 +306,16 @@ export const BookReaderModal: React.FC = () => {
     setActiveSearchHitIdx(-1);
     setSearchRan(false);
     setSearching(false);
+    setDictState(null);
     searchRunIdRef.current += 1;
+    dictLookupRunIdRef.current += 1;
   }, [book?.id]);
 
   const chapter = book?.chapters[chapterIndex] ?? null;
   const bookRef = useRef(book);
   bookRef.current = book;
+  const chapterIndexRef = useRef(chapterIndex);
+  chapterIndexRef.current = chapterIndex;
   const chapterRef = useRef(chapter);
   chapterRef.current = chapter;
   const rawTextRef = useRef(rawText);
@@ -717,6 +720,7 @@ export const BookReaderModal: React.FC = () => {
         if (quotePayload) {
           setQuotePayload(null);
         } else if (dictState) {
+          dictLookupRunIdRef.current += 1;
           setDictState(null);
         } else if (textSelection) {
           setTextSelection(null);
@@ -1157,21 +1161,29 @@ export const BookReaderModal: React.FC = () => {
   const handleTranslateParagraph = useCallback(
     async (idx: number, para: string) => {
       if (!book) return;
+      const targetBookId = book.id;
+      const targetChapterIdx = chapterIndex;
       setTranslatingParaIdx(idx);
       try {
         const translated = await translateReaderParagraph({
           text: para,
           aiConfig: settings.aiConfig,
         });
-        saveParagraphTranslation(book.id, chapterIndex, idx, translated);
-        setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
+        saveParagraphTranslation(targetBookId, targetChapterIdx, idx, translated);
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          setParaTranslations((prev) => ({ ...prev, [idx]: translated }));
+        }
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : t('reader.translateFailed'),
-          'warning'
-        );
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          showToast(
+            err instanceof Error ? err.message : t('reader.translateFailed'),
+            'warning'
+          );
+        }
       } finally {
-        setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
+        if (bookRef.current?.id === targetBookId && chapterIndexRef.current === targetChapterIdx) {
+          setTranslatingParaIdx((cur) => (cur === idx ? null : cur));
+        }
       }
     },
     [book, chapterIndex, settings.aiConfig, showToast, t]
@@ -1216,6 +1228,7 @@ export const BookReaderModal: React.FC = () => {
       } catch {
         // Fallback to bottom-right placement
       }
+      const runId = ++dictLookupRunIdRef.current;
       setTextSelection(null);
       setDictState({ word, loading: true, entry: null, error: null, anchor });
       try {
@@ -1230,6 +1243,7 @@ export const BookReaderModal: React.FC = () => {
               bookTitle: bookRef.current?.title,
             })
           : await lookupEnglishWord(word);
+        if (dictLookupRunIdRef.current !== runId) return;
         if (!entry) {
           setDictState({
             word,
@@ -1242,6 +1256,7 @@ export const BookReaderModal: React.FC = () => {
         }
         setDictState({ word, loading: false, entry, error: null, anchor });
       } catch (err) {
+        if (dictLookupRunIdRef.current !== runId) return;
         setDictState({
           word,
           loading: false,
@@ -2020,7 +2035,10 @@ export const BookReaderModal: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setDictState(null)}
+              onClick={() => {
+                dictLookupRunIdRef.current += 1;
+                setDictState(null);
+              }}
               className="p-1 rounded-lg opacity-60 hover:opacity-100 cursor-pointer"
               aria-label={t('shelf.cancel')}
             >

@@ -30,32 +30,35 @@ import {
 import type React from 'react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BookCover } from '../components/BookCover';
-import { PodcastUpNextPanel } from '../components/podcasts/PodcastUpNextPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
-import { type PodcastSearchResult, searchPodcastsByName } from '../sources/podcastSearch';
+import type { PodcastSearchResult } from '../sources/podcastSearch';
 import {
   loadPodcastNewEpisodeCounts,
   markSilentPodcastRefreshRan,
   savePodcastNewEpisodeCounts,
   shouldRunSilentPodcastRefresh,
 } from '../sources/podcastUpdateTracker';
-import { fetchAndParseRssBooks, parseRssXmlToBook } from '../sources/rssParser';
+import { getAudioBlob } from '../storage/mediaDb';
+import type { Book, BookChapter } from '../types/book';
+import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
+import { formatTime } from '../utils/format';
+import type { SourceHealthResult } from '../utils/sourceHealth';
 
 const PodcastImportPanel = lazy(() =>
   import('../components/podcasts/PodcastImportPanel').then((m) => ({
     default: m.PodcastImportPanel,
   }))
 );
-import { getAudioBlob } from '../storage/mediaDb';
-import type { Book, BookChapter } from '../types/book';
-import { copyTextToClipboard, exportTextFile } from '../utils/exportHelper';
-import { formatTime } from '../utils/format';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+const PodcastUpNextPanel = lazy(() =>
+  import('../components/podcasts/PodcastUpNextPanel').then((m) => ({
+    default: m.PodcastUpNextPanel,
+  }))
+);
 
 const PodcastTimestampNoteButton: React.FC<{
   showTitle: string;
@@ -230,6 +233,7 @@ export const PodcastsView: React.FC = () => {
     const timer = window.setTimeout(() => {
       markSilentPodcastRefreshRan();
       void (async () => {
+        const { fetchAndParseRssBooks } = await import('../sources/rssParser');
         let totalAdded = 0;
         const nextCounts = { ...loadPodcastNewEpisodeCounts() };
         for (const show of remoteShows.slice(0, 6)) {
@@ -444,6 +448,7 @@ export const PodcastsView: React.FC = () => {
     setDirectorySearched(true);
     setImportError(null);
     try {
+      const { searchPodcastsByName } = await import('../sources/podcastSearch');
       const results = await searchPodcastsByName(q, { limit: 8 });
       setDirectoryResults(results);
     } catch (err) {
@@ -515,6 +520,7 @@ export const PodcastsView: React.FC = () => {
 
     setImporting(true);
     try {
+      const { fetchAndParseRssBooks, parseRssXmlToBook } = await import('../sources/rssParser');
       let imported: Book[] = [];
       if (urlTrimmed) {
         imported = await fetchAndParseRssBooks(urlTrimmed);
@@ -568,6 +574,7 @@ export const PodcastsView: React.FC = () => {
     setImporting(true);
     setActivePresetUrl(url);
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const imported = await fetchAndParseRssBooks(url);
       for (const b of imported) {
         addBook(b);
@@ -597,6 +604,7 @@ export const PodcastsView: React.FC = () => {
     }
     setRefreshingId(show.id);
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const freshList = await fetchAndParseRssBooks(show.sourceUrl);
       const fresh = freshList[0];
       if (fresh && fresh.chapters.length > 0) {
@@ -628,6 +636,7 @@ export const PodcastsView: React.FC = () => {
       return next;
     });
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(unique, (url, result) => {
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
       });
@@ -645,6 +654,7 @@ export const PodcastsView: React.FC = () => {
     setRefreshingAll(true);
     let updatedCount = 0;
     try {
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       const settled = await Promise.allSettled(
         refreshable.map(async (show) => {
           const freshList = await fetchAndParseRssBooks(show.sourceUrl!);
@@ -703,6 +713,7 @@ export const PodcastsView: React.FC = () => {
         showToast(t('podcasts.opmlAllSubscribedToast', { count: feeds.length }), 'info');
         return;
       }
+      const { fetchAndParseRssBooks } = await import('../sources/rssParser');
       let addedCount = 0;
       let failedCount = 0;
       for (const feed of pending) {
@@ -1384,14 +1395,18 @@ export const PodcastsView: React.FC = () => {
       ) : (
         <>
           {/* Podcast Up Next Queue */}
-          <PodcastUpNextPanel
-            items={podcastUpNextItems}
-            resolvedLocale={resolvedLocale}
-            onPlayItem={playQueueItem}
-            onMoveItem={moveQueueItem}
-            onRemoveItem={removeFromQueue}
-            onClearQueue={clearQueue}
-          />
+          {podcastUpNextItems.length > 0 && (
+            <Suspense fallback={null}>
+              <PodcastUpNextPanel
+                items={podcastUpNextItems}
+                resolvedLocale={resolvedLocale}
+                onPlayItem={playQueueItem}
+                onMoveItem={moveQueueItem}
+                onRemoveItem={removeFromQueue}
+                onClearQueue={clearQueue}
+              />
+            </Suspense>
+          )}
 
           {/* Podcast Shows List */}
           {filteredShows.length === 0 ? (

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bookmark,
@@ -36,7 +36,6 @@ import {
   usePlaybackSentenceIndex,
 } from '../context/PlaybackProgressContext';
 import { BookCover } from './BookCover';
-import { DriveModeModal } from './DriveModeModal';
 import { useSwipeDownDismiss } from '../hooks/useSwipeDownDismiss';
 import { useHorizontalSwipeTrack } from '../hooks/useHorizontalSwipeTrack';
 import {
@@ -46,21 +45,38 @@ import {
 import { useSharedExpandStyle } from '../utils/sharedExpandRect';
 import { InteractiveScrubber } from './player/InteractiveScrubber';
 import { triggerHaptic } from '../utils/haptics';
-import { QuoteCardModal, type QuoteCardPayload } from './QuoteCardModal';
+import type { QuoteCardPayload } from './QuoteCardModal';
 import { PlayerTranscriptPane } from './player/PlayerTranscriptPane';
 import { PlayerTopBar } from './player/PlayerTopBar';
-import { PlayerChaptersPane } from './player/PlayerChaptersPane';
-import { PlayerSearchPane, type InBookSearchHit } from './player/PlayerSearchPane';
-import { PlayerQueuePane } from './player/PlayerQueuePane';
-import { PlayerNotesPane } from './player/PlayerNotesPane';
-import { PlayerControlSheets } from './player/PlayerControlSheets';
+import type { InBookSearchHit } from './player/PlayerSearchPane';
 import {
   type BookmarkPinMarker,
   computeBookmarkPinPositions,
 } from '../utils/audioPlaybackHelpers';
 import { formatDurationHuman, formatTime, splitIntoSentences } from '../utils/format';
-import { loadBookChapterTexts } from '../studio/audiobookBuilder';
 import type { BookmarkNote, TranscriptFontSize } from '../types/book';
+
+const DriveModeModal = lazy(() =>
+  import('./DriveModeModal').then((m) => ({ default: m.DriveModeModal }))
+);
+const QuoteCardModal = lazy(() =>
+  import('./QuoteCardModal').then((m) => ({ default: m.QuoteCardModal }))
+);
+const PlayerChaptersPane = lazy(() =>
+  import('./player/PlayerChaptersPane').then((m) => ({ default: m.PlayerChaptersPane }))
+);
+const PlayerSearchPane = lazy(() =>
+  import('./player/PlayerSearchPane').then((m) => ({ default: m.PlayerSearchPane }))
+);
+const PlayerQueuePane = lazy(() =>
+  import('./player/PlayerQueuePane').then((m) => ({ default: m.PlayerQueuePane }))
+);
+const PlayerNotesPane = lazy(() =>
+  import('./player/PlayerNotesPane').then((m) => ({ default: m.PlayerNotesPane }))
+);
+const PlayerControlSheets = lazy(() =>
+  import('./player/PlayerControlSheets').then((m) => ({ default: m.PlayerControlSheets }))
+);
 
 type SidePanelTab = 'transcript' | 'chapters' | 'search' | 'queue' | 'notes';
 
@@ -485,6 +501,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       setHasSearchedBook(true);
       try {
         const hits: InBookSearchHit[] = [];
+        const { loadBookChapterTexts } = await import('../studio/audiobookBuilder');
         const chapterTexts = await loadBookChapterTexts(activeBook.id, activeBook.chapters);
         if (searchRunIdRef.current !== runId) return;
         for (let ci = 0; ci < activeBook.chapters.length; ci++) {
@@ -1143,43 +1160,45 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           {/* Inline Popover Sheet (Speed / Sleep / Podcast Skip Intro-Outro) */}
           {openPopover !== 'none' && (
             <div className="w-full shrink-0 mb-2 max-h-[28dvh] overflow-y-auto">
-              <PlayerControlSheets
-                openPopover={openPopover}
-                mode={mode}
-                rateOptions={rateOptions}
-                activeRate={activeRate}
-                bookSavedRate={bookSavedRate}
-                hasCustomBookRate={hasCustomBookRate}
-                defaultRate={defaultRate}
-                autoRampBonus={autoRampBonus ?? 0}
-                sleepPresets={SLEEP_PRESETS}
-                sleepTimer={sleepTimer}
-                settings={settings}
-                bookBoundVoiceId={activeBook?.boundVoiceId}
-                availableVoices={availableVoices}
-                groupedVoices={groupedVoices}
-                isCurrentAudioCorsSafe={isCurrentAudioCorsSafe}
-                abLoop={abLoop}
-                t={t}
-                onSetRate={handleSetRate}
-                onResetBookRate={handleResetBookRate}
-                onRememberBookVoice={(nextVoice) => {
-                  if (!activeBook) return;
-                  updateBookMeta(activeBook.id, { boundVoiceId: nextVoice || undefined });
-                  if (nextVoice) {
-                    const matched = availableVoices.find((v) => v.voiceURI === nextVoice);
-                    showToast(
-                      t('reader.bookVoiceRemembered', { voice: matched?.name || nextVoice }),
-                      'info'
-                    );
-                  }
-                }}
-                onUpdateSettings={updateSettings}
-                onSetSleepTimer={setSleepTimer}
-                onSetLoopPointA={setLoopPointA}
-                onSetLoopPointB={setLoopPointB}
-                onClearAbLoop={clearAbLoop}
-              />
+              <Suspense fallback={null}>
+                <PlayerControlSheets
+                  openPopover={openPopover}
+                  mode={mode}
+                  rateOptions={rateOptions}
+                  activeRate={activeRate}
+                  bookSavedRate={bookSavedRate}
+                  hasCustomBookRate={hasCustomBookRate}
+                  defaultRate={defaultRate}
+                  autoRampBonus={autoRampBonus ?? 0}
+                  sleepPresets={SLEEP_PRESETS}
+                  sleepTimer={sleepTimer}
+                  settings={settings}
+                  bookBoundVoiceId={activeBook?.boundVoiceId}
+                  availableVoices={availableVoices}
+                  groupedVoices={groupedVoices}
+                  isCurrentAudioCorsSafe={isCurrentAudioCorsSafe}
+                  abLoop={abLoop}
+                  t={t}
+                  onSetRate={handleSetRate}
+                  onResetBookRate={handleResetBookRate}
+                  onRememberBookVoice={(nextVoice) => {
+                    if (!activeBook) return;
+                    updateBookMeta(activeBook.id, { boundVoiceId: nextVoice || undefined });
+                    if (nextVoice) {
+                      const matched = availableVoices.find((v) => v.voiceURI === nextVoice);
+                      showToast(
+                        t('reader.bookVoiceRemembered', { voice: matched?.name || nextVoice }),
+                        'info'
+                      );
+                    }
+                  }}
+                  onUpdateSettings={updateSettings}
+                  onSetSleepTimer={setSleepTimer}
+                  onSetLoopPointA={setLoopPointA}
+                  onSetLoopPointB={setLoopPointB}
+                  onClearAbLoop={clearAbLoop}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -1486,62 +1505,70 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
             )}
 
             {panelTab === 'chapters' && (
-              <PlayerChaptersPane
-                book={activeBook}
-                activeChapterIndex={activeChapterIndex}
-                isPlaying={isPlaying}
-                chapterQuery={chapterQuery}
-                chapterDesc={chapterDesc}
-                visibleChapters={visibleChapters}
-                cachingChapterKey={cachingChapterKey}
-                activeChapterBtnRef={activeChapterBtnRef}
-                locale={resolvedLocale}
-                onQueryChange={setChapterQuery}
-                onToggleDesc={handleToggleChapterDesc}
-                onScrollToCurrent={scrollToCurrentChapter}
-                onSelectChapter={(idx) => {
-                  handleSelectChapter(idx);
-                  setStageView('cover');
-                }}
-                onCacheChapter={handleCacheChapter}
-              />
+              <Suspense fallback={null}>
+                <PlayerChaptersPane
+                  book={activeBook}
+                  activeChapterIndex={activeChapterIndex}
+                  isPlaying={isPlaying}
+                  chapterQuery={chapterQuery}
+                  chapterDesc={chapterDesc}
+                  visibleChapters={visibleChapters}
+                  cachingChapterKey={cachingChapterKey}
+                  activeChapterBtnRef={activeChapterBtnRef}
+                  locale={resolvedLocale}
+                  onQueryChange={setChapterQuery}
+                  onToggleDesc={handleToggleChapterDesc}
+                  onScrollToCurrent={scrollToCurrentChapter}
+                  onSelectChapter={(idx) => {
+                    handleSelectChapter(idx);
+                    setStageView('cover');
+                  }}
+                  onCacheChapter={handleCacheChapter}
+                />
+              </Suspense>
             )}
 
             {panelTab === 'search' && (
-              <PlayerSearchPane
-                book={activeBook}
-                query={fullTextQuery}
-                isSearching={isSearchingBook}
-                hasSearched={hasSearchedBook}
-                hits={searchHits}
-                locale={resolvedLocale}
-                onQueryChange={setFullTextQuery}
-                onSubmit={handleSubmitInBookSearch}
-                onJumpHit={handleJumpSearchHit}
-              />
+              <Suspense fallback={null}>
+                <PlayerSearchPane
+                  book={activeBook}
+                  query={fullTextQuery}
+                  isSearching={isSearchingBook}
+                  hasSearched={hasSearchedBook}
+                  hits={searchHits}
+                  locale={resolvedLocale}
+                  onQueryChange={setFullTextQuery}
+                  onSubmit={handleSubmitInBookSearch}
+                  onJumpHit={handleJumpSearchHit}
+                />
+              </Suspense>
             )}
 
             {panelTab === 'queue' && (
-              <PlayerQueuePane
-                books={books}
-                playQueue={playQueue}
-                locale={resolvedLocale}
-                onPlayItem={playQueueItem}
-                onMoveItem={moveQueueItem}
-                onRemoveItem={removeFromQueue}
-                onClearQueue={clearQueue}
-              />
+              <Suspense fallback={null}>
+                <PlayerQueuePane
+                  books={books}
+                  playQueue={playQueue}
+                  locale={resolvedLocale}
+                  onPlayItem={playQueueItem}
+                  onMoveItem={moveQueueItem}
+                  onRemoveItem={removeFromQueue}
+                  onClearQueue={clearQueue}
+                />
+              </Suspense>
             )}
 
             {panelTab === 'notes' && (
-              <PlayerNotesPane
-                notes={bookNotes}
-                locale={resolvedLocale}
-                onOpenQuickNote={handleOpenQuickNote}
-                onJumpNote={jumpToNote}
-                onDeleteNote={deleteNote}
-                onShareNote={handleShareNote}
-              />
+              <Suspense fallback={null}>
+                <PlayerNotesPane
+                  notes={bookNotes}
+                  locale={resolvedLocale}
+                  onOpenQuickNote={handleOpenQuickNote}
+                  onJumpNote={jumpToNote}
+                  onDeleteNote={deleteNote}
+                  onShareNote={handleShareNote}
+                />
+              </Suspense>
             )}
           </div>
 
@@ -1601,23 +1628,29 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
           </div>
         </section>
       </div>
-      <QuoteCardModal
-        payload={quoteCardPayload}
-        onClose={handleCloseQuoteCard}
-      />
+      {quoteCardPayload && (
+        <Suspense fallback={null}>
+          <QuoteCardModal
+            payload={quoteCardPayload}
+            onClose={handleCloseQuoteCard}
+          />
+        </Suspense>
+      )}
       {driveModeOpen && (
-        <BookDriveModeBridge
-          kind={isPodcast ? 'podcast' : 'audiobook'}
-          title={activeBook.title}
-          subtitle={activeChapter.title}
-          isPlaying={isPlaying}
-          skipBackSec={skipBackSec}
-          skipForwardSec={skipForwardSec}
-          onTogglePlay={togglePlay}
-          onRewind={() => skipBy(-skipBackSec)}
-          onForward={() => skipBy(skipForwardSec)}
-          onClose={() => setDriveModeOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <BookDriveModeBridge
+            kind={isPodcast ? 'podcast' : 'audiobook'}
+            title={activeBook.title}
+            subtitle={activeChapter.title}
+            isPlaying={isPlaying}
+            skipBackSec={skipBackSec}
+            skipForwardSec={skipForwardSec}
+            onTogglePlay={togglePlay}
+            onRewind={() => skipBy(-skipBackSec)}
+            onForward={() => skipBy(skipForwardSec)}
+            onClose={() => setDriveModeOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

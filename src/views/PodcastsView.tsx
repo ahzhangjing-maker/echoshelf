@@ -35,7 +35,7 @@ import { useEchoShelf } from '../context/EchoShelfContext';
 import { usePlaybackProgress } from '../context/PlaybackProgressContext';
 import { useModalEscape } from '../hooks/useModalEscape';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
-import { buildPodcastInbox, parseShownotesSegments } from '../sources/podcastHelpers';
+import { parseShownotesSegments } from '../sources/podcastHelpers';
 import type { PodcastSearchResult } from '../sources/podcastSearch';
 import {
   loadPodcastNewEpisodeCounts,
@@ -57,6 +57,11 @@ const PodcastImportPanel = lazy(() =>
 const PodcastUpNextPanel = lazy(() =>
   import('../components/podcasts/PodcastUpNextPanel').then((m) => ({
     default: m.PodcastUpNextPanel,
+  }))
+);
+const PodcastInboxPanel = lazy(() =>
+  import('../components/podcasts/PodcastInboxPanel').then((m) => ({
+    default: m.PodcastInboxPanel,
   }))
 );
 
@@ -427,18 +432,6 @@ export const PodcastsView: React.FC = () => {
     );
   }, [feedUrl, podcastBooks]);
 
-  const inboxItems = useMemo(
-    () =>
-      buildPodcastInbox(podcastBooks, {
-        unplayedOnly: inboxUnplayedOnly,
-        query: searchQuery,
-        activeBookId: activeBook?.id,
-        activeChapterIndex: activeBook?.progress.chapterIndex,
-        perShowLimit: 6,
-        maxTotal: 80,
-      }),
-    [activeBook?.id, activeBook?.progress.chapterIndex, inboxUnplayedOnly, podcastBooks, searchQuery]
-  );
 
   const handleSearchDirectory = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1149,249 +1142,28 @@ export const PodcastsView: React.FC = () => {
         </div>
       )}
 
-      {/* Podcast Inbox View */}
+      {/* Lazy-loaded Podcast Inbox View */}
       {podcastBooks.length > 0 && viewMode === 'inbox' ? (
-        inboxItems.length === 0 ? (
-          <div className="echo-empty-state">
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-            >
-              <Inbox className="w-5 h-5" />
-            </div>
-            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              {t('podcasts.inboxEmpty')}
-            </p>
-          </div>
-        ) : (
-          <div
-            className="rounded-2xl border divide-y overflow-hidden"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {inboxItems.map((item) => {
-              const show = podcastBookById.get(item.bookId);
-              const ch = show?.chapters[item.chapterIndex];
-              const isRemoteEp = Boolean(ch?.audioUrl && !ch.localBlobKey && !ch.localFilePath);
-              const isCachedEp = Boolean(ch?.cachedAudioKey);
-              const isCachingEp = cachingChapterKey === `${item.bookId}:${item.chapterIndex}`;
-              const noteKey = `inbox:${item.key}`;
-              const isNoteOpen = expandedNotesKey === noteKey;
-              return (
-                <div
-                  key={item.key}
-                  style={item.isCurrent ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-                >
-                  <div className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)] transition-colors">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        playBook(item.bookId, {
-                          chapterIndex: item.chapterIndex,
-                          autoPlay: true,
-                          expandPlayer: false,
-                        })
-                      }
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <div className="shrink-0">
-                        <BookCover
-                          title={item.showTitle}
-                          author={item.author}
-                          coverUrl={item.coverUrl}
-                          palette={item.coverPalette}
-                          size="sm"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className="text-xs sm:text-sm font-semibold truncate"
-                            style={{
-                              color: item.isCurrent ? 'var(--accent-text)' : 'var(--text-primary)',
-                            }}
-                          >
-                            {item.episodeTitle}
-                          </span>
-                          {isRemoteEp && isCachedEp && (
-                            <span
-                              className="text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-medium"
-                              style={{
-                                backgroundColor: 'var(--accent-soft)',
-                                color: 'var(--accent-text)',
-                              }}
-                            >
-                              {t('audiobooks.offlineCachedTag')}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className="text-[11px] truncate mt-0.5"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {item.showTitle} · {item.author}
-                        </div>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {ch?.textContent && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedNotesKey(isNoteOpen ? null : noteKey)}
-                          aria-expanded={isNoteOpen}
-                          title={isNoteOpen ? t('podcasts.shownotesHide') : t('podcasts.shownotesToggle')}
-                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                          style={{ color: isNoteOpen ? 'var(--accent-text)' : 'var(--text-muted)' }}
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {isRemoteEp && !isCachedEp && cacheChapterAudio && (
-                        <button
-                          type="button"
-                          disabled={isCachingEp}
-                          onClick={() => {
-                            triggerHaptic('light');
-                            void cacheChapterAudio(item.bookId, item.chapterIndex).then((ok) => {
-                              if (ok) triggerHaptic('success');
-                            });
-                          }}
-                          title={t('audiobooks.offlineCacheBtn')}
-                          aria-label={t('audiobooks.offlineCacheBtn')}
-                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer disabled:opacity-60 transition-colors"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {isCachingEp ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      )}
-                      {isRemoteEp && isCachedEp && uncacheChapterAudio && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            void uncacheChapterAudio(item.bookId, item.chapterIndex);
-                          }}
-                          title={bi('移除离线缓存', 'Remove offline cache')}
-                          aria-label={bi('移除离线缓存', 'Remove offline cache')}
-                          className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                          style={{ color: 'var(--brand-coral)' }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {item.isCurrent ? (
-                        <PodcastTimestampNoteButton
-                          showTitle={item.showTitle}
-                          chapterTitle={item.episodeTitle}
-                          fallbackSec={show?.progress.positionSec ?? 0}
-                          label={t('podcasts.quickNoteBtn')}
-                          onSave={handleSaveTimestampNote}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSaveTimestampNote(
-                              show?.progress.chapterIndex === item.chapterIndex
-                                ? (show.progress.positionSec ?? 0)
-                                : 0,
-                              item.showTitle,
-                              item.episodeTitle
-                            )
-                          }
-                          title={t('podcasts.quickNoteBtn')}
-                          aria-label={t('podcasts.quickNoteBtn')}
-                          className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <BookmarkPlus className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('medium');
-                          toggleChapterCompleted(item.bookId, item.chapterIndex);
-                        }}
-                        title={
-                          item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                        }
-                        aria-label={
-                          item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
-                        }
-                        aria-pressed={item.isCompleted}
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                        style={{
-                          color: item.isCompleted ? 'var(--accent-text)' : 'var(--text-muted)',
-                        }}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playNextInQueue(item.bookId, item.chapterIndex);
-                          showToast(t('podcasts.queuedNext', { title: item.episodeTitle }), 'success');
-                        }}
-                        title={t('podcasts.playNext')}
-                        aria-label={t('podcasts.playNext')}
-                        className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <ListPlus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="text-xs font-tabular pl-0.5" style={{ color: 'var(--text-muted)' }}>
-                        {item.durationSec ? formatTime(item.durationSec) : '--:--'}
-                      </span>
-                    </div>
-                  </div>
-                  {isNoteOpen && ch?.textContent && (
-                    <div
-                      className="px-4 pb-3 pt-2 text-xs leading-relaxed whitespace-pre-wrap break-words border-t"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                        backgroundColor: 'var(--bg-app)',
-                      }}
-                    >
-                      {parseShownotesSegments(ch.textContent).map((seg, segIdx) =>
-                        seg.type === 'timestamp' && typeof seg.seconds === 'number' ? (
-                          <button
-                            key={`${seg.value}-${segIdx}`}
-                            type="button"
-                            onClick={() =>
-                              handleJumpTimestamp(
-                                item.bookId,
-                                item.chapterIndex,
-                                seg.seconds!,
-                                seg.value
-                              )
-                            }
-                            className="inline px-1 py-0.25 mx-0.5 rounded font-mono text-[11px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
-                            style={{
-                              backgroundColor: 'var(--accent-soft)',
-                              color: 'var(--accent-text)',
-                            }}
-                          >
-                            {seg.value}
-                          </button>
-                        ) : (
-                          <span key={`txt-${segIdx}`}>{seg.value}</span>
-                        )
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )
+        <Suspense fallback={null}>
+          <PodcastInboxPanel
+            podcastBooks={podcastBooks}
+            podcastBookById={podcastBookById}
+            inboxUnplayedOnly={inboxUnplayedOnly}
+            searchQuery={searchQuery}
+            activeBookId={activeBook?.id}
+            activeChapterIndex={activeBook?.progress.chapterIndex}
+            cachingChapterKey={cachingChapterKey}
+            t={t}
+            playBook={playBook}
+            cacheChapterAudio={cacheChapterAudio}
+            uncacheChapterAudio={uncacheChapterAudio}
+            toggleChapterCompleted={toggleChapterCompleted}
+            playNextInQueue={playNextInQueue}
+            onSaveTimestampNote={handleSaveTimestampNote}
+            onJumpTimestamp={handleJumpTimestamp}
+            showToast={showToast}
+          />
+        </Suspense>
       ) : (
         <>
           {/* Podcast Up Next Queue */}

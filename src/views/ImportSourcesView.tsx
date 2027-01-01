@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -23,10 +23,6 @@ import {
   X,
 } from 'lucide-react';
 import { useEchoShelf } from '../context/EchoShelfContext';
-import { importEpubFile, importTxtFile } from '../parsers/localImport';
-import { importDocxFile, importMobiFile, importPdfFile } from '../parsers/ebookParsers';
-import { parseSingleBookBundle } from '../storage/singleBookBundle';
-import { pickAndImportDesktopFolder } from '../parsers/desktopFolderImport';
 import {
   downloadOpdsAcquisitionToBook,
   fetchOpdsCatalog,
@@ -36,7 +32,6 @@ import {
   type OpdsFeed,
 } from '../sources/opdsProvider';
 import { isTauriDesktop } from '../utils/nativeFetch';
-import { parseCustomJsonBooks, SAMPLE_CUSTOM_JSON } from '../sources/customJsonProvider';
 import {
   detectAndImportBookUrl,
   loadSavedBookSources,
@@ -44,16 +39,25 @@ import {
   type SavedBookSource,
   saveBookSource,
 } from '../sources/smartBookImport';
-import { QuickWebTextImportPanel } from '../components/QuickWebTextImportPanel';
 import { SourceHealthBadge } from '../components/SourceHealthBadge';
 import { copyTextToClipboard } from '../utils/exportHelper';
-import { probeSourcesBatch, type SourceHealthResult } from '../utils/sourceHealth';
+import type { SourceHealthResult } from '../utils/sourceHealth';
 import {
   ImportErrorBanner,
   type ImportMode,
   ImportSourceTabs,
 } from './import/ImportSourceTabs';
-import { LocalEbookImportPanel } from './import/LocalEbookImportPanel';
+
+const QuickWebTextImportPanel = lazy(() =>
+  import('../components/QuickWebTextImportPanel').then((m) => ({
+    default: m.QuickWebTextImportPanel,
+  }))
+);
+const LocalEbookImportPanel = lazy(() =>
+  import('./import/LocalEbookImportPanel').then((m) => ({
+    default: m.LocalEbookImportPanel,
+  }))
+);
 
 const SOURCE_KIND_LABELS: Record<SavedBookSource['kind'], string> = {
   opds: 'OPDS',
@@ -301,6 +305,7 @@ export const ImportSourcesView: React.FC = () => {
     });
     let okCount = 0;
     try {
+      const { probeSourcesBatch } = await import('../utils/sourceHealth');
       await probeSourcesBatch(allUrls, (url, result) => {
         if (result.status === 'ok') okCount++;
         setSourceHealthMap((prev) => ({ ...prev, [url]: result }));
@@ -311,10 +316,11 @@ export const ImportSourcesView: React.FC = () => {
     }
   };
 
-  const handlePasteRawSubmit = (e: React.FormEvent) => {
+  const handlePasteRawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setImportError(null);
     try {
+      const { parseCustomJsonBooks } = await import('../sources/customJsonProvider');
       const books = parseCustomJsonBooks(pasteContent);
       books.forEach((b) => {
         b.copyrightStatus = 'custom-source';
@@ -397,6 +403,7 @@ export const ImportSourcesView: React.FC = () => {
     setIsImporting(true);
     setImportProgressText(t('import.progressWaitFolder'));
     try {
+      const { pickAndImportDesktopFolder } = await import('../parsers/desktopFolderImport');
       const res = await pickAndImportDesktopFolder((msg) => setImportProgressText(msg));
       if (!res) return;
       const ebookBooks = res.books.filter(
@@ -437,80 +444,91 @@ export const ImportSourcesView: React.FC = () => {
 
       let importedCount = 0;
 
-      for (const epub of epubFiles) {
-        setImportProgressText(t('import.progressUnpackEpub', { name: epub.name }));
-        const book = await importEpubFile(epub, {
-          title: epubFiles.length === 1 && customTitle ? customTitle : undefined,
-          author: epubFiles.length === 1 && customAuthor ? customAuthor : undefined,
-          normalizeText,
-        });
-        book.copyrightStatus = 'personal-local';
-        addBook(book, false);
-        importedCount++;
+      if (epubFiles.length > 0 || txtFiles.length > 0) {
+        const { importEpubFile, importTxtFile } = await import('../parsers/localImport');
+        for (const epub of epubFiles) {
+          setImportProgressText(t('import.progressUnpackEpub', { name: epub.name }));
+          const book = await importEpubFile(epub, {
+            title: epubFiles.length === 1 && customTitle ? customTitle : undefined,
+            author: epubFiles.length === 1 && customAuthor ? customAuthor : undefined,
+            normalizeText,
+          });
+          book.copyrightStatus = 'personal-local';
+          addBook(book, false);
+          importedCount++;
+        }
+
+        for (const txt of txtFiles) {
+          setImportProgressText(t('import.progressParseTxt', { name: txt.name }));
+          const book = await importTxtFile(txt, {
+            title: txtFiles.length === 1 && customTitle ? customTitle : undefined,
+            author: txtFiles.length === 1 && customAuthor ? customAuthor : undefined,
+            normalizeText,
+          });
+          book.copyrightStatus = 'personal-local';
+          addBook(book, false);
+          importedCount++;
+        }
       }
 
-      for (const txt of txtFiles) {
-        setImportProgressText(t('import.progressParseTxt', { name: txt.name }));
-        const book = await importTxtFile(txt, {
-          title: txtFiles.length === 1 && customTitle ? customTitle : undefined,
-          author: txtFiles.length === 1 && customAuthor ? customAuthor : undefined,
-          normalizeText,
-        });
-        book.copyrightStatus = 'personal-local';
-        addBook(book, false);
-        importedCount++;
-      }
-
-      for (const pdf of pdfFiles) {
-        setImportProgressText(t('import.progressParsePdf', { name: pdf.name }));
-        const book = await importPdfFile(
-          pdf,
-          {
-            title: pdfFiles.length === 1 && customTitle ? customTitle : undefined,
-            author: pdfFiles.length === 1 && customAuthor ? customAuthor : undefined,
-          },
-          (cur, total) =>
-            setImportProgressText(
-              t('import.progressParsePdfPage', { name: pdf.name, cur, total })
-            )
+      if (pdfFiles.length > 0 || docxFiles.length > 0 || mobiFiles.length > 0) {
+        const { importDocxFile, importMobiFile, importPdfFile } = await import(
+          '../parsers/ebookParsers'
         );
-        addBook(book, false);
-        importedCount++;
+        for (const pdf of pdfFiles) {
+          setImportProgressText(t('import.progressParsePdf', { name: pdf.name }));
+          const book = await importPdfFile(
+            pdf,
+            {
+              title: pdfFiles.length === 1 && customTitle ? customTitle : undefined,
+              author: pdfFiles.length === 1 && customAuthor ? customAuthor : undefined,
+            },
+            (cur, total) =>
+              setImportProgressText(
+                t('import.progressParsePdfPage', { name: pdf.name, cur, total })
+              )
+          );
+          addBook(book, false);
+          importedCount++;
+        }
+
+        for (const docx of docxFiles) {
+          setImportProgressText(t('import.progressParseDocx', { name: docx.name }));
+          const book = await importDocxFile(docx, {
+            title: docxFiles.length === 1 && customTitle ? customTitle : undefined,
+            author: docxFiles.length === 1 && customAuthor ? customAuthor : undefined,
+          });
+          addBook(book, false);
+          importedCount++;
+        }
+
+        for (const mobi of mobiFiles) {
+          setImportProgressText(t('import.progressParseMobi', { name: mobi.name }));
+          const book = await importMobiFile(mobi, {
+            title: mobiFiles.length === 1 && customTitle ? customTitle : undefined,
+            author: mobiFiles.length === 1 && customAuthor ? customAuthor : undefined,
+          });
+          addBook(book, false);
+          importedCount++;
+        }
       }
 
-      for (const docx of docxFiles) {
-        setImportProgressText(t('import.progressParseDocx', { name: docx.name }));
-        const book = await importDocxFile(docx, {
-          title: docxFiles.length === 1 && customTitle ? customTitle : undefined,
-          author: docxFiles.length === 1 && customAuthor ? customAuthor : undefined,
-        });
-        addBook(book, false);
-        importedCount++;
-      }
-
-      for (const mobi of mobiFiles) {
-        setImportProgressText(t('import.progressParseMobi', { name: mobi.name }));
-        const book = await importMobiFile(mobi, {
-          title: mobiFiles.length === 1 && customTitle ? customTitle : undefined,
-          author: mobiFiles.length === 1 && customAuthor ? customAuthor : undefined,
-        });
-        addBook(book, false);
-        importedCount++;
-      }
-
-      for (const bf of bundleFiles) {
-        setImportProgressText(t('import.progressRestoreBundle', { name: bf.name }));
-        const bundle = parseSingleBookBundle(await bf.text());
-        await importSingleBookBundle(bundle);
-        importedCount++;
-        showToast(
-          t('book.importedSingleBundle', {
-            title: bundle.book.title,
-            notes: bundle.notes.length,
-            highlights: bundle.highlights.length,
-          }),
-          'success'
-        );
+      if (bundleFiles.length > 0) {
+        const { parseSingleBookBundle } = await import('../storage/singleBookBundle');
+        for (const bf of bundleFiles) {
+          setImportProgressText(t('import.progressRestoreBundle', { name: bf.name }));
+          const bundle = parseSingleBookBundle(await bf.text());
+          await importSingleBookBundle(bundle);
+          importedCount++;
+          showToast(
+            t('book.importedSingleBundle', {
+              title: bundle.book.title,
+              notes: bundle.notes.length,
+              highlights: bundle.highlights.length,
+            }),
+            'success'
+          );
+        }
       }
 
       if (importedCount === 0) {
@@ -1177,7 +1195,7 @@ export const ImportSourcesView: React.FC = () => {
               <ChevronDown className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
             </summary>
 
-            <form onSubmit={handlePasteRawSubmit} className="mt-4 space-y-3">
+            <form onSubmit={(e) => void handlePasteRawSubmit(e)} className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {t('import.rawJsonHint')}
@@ -1185,8 +1203,12 @@ export const ImportSourcesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setPasteContent(SAMPLE_CUSTOM_JSON);
-                    showToast(t('import.sampleJsonLoadedToast'), 'info');
+                    void import('../sources/customJsonProvider').then(
+                      ({ SAMPLE_CUSTOM_JSON }) => {
+                        setPasteContent(SAMPLE_CUSTOM_JSON);
+                        showToast(t('import.sampleJsonLoadedToast'), 'info');
+                      }
+                    );
                   }}
                   className="text-xs font-medium cursor-pointer hover:underline"
                   style={{ color: 'var(--accent-text)' }}
@@ -1225,22 +1247,24 @@ export const ImportSourcesView: React.FC = () => {
 
       {/* TAB 2: Local Ebook Files */}
       {tab === 'local' && (
-        <LocalEbookImportPanel
-          isDesktop={isDesktop}
-          isImporting={isImporting}
-          isDragging={isDragging}
-          importProgressText={importProgressText}
-          customTitle={customTitle}
-          customAuthor={customAuthor}
-          normalizeText={normalizeText}
-          fileInputRef={fileInputRef}
-          onDesktopFolderScan={() => void handleDesktopFolderScan()}
-          onSetDragging={setIsDragging}
-          onProcessFiles={(files) => void processFiles(files)}
-          onChangeCustomTitle={setCustomTitle}
-          onChangeCustomAuthor={setCustomAuthor}
-          onChangeNormalizeText={setNormalizeText}
-        />
+        <Suspense fallback={null}>
+          <LocalEbookImportPanel
+            isDesktop={isDesktop}
+            isImporting={isImporting}
+            isDragging={isDragging}
+            importProgressText={importProgressText}
+            customTitle={customTitle}
+            customAuthor={customAuthor}
+            normalizeText={normalizeText}
+            fileInputRef={fileInputRef}
+            onDesktopFolderScan={() => void handleDesktopFolderScan()}
+            onSetDragging={setIsDragging}
+            onProcessFiles={(files) => void processFiles(files)}
+            onChangeCustomTitle={setCustomTitle}
+            onChangeCustomAuthor={setCustomAuthor}
+            onChangeNormalizeText={setNormalizeText}
+          />
+        </Suspense>
       )}
 
       {/* TAB 3: Self-Hosted Private OPDS Ebook Library */}
@@ -1373,7 +1397,11 @@ export const ImportSourcesView: React.FC = () => {
       )}
 
       {/* TAB 4: Paste Text / Web Article */}
-      {tab === 'web' && <QuickWebTextImportPanel />}
+      {tab === 'web' && (
+        <Suspense fallback={null}>
+          <QuickWebTextImportPanel />
+        </Suspense>
+      )}
     </div>
   );
 };

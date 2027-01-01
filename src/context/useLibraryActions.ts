@@ -227,7 +227,8 @@ export function useLibraryActions(
     async (bookId: string, chapterIndex: number): Promise<boolean> => {
       const targetBook = booksRef.current.find((b) => b.id === bookId);
       const chapter = targetBook?.chapters[chapterIndex];
-      if (!targetBook || !chapter || !chapter.cachedAudioKey) return false;
+      // Never delete cachedAudioKey if no remote audioUrl exists (protects local-only audio).
+      if (!targetBook || !chapter || !chapter.audioUrl || !chapter.cachedAudioKey) return false;
       const keyToDelete = chapter.cachedAudioKey;
       const chapterId = chapter.id;
       try {

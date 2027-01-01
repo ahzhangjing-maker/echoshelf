@@ -17,6 +17,11 @@ export const GlobalDropOverlay: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [busyText, setBusyText] = useState<string | null>(null);
   const dragCounterRef = useRef(0);
+  const processFilesRef = useRef<(files: File[]) => Promise<void>>(async () => {});
+  const showToastRef = useRef(showToast);
+  const tRef = useRef(t);
+  showToastRef.current = showToast;
+  tRef.current = t;
 
   useEffect(() => {
     const hasFiles = (e: DragEvent) =>
@@ -184,17 +189,7 @@ export const GlobalDropOverlay: React.FC = () => {
       }
     };
 
-    registerPwaFileLaunchConsumer((launchedFiles) => {
-      if (launchedFiles[0]) {
-        showToast(t('pwa.fileOpening', { name: launchedFiles[0].name }), 'info');
-      }
-      void processFiles(launchedFiles);
-    });
-
-    const unsubscribeIosOpenFile = subscribeNativeOpenFiles((file) => {
-      showToast(t('pwa.fileOpening', { name: file.name }), 'info');
-      void processFiles([file]);
-    });
+    processFilesRef.current = processFiles;
 
     const onDrop = async (e: DragEvent) => {
       if (isTabSelfHandled() || !hasFiles(e)) return;
@@ -209,7 +204,6 @@ export const GlobalDropOverlay: React.FC = () => {
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
     return () => {
-      unsubscribeIosOpenFile();
       dragCounterRef.current = 0;
       setIsDragging(false);
       window.removeEventListener('dragenter', onDragEnter);
@@ -218,6 +212,24 @@ export const GlobalDropOverlay: React.FC = () => {
       window.removeEventListener('drop', onDrop);
     };
   }, [activeTab, addBook, importSingleBookBundle, showToast, t]);
+
+  useEffect(() => {
+    registerPwaFileLaunchConsumer((launchedFiles) => {
+      if (launchedFiles[0]) {
+        showToastRef.current(tRef.current('pwa.fileOpening', { name: launchedFiles[0].name }), 'info');
+      }
+      void processFilesRef.current(launchedFiles);
+    });
+
+    const unsubscribeIosOpenFile = subscribeNativeOpenFiles((file) => {
+      showToastRef.current(tRef.current('pwa.fileOpening', { name: file.name }), 'info');
+      void processFilesRef.current([file]);
+    });
+
+    return () => {
+      unsubscribeIosOpenFile();
+    };
+  }, []);
 
   if (!isDragging && !busyText) return null;
 

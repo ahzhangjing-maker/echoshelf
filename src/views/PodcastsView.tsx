@@ -1,3 +1,4 @@
+import { bi } from '../i18n/bilingual';
 import { triggerHaptic } from '../utils/haptics';
 import {
   Activity,
@@ -1804,8 +1805,8 @@ export const PodcastsView: React.FC = () => {
                                                 triggerHaptic('light');
                                                 void uncacheChapterAudio(show.id, idx);
                                               }}
-                                              title={t('audiobooks.offlineCachedTag')}
-                                              aria-label={t('audiobooks.offlineCachedTag')}
+                                              title={bi('移除离线缓存', 'Remove offline cache')}
+                                              aria-label={bi('移除离线缓存', 'Remove offline cache')}
                                               className="p-1.5 rounded-lg hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
                                               style={{ color: 'var(--brand-coral)' }}
                                             >

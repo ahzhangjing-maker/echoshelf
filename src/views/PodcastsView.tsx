@@ -1,3 +1,4 @@
+import { triggerHaptic } from '../utils/haptics';
 import {
   Activity,
   AlertCircle,
@@ -614,6 +615,7 @@ export const PodcastsView: React.FC = () => {
         confirmTimerRef.current = null;
       }
       setConfirmRemoveId(null);
+      triggerHaptic('warning');
       void removeBook(show.id);
       return;
     }
@@ -1317,7 +1319,10 @@ export const PodcastsView: React.FC = () => {
               <button
                 type="button"
                 aria-pressed={inboxUnplayedOnly}
-                onClick={() => setInboxUnplayedOnly((v) => !v)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setInboxUnplayedOnly((v) => !v);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-medium cursor-pointer transition-colors"
                 style={{
                   borderColor: inboxUnplayedOnly ? 'var(--accent)' : 'var(--border-subtle)',
@@ -1435,7 +1440,10 @@ export const PodcastsView: React.FC = () => {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => toggleChapterCompleted(item.bookId, item.chapterIndex)}
+                    onClick={() => {
+                      triggerHaptic('medium');
+                      toggleChapterCompleted(item.bookId, item.chapterIndex);
+                    }}
                     title={
                       item.isCompleted ? t('podcasts.markEpUnplayed') : t('podcasts.markEpPlayed')
                     }
@@ -1998,6 +2006,7 @@ export const PodcastsView: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => {
+                                        triggerHaptic('medium');
                                         markAllChaptersCompleted(show.id);
                                         showToast(
                                           t('podcasts.markedAllPlayed', {
@@ -2211,7 +2220,10 @@ export const PodcastsView: React.FC = () => {
                                           )}
                                           <button
                                             type="button"
-                                            onClick={() => toggleChapterCompleted(show.id, idx)}
+                                            onClick={() => {
+                                              triggerHaptic('medium');
+                                              toggleChapterCompleted(show.id, idx);
+                                            }}
                                             title={
                                               isCompleted
                                                 ? t('podcasts.markEpUnplayed')

@@ -805,9 +805,9 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       data-music-immersive="true"
       aria-label={t('music.immersiveTitle')}
       {...swipeDismiss.handlers}
-      className="fixed inset-0 z-50 h-[100dvh] flex flex-col backdrop-blur-2xl overflow-hidden pb-safe"
+      className="fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-app) 92%, transparent)',
+        backgroundColor: 'var(--bg-app)',
         color: 'var(--text-primary)',
         ...sharedExpandStyle,
         ...swipeDismiss.dragStyle,
@@ -961,7 +961,7 @@ export const ImmersiveMusicModal: React.FC<ImmersiveMusicModalProps> = React.mem
       </header>
 
       {/* Unified Responsive Stage: Mobile Single-Column Toggle ↔ Desktop Widescreen Two-Column Split */}
-      <div className="flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5 lg:py-6 grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden">
+      <div className="relative z-10 flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:py-5 lg:py-6 pb-safe grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden">
         {/* Left Column: Cover + Metadata + Scrubber + Transport + Desktop Volume + Toolbar */}
         <div
           className={`${

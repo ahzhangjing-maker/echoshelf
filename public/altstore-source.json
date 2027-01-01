@@ -27,6 +27,30 @@
       ],
       "versions": [
         {
+          "version": "3.4.2",
+          "date": "2027-01-01T10:47:41Z",
+          "size": 3077321,
+          "minOSVersion": "16.0",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.4.2/EchoShelf-v3.4.2-ios-unsigned.ipa",
+          "localizedDescription": "v3.4.2: polish pass across player, reader, music and shelves — quicker mini-player interactions, smarter quick-note capture, refined immersive music EQ row, smoother bookshelf and podcast headers, plus mobile UX fixes covered by new E2E gates."
+        },
+        {
+          "version": "3.4.1",
+          "date": "2026-12-31T14:33:17Z",
+          "size": 3075471,
+          "minOSVersion": "16.0",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.4.1/EchoShelf-v3.4.1-ios-unsigned.ipa",
+          "localizedDescription": "v3.4.1: stability fixes for playback and sync flows after the v3.4.0 feature wave."
+        },
+        {
+          "version": "3.4.0",
+          "date": "2026-12-31T13:53:11Z",
+          "size": 3073909,
+          "minOSVersion": "16.0",
+          "downloadURL": "https://github.com/ahzhangjing-maker/echoshelf/releases/download/v3.4.0/EchoShelf-v3.4.0-ios-unsigned.ipa",
+          "localizedDescription": "v3.4.0: feature release across reader, music and library workflows."
+        },
+        {
           "version": "3.3.0",
           "date": "2026-12-31T00:52:32Z",
           "localizedDescription": "v3.3.0: High-craft player motions (ambient cover mesh, pause scale, swipe track switch, lyric focus, scrubber tooltip & shared expand), Taptic Engine haptics, 10-band Web Audio EQ with 8 presets, 4-mode voice DSP profiles, smart track dedup, stop-after-track, lucky book picker, M3U export, PDF header/footer cleanup, reader typography controls, storage quota governance & cross-pillar analytics.",
@@ -124,6 +148,16 @@
     }
   ],
   "news": [
+    {
+      "title": "EchoShelf v3.4.2 Released",
+      "identifier": "echoshelf-v342-launch",
+      "caption": "Polish pass across player, reader, music and shelves: quicker mini-player interactions, smarter quick notes, refined EQ row and smoother library headers.",
+      "date": "2027-01-01T10:47:41Z",
+      "tintColor": "#4F46E5",
+      "imageURL": "https://raw.githubusercontent.com/ahzhangjing-maker/echoshelf/main/assets/marketing/social-preview-1280x640.png",
+      "appID": "io.github.ahzhangjing.echoshelf",
+      "notify": true
+    },
     {
       "title": "EchoShelf v3.3.0 Released — Player Motions, Taptic Haptics, 10-Band EQ & 4-Mode Voice DSP",
       "identifier": "echoshelf-v330-launch",

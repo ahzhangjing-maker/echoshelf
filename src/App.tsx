@@ -966,7 +966,7 @@ const AppShell: React.FC = () => {
         {subNavItems && subNavItems.length > 1 && (
           <nav
             aria-label={t('nav.sub.ariaLabel')}
-            className="no-scrollbar flex items-center gap-1 min-w-0 max-w-full overflow-x-auto overscroll-x-contain pt-1 pb-2 mb-3.5 border-b"
+            className="no-scrollbar echo-scroll-fade-x flex items-center gap-1 min-w-0 max-w-full overflow-x-auto overscroll-x-contain pt-1 pb-2 pr-5 sm:pr-0 mb-3.5 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {subNavItems.map((sub) => {
@@ -1100,7 +1100,19 @@ const AppShell: React.FC = () => {
               aria-current={isActive ? 'page' : undefined}
               onClick={() => {
                 triggerHaptic('selection');
-                setActiveTab(pillar.id);
+                if (isActive) {
+                  if (activeTab !== pillar.id) {
+                    setActiveTab(pillar.id);
+                  }
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  document.documentElement.scrollTo?.({ top: 0, behavior: 'smooth' });
+                  const mainEl = document.getElementById('main-content');
+                  if (mainEl && typeof mainEl.scrollTo === 'function') {
+                    mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                } else {
+                  setActiveTab(pillar.id);
+                }
               }}
               className="relative flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-medium cursor-pointer transition-colors min-w-0"
               style={{ color: isActive ? 'var(--accent-text)' : 'var(--text-muted)' }}

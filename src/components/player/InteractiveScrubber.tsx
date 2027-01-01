@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { formatTime } from '../../utils/format';
+import { triggerHaptic } from '../../utils/haptics';
 
 export interface InteractiveScrubberProps {
   value: number;
@@ -32,6 +33,7 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
   const safeMax = Math.max(0.0001, max);
   const [scrubbing, setScrubbing] = useState(false);
   const [draftValue, setDraftValue] = useState<number | null>(null);
+  const lastHapticBucketRef = useRef<number | null>(null);
 
   const effectiveVal = scrubbing && draftValue !== null ? draftValue : value;
   const pct = Math.max(0, Math.min(100, (effectiveVal / safeMax) * 100));
@@ -40,18 +42,32 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
     ? formatTooltip(effectiveVal)
     : formatTime(Math.max(0, effectiveVal));
 
+  const maybeTriggerTickHaptic = useCallback(
+    (nextVal: number) => {
+      const nextPct = Math.max(0, Math.min(100, (nextVal / safeMax) * 100));
+      // Snap endpoints (0% / 100%) and every 5% progress step trigger crisp selection haptics
+      const bucket = nextPct <= 0.5 ? 0 : nextPct >= 99.5 ? 20 : Math.floor(nextPct / 5);
+      if (lastHapticBucketRef.current !== null && bucket !== lastHapticBucketRef.current) {
+        triggerHaptic('selection');
+      }
+      lastHapticBucketRef.current = bucket;
+    },
+    [safeMax]
+  );
+
   const commitEnd = useCallback(() => {
     setScrubbing(false);
     setDraftValue(null);
+    lastHapticBucketRef.current = null;
   }, []);
 
   return (
-    <div className="relative flex items-center h-7 select-none group">
+    <div className="relative flex items-center h-9 select-none group" data-echo-scrubber="true">
       {/* Floating high-contrast time tooltip while scrubbing */}
       {scrubbing && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-7 z-20 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[11px] font-semibold font-tabular shadow-lg whitespace-nowrap"
+          className="pointer-events-none absolute -top-6 z-20 -translate-x-1/2 px-2 py-0.5 rounded-lg text-[11px] font-semibold font-tabular shadow-lg whitespace-nowrap"
           style={{
             left: `${clampedBubbleLeftPct}%`,
             backgroundColor: 'var(--text-primary)',
@@ -62,9 +78,10 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         </div>
       )}
 
-      {/* Visual track (thickens 4px -> 7px during scrub) */}
+      {/* Visual track (thickens 4px -> 7px during scrub; strictly centered vertically across WebKit/Blink) */}
       <div
         aria-hidden="true"
+        data-echo-scrubber-track="true"
         className="w-full rounded-full overflow-hidden transition-[height] duration-150"
         style={{
           height: scrubbing ? '7px' : '4px',
@@ -80,16 +97,17 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         />
       </div>
 
-      {/* Visual thumb */}
+      {/* Visual thumb (strictly centered on track via top:50% + translate(-50%,-50%)) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full shadow-md transition-transform duration-150"
+        data-echo-scrubber-thumb="true"
+        className="pointer-events-none absolute top-1/2 rounded-full shadow-md transition-transform duration-150"
         style={{
           left: `${pct}%`,
-          width: '14px',
-          height: '14px',
+          width: '16px',
+          height: '16px',
           backgroundColor: accentColor,
-          transform: `translate(-50%, -50%) scale(${scrubbing ? 1.28 : 0.92})`,
+          transform: `translate(-50%, -50%) scale(${scrubbing ? 1.25 : 1})`,
           border: '2px solid var(--bg-app)',
         }}
       />
@@ -108,14 +126,21 @@ export const InteractiveScrubber: React.FC<InteractiveScrubberProps> = ({
         onPointerDown={() => {
           setScrubbing(true);
           setDraftValue(value);
+          const initPct = Math.max(0, Math.min(100, (value / safeMax) * 100));
+          lastHapticBucketRef.current =
+            initPct <= 0.5 ? 0 : initPct >= 99.5 ? 20 : Math.floor(initPct / 5);
         }}
         onTouchStart={() => {
           setScrubbing(true);
           setDraftValue(value);
+          const initPct = Math.max(0, Math.min(100, (value / safeMax) * 100));
+          lastHapticBucketRef.current =
+            initPct <= 0.5 ? 0 : initPct >= 99.5 ? 20 : Math.floor(initPct / 5);
         }}
         onChange={(e) => {
           const next = Number(e.target.value);
           setDraftValue(next);
+          maybeTriggerTickHaptic(next);
           onChange(next);
         }}
         onPointerUp={commitEnd}

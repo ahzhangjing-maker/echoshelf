@@ -626,7 +626,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
         >
           <MusicMiniProgressBar onSeek={seekMusicTo} ariaLabel={t('mini.seekAria')} />
 
-          <div className="h-[62px] md:h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+          <div className="h-[56px] sm:h-[60px] md:h-[58px] px-2.5 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
           {/* Left Zone: Click Cover or Title/Lyrics to Expand Full-Screen Player; Swipe Left/Right to Switch Track */}
           <button
             type="button"
@@ -988,7 +988,7 @@ export const MiniPlayer: React.FC = React.memo(() => {
         ariaLabel={t('mini.seekAria')}
       />
 
-      <div className="h-[62px] md:h-[58px] px-3 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
+      <div className="h-[56px] sm:h-[60px] md:h-[58px] px-2.5 sm:px-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-3 lg:gap-4">
         {/* Left Zone: Click Cover or Title to Expand Full-Screen Overlay; Swipe Left/Right to Switch Chapter */}
         <button
           type="button"

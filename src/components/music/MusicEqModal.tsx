@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useEchoShelf } from '../../context/EchoShelfContext';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
 import { useModalEscape } from '../../hooks/useModalEscape';
+import { useSwipeDownDismiss } from '../../hooks/useSwipeDownDismiss';
 import { triggerHaptic } from '../../utils/haptics';
 import {
   EQ_BAND_LABELS,
@@ -24,6 +25,11 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
   const { eqPreset, eqCustomBands, setEqPreset, setEqBandGain, resetEqBands } = useMusicPlayer();
 
   useModalEscape(open, onClose);
+  const swipeDismiss = useSwipeDownDismiss({
+    enabled: open,
+    thresholdPx: 64,
+    onDismiss: onClose,
+  });
 
   const activeBands = useMemo(
     () => getMusicEqBandGains(eqPreset, eqCustomBands),
@@ -67,9 +73,14 @@ export const MusicEqModal: React.FC<MusicEqModalProps> = ({ open, onClose }) => 
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
+          ...swipeDismiss.dragStyle,
         }}
       >
-        <div className="sm:hidden flex justify-center pt-2.5 pb-0.5" aria-hidden="true">
+        <div
+          {...swipeDismiss.handlers}
+          className="sm:hidden flex justify-center pt-2.5 pb-1.5 touch-none cursor-grab"
+          aria-hidden="true"
+        >
           <span
             className="w-10 h-1 rounded-full opacity-35"
             style={{ backgroundColor: 'var(--text-muted)' }}

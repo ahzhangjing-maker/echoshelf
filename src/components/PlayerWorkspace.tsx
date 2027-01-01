@@ -692,7 +692,7 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       {...swipeDismiss.handlers}
       className={
         variant === 'modal'
-          ? 'fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden pb-safe'
+          ? 'fixed inset-0 z-50 h-[100dvh] flex flex-col overflow-hidden'
           : 'relative flex flex-col h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3rem)] rounded-3xl border overflow-hidden'
       }
       style={{
@@ -717,29 +717,32 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       {/* Unified Compact Top Bar (Modal uses unified swipe-down header; Page keeps full top bar) */}
       {variant === 'modal' ? (
         <header
-          className="relative z-10 flex items-center justify-between gap-2 px-3 sm:px-6 pt-safe pb-2 border-b shrink-0"
+          className="relative z-10 flex flex-col px-3 sm:px-6 pt-safe pb-2 border-b shrink-0"
           style={{ borderColor: 'color-mix(in srgb, var(--border-subtle) 75%, transparent)' }}
         >
-          <button
-            type="button"
-            onClick={stageView === 'panel' ? () => setStageView('cover') : onBack}
-            aria-label={stageView === 'panel' ? t('player.backToCover') : t('player.collapse')}
-            className={`${stageView === 'cover' ? 'inline-flex lg:hidden' : 'inline-flex lg:hidden'} items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0`}
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <ChevronDown className="w-5 h-5" />
-            {stageView === 'panel' && (
-              <span className="text-xs font-medium">{t('player.backToCover')}</span>
-            )}
-          </button>
-
-          <div className="flex flex-col items-center lg:items-start min-w-0 flex-1">
+          {/* Independent swipe-down handle bar above the header row on mobile */}
+          <div className="lg:hidden flex justify-center mb-2" aria-hidden="true">
             <span
-              aria-hidden="true"
-              className="lg:hidden w-8 h-1 rounded-full mb-1 opacity-35"
+              className="w-9 h-1 rounded-full opacity-35"
               style={{ backgroundColor: 'var(--text-muted)' }}
             />
-            <div className="flex items-center gap-1.5 min-w-0">
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={stageView === 'panel' ? () => setStageView('cover') : onBack}
+              aria-label={stageView === 'panel' ? t('player.backToCover') : t('player.collapse')}
+              className="inline-flex lg:hidden items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <ChevronDown className="w-5 h-5" />
+              {stageView === 'panel' && (
+                <span className="text-xs font-medium">{t('player.backToCover')}</span>
+              )}
+            </button>
+
+            <div className="flex items-center justify-center lg:justify-start gap-1.5 min-w-0 flex-1">
               <span
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
                 style={
@@ -761,28 +764,28 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
                 {t('player.swipeDownHint')}
               </span>
             </div>
-          </div>
 
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDriveModeOpen(true)}
-              aria-label={t('drive.enterBtn')}
-              title={t('drive.enterBtn')}
-              className="inline-flex lg:hidden items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <Car className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t('player.collapse')}
-              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDriveModeOpen(true)}
+                aria-label={t('drive.enterBtn')}
+                title={t('drive.enterBtn')}
+                className="inline-flex lg:hidden items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Car className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label={t('player.collapse')}
+                className="hidden lg:inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </header>
       ) : (
@@ -809,7 +812,11 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
       )}
 
       {/* Unified Responsive Stage: Mobile Single-Column Toggle ↔ Desktop Widescreen Two-Column Split */}
-      <div className="relative z-10 flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-5 lg:py-6 grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden">
+      <div
+        className={`relative z-10 flex-1 min-h-0 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:py-5 lg:py-6 ${
+          variant === 'modal' ? 'pb-safe' : 'pb-3'
+        } grid grid-cols-1 lg:grid-cols-[minmax(340px,420px)_1fr] gap-6 lg:gap-10 items-center overflow-hidden`}
+      >
         {/* Left Column: Cover + Title + Preview + Scrubber + Transport + Desktop Volume + Toolbar */}
         <div
           className={`${
@@ -958,33 +965,33 @@ export const PlayerWorkspace: React.FC<PlayerWorkspaceProps> = ({ variant, onBac
               />
             ) : (
               <>
-                <div className="relative flex items-center">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(0, sentences.length - 1)}
-                    step={1}
-                    value={currentSentenceIndex}
-                    onChange={(e) => jumpToSentence(Number(e.target.value), isPlaying)}
-                    className="echo-slider w-full"
-                    aria-label={t('player.ttsProgressAria')}
-                    aria-valuetext={t('player.lineOf', {
-                      current: sentences.length > 0 ? currentSentenceIndex + 1 : 0,
+                <InteractiveScrubber
+                  value={currentSentenceIndex}
+                  max={Math.max(1, sentences.length - 1)}
+                  step={1}
+                  ariaLabel={t('player.ttsProgressAria')}
+                  accentColor={isPodcast ? 'var(--brand-terracotta)' : 'var(--accent)'}
+                  formatTooltip={(val) =>
+                    t('player.lineOf', {
+                      current: sentences.length > 0 ? Math.round(val) + 1 : 0,
                       total: sentences.length,
-                    })}
-                  />
-                  <ScrubberBookmarkPins
-                    pins={ttsPins}
-                    onSelectPin={(pin) => jumpToSentence(pin.targetSentenceIndex, isPlaying)}
-                    emptyExcerptLabel={t('player.bookmarkPinNoExcerpt')}
-                    getPinTitle={(pin) =>
-                      t('player.bookmarkPinSentenceTitle', {
-                        sentence: pin.targetSentenceIndex + 1,
-                        text: (pin.note || pin.excerpt || '').slice(0, 40),
-                      })
-                    }
-                  />
-                </div>
+                    })
+                  }
+                  onChange={(next) => jumpToSentence(Math.round(next), isPlaying)}
+                  overlay={
+                    <ScrubberBookmarkPins
+                      pins={ttsPins}
+                      onSelectPin={(pin) => jumpToSentence(pin.targetSentenceIndex, isPlaying)}
+                      emptyExcerptLabel={t('player.bookmarkPinNoExcerpt')}
+                      getPinTitle={(pin) =>
+                        t('player.bookmarkPinSentenceTitle', {
+                          sentence: pin.targetSentenceIndex + 1,
+                          text: (pin.note || pin.excerpt || '').slice(0, 40),
+                        })
+                      }
+                    />
+                  }
+                />
                 <div
                   className="flex justify-between text-xs mt-1 font-tabular"
                   style={{ color: 'var(--text-muted)' }}

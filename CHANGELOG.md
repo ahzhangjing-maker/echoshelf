@@ -4,9 +4,9 @@ All notable changes to **EchoShelf · 回音** are documented in this file.
 
 ## [Unreleased]
 
-## [3.4.2-rc.1] - 2027-01-01
+## [3.4.2] - 2027-01-01
 
-### iOS / 移动端实机视觉精修、全站分级触感与原生手势（RC 测试版）
+### iOS / 移动端实机视觉精修、全站分级触感与原生手势
 
 - **iOS 安全区与全屏铺底**：`capacitor.config.ts` 将 `ios.contentInset` 调整为 `'never'` 并同步 iOS 工程，消除顶部双倍安全区空白；全屏播放器与音乐沉浸页氛围背景完整铺满 `100dvh` 至屏幕底端。
 - **WebKit 进度条垂直对齐与刻度触感**：统一音频与 TTS 进度条至 `InteractiveScrubber`（36px 触控热区、圆点与轨道严格垂直居中偏差 `<= 1px`），手指拖动每跨过 5% 进度刻度触发 `selection` 震动反馈。

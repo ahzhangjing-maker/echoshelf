@@ -283,13 +283,27 @@ test('keeps desktop 1220x840 main content flush right of sidebar with zero right
     );
   }
 
-  // Verify Podcasts import button is fully inside the 1220px viewport
+  // Verify BOTH Podcasts import CTAs are fully inside the 1220px viewport.
+  // Same accessible name by design (29eb681): persistent header action plus
+  // empty-state onboarding CTA (only rendered when there are zero shows).
   await nav.getByRole('button', { name: '播客' }).click();
-  const importPodcastBtn = page.getByRole('button', { name: '导入播客源' });
-  await expect(importPodcastBtn).toBeVisible({ timeout: 5_000 });
-  const podBox = await importPodcastBtn.boundingBox();
-  expect(podBox).not.toBeNull();
-  expect((podBox?.x ?? 0) + (podBox?.width ?? 0)).toBeLessThanOrEqual(1220);
+  const importBtns = page.getByRole('button', { name: '导入播客源' });
+  await expect(importBtns).toHaveCount(2);
+  const headerImportBtn = page
+    .locator('#main-content header.echo-page-header')
+    .getByRole('button', { name: '导入播客源' });
+  const emptyStateImportBtn = page
+    .locator('#main-content .echo-empty-state')
+    .getByRole('button', { name: '导入播客源' });
+  await expect(headerImportBtn).toHaveCount(1);
+  await expect(emptyStateImportBtn).toHaveCount(1);
+  await expect(headerImportBtn).toBeVisible({ timeout: 5_000 });
+  await expect(emptyStateImportBtn).toBeVisible({ timeout: 5_000 });
+  for (const btn of [headerImportBtn, emptyStateImportBtn]) {
+    const box = await btn.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1220);
+  }
 
   // Verify Music Hot Charts section and MiniPlayer scrim render cleanly without overflow
   await nav.getByRole('button', { name: '音乐' }).click();

@@ -6,6 +6,7 @@ import { BrandLogo } from './BrandLogo';
 import type { Book } from '../types/book';
 import { registerPwaFileLaunchConsumer } from '../utils/pwaLaunch';
 import { subscribeNativeOpenFiles } from '../utils/nativeBridgeIos';
+import { subscribeDesktopOpenFiles } from '../utils/desktopBridge';
 import { triggerHaptic } from '../utils/haptics';
 import { parseSingleBookBundle } from '../storage/singleBookBundle';
 
@@ -226,8 +227,14 @@ export const GlobalDropOverlay: React.FC = () => {
       void processFilesRef.current([file]);
     });
 
+    const unsubscribeDesktopOpenFile = subscribeDesktopOpenFiles((file) => {
+      showToastRef.current(tRef.current('pwa.fileOpening', { name: file.name }), 'info');
+      void processFilesRef.current([file]);
+    });
+
     return () => {
       unsubscribeIosOpenFile();
+      unsubscribeDesktopOpenFile();
     };
   }, []);
 

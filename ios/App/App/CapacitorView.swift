@@ -45,7 +45,11 @@ public class NativeTtsPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
             queue: .main
         ) { [weak self] notification in
             guard let action = notification.userInfo?["action"] as? String else { return }
-            self?.notifyListeners("mediaAction", data: ["action": action])
+            var payload: [String: Any] = ["action": action]
+            if let position = notification.userInfo?["position"] as? Double {
+                payload["position"] = position
+            }
+            self?.notifyListeners("mediaAction", data: payload)
         }
         DispatchQueue.main.async { [weak self] in
             self?.notifyListeners("ttsReady", data: [:])
@@ -288,7 +292,9 @@ public class EchoShelfNativePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "EchoShelfNative"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setThemeStyle", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "consumePendingOpenFiles", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "consumePendingOpenFiles", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateNowPlaying", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearNowPlaying", returnType: CAPPluginReturnPromise)
     ]
 
     private var openFileObserver: NSObjectProtocol?
@@ -329,6 +335,40 @@ public class EchoShelfNativePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func consumePendingOpenFiles(_ call: CAPPluginCall) {
         let items = PendingOpenFileStore.shared.drainAll()
         call.resolve(["files": items])
+    }
+
+    @objc func updateNowPlaying(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? "EchoShelf · 回声"
+        let artist = call.getString("artist") ?? "EchoShelf · 回声"
+        let album = call.getString("album")
+        let duration = call.getDouble("duration") ?? 1
+        let elapsedTime = call.getDouble("elapsedTime") ?? 0
+        let rate = Float(call.getDouble("rate") ?? 1.0)
+        let isPlaying = call.getBool("isPlaying") ?? false
+        let artworkUrl = call.getString("artworkUrl")
+        DispatchQueue.main.async {
+            if isPlaying {
+                MediaSessionBridge.shared.activateAudioSession()
+            }
+            MediaSessionBridge.shared.updateNowPlaying(
+                title: title,
+                artist: artist,
+                album: album,
+                rate: rate,
+                isPlaying: isPlaying,
+                duration: duration,
+                elapsedTime: elapsedTime,
+                artworkUrl: artworkUrl
+            )
+            call.resolve()
+        }
+    }
+
+    @objc func clearNowPlaying(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            MediaSessionBridge.shared.clearNowPlaying()
+            call.resolve()
+        }
     }
 }
 

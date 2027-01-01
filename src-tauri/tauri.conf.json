@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-Yhj3VrLUrrXWAwucMC7SK/qjT1PVulXdb3SThtOnuXU='; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost blob: data: https: http:; media-src 'self' asset: http://asset.localhost blob: data: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost blob: data: https: http:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-zMPoc9P1Hiy4Iafnbat2Fa9snuHZOh/lwxQVwOoyMuk='; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost blob: data: https: http:; media-src 'self' asset: http://asset.localhost blob: data: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost blob: data: https: http:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'",
       "assetProtocol": {
         "enable": true,
         "scope": [
@@ -41,6 +41,20 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "fileAssociations": [
+      {
+        "ext": ["epub", "txt", "md", "pdf", "docx", "mobi"],
+        "name": "EchoShelf Ebook & Document",
+        "description": "Open ebook or document in EchoShelf",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["mp3", "m4b", "m4a", "wav", "ogg", "flac"],
+        "name": "EchoShelf Audiobook & Audio",
+        "description": "Open audio or audiobook in EchoShelf",
+        "role": "Viewer"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

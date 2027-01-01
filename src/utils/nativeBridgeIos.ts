@@ -10,9 +10,22 @@ export interface NativeOpenFilePayload {
   base64: string;
 }
 
+export interface NativeNowPlayingPayload {
+  title: string;
+  artist?: string;
+  album?: string;
+  duration: number;
+  elapsedTime: number;
+  rate: number;
+  isPlaying: boolean;
+  artworkUrl?: string;
+}
+
 interface EchoShelfNativePluginLike {
   setThemeStyle?: (opts: { theme: 'paper' | 'sepia' | 'vinyl' }) => Promise<void>;
   consumePendingOpenFiles?: () => Promise<{ files?: NativeOpenFilePayload[] }>;
+  updateNowPlaying?: (opts: NativeNowPlayingPayload) => Promise<void>;
+  clearNowPlaying?: () => Promise<void>;
   addListener?: (
     eventName: 'openFile',
     listener: (payload: NativeOpenFilePayload) => void
@@ -34,15 +47,42 @@ function getEchoShelfNativePlugin(): EchoShelfNativePluginLike | null {
 }
 
 /**
- * Syncs iOS status bar icon contrast & underlying window/WebView background color
- * with the active EchoShelf theme (`paper` | `sepia` | `vinyl`).
+ * Syncs native status bar icon contrast & underlying window/WebView background color
+ * with the active EchoShelf theme (`paper` | `sepia` | `vinyl`) on iOS & Android.
  */
 export function syncNativeThemeStyle(theme: 'paper' | 'sepia' | 'vinyl'): void {
   const plugin = getEchoShelfNativePlugin();
   if (!plugin?.setThemeStyle) return;
   try {
     void plugin.setThemeStyle({ theme }).catch(() => {
-      // Ignore on platforms where the iOS plugin is absent
+      // Ignore on platforms where the native plugin is absent
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * Syncs Lock Screen / Control Center / AirPods Now Playing metadata & scrub bar on iOS.
+ */
+export function syncNativeNowPlaying(payload: NativeNowPlayingPayload): void {
+  const plugin = getEchoShelfNativePlugin();
+  if (!plugin?.updateNowPlaying) return;
+  try {
+    void plugin.updateNowPlaying(payload).catch(() => {
+      // Ignore on platforms without updateNowPlaying
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export function clearNativeNowPlaying(): void {
+  const plugin = getEchoShelfNativePlugin();
+  if (!plugin?.clearNowPlaying) return;
+  try {
+    void plugin.clearNowPlaying().catch(() => {
+      // Ignore
     });
   } catch {
     // Ignore

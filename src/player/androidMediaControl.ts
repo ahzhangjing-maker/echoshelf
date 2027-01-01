@@ -44,7 +44,7 @@ export async function stopAndroidMediaNotification(): Promise<void> {
 }
 
 export async function listenAndroidMediaActions(
-  handler: (action: NativeTrayAction) => void
+  handler: (action: NativeTrayAction, position?: number) => void
 ): Promise<() => void> {
   return listenMobileMediaActions(handler);
 }
@@ -54,12 +54,17 @@ export async function listenAndroidMediaActions(
  * and iOS (NativeTts emits MPRemoteCommandCenter actions).
  */
 export async function listenMobileMediaActions(
-  handler: (action: NativeTrayAction) => void
+  handler: (action: NativeTrayAction, position?: number) => void
 ): Promise<() => void> {
   if (!Capacitor.isNativePlatform()) return () => {};
   const isIos = Capacitor.getPlatform() === 'ios';
-  const listener = ({ action }: { action: string }) => {
-    if (action) handler(action as NativeTrayAction);
+  const listener = (data: { action: string; position?: number }) => {
+    if (!data?.action) return;
+    if (typeof data.position === 'number' && Number.isFinite(data.position)) {
+      handler(data.action as NativeTrayAction, data.position);
+    } else {
+      handler(data.action as NativeTrayAction);
+    }
   };
   try {
     const handle = isIos

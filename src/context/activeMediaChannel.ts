@@ -11,6 +11,7 @@ export interface MediaChannelHandlers {
   next: () => void;
   skipBack?: () => void;
   skipForward?: () => void;
+  seekTo?: (seconds: number) => void;
 }
 
 interface ChannelSlot {
@@ -87,7 +88,10 @@ export function resolveActiveMediaChannel(): MediaChannelKind {
 /**
  * Routes a system tray / global media hotkey / Space action to the currently active media channel.
  */
-export function dispatchActiveMediaAction(action: NativeTrayAction): boolean {
+export function dispatchActiveMediaAction(
+  action: NativeTrayAction,
+  position?: number
+): boolean {
   if (action === 'show-main') {
     void showDesktopMainWindow();
     return true;
@@ -126,6 +130,13 @@ export function dispatchActiveMediaAction(action: NativeTrayAction): boolean {
   if (action === 'skip-forward') {
     if (h.skipForward) {
       h.skipForward();
+      return true;
+    }
+    return false;
+  }
+  if (action === 'seek-to' && typeof position === 'number' && Number.isFinite(position)) {
+    if (h.seekTo) {
+      h.seekTo(Math.max(0, position));
       return true;
     }
     return false;

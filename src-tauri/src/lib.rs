@@ -1181,6 +1181,109 @@ fn keychain_set_secret(key: String, value: String) -> Result<(), String> {
     }
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopOpenFilePayload {
+    name: String,
+    mime_type: String,
+    base64: String,
+}
+
+struct PendingDesktopOpenFiles {
+    queue: Mutex<Vec<DesktopOpenFilePayload>>,
+    listener_ready: AtomicBool,
+}
+
+fn desktop_mime_for_ext(ext: &str) -> Option<&'static str> {
+    match ext {
+        "epub" => Some("application/epub+zip"),
+        "pdf" => Some("application/pdf"),
+        "txt" => Some("text/plain"),
+        "md" | "markdown" => Some("text/markdown"),
+        "docx" => Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "mobi" | "prc" => Some("application/x-mobipocket-ebook"),
+        "opml" => Some("application/xml"),
+        "mp3" => Some("audio/mpeg"),
+        "m4a" | "m4b" => Some("audio/mp4"),
+        "wav" => Some("audio/wav"),
+        "flac" => Some("audio/flac"),
+        "ogg" => Some("audio/ogg"),
+        _ => None,
+    }
+}
+
+fn read_desktop_open_file_payload(raw_arg: &str) -> Option<DesktopOpenFilePayload> {
+    if raw_arg.starts_with('-') {
+        return None;
+    }
+    let path = Path::new(raw_arg);
+    if !path.is_file() {
+        return None;
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())?;
+    let mime_type = desktop_mime_for_ext(&ext)?;
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() == 0 || meta.len() > MAX_LOCAL_FILE_READ_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("imported-file")
+        .to_string();
+    Some(DesktopOpenFilePayload {
+        name,
+        mime_type: mime_type.to_string(),
+        base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+    })
+}
+
+#[cfg(desktop)]
+fn enqueue_desktop_open_files(app: &tauri::AppHandle, args: Vec<String>) {
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        for arg in args {
+            let Some(payload) = read_desktop_open_file_payload(&arg) else {
+                continue;
+            };
+            let state = app_handle.state::<PendingDesktopOpenFiles>();
+            if state.listener_ready.load(Ordering::Acquire) {
+                let _ = app_handle.emit("echoshelf://open-file", payload);
+            } else if let Ok(mut queue) = state.queue.lock() {
+                queue.push(payload);
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn consume_pending_desktop_open_files(
+    state: State<'_, PendingDesktopOpenFiles>,
+) -> Vec<DesktopOpenFilePayload> {
+    state.listener_ready.store(true, Ordering::Release);
+    match state.queue.lock() {
+        Ok(mut queue) => std::mem::take(&mut *queue),
+        Err(_) => Vec::new(),
+    }
+}
+
+#[cfg(desktop)]
+fn is_zh_system_locale() -> bool {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(key) {
+            let lower = val.to_ascii_lowercase();
+            if !lower.is_empty() {
+                return lower.starts_with("zh");
+            }
+        }
+    }
+    true
+}
+
 #[cfg(desktop)]
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -1197,8 +1300,11 @@ pub fn run() {
     #[cfg(desktop)]
     {
         // 1. Single-instance lock MUST be registered first
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             focus_main_window(app);
+            if args.len() > 1 {
+                enqueue_desktop_open_files(app, args.into_iter().skip(1).collect());
+            }
         }));
 
         // 2. Remember window size & position across sessions
@@ -1214,6 +1320,10 @@ pub fn run() {
         .manage(AuthorizedDirs(Mutex::new(Vec::new())))
         .manage(AuthorizedWritePaths(Mutex::new(Vec::new())))
         .manage(MediaHotkeysEnabledState(AtomicBool::new(false)))
+        .manage(PendingDesktopOpenFiles {
+            queue: Mutex::new(Vec::new()),
+            listener_ready: AtomicBool::new(false),
+        })
         .manage(AudioProxyState {
             port: Mutex::new(0),
             token: generate_proxy_token(),
@@ -1248,6 +1358,7 @@ pub fn run() {
             keychain_set_secret,
             register_audio_proxy_stream,
             clear_audio_proxy_streams,
+            consume_pending_desktop_open_files,
         ])
         .setup(|app| {
             // Load persisted authorized local folders on startup (filtering deleted dirs)
@@ -1255,6 +1366,15 @@ pub fn run() {
             if !restored_dirs.is_empty() {
                 if let Ok(mut guard) = app.state::<AuthorizedDirs>().0.lock() {
                     *guard = restored_dirs;
+                }
+            }
+
+            // Pick up any file paths passed on cold start via OS file association
+            #[cfg(desktop)]
+            {
+                let startup_args: Vec<String> = std::env::args().skip(1).collect();
+                if !startup_args.is_empty() {
+                    enqueue_desktop_open_files(app.handle(), startup_args);
                 }
             }
 
@@ -1299,30 +1419,66 @@ pub fn run() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
 
-                // Native System Tray Icon + Playback & Mini-Bar Menu
+                // Native System Tray Icon + Playback & Mini-Bar Menu (locale-aware)
                 let handle = app.handle();
-                let show_item =
-                    MenuItem::with_id(handle, "show", "显示 / 隐藏 EchoShelf", true, None::<&str>)?;
-                let mini_item =
-                    MenuItem::with_id(handle, "mini-bar", "悬浮字幕小窗 (置顶)", true, None::<&str>)?;
-                let lyrics_item =
-                    MenuItem::with_id(handle, "desktop-lyrics", "桌面歌词 (置顶)", true, None::<&str>)?;
-                let unlock_lyrics_item = MenuItem::with_id(
+                let zh = is_zh_system_locale();
+                let show_item = MenuItem::with_id(
                     handle,
-                    "unlock-desktop-lyrics",
-                    "解锁桌面歌词 (鼠标穿透)",
+                    "show",
+                    if zh { "显示 / 隐藏 EchoShelf" } else { "Show / Hide EchoShelf" },
                     true,
                     None::<&str>,
                 )?;
-                let play_item =
-                    MenuItem::with_id(handle, "toggle-play", "播放 / 暂停", true, None::<&str>)?;
-                let prev_item =
-                    MenuItem::with_id(handle, "prev-chapter", "上一曲 / 上一章", true, None::<&str>)?;
-                let next_item =
-                    MenuItem::with_id(handle, "next-chapter", "下一曲 / 下一章", true, None::<&str>)?;
+                let mini_item = MenuItem::with_id(
+                    handle,
+                    "mini-bar",
+                    if zh { "悬浮字幕小窗 (置顶)" } else { "Floating Mini Bar (Pin)" },
+                    true,
+                    None::<&str>,
+                )?;
+                let lyrics_item = MenuItem::with_id(
+                    handle,
+                    "desktop-lyrics",
+                    if zh { "桌面歌词 (置顶)" } else { "Desktop Lyrics (Pin)" },
+                    true,
+                    None::<&str>,
+                )?;
+                let unlock_lyrics_item = MenuItem::with_id(
+                    handle,
+                    "unlock-desktop-lyrics",
+                    if zh { "解锁桌面歌词 (鼠标穿透)" } else { "Unlock Desktop Lyrics" },
+                    true,
+                    None::<&str>,
+                )?;
+                let play_item = MenuItem::with_id(
+                    handle,
+                    "toggle-play",
+                    if zh { "播放 / 暂停" } else { "Play / Pause" },
+                    true,
+                    None::<&str>,
+                )?;
+                let prev_item = MenuItem::with_id(
+                    handle,
+                    "prev-chapter",
+                    if zh { "上一曲 / 上一章" } else { "Previous Track / Chapter" },
+                    true,
+                    None::<&str>,
+                )?;
+                let next_item = MenuItem::with_id(
+                    handle,
+                    "next-chapter",
+                    if zh { "下一曲 / 下一章" } else { "Next Track / Chapter" },
+                    true,
+                    None::<&str>,
+                )?;
                 let sep = PredefinedMenuItem::separator(handle)?;
-                let quit_item =
-                    MenuItem::with_id(handle, "quit", "完全退出 EchoShelf", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(
+                    handle,
+                    "quit",
+                    if zh { "完全退出 EchoShelf" } else { "Quit EchoShelf" },
+                    true,
+                    None::<&str>,
+                )?;
 
                 let menu = Menu::with_items(
                     handle,

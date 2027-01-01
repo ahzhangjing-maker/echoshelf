@@ -16,6 +16,7 @@ import {
   stopAndroidMediaNotification,
   updateAndroidMediaNotification,
 } from '../player/androidMediaControl';
+import { clearNativeNowPlaying, syncNativeNowPlaying } from '../utils/nativeBridgeIos';
 import { isTauriDesktop } from '../utils/nativeFetch';
 import { formatTime } from '../utils/format';
 import { translate } from '../i18n';
@@ -152,6 +153,7 @@ export function usePlatformBridge(
         next: () => nativeActionHandlersRef.current.nextChapter(),
         skipBack: () => nativeActionHandlersRef.current.skipBy(-settingsRef.current.skipBackSec),
         skipForward: () => nativeActionHandlersRef.current.skipBy(settingsRef.current.skipForwardSec),
+        seekTo: (sec) => nativeActionHandlersRef.current.seekAudio(sec),
       },
     });
   }, [activeBook?.id, activeBook?.lastPlayedAt, isPlaying]);
@@ -163,8 +165,8 @@ export function usePlatformBridge(
   }, []);
 
   useEffect(() => {
-    const dispatch = (action: NativeTrayAction) => {
-      dispatchActiveMediaAction(action);
+    const dispatch = (action: NativeTrayAction, position?: number) => {
+      dispatchActiveMediaAction(action, position);
     };
     let disposed = false;
     let unlistenDesktop: (() => void) | null = null;
@@ -209,6 +211,7 @@ export function usePlatformBridge(
     if (!activeBook || !activeChapter) {
       if (hasPlayedOnceRef.current) {
         void stopAndroidMediaNotification();
+        clearNativeNowPlaying();
       }
       return;
     }
@@ -218,15 +221,33 @@ export function usePlatformBridge(
       subtitle: `${activeChapter.title} · ${activeBook.author}`,
       isPlaying,
     });
+    const rate =
+      mode === 'audio' ? effectivePlaybackRateRef.current : effectiveTtsRateRef.current;
+    syncNativeNowPlaying({
+      title: activeChapter.title || activeBook.title,
+      artist: activeBook.author || activeBook.title,
+      album: activeBook.title,
+      duration:
+        Number.isFinite(durationRef.current) && durationRef.current > 0 ? durationRef.current : 1,
+      elapsedTime:
+        Number.isFinite(currentTimeRef.current) && currentTimeRef.current >= 0
+          ? currentTimeRef.current
+          : 0,
+      rate: Math.max(0.5, Math.min(3, rate || 1)),
+      isPlaying,
+      artworkUrl: activeBook.coverUrl,
+    });
     // Depend on the displayed fields instead of the whole book/chapter objects, which are
     // replaced on every ~3s progress tick and would re-post the notification constantly.
   }, [
     activeBook?.id,
     activeBook?.title,
     activeBook?.author,
+    activeBook?.coverUrl,
     activeChapter?.id,
     activeChapter?.title,
     isPlaying,
+    mode,
   ]);
 
   // Media Session API integration (lock-screen & hardware media keys)

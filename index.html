@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#4F46E5" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F3EB" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141518" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="EchoShelf" />
@@ -58,9 +59,10 @@
           if (th === 'paper' || th === 'sepia' || th === 'vinyl') {
             document.documentElement.setAttribute('data-theme', th);
             document.documentElement.style.colorScheme = th === 'vinyl' ? 'dark' : 'light';
-            var metaTheme = document.querySelector('meta[name="theme-color"]');
-            if (metaTheme) {
-              metaTheme.setAttribute('content', th === 'vinyl' ? '#17191D' : th === 'sepia' ? '#345448' : '#4F46E5');
+            var barColor = th === 'vinyl' ? '#141518' : th === 'sepia' ? '#EFF4EE' : '#F7F3EB';
+            var metas = document.querySelectorAll('meta[name="theme-color"]');
+            for (var i = 0; i < metas.length; i++) {
+              metas[i].setAttribute('content', barColor);
             }
           }
           if (parsed && parsed.accentPreset) {
